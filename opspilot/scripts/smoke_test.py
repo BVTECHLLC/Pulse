@@ -6983,7 +6983,15 @@ def main():
                 assert _lead57 and _lead57.email == "frontdesk@lonestardental.com"
                 assert (_lead57.score or 0) >= 60 and _lead57.source == "scrape"
                 _cfg57 = _ob56.get_config(_edb6)
-                assert _cfg57["prospected_on"] and _cfg57["prospect_cycle"] == 1
+                # v1.172: a daily top-up now scrapes up to MAX_SCRAPE_COMBOS
+                # rotation combos while the untouched pool is under the low-water
+                # mark (one 50-lead combo can't feed the 200/day ceiling), so the
+                # rotation cursor advances by the number of combos consumed. The
+                # fake yields a single (deduped) place, so the pool never clears
+                # the mark and the loop spends its whole budget -> cursor == budget
+                # (and scraped stays 1, proving cross-combo dedup).
+                assert _cfg57["prospected_on"] and \
+                    _cfg57["prospect_cycle"] == _ob56.MAX_SCRAPE_COMBOS, _cfg57
                 _r57b = _ob56._ensure_leads(_edb6, _cfg57, _hour56)
                 assert _r57b["reason"] == "already_today", _r57b
                 _os56.environ["PULSE_PROSPECT"] = "off"
