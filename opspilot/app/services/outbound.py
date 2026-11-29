@@ -77,8 +77,8 @@ _SEQUENCE = [
             "Quick question — are you happy with your current IT provider? Fast "
             "support, real security, a fair bill?\n\n"
             "Most Texas businesses we take on were paying more for slower service "
-            "than they realized. We're BVTech — managed IT & cybersecurity, local, "
-            "since 2013.\n\n"
+            "than they realized. We're BVTech — managed IT, cybersecurity, plus "
+            "security cameras & smart-door access — local, since 2013.\n\n"
             "Want to save money and get better coverage? Grab a free 15-minute "
             "look at {company}: bvtech.org/book\n\n"
             "— Jordan Polasek, BVTech LLC"
@@ -132,7 +132,7 @@ def get_config(db: Session) -> dict:
     raw = dict((conn.config if conn else None) or {})
     return {
         "enabled": bool(raw.get("enabled", False)),   # OFF until explicitly armed
-        "target": int(raw.get("target", 100)),        # aggressive ceiling (ramped to)
+        "target": int(raw.get("target", 200)),        # daily ceiling the warm-up ramp climbs to (M365-safe)
         "sender": raw.get("sender") or "",            # From: address
         "reply_to": raw.get("reply_to") or raw.get("sender") or "",
         "physical_address": raw.get("physical_address") or "",  # CAN-SPAM: required
@@ -789,8 +789,12 @@ def tick(db: Session, now: datetime | None = None) -> dict:
 # Both are seam-injected (places client / page fetcher) for offline testing.
 # --------------------------------------------------------------------------- #
 POOL_LOW_FACTOR = 3          # top up when untouched pool < 3× today's cap
-PROSPECT_BATCH = 25          # max new leads per daily scrape
-ENRICH_BATCH = 25            # max websites visited per daily enrichment pass
+PROSPECT_BATCH = 50          # max new leads per rotation combo
+MAX_SCRAPE_COMBOS = 3        # combos to scrape per day when the tank runs low —
+#                              sustains a 200/day cap (one 25-lead combo couldn't).
+#                              Early-stops the moment the pool clears the low mark,
+#                              so steady-state days still scrape ~0–1 combos.
+ENRICH_BATCH = 60            # max websites visited per daily enrichment pass
 
 _EMAIL_RX = None             # compiled lazily (module import stays cheap)
 _JUNK_EMAIL = ("example.", "sentry", "wixpress", "@2x", "noreply", "no-reply",
@@ -959,17 +963,27 @@ def _ensure_leads(db: Session, cfg: dict, now: datetime) -> dict:
         combos = [(m, i["query"]) for m in prospecting.MARKETS
                   for i in prospecting.INDUSTRIES]
         cycle = int(cfg.get("prospect_cycle") or 0)
-        market, industry = combos[cycle % len(combos)]
-        try:
-            client = _PLACES_FACTORY(key) if key else _OVERPASS_FACTORY()
-            scraped = prospecting.run(db, client, market, industry,
+        client = _PLACES_FACTORY(key) if key else _OVERPASS_FACTORY()
+        total = 0
+        # Scrape consecutive rotation combos until the untouched pool clears the
+        # low-water mark — a 200/day cap needs a real backlog, not one 25-lead
+        # combo. Bounded by MAX_SCRAPE_COMBOS so a single tick can't run away,
+        # and it early-stops as soon as the tank is full enough.
+        for _ in range(MAX_SCRAPE_COMBOS):
+            market, industry = combos[cycle % len(combos)]
+            cycle += 1
+            try:
+                got = prospecting.run(db, client, market, industry,
                                       max_results=PROSPECT_BATCH)
-        except Exception as e:  # noqa: BLE001
-            _notify(db, "warning",
-                    f"🎯 Auto-prospecting hit a problem ({market}/{industry}, "
-                    f"{source} source): {str(e)[:200]} — will try the next combo "
-                    "tomorrow.")
-        save_config(db, prospect_cycle=cycle + 1)
+                total += int(got.get("created", 0) or 0)
+                scraped = {"created": total, "market": market, "industry": industry}
+            except Exception as e:  # noqa: BLE001
+                _notify(db, "warning",
+                        f"🎯 Auto-prospecting hit a problem ({market}/{industry}, "
+                        f"{source} source): {str(e)[:200]} — moving to the next combo.")
+            if _untouched_pool(db) >= cap * POOL_LOW_FACTOR:
+                break
+        save_config(db, prospect_cycle=cycle)
     enriched = {"checked": 0, "emails_found": 0}
     try:
         enriched = enrich_emails(db)
@@ -1141,7 +1155,8 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
 # --------------------------------------------------------------------------- #
 _OPENER_SYSTEM = (
     "You write exactly ONE short opening sentence for a polite cold email from "
-    "Jordan, founder of BVTech (a Texas IT/MSP company), to a local business. "
+    "Jordan, founder of BVTech (a Texas IT/MSP company that also does cybersecurity, "
+    "security cameras and smart-door / access-control systems), to a local business. "
     "Use the facts given — be specific, warm, and professional. No flattery "
     "overload, no exclamation marks, no links, no emoji, 25 words max, plain "
     "text only, no surrounding quotes. Never mention El Campo.")

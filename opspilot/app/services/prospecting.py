@@ -39,6 +39,23 @@ MARKETS = {
     "corpus_christi": {"name": "Corpus Christi", "lat": 27.8006, "lng": -97.3964, "radius": 35000},
     "waco": {"name": "Waco", "lat": 31.5493, "lng": -97.1467, "radius": 35000},
     "el_campo": {"name": "El Campo", "lat": 29.1966, "lng": -96.2697, "radius": 45000},
+    # v1.172: widen across the whole state so the rotation reaches every Texas
+    # metro before it ever repeats — the goal is every business in Texas.
+    "dallas_plano": {"name": "Plano", "lat": 33.0198, "lng": -96.6989, "radius": 30000},
+    "arlington": {"name": "Arlington", "lat": 32.7357, "lng": -97.1081, "radius": 30000},
+    "denton": {"name": "Denton", "lat": 33.2148, "lng": -97.1331, "radius": 30000},
+    "el_paso": {"name": "El Paso", "lat": 31.7619, "lng": -106.4850, "radius": 45000},
+    "lubbock": {"name": "Lubbock", "lat": 33.5779, "lng": -101.8552, "radius": 40000},
+    "amarillo": {"name": "Amarillo", "lat": 35.2220, "lng": -101.8313, "radius": 40000},
+    "mcallen": {"name": "McAllen", "lat": 26.2034, "lng": -98.2300, "radius": 40000},
+    "brownsville": {"name": "Brownsville", "lat": 25.9017, "lng": -97.4975, "radius": 35000},
+    "laredo": {"name": "Laredo", "lat": 27.5306, "lng": -99.4803, "radius": 40000},
+    "killeen": {"name": "Killeen", "lat": 31.1171, "lng": -97.7278, "radius": 35000},
+    "college_station": {"name": "College Station", "lat": 30.6280, "lng": -96.3344, "radius": 35000},
+    "tyler": {"name": "Tyler", "lat": 32.3513, "lng": -95.3011, "radius": 35000},
+    "beaumont": {"name": "Beaumont", "lat": 30.0802, "lng": -94.1266, "radius": 35000},
+    "midland": {"name": "Midland", "lat": 31.9973, "lng": -102.0779, "radius": 40000},
+    "abilene": {"name": "Abilene", "lat": 32.4487, "lng": -99.7331, "radius": 35000},
 }
 
 # Industry → MSP-readiness boost (compliance/data-heavy verticals convert best).
