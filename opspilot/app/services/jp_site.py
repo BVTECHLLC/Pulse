@@ -2057,15 +2057,21 @@ def _protected_slugs() -> set:
 
 
 def ensure_feature_published(db: Session) -> dict:
-    """Self-heal: the pinned feature article must exist - republish it if not."""
-    from . import feature_articles
+    """Self-heal: keep the homepage 'This Week in Cybersecurity' feature CURRENT.
+    v1.173: the feature now regenerates every ISO week from the live CISA KEV feed
+    (weekly_cyber) instead of re-pinning one static October report, so the homepage
+    can never show a month-old 'special report' again."""
     cfg = get_config(db, "bvtech")
     if not cfg["configured"]:
         return {"ok": False, "error": "not connected"}
-    if _fetch_file(cfg, f"blog/{feature_articles.PHP2SHELL_SLUG}.html"):
-        return {"ok": True, "present": True}
-    res = feature_articles.publish_php2shell(db)
-    return {"ok": bool(res.get("ok")), "republished": True, "error": res.get("error")}
+    from . import weekly_cyber
+    return weekly_cyber.ensure_weekly_feature(db)
+
+
+# Never feature a pinned report older than this (days). The weekly regen keeps it
+# fresh; if it ever falls behind, the homepage falls back to the latest live KEV
+# briefing rather than a stale 'special report'. (See weekly_cyber.PIN_MAX_AGE_DAYS.)
+FEATURE_PIN_MAX_AGE_DAYS = 10
 
 
 def featured_pin(db: Session | None, today=None) -> dict | None:
@@ -2080,6 +2086,13 @@ def featured_pin(db: Session | None, today=None) -> dict | None:
     today = today or biz_now().date()
     if not pin.get("url") or (pin.get("until") and today.isoformat() > pin["until"]):
         return None
+    # Freshness guard: a stale pin is never featured (self-heal → latest briefing).
+    try:
+        from datetime import date as _date
+        if (today - _date.fromisoformat(pin["date"])).days > FEATURE_PIN_MAX_AGE_DAYS:
+            return None
+    except Exception:  # noqa: BLE001
+        pass
     return pin
 
 

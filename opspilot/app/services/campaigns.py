@@ -30,16 +30,30 @@ _COMPANY_TOKENS = _re.compile(
     r"PROPERTIES|CONSTRUCTION|ENGINEERING|ARCHITECTURE|MANUFACTURING)\b", _re.I)
 
 
+# Honorifics: a lead whose "name" starts with a title ("Dr. Lee", "Mr. Smith")
+# must NOT be greeted "Hi Dr.," — address them formally as "Dr. Lee" instead.
+_HONORIFICS = {"dr", "mr", "mrs", "ms", "mx", "prof", "rev", "fr",
+               "sir", "dame", "hon", "capt", "col", "sgt", "lt", "atty"}
+
+
 def _greeting_first(c: CrmContact) -> str:
     """First name for a greeting, or '' (→ 'there') when the name is really a
-    company. Keeps cold-open greetings human instead of 'Hi Law,'."""
+    company. Keeps cold-open greetings human instead of 'Hi Law,' or 'Hi Dr.,'."""
     n = (c.name or "").strip()
     if not n:
         return ""
     if (c.company and n.lower() == (c.company or "").strip().lower()) \
             or len(n.split()) > 3 or _COMPANY_TOKENS.search(n):
         return ""
-    return n.split(" ")[0]
+    parts = n.split()
+    # Leading honorific -> address formally with the surname ("Dr. Lee"), never
+    # the bare title. A title with no following name falls back to "there".
+    if parts[0].rstrip(".").lower() in _HONORIFICS:
+        if len(parts) >= 2:
+            title = parts[0] if parts[0].endswith(".") else parts[0] + "."
+            return f"{title} {parts[-1]}"
+        return ""
+    return parts[0]
 
 
 def personalize(template: str, c: CrmContact) -> str:

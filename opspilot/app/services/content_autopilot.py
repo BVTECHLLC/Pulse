@@ -1174,6 +1174,14 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
             kev = jp_site.update_kev_ticker(db, now)
         except Exception:  # noqa: BLE001
             db.rollback()
+        # v1.173: keep the homepage "This Week in Cybersecurity" feature on the
+        # CURRENT week's biggest exploited vuln (idempotent per ISO week, so this
+        # does real work only once a week). No more "October in December".
+        try:
+            from . import weekly_cyber
+            weekly_cyber.ensure_weekly_feature(db, now)
+        except Exception:  # noqa: BLE001
+            db.rollback()
     # v1.33 daily receipt: on the scheduled (non-force) run, drop ONE summary
     # notification with the day's shipped URLs — hands-free means the operator
     # never has to check; the proof comes to them. Failures already notify

@@ -6878,6 +6878,11 @@ def main():
             assert _camp86.personalize("Hi {first},", _co86) == "Hi there,", "company name must greet 'there'"
             assert _camp86.personalize("Hi {first},", _pr86) == "Hi Maria,", "person keeps first name"
             assert _camp86.personalize("about {company}", _co86) == "about Law Office of Jackson F Gorski"
+            # v1.173: a title-led name is addressed formally, never "Hi Dr.,"
+            _dr173 = type("C", (), {"name": "Dr. Lee", "company": "Lone Star Dental"})()
+            assert _camp86.personalize("Hi {first},", _dr173) == "Hi Dr. Lee,", "honorific keeps surname"
+            _mr173 = type("C", (), {"name": "Mr. John Okafor", "company": ""})()
+            assert _camp86.personalize("Hi {first},", _mr173) == "Hi Mr. Okafor,", "title + surname"
             _ourids56 = [_lead_a.id, _lead_b.id, _lead_x.id]
             assert _edb6.query(_CA56).filter(
                 _CA56.contact_id.in_(_ourids56)).count() == 0, \
@@ -8398,23 +8403,68 @@ def main():
     # (10) v1.101.2: the pinned feature is marked, protected and self-healing
     assert "<!-- pulse:feature -->" in _pg101
     assert _fa101.PHP2SHELL_SLUG in _j101._protected_slugs()
-    _rep = []
-    _o102 = (_j101.get_config, _j101._fetch_file, _fa101.publish_php2shell)
+    # v1.173: the homepage "This Week in Cybersecurity" feature now REGENERATES
+    # every ISO week from the live CISA KEV feed (weekly_cyber), instead of
+    # re-pinning one static October report. ensure_feature_published builds +
+    # publishes + pins this week's report and is idempotent per ISO week.
+    from app.services import weekly_cyber as _wc173, secure_config as _sc173
+    import app.services.ai as _ai173, datetime as _dt173
+    _store173, _pub173 = {}, []
+
+    class _Conn173:
+        def __init__(s, c): s.config = c
+
+    class _DB173:
+        def add(s, *a): pass
+        def commit(s): pass
+        def rollback(s): pass
+
+    _o173 = (_j101.get_config, _j101._KEV_FEED, _j101.publish,
+             _sc173.get_platform, _sc173.upsert_platform, _ai173.complete)
     try:
         _j101.get_config = lambda db, site="jp": {"configured": True, "style": "blog-file",
                                                   "file_dir": "blog"}
-        _j101._fetch_file = lambda cfg, p: None                     # article deleted
-        _fa101.publish_php2shell = lambda db: _rep.append(1) or {"ok": True}
-        assert _j101.ensure_feature_published(None)["republished"] and _rep == [1]
-        _j101._fetch_file = lambda cfg, p: "<html>"                 # present -> no-op
-        assert _j101.ensure_feature_published(None)["present"] and _rep == [1]
+        _today173 = _dt173.date.today().isoformat()
+        _j101._KEV_FEED = lambda: [
+            {"cveID": "CVE-2026-99999", "vendorProject": "Drupal", "product": "Core",
+             "vulnerabilityName": "Drupal Core RCE", "dateAdded": _today173,
+             "shortDescription": "Drupal Core contains a remote code execution flaw.",
+             "requiredAction": "Apply updates.", "dueDate": "",
+             "knownRansomwareCampaignUse": "Known"},
+            {"cveID": "CVE-2026-99998", "vendorProject": "Cisco", "product": "IOS XE",
+             "dateAdded": _today173, "shortDescription": "", "requiredAction": "",
+             "dueDate": "", "knownRansomwareCampaignUse": "Unknown"}]
+        _j101.publish = lambda db, post, site="bvtech": (
+            _pub173.append(post) or {"ok": True, "url": "/blog/" + post["slug"] + ".html",
+                                     "slug": post["slug"]})
+        _sc173.get_platform = lambda db, prov: (_Conn173(_store173[prov]) if prov in _store173 else None)
+        _sc173.upsert_platform = lambda db, prov, name, cat, cfg: (
+            _store173.__setitem__(prov, dict(cfg)) or _Conn173(_store173[prov]))
+        _ai173.complete = lambda *a, **k: ""        # force the deterministic body
+        _r173a = _j101.ensure_feature_published(_DB173())
+        assert _r173a.get("status") == "refreshed", _r173a
+        assert _pub173 and _pub173[0]["slug"].startswith("this-week-in-cybersecurity-"), _pub173
+        assert "This Week in Cybersecurity" in _pub173[0]["title"]
+        # body is grounded in the REAL feed data (no hallucinated CVE)
+        assert "CVE-2026-99999" in _pub173[0]["html"] and "Drupal Core" in _pub173[0]["html"]
+        _pin173 = _store173["bvtech_featured"]
+        assert _pin173["badge"] == "THIS WEEK IN CYBERSECURITY"
+        assert _pin173["url"] == "/blog/" + _pub173[0]["slug"] + ".html"
+        assert _pin173.get("iso_week")
+        # idempotent within the same ISO week -> no second publish
+        assert _j101.ensure_feature_published(_DB173()).get("status") == "current"
+        assert len(_pub173) == 1, _pub173
+        # featured_pin now serves the FRESH weekly report (not the Oct pin)
+        _fp173 = _j101.featured_pin(_DB173())
+        assert _fp173 and _fp173["url"] == _pin173["url"], _fp173
     finally:
-        _j101.get_config, _j101._fetch_file, _fa101.publish_php2shell = _o102
+        (_j101.get_config, _j101._KEV_FEED, _j101.publish,
+         _sc173.get_platform, _sc173.upsert_platform, _ai173.complete) = _o173
     _fb = _j101.build_intel_block(_j101.featured_pin(None, _d101(2026, 10, 23)), _eds,
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.172.0"
+    assert _gs101().APP_VERSION == "1.173.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -8865,7 +8915,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.172.0"
+    assert _gs101().APP_VERSION == "1.173.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -8901,7 +8951,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.172.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.173.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -8921,7 +8971,7 @@ def main():
     # Explore carries the festive papel-picado theme
     _xp3 = _PEa.body()
     assert "xp-papel" in _xp3 and "Happy Thanksgiving" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.172.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.173.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive papel-picado Explore OK")
 
@@ -9195,7 +9245,7 @@ def main():
           "+ LinkedIn URN/app checks + 1 post/site/day (ledger+repo, shared domain) + "
           "one-card-per-day preview + intel shielded + no stale briefings OK")
 
-    print("\n=== OpsPilot v1.172.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.173.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()
