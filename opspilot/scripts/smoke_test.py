@@ -3273,6 +3273,31 @@ def main():
                      json={"access_token": "fresh36", "person_urn": "urn:li:person:x36"}
                      ).status_code == 200
         assert _ap36.get_reauth(_s36, "linkedin") is None
+        # v1.178 ONE-PASTE CONNECT: pasting JUST an access token (no URN — which the
+        # operator has no way to look up) must auto-derive + store the author URN, so
+        # the paste is enough to go live. A token missing openid/profile must report a
+        # clear scope fix, NEVER a silent "connected but never posts". (derive mocked.)
+        _orig_derive178 = _ap36._derive_linkedin_urn
+        _s36.query(_IC27).filter(_IC27.provider == "pub_linkedin").delete(synchronize_session=False); _s36.commit()
+        def _fake_derive178(db, token):
+            from app.services import secure_config as _scd178
+            _scd178.upsert_platform(db, "pub_linkedin", "LinkedIn Publisher", "Marketing",
+                                    {"person_urn": "urn:li:person:DERIVED78"})
+            return "urn:li:person:DERIVED78"
+        _ap36._derive_linkedin_urn = _fake_derive178
+        _j178 = c.put("/api/publishers/linkedin", json={"access_token": "member-token-178"}).json()
+        assert _j178["configured"] is True and _j178["urn_detected"] is True, _j178
+        _s36.query(_IC27).filter(_IC27.provider == "pub_linkedin").delete(synchronize_session=False); _s36.commit()
+        _ap36._derive_linkedin_urn = lambda db, token: None
+        _j178b = c.put("/api/publishers/linkedin", json={"access_token": "narrow-token-178"}).json()
+        assert _j178b["configured"] is False and _j178b["urn_detected"] is False, _j178b
+        assert ("w_member_social" in (_j178b.get("note") or "")
+                or "scope" in (_j178b.get("note") or "").lower()), _j178b
+        _ap36._derive_linkedin_urn = _orig_derive178
+        _s36.query(_IC27).filter(_IC27.provider == "pub_linkedin").delete(synchronize_session=False); _s36.commit()
+        print("v1.178: LinkedIn one-paste connect — a pasted access token auto-derives + "
+              "stores the author URN (paste just the token to go live); a token missing "
+              "openid/profile returns a clear scope fix, never a silent connected-but-dead OK")
         # (e) A successful delivery also clears a lingering flag (belt+braces),
         #     and non-auth errors still use the normal retry path.
         _ap36.set_reauth(_s36, "linkedin", "lingering")
@@ -8597,7 +8622,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.177.0"
+    assert _gs101().APP_VERSION == "1.178.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9048,7 +9073,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.177.0"
+    assert _gs101().APP_VERSION == "1.178.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9084,7 +9109,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.177.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.178.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9104,7 +9129,7 @@ def main():
     # Explore carries the festive papel-picado theme
     _xp3 = _PEa.body()
     assert "xp-papel" in _xp3 and "Happy Thanksgiving" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.177.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.178.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive papel-picado Explore OK")
 
@@ -9378,7 +9403,7 @@ def main():
           "+ LinkedIn URN/app checks + 1 post/site/day (ledger+repo, shared domain) + "
           "one-card-per-day preview + intel shielded + no stale briefings OK")
 
-    print("\n=== OpsPilot v1.177.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.178.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()

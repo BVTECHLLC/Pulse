@@ -1524,10 +1524,10 @@
 
     <div class="card" style="margin-bottom:16px">
       <h3>💼 LinkedIn Auto-Publisher <span class="pill" id="set-li-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Post updates to LinkedIn from Pulse. Token &amp; person URN from your LinkedIn app.</p>
+      <p class="muted" style="margin:4px 0 10px">Paste a LinkedIn <b>access token</b> and you're live — your profile ID is detected automatically, and Pulse posts a BVTech SEO/GEO/AEO update once a day. No Connect redirect needed. Get a token at <b>LinkedIn Developer Portal → your app → Auth → OAuth 2.0 tools</b>, generated with the <b>openid</b>, <b>profile</b> and <b>w_member_social</b> scopes. Member tokens last ~60 days; when it lapses, just paste a fresh one here.</p>
       <div class="grid2">
-        <label>Access token<input id="set-li-token" type="password" placeholder="(unchanged)"></label>
-        <label>Person URN<input id="set-li-urn" placeholder="urn:li:person:xxxx or the id"></label>
+        <label>Access token<input id="set-li-token" type="password" placeholder="paste your LinkedIn access token"></label>
+        <label>Person URN <span class="muted" style="font-weight:normal">(auto-detected — leave blank)</span><input id="set-li-urn" placeholder="auto-detected from your token"></label>
       </div>
       <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveLinkedIn()">Save</button>
         <span class="muted" id="set-li-msg" style="font-size:12px"></span></div>
@@ -5633,11 +5633,15 @@ async function testMailboxCfg(){
   msg.textContent=r.ok?`Connected ✓ (${j.folders} folders in ${j.mailbox})`:(j.detail||'Test failed');
 }
 async function saveLinkedIn(){
-  const msg=document.getElementById('set-li-msg'); msg.textContent='saving…';
+  const msg=document.getElementById('set-li-msg'); msg.textContent='saving…'; msg.style.color='';
   const r=await put('/api/publishers/linkedin',{access_token:val('set-li-token'),person_urn:val('set-li-urn')});
   const j=await r.json().catch(()=>({}));
-  if(r.ok){msg.textContent='Saved ✓';setPill('set-li-pill',j.configured);document.getElementById('set-li-token').value='';}
-  else msg.textContent=j.detail||'Save failed';
+  if(r.ok){
+    setPill('set-li-pill',j.configured);
+    document.getElementById('set-li-token').value='';
+    if(j.configured){ msg.textContent='✓ Connected — your profile was detected; daily posting will resume.'; msg.style.color='var(--ok,#2ecc71)'; }
+    else { msg.textContent=j.note||'Saved, but not fully configured yet.'; msg.style.color='var(--warn,#f0b429)'; }
+  } else { msg.textContent=j.detail||j.note||'Save failed'; msg.style.color='var(--warn,#f0b429)'; }
 }
 async function postLinkedIn(){
   const msg=document.getElementById('set-li-msg'); msg.textContent='posting…';

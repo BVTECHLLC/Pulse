@@ -74,19 +74,39 @@ class LinkedInIn(BaseModel):
 def save_linkedin(body: LinkedInIn, request: Request, db: Session = Depends(get_db),
                   user: User = Depends(require_roles(Role.OWNER))):
     from ...services.env_credentials import clean_value
+    from ...services import autopost as _ap
     # v1.171: normalize pastes (quotes / trailing ' # comment' / placeholders)
     # so a sloppy paste can never be stored as a "configured" credential.
     payload = {k: clean_value(v) for k, v in body.model_dump().items() if v is not None}
     payload = {k: v for k, v in payload.items() if v is not None}
     conn = secure_config.upsert_platform(db, LINKEDIN, "LinkedIn Publisher", "Marketing", payload)
-    from ...services import autopost as _ap
     _ap.clear_reauth(db, LINKEDIN)   # fresh creds lift the delivery pause
+    cfg = conn.config or {}
+    # v1.178 ONE-PASTE CONNECT: a member token cannot post without the author URN,
+    # which the operator has no way to look up. Derive it from the token itself
+    # (LinkedIn userinfo) and store it — so pasting JUST the access token is enough
+    # to go live. This closes the #1 reason a "connected" LinkedIn never actually
+    # posted: no URN, so every post sat queued forever with no error.
+    token = secure_config.get_secret(cfg, "access_token")
+    urn = _ap._clean_urn(secure_config.get_secret(cfg, "person_urn") or cfg.get("person_urn"))
+    note = None
+    if token and not urn:
+        try:
+            _ap._derive_linkedin_urn(db, str(token))   # fetches + persists person_urn
+        except Exception:  # noqa: BLE001 — a dead/narrow token just leaves urn unset
+            pass
+        conn = secure_config.get_platform(db, LINKEDIN)            # re-read the persisted urn
+        cfg = (conn.config if conn else None) or {}
+        urn = _ap._clean_urn(secure_config.get_secret(cfg, "person_urn") or cfg.get("person_urn"))
+        if not urn:
+            note = ("Token saved, but LinkedIn didn't return your profile id — the token "
+                    "needs the 'openid' and 'profile' scopes (plus 'w_member_social' to "
+                    "post). Regenerate it with those three scopes and paste it again.")
     audit.record(db, action="publisher.configure", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="integration", target_id=str(conn.id),
                  ip=_ip(request), detail="linkedin credentials")
-    cfg = conn.config or {}
-    return {"ok": True, "configured": secure_config.configured(cfg, ("access_token", "person_urn")),
-            "fields": secure_config.public_view(cfg)}
+    return {"ok": True, "configured": bool(token and urn), "urn_detected": bool(urn),
+            "note": note, "fields": secure_config.public_view(cfg)}
 
 
 class LinkedInPostIn(BaseModel):
