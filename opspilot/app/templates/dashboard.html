@@ -1671,9 +1671,6 @@
         <button class="btn sm ghost" onclick="postGbp()">Post now</button>
         <span class="muted" id="set-gbp-msg" style="font-size:12px"></span></div>
     </div>
-
-
-    </div>
   </section>
 
   <section id="autopilot" class="hidden">
@@ -1718,11 +1715,12 @@
   <section id="outreach" class="hidden">
     <div class="card" style="margin-bottom:14px;border-left:3px solid #6c63ff">
       <h2 style="margin:0 0 4px">📣 Client Outreach Engine</h2>
-      <p class="muted" style="margin:0">Find local businesses and email them on autopilot — all from here. <b>Prospecting</b> fills your lead tank; the <b>Outreach Engine</b> emails them compliantly on a safe warm-up ramp. Enable it, send yourself a test, then watch the numbers.</p>
+      <p class="muted" style="margin:0 0 8px">Four campaigns run on autopilot from here, all sharing <b>one mailbox</b> and <b>one safe warm-up ramp</b> so you can scale without getting your domain flagged. Prospecting fills the lead tank; every email carries your physical address + a one-click unsubscribe. Enable it, send yourself a test, then watch the numbers.</p>
+      <div id="ob-campaigns" class="ac-grid" style="margin-top:4px"></div>
     </div>
     <div class="card" style="margin-bottom:16px">
       <h3>🚀 Outreach Engine <span class="pill" id="ob-pill">loading…</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Groq-written openers, a 3-touch sequence, one-click unsubscribe, and a <b>warm-up ramp</b> (~20/day to start) that protects your sending domain.</p>
+      <p class="muted" style="margin:4px 0 10px">Shared settings for all four campaigns above: Groq-written openers, finite touch sequences, one-click unsubscribe, and a <b>warm-up ramp</b> (~20/day to start, climbing to your target) that protects your sending domain. <b>Daily target</b> is the ceiling shared across every campaign — raise it only with more mailboxes.</p>
       <div id="ob-status" class="muted" style="font-size:12px;margin-bottom:10px">—</div>
       <div class="grid2">
         <label>From address<input id="ob-sender" placeholder="help@bvtech.org"></label>
@@ -1934,7 +1932,11 @@ function hpCopy(){if(navigator.clipboard)navigator.clipboard.writeText(_hpCredTe
 
 const _tabLoaded={};
 function tab(name){
-  document.querySelectorAll('.wrap section').forEach(s=>s.classList.add('hidden'));
+  // Hide EVERY tab pane by id, not just `.wrap section`: a stray close-tag in an
+  // earlier section can push later panes (e.g. #outreach) outside .wrap in the
+  // parsed DOM, and `.wrap section` then misses them — which is what made the
+  // Outreach panel follow you onto every other tab.
+  document.querySelectorAll('.wrap section, section[id]').forEach(s=>s.classList.add('hidden'));
   document.getElementById(name).classList.remove('hidden');
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.tab===name));
   // Lazy-load tabs that hit external services so we don't call them on every page load.
@@ -4585,6 +4587,19 @@ async function loadOutbound(){
   document.getElementById('ob-enabled').checked=!!c.enabled;
   const pill=document.getElementById('ob-pill'); pill.textContent=c.enabled?'LIVE':'off'; pill.style.background=c.enabled?'#1c7a4a':'';
   document.getElementById('ob-status').innerHTML='Transport: <b>'+(s.transport_ready?s.transport:'⚠ connect M365 mailbox')+'</b> · Leads w/ email: <b>'+(s.leads_with_email||0)+'</b> · Today: <b>'+(t.already_sent||0)+'</b>/<b>'+(t.cap||0)+'</b> sent · <b>'+(t.eligible||0)+'</b> eligible · ramp day '+(t.day_index||0);
+  // v1.174: the four campaigns sharing this engine (each can be paused).
+  window._obCampaigns = s.campaigns || [];
+  const cc=document.getElementById('ob-campaigns');
+  if(cc){ cc.innerHTML=(s.campaigns||[]).map(c=>
+    `<div class="ac-ch"><div class="flex" style="justify-content:space-between;align-items:center;gap:6px">
+      <b style="font-size:13px">${esc(c.label)}</b>
+      <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" ${c.enabled?'checked':''} onchange="toggleCampaign('${c.key}',this.checked)" style="width:auto"> live</label></div>
+      <div class="muted" style="font-size:11px;margin-top:4px;line-height:1.35">${esc(c.desc||'')}</div></div>`).join(''); }
+}
+async function toggleCampaign(key,on){
+  const all={}; (window._obCampaigns||[]).forEach(c=>all[c.key]=c.enabled); all[key]=on;
+  const r=await put('/api/campaigns/outbound/config',{campaigns:all});
+  if(r&&r.ok)loadOutbound();
 }
 async function saveOutbound(){
   const m=document.getElementById('ob-msg'); m.textContent='Saving…';

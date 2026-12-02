@@ -151,13 +151,25 @@ def outbound_status(db: Session = Depends(get_db),
                                   force=True, dry_run=True)
     total = db.query(CrmContact).filter(CrmContact.email.isnot(None)).count()
     dnc = db.query(CrmContact).filter(CrmContact.do_not_contact.is_(True)).count()
+    # v1.174: the engine now runs four campaigns on one shared warm-up cap.
+    from ...services.outbound_campaigns import CAMPAIGNS
+    toggles = cfg.get("campaigns") or {}
+    _desc = {"court_support": "Community/character support — faith & community orgs. No case details, opt-out on every email.",
+             "bvtech_acq": "The core pitch — IT, cybersecurity, cameras, VoIP, cabling, backup — to Texas businesses.",
+             "bvtech_tools": "Free tools, no signup — led by the PDF e-signer.",
+             "bvtech_academy": "Free self-paced cyber training for their team."}
+    campaigns = [{"key": k, "label": c.label, "audience": c.audience,
+                  "enabled": bool(toggles.get(k, True)),
+                  "desc": _desc.get(k, "")} for k, c in CAMPAIGNS.items()]
     return {"config": {**{k: cfg[k] for k in ("enabled", "target", "sender", "reply_to",
                                               "physical_address", "started_on",
                                               "test_sent_on")},
-                       "signature_html": cfg.get("signature_html") or ""},
+                       "signature_html": cfg.get("signature_html") or "",
+                       "campaigns": toggles},
             "env_mode": outbound_svc._env_mode(),
             "transport": transport, "transport_ready": send_fn is not None,
             "leads_with_email": total, "do_not_contact": dnc,
+            "campaigns": campaigns,
             "today": {"cap": plan.get("cap"), "day_index": plan.get("day_index"),
                       "already_sent": plan.get("already_sent_today"),
                       "eligible": plan.get("eligible"),
@@ -174,6 +186,9 @@ class OutboundConfigIn(BaseModel):
     # bvtech.org-hosted one with the gif). Stored in the vault; replaces the
     # built-in signature on every outbound email.
     signature_html: str | None = None
+    # v1.174: per-campaign on/off, e.g. {"court_support": false}. Any key absent
+    # defaults to ON. Lets the owner pause a single campaign from the portal.
+    campaigns: dict | None = None
 
 
 @router.put("/outbound/config")
@@ -184,7 +199,8 @@ def outbound_config(body: OutboundConfigIn, request: Request,
                                    reply_to=body.reply_to,
                                    physical_address=body.physical_address,
                                    target=body.target,
-                                   signature_html=body.signature_html)
+                                   signature_html=body.signature_html,
+                                   campaigns=body.campaigns)
     audit.record(db, action="outbound.config", actor_user_id=user.id,
                  actor_email=user.email, actor_role=user.role.value,
                  target_type="campaign", target_id="outbound", ip=_ip(request),
