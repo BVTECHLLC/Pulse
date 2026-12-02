@@ -4329,9 +4329,26 @@ def main():
         _subj52, _body52 = _ob52.render(0, _C52(), "BVTech <help@bvtech.org>", "BVTech LLC, San Antonio, TX 78205")
         assert "San Antonio, TX 78205" in _body52 and "STOP" in _body52, _body52
         assert _ob52.sequence_length() == 3, "finite multi-touch sequence (no infinite mailing)"
+        # v1.174: four campaigns share one mailbox + one warm-up cap.
+        from app.services import outbound_campaigns as _oc174
+        assert set(_oc174.CAMPAIGNS) == {"court_support", "bvtech_acq",
+                                         "bvtech_tools", "bvtech_academy"}
+        # COURT SUPPORT must carry NO case detail of any kind, only an opt-out.
+        _court174 = _ob52.render(0, _C52(), "BVTech <help@bvtech.org>",
+                                 "BVTech LLC, San Antonio, TX 78205",
+                                 campaign_key="court_support")[1].lower()
+        assert not any(w in _court174 for w in (
+            "lawsuit", "charge", "charged", "court", "trial", "case", "prosecut",
+            "crimin", "convict", "defendant", "jail", "prison", "indict", "felony")), \
+            "court-support email must contain NO case details"
+        assert ("stop" in _court174 or "unsubscribe" in _court174), "court email needs an opt-out"
+        assert "pdf" in _ob52.render(0, _C52(), "x", "y",
+                                     campaign_key="bvtech_tools")[1].lower(), "tools email leads with the PDF signer"
         print("v1.52.0: outbound engine — warm-up ramp (20→target), CAN-SPAM gate (physical "
               "address required, OFF by default), finite 3-touch sequence, suppression + "
               "daily-cap idempotency OK")
+        print("v1.174.0: four campaigns (court support / acquisition / free tools / academy) "
+              "share one mailbox + one warm-up cap; court email carries zero case details OK")
 
         # ==== v1.53.0: pipeline never spends Claude credit (FREE_LLM_ONLY) ====
         import app.services.ai as _ai53
@@ -8464,7 +8481,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.173.0"
+    assert _gs101().APP_VERSION == "1.174.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -8915,7 +8932,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.173.0"
+    assert _gs101().APP_VERSION == "1.174.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -8951,7 +8968,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.173.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.174.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -8971,7 +8988,7 @@ def main():
     # Explore carries the festive papel-picado theme
     _xp3 = _PEa.body()
     assert "xp-papel" in _xp3 and "Happy Thanksgiving" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.173.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.174.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive papel-picado Explore OK")
 
@@ -9245,7 +9262,7 @@ def main():
           "+ LinkedIn URN/app checks + 1 post/site/day (ledger+repo, shared domain) + "
           "one-card-per-day preview + intel shielded + no stale briefings OK")
 
-    print("\n=== OpsPilot v1.173.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.174.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()

@@ -132,7 +132,7 @@ def get_config(db: Session) -> dict:
     raw = dict((conn.config if conn else None) or {})
     return {
         "enabled": bool(raw.get("enabled", False)),   # OFF until explicitly armed
-        "target": int(raw.get("target", 200)),        # daily ceiling the warm-up ramp climbs to (M365-safe)
+        "target": int(raw.get("target", 500)),        # daily ceiling the ramp climbs to (shared by all campaigns; M365-safe with the gentle ramp + MX validation; raise via PULSE_OUTBOUND_TARGET only with more mailboxes)
         "sender": raw.get("sender") or "",            # From: address
         "reply_to": raw.get("reply_to") or raw.get("sender") or "",
         "physical_address": raw.get("physical_address") or "",  # CAN-SPAM: required
@@ -147,6 +147,10 @@ def get_config(db: Session) -> dict:
         # with the gif) — full HTML, stored in the vault so it survives every
         # rebuild. When set it replaces the built-in CSS-tile signature.
         "signature_html": raw.get("signature_html") or "",
+        # v1.174: per-campaign on/off toggles ({court_support: true, ...}); any
+        # key absent defaults to ON. The warm-up cap is shared across all of them.
+        "campaigns": raw.get("campaigns") or {},
+        "faith_cycle": int(raw.get("faith_cycle") or 0),  # court-audience scrape rotation
     }
 
 
@@ -160,22 +164,30 @@ def save_config(db: Session, **fields) -> dict:
 # --------------------------------------------------------------------------- #
 # Sequence-position tracking — derived from the CRM timeline (no new schema).
 # --------------------------------------------------------------------------- #
-def _sends(db: Session, contact_id: int) -> list[CrmActivity]:
+def _sends(db: Session, contact_id: int, campaign_key: str = CAMPAIGN) -> list[CrmActivity]:
     rows = (db.query(CrmActivity)
             .filter(CrmActivity.contact_id == contact_id,
                     CrmActivity.type == "email",
                     CrmActivity.direction == "outbound")
             .order_by(CrmActivity.created_at.asc()).all())
-    return [r for r in rows if (r.meta or {}).get("campaign") == CAMPAIGN]
+    return [r for r in rows if (r.meta or {}).get("campaign") == campaign_key]
 
 
-def _position(db: Session, contact_id: int) -> int:
-    """How many sequence touches this contact has already received (0..N)."""
-    return len(_sends(db, contact_id))
+def _position(db: Session, contact_id: int, campaign_key: str = CAMPAIGN) -> int:
+    """How many sequence touches this contact has had IN THIS campaign (0..N)."""
+    return len(_sends(db, contact_id, campaign_key))
 
 
-def _last_send_at(db: Session, contact_id: int) -> datetime | None:
-    s = _sends(db, contact_id)
+def _any_outbound_count(db: Session, contact_id: int) -> int:
+    """Total outbound emails to this contact across ALL campaigns (global dedup)."""
+    return (db.query(CrmActivity)
+            .filter(CrmActivity.contact_id == contact_id,
+                    CrmActivity.type == "email",
+                    CrmActivity.direction == "outbound").count())
+
+
+def _last_send_at(db: Session, contact_id: int, campaign_key: str = CAMPAIGN) -> datetime | None:
+    s = _sends(db, contact_id, campaign_key)
     if not s:
         return None
     dt = s[-1].created_at
@@ -183,12 +195,12 @@ def _last_send_at(db: Session, contact_id: int) -> datetime | None:
 
 
 def _due(contact: CrmContact, position: int, last_at: datetime | None,
-         now: datetime, gap_days: int) -> bool:
+         now: datetime, gap_days: int, seq_len: int | None = None) -> bool:
     if not contact.email or contact.do_not_contact:
         return False
     if (contact.status or "").lower() in SUPPRESSED_STATUS:
         return False
-    if position >= len(_SEQUENCE):
+    if position >= (seq_len if seq_len is not None else len(_SEQUENCE)):
         return False
     if position == 0:
         return True
@@ -197,9 +209,40 @@ def _due(contact: CrmContact, position: int, last_at: datetime | None,
     return (now - last_at) >= timedelta(days=gap_days)
 
 
+def _assigned_campaign(db: Session, contact: CrmContact) -> str:
+    """Which campaign currently owns a contact.
+
+    * An explicit ``campaign:<key>`` tag always wins.
+    * Faith / community leads -> ``court_support``.
+    * Every other (business) lead flows through a WATERFALL: it stays on
+      ``bvtech_acq`` until that sequence is finished, then rolls into
+      ``bvtech_tools``, then ``bvtech_academy``. So a business gets different
+      value over time, spaced out, and is never hit by two pitches at once.
+      (A reply / conversion flips its status into SUPPRESSED_STATUS, which stops
+      every campaign for it — see ``_due``.)
+    """
+    from .outbound_campaigns import CAMPAIGNS, BUSINESS_CAMPAIGN_KEYS, FAITH_TAG_SET
+    tags = {str(t).lower() for t in (contact.tags or [])}
+    for key in CAMPAIGNS:
+        if f"campaign:{key}" in tags:
+            return key
+    if tags & FAITH_TAG_SET:
+        return "court_support"
+    for key in BUSINESS_CAMPAIGN_KEYS:
+        if _position(db, contact.id, key) < len(CAMPAIGNS[key].sequence):
+            return key
+    return BUSINESS_CAMPAIGN_KEYS[-1]
+
+
 def select_due(db: Session, now: datetime, *, gap_days: int = GAP_DAYS,
-               limit: int | None = None) -> list[tuple[CrmContact, int]]:
-    """Best-first list of (contact, next_step_index) eligible to send TODAY."""
+               limit: int | None = None,
+               campaign_key: str = CAMPAIGN) -> list[tuple[CrmContact, int]]:
+    """Best-first (contact, next_step_index) eligible to send TODAY for a
+    campaign. A contact only appears for the ONE campaign that currently owns it
+    (``_assigned_campaign``), so campaigns never double-send the same person."""
+    from .outbound_campaigns import CAMPAIGNS
+    seq_len = (len(CAMPAIGNS[campaign_key].sequence)
+               if campaign_key in CAMPAIGNS else len(_SEQUENCE))
     q = db.query(CrmContact).filter(CrmContact.email.isnot(None),
                                     CrmContact.do_not_contact.is_(False))
     # best leads first: highest MSP-readiness score, then oldest untouched
@@ -208,8 +251,10 @@ def select_due(db: Session, now: datetime, *, gap_days: int = GAP_DAYS,
                    CrmContact.created_at.asc())
     out: list[tuple[CrmContact, int]] = []
     for c in q.all():
-        pos = _position(db, c.id)
-        if _due(c, pos, _last_send_at(db, c.id), now, gap_days):
+        if _assigned_campaign(db, c) != campaign_key:
+            continue
+        pos = _position(db, c.id, campaign_key)
+        if _due(c, pos, _last_send_at(db, c.id, campaign_key), now, gap_days, seq_len):
             out.append((c, pos))
             if limit is not None and len(out) >= limit:
                 break
@@ -237,11 +282,14 @@ def compliant_footer(sender: str, physical_address: str,
 
 def render(step_index: int, contact: CrmContact, sender: str,
            physical_address: str, *, opener: str = "",
-           value_para: str | None = None) -> tuple[str, str]:
+           value_para: str | None = None,
+           campaign_key: str = CAMPAIGN) -> tuple[str, str]:
     """v1.59: touch 1 takes an optional personalized opening line; touch 2
     takes an optional personalized value paragraph (the domain snapshot) —
     both collapse cleanly to the evergreen defaults when absent."""
-    step = _SEQUENCE[step_index]
+    from .outbound_campaigns import CAMPAIGNS
+    seq = CAMPAIGNS[campaign_key].sequence if campaign_key in CAMPAIGNS else _SEQUENCE
+    step = seq[step_index]
     subject = campaigns.personalize(step["subject"], contact)
     body = step["body"]
     op = (opener or "").strip()
@@ -260,11 +308,15 @@ def _today(now: datetime) -> str:
 
 
 def run_daily(db: Session, send_fn, now: datetime | None = None, *,
-              force: bool = False, dry_run: bool = False) -> dict:
-    """Send today's outbound batch (one sequence step per eligible lead), capped
-    by the warm-up ramp. Idempotent by daily-count; safe to tick repeatedly.
+              force: bool = False, dry_run: bool = False,
+              campaign_key: str = CAMPAIGN, budget: int | None = None) -> dict:
+    """Send one campaign's batch today (one sequence step per eligible lead),
+    capped by the GLOBAL warm-up ramp and, when given, a per-campaign ``budget``
+    (its slice of the day's cap). Idempotent by daily-count; safe to re-tick.
 
     send_fn(to, subject, body) -> None. Pass dry_run=True to plan without sending.
+    The global daily counter is shared across campaigns so the mailbox is never
+    driven past the ramp (what keeps M365 from flagging/banning the sender).
     """
     now = now or datetime.now(timezone.utc)
     cfg = get_config(db)
@@ -287,8 +339,10 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
     cap = warmup_cap(day_index, cfg["target"])
     already = int((cfg["last"] or {}).get(_today(now), 0))
     remaining = max(0, cap - already)
+    if budget is not None:
+        remaining = min(remaining, max(0, int(budget)))
 
-    due = select_due(db, now, limit=remaining)
+    due = select_due(db, now, limit=remaining, campaign_key=campaign_key)
     sent, failed, errors, plan = 0, 0, [], []
     for contact, step in due:
         # v1.59 personalization — REAL sends only (dry-run previews must stay
@@ -296,14 +350,14 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
         opener, value = "", None
         if not dry_run:
             if step == 0:
-                opener = _opener_for(contact)
-            elif step == 1 and contact.website:
+                opener = _opener_for(contact, campaign_key)
+            elif step == 1 and contact.website and campaign_key == CAMPAIGN:
                 try:
                     value = _domain_snapshot(contact.website)
                 except Exception:  # noqa: BLE001
                     value = None
         subject, body = render(step, contact, cfg["sender"], cfg["physical_address"],
-                               opener=opener, value_para=value)
+                               opener=opener, value_para=value, campaign_key=campaign_key)
         plan.append({"contact_id": contact.id, "email": contact.email,
                      "step": step, "subject": subject})
         if dry_run:
@@ -319,7 +373,7 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
             crm.log_activity(db, contact, "note", subject="(not sent — unsubscribed)",
                              body="recipient is on the unsubscribe list",
                              direction="outbound",
-                             meta={"campaign": CAMPAIGN, "kind": "suppressed",
+                             meta={"campaign": campaign_key, "kind": "suppressed",
                                    "why": "unsubscribed"}, commit=False)
             continue
         # v1.87 DELIVERABILITY GUARD: never email a dead domain — it just bounces
@@ -336,7 +390,7 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
             # as a send in the scorecard/CRM timeline.
             crm.log_activity(db, contact, "note", subject="(not sent — undeliverable)",
                              body=f"skipped: {why}", direction="outbound",
-                             meta={"campaign": CAMPAIGN, "kind": "suppressed", "why": why},
+                             meta={"campaign": campaign_key, "kind": "suppressed", "why": why},
                              commit=False)
             _hubspot_flag(db, contact.email, f"Pulse: undeliverable ({why}) — suppressed.")
             failed += 1
@@ -351,7 +405,7 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
         sent += 1
         crm.log_activity(db, contact, "email", subject=subject, body=body[:1000],
                          direction="outbound",
-                         meta={"campaign": CAMPAIGN, "step": step}, commit=False)
+                         meta={"campaign": campaign_key, "step": step}, commit=False)
         if (contact.status or "new").lower() in ("new", "lead", "prospect"):
             contact.status = "contacted"
 
@@ -365,10 +419,59 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
             save_config(db, started_on=started, last=last)
         db.commit()
 
-    return {"ran": True, "dry_run": dry_run, "day_index": day_index,
-            "cap": cap, "already_sent_today": already, "remaining": remaining,
-            "eligible": len(due), "sent": sent, "failed": failed,
-            "plan": plan[:50], "errors": errors[:10]}
+    return {"ran": True, "campaign": campaign_key, "dry_run": dry_run,
+            "day_index": day_index, "cap": cap, "already_sent_today": already,
+            "remaining": remaining, "eligible": len(due), "sent": sent,
+            "failed": failed, "plan": plan[:50], "errors": errors[:10]}
+
+
+def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
+                      force: bool = False, dry_run: bool = False) -> dict:
+    """Run every enabled campaign under ONE shared global warm-up cap.
+
+    The day's cap is split across campaigns by weight (court support and client
+    acquisition weighted highest), highest-priority first; each campaign's slice
+    is additionally bounded by the global remaining, so the mailbox is never
+    driven past the ramp no matter how many campaigns are live. Returns an
+    aggregate ``sent`` so the heartbeat's existing receipt still works.
+    """
+    from .outbound_campaigns import CAMPAIGNS
+    now = now or datetime.now(timezone.utc)
+    cfg = get_config(db)
+    if not force and not cfg["enabled"]:
+        return {"ran": False, "reason": "disabled", "sent": 0}
+    if not cfg["sender"] or not cfg["physical_address"]:
+        return {"ran": False, "reason": "not_configured", "sent": 0,
+                "detail": "set sender + physical_address (CAN-SPAM) before enabling"}
+    started = cfg["started_on"] or _today(now)
+    try:
+        d0 = datetime.fromisoformat(started).date()
+    except ValueError:
+        d0 = now.date()
+    cap = warmup_cap((now.date() - d0).days, cfg["target"])
+    # which campaigns are live — default all on; the portal/env can disable any
+    # via config {"campaigns": {"<key>": false}}.
+    toggles = dict(cfg.get("campaigns") or {})
+    order = ["court_support", "bvtech_acq", "bvtech_tools", "bvtech_academy"]
+    active = [k for k in order if k in CAMPAIGNS and toggles.get(k, True)]
+    total_w = sum(CAMPAIGNS[k].weight for k in active) or 1
+    agg = {"ran": True, "sent": 0, "failed": 0, "per_campaign": {},
+           "cap": cap, "day_index": (now.date() - d0).days}
+    for k in active:
+        already = int((get_config(db)["last"] or {}).get(_today(now), 0))
+        if already >= cap:
+            break
+        # this campaign's slice of the day's cap, bounded by what's left
+        share = max(1, round(cap * CAMPAIGNS[k].weight / total_w))
+        budget = min(share, cap - already)
+        res = run_daily(db, send_fn, now, force=force, dry_run=dry_run,
+                        campaign_key=k, budget=budget)
+        agg["per_campaign"][k] = {"sent": res.get("sent", 0),
+                                  "failed": res.get("failed", 0),
+                                  "eligible": res.get("eligible", 0)}
+        agg["sent"] += res.get("sent", 0)
+        agg["failed"] += res.get("failed", 0)
+    return agg
 
 
 # --------------------------------------------------------------------------- #
@@ -762,13 +865,18 @@ def tick(db: Session, now: datetime | None = None) -> dict:
         day_index = 0
     if already >= warmup_cap(day_index, cfg["target"]):
         return {"ran": False, "reason": "daily_cap_reached", "sent_today": already}
-    out = run_daily(db, send_fn, now)
+    # v1.174: run ALL enabled campaigns (court support, client acquisition, free
+    # tools, academy) under the one shared warm-up cap.
+    out = run_all_campaigns(db, send_fn, now)
     out["transport"] = transport
     if out.get("sent") or out.get("failed"):
+        _per = ", ".join(f"{k}:{v['sent']}" for k, v in (out.get("per_campaign") or {}).items()
+                         if v.get("sent"))
         _notify(db, "info" if not out.get("failed") else "warning",
                 f"📬 Outbound: {out.get('sent', 0)} cold touch(es) sent today "
                 f"(cap {out.get('cap')}, ramp day {out.get('day_index')}, "
-                f"{out.get('failed', 0)} failed) via {transport}.")
+                f"{out.get('failed', 0)} failed){(' — ' + _per) if _per else ''} "
+                f"via {transport}.")
     return out
 
 
@@ -984,6 +1092,28 @@ def _ensure_leads(db: Session, cfg: dict, now: datetime) -> dict:
             if _untouched_pool(db) >= cap * POOL_LOW_FACTOR:
                 break
         save_config(db, prospect_cycle=cycle)
+    # v1.174 COURT-SUPPORT AUDIENCE: when that campaign is on, scrape a couple of
+    # faith/community combos a day (churches, charities, community centers) so it
+    # always has fresh organizations to reach. prospecting.run tags each lead with
+    # the query string, which routes it to the court_support campaign.
+    if (cfg.get("campaigns") or {}).get("court_support", True):
+        try:
+            from . import prospecting
+            from .outbound_campaigns import FAITH_QUERIES
+            fclient = _PLACES_FACTORY(key) if key else _OVERPASS_FACTORY()
+            fcombos = [(m, q) for m in prospecting.MARKETS for q in FAITH_QUERIES]
+            fcycle = int(cfg.get("faith_cycle") or 0)
+            for _ in range(2):            # MAX_FAITH_COMBOS/day — bounded, deduped
+                fm, fq = fcombos[fcycle % len(fcombos)]
+                fcycle += 1
+                try:
+                    prospecting.run(db, fclient, fm, fq, max_results=PROSPECT_BATCH)
+                except Exception as _fe:  # noqa: BLE001
+                    _notify(db, "warning",
+                            f"🙏 Court-support scrape hiccup ({fm}/{fq}): {str(_fe)[:150]}")
+            save_config(db, faith_cycle=fcycle)
+        except Exception:  # noqa: BLE001
+            db.rollback()
     enriched = {"checked": 0, "emails_found": 0}
     try:
         enriched = enrich_emails(db)
@@ -1162,14 +1292,26 @@ _OPENER_SYSTEM = (
     "text only, no surrounding quotes. Never mention El Campo.")
 
 
-def _opener_for(contact: CrmContact) -> str:
-    """LLM-personalized first line; '' (evergreen intro) on any doubt."""
+def _opener_for(contact: CrmContact, campaign_key: str = CAMPAIGN) -> str:
+    """ONE researched opening line in Jordan's voice for this campaign; '' (the
+    evergreen intro) on any doubt. The court_support opener is built from facts
+    that carry NO legal references of any kind."""
     try:
         from . import ai
-        vertical = (contact.tags or ["local business"])[0]
-        facts = (f"Business: {contact.company or contact.name}; type: {vertical}; "
-                 f"metro: {contact.market or 'Texas'}; {contact.notes or 'no other facts'}")
-        line = (ai.complete(_OPENER_SYSTEM, facts, smart=False, max_tokens=70)
+        from .outbound_campaigns import CAMPAIGNS
+        camp = CAMPAIGNS.get(campaign_key)
+        system = camp.opener_system if camp else _OPENER_SYSTEM
+        if not system:
+            return ""
+        org = contact.company or contact.name
+        if camp and camp.audience == "faith_community":
+            facts = (f"Organization: {org}; community/area: {contact.market or 'Texas'}. "
+                     "Honor the community they serve. No legal references of any kind.")
+        else:
+            vertical = (contact.tags or ["local business"])[0]
+            facts = (f"Business: {org}; type: {vertical}; metro: "
+                     f"{contact.market or 'Texas'}; {contact.notes or 'no other facts'}")
+        line = (ai.complete(system, facts, smart=False, max_tokens=70)
                 or "").strip().strip('"').strip()
         if (15 <= len(line) <= 170 and "\n" not in line
                 and "http" not in line.lower() and "el campo" not in line.lower()

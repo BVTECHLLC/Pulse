@@ -158,6 +158,13 @@ OSM_SELECTORS: dict[str, list[str]] = {
     "physical therapy": ['["healthcare"="physiotherapist"]'],
     "title company": ['["office"="company"]', '["office"="notary"]'],
     "credit union": ['["amenity"="bank"]'],
+    # Faith & community audience (outbound court_support campaign) — NOT a
+    # business vertical, so these are left out of INDUSTRIES; the outbound engine
+    # scrapes them by query and tags the lead with the query string.
+    "church": ['["amenity"="place_of_worship"]'],
+    "charity or nonprofit": ['["office"="charity"]', '["office"="association"]',
+                             '["office"="ngo"]'],
+    "community center": ['["amenity"="community_centre"]', '["amenity"="social_facility"]'],
 }
 _OSM_DEFAULT_SELECTORS = ['["office"="company"]']
 
