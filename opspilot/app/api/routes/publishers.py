@@ -68,6 +68,22 @@ class LinkedInIn(BaseModel):
     person_urn: str | None = None
     li_client_id: str | None = None       # LinkedIn app — enables one-click Connect
     li_client_secret: str | None = None
+    org_urn: str | None = None            # set -> post to this company PAGE; "" -> back to personal
+
+
+def _normalize_org(v) -> str | None:
+    """Turn whatever the operator pastes for a company page into a clean org URN:
+    a full 'urn:li:organization:123', a bare numeric id, or an admin URL like
+    .../company/123/admin. Returns None when there's no usable org id."""
+    import re as _re
+    s = str(v or "").strip()
+    if not s:
+        return None
+    m = (_re.search(r"urn:li:organization:(\d+)", s)
+         or _re.search(r"/company/(\d+)", s)
+         or _re.search(r"\borganization[:/](\d+)", s)
+         or (_re.fullmatch(r"\d{3,}", s) and _re.match(r"(\d+)", s)))
+    return f"urn:li:organization:{m.group(1)}" if m else None
 
 
 @router.put("/linkedin")
@@ -77,8 +93,26 @@ def save_linkedin(body: LinkedInIn, request: Request, db: Session = Depends(get_
     from ...services import autopost as _ap
     # v1.171: normalize pastes (quotes / trailing ' # comment' / placeholders)
     # so a sloppy paste can never be stored as a "configured" credential.
-    payload = {k: clean_value(v) for k, v in body.model_dump().items() if v is not None}
+    data = body.model_dump()
+    org_in = data.pop("org_urn", None)   # company-page target, handled specially below
+    payload = {k: clean_value(v) for k, v in data.items() if v is not None}
     payload = {k: v for k, v in payload.items() if v is not None}
+    # v1.179 COMPANY PAGE: a value sets the org to post to (normalized to an org
+    # URN); an explicit empty string switches back to the personal profile. An
+    # unparseable value is reported, never silently clearing an existing page.
+    org_note = None
+    if org_in is not None:
+        s = str(org_in).strip()
+        if not s:
+            payload["org_urn"] = ""
+        else:
+            norm = _normalize_org(s)
+            if norm:
+                payload["org_urn"] = norm
+            else:
+                org_note = ("Couldn't read a company-page id from that — paste the numeric id "
+                            "from your page's admin URL (linkedin.com/company/<id>/admin) or "
+                            "the full urn:li:organization:<id>.")
     conn = secure_config.upsert_platform(db, LINKEDIN, "LinkedIn Publisher", "Marketing", payload)
     _ap.clear_reauth(db, LINKEDIN)   # fresh creds lift the delivery pause
     cfg = conn.config or {}
@@ -89,7 +123,7 @@ def save_linkedin(body: LinkedInIn, request: Request, db: Session = Depends(get_
     # posted: no URN, so every post sat queued forever with no error.
     token = secure_config.get_secret(cfg, "access_token")
     urn = _ap._clean_urn(secure_config.get_secret(cfg, "person_urn") or cfg.get("person_urn"))
-    note = None
+    note = org_note
     if token and not urn:
         try:
             _ap._derive_linkedin_urn(db, str(token))   # fetches + persists person_urn
@@ -98,15 +132,45 @@ def save_linkedin(body: LinkedInIn, request: Request, db: Session = Depends(get_
         conn = secure_config.get_platform(db, LINKEDIN)            # re-read the persisted urn
         cfg = (conn.config if conn else None) or {}
         urn = _ap._clean_urn(secure_config.get_secret(cfg, "person_urn") or cfg.get("person_urn"))
-        if not urn:
+        if not urn and not note:
             note = ("Token saved, but LinkedIn didn't return your profile id — the token "
                     "needs the 'openid' and 'profile' scopes (plus 'w_member_social' to "
                     "post). Regenerate it with those three scopes and paste it again.")
+    org = _ap._clean_urn(secure_config.get_secret(cfg, "org_urn") or cfg.get("org_urn"))
+    if org and not note:
+        note = ("Posting to your company page — make sure this token also has the "
+                "'w_organization_social' scope, or the daily post will be refused.")
     audit.record(db, action="publisher.configure", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="integration", target_id=str(conn.id),
                  ip=_ip(request), detail="linkedin credentials")
-    return {"ok": True, "configured": bool(token and urn), "urn_detected": bool(urn),
+    # "configured" = can post: a token plus an author (the company page OR your profile)
+    return {"ok": True, "configured": bool(token and (org or urn)),
+            "urn_detected": bool(urn), "org_urn": org,
+            "target": ("company page" if org else "personal profile"),
             "note": note, "fields": secure_config.public_view(cfg)}
+
+
+@router.post("/linkedin/detect-orgs")
+def detect_linkedin_orgs(db: Session = Depends(get_db),
+                         user: User = Depends(require_roles(Role.OWNER))):
+    """List the LinkedIn company pages this member administers, so the operator can
+    pick one to post to. Best-effort: needs the token's r_organization_admin scope."""
+    from ...services import autopost as _ap, oauth as _oauth
+    conn = secure_config.get_platform(db, LINKEDIN)
+    cfg = (conn.config if conn else None) or {}
+    try:
+        token = _oauth.get_valid_token(db, "linkedin")
+    except Exception:  # noqa: BLE001
+        token = None
+    token = token or secure_config.get_secret(cfg, "access_token")
+    if not token:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            "Paste your LinkedIn access token and Save first, then detect pages.")
+    orgs = _ap.linkedin_admined_orgs(str(token))
+    return {"ok": True, "orgs": orgs,
+            "note": (None if orgs else
+                     "No pages detected — your token may lack the 'r_organization_admin' scope, "
+                     "or you're not an admin of a page. You can paste the page's numeric id instead.")}
 
 
 class LinkedInPostIn(BaseModel):

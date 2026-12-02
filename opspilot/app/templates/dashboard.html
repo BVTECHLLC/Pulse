@@ -1531,6 +1531,15 @@
       </div>
       <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveLinkedIn()">Save</button>
         <span class="muted" id="set-li-msg" style="font-size:12px"></span></div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#232c52)">
+        <label style="display:block;font-weight:600">🏢 Post to a company page <span class="muted" style="font-weight:normal">(instead of your personal profile)</span></label>
+        <p class="muted" style="margin:4px 0 8px">To post as <b>BVTech LLC</b>, your token also needs the <b>w_organization_social</b> scope and you must be a page admin. Click <b>Detect my pages</b>, or paste the numeric id from your page's admin URL (<code>linkedin.com/company/&lt;id&gt;/admin</code>). Leave blank to keep posting to your profile.</p>
+        <div class="flex" style="gap:6px"><input id="set-li-org" placeholder="company page id / urn:li:organization:… (blank = personal)" style="flex:1">
+          <button class="btn sm ghost" onclick="detectOrgs()">Detect my pages</button>
+          <button class="btn sm" onclick="saveLinkedIn()">Save</button></div>
+        <div id="set-li-orgs" style="margin-top:6px"></div>
+        <span class="muted" id="set-li-target" style="font-size:12px"></span>
+      </div>
       <div style="margin-top:10px">
         <textarea id="set-li-text" placeholder="Write a post to publish now…" rows="3" style="width:100%"></textarea>
         <div class="flex" style="margin-top:6px"><input id="set-li-link" placeholder="optional article URL" style="flex:1">
@@ -5634,15 +5643,29 @@ async function testMailboxCfg(){
 }
 async function saveLinkedIn(){
   const msg=document.getElementById('set-li-msg'); msg.textContent='saving…'; msg.style.color='';
-  const r=await put('/api/publishers/linkedin',{access_token:val('set-li-token'),person_urn:val('set-li-urn')});
+  const body={access_token:val('set-li-token'),person_urn:val('set-li-urn')};
+  const orgEl=document.getElementById('set-li-org'); if(orgEl) body.org_urn=orgEl.value.trim();
+  const r=await put('/api/publishers/linkedin',body);
   const j=await r.json().catch(()=>({}));
   if(r.ok){
     setPill('set-li-pill',j.configured);
     document.getElementById('set-li-token').value='';
-    if(j.configured){ msg.textContent='✓ Connected — your profile was detected; daily posting will resume.'; msg.style.color='var(--ok,#2ecc71)'; }
+    const tgt=document.getElementById('set-li-target'); if(tgt) tgt.textContent=j.configured?('Posting to: '+(j.target||'personal profile')):'';
+    if(j.configured){ msg.textContent='✓ Connected ('+(j.target||'personal profile')+') — daily posting will resume.'+(j.note?' '+j.note:''); msg.style.color='var(--ok,#2ecc71)'; }
     else { msg.textContent=j.note||'Saved, but not fully configured yet.'; msg.style.color='var(--warn,#f0b429)'; }
   } else { msg.textContent=j.detail||j.note||'Save failed'; msg.style.color='var(--warn,#f0b429)'; }
 }
+async function detectOrgs(){
+  const box=document.getElementById('set-li-orgs'); box.innerHTML='<span class="muted" style="font-size:12px">detecting your pages…</span>';
+  const r=await post('/api/publishers/linkedin/detect-orgs',{});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){ box.innerHTML='<span class="muted" style="font-size:12px">'+esc(j.detail||'detect failed')+'</span>'; return; }
+  const orgs=j.orgs||[];
+  if(!orgs.length){ box.innerHTML='<span class="muted" style="font-size:12px">'+esc(j.note||'no pages found')+'</span>'; return; }
+  box.innerHTML='<span class="muted" style="font-size:12px">Click a page to post as it:</span><br>'+
+    orgs.map(o=>`<button class="btn sm ghost" style="margin:3px 5px 0 0" onclick="pickOrg('${esc(o.urn)}')">${esc(o.name)}</button>`).join('');
+}
+function pickOrg(urn){ const f=document.getElementById('set-li-org'); if(f) f.value=urn; saveLinkedIn(); }
 async function postLinkedIn(){
   const msg=document.getElementById('set-li-msg'); msg.textContent='posting…';
   const r=await post('/api/publishers/linkedin/post',{text:val('set-li-text'),url:val('set-li-link')});

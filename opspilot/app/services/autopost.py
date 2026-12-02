@@ -131,6 +131,45 @@ def _derive_linkedin_urn(db: Session, access_token: str) -> str | None:
     return urn
 
 
+def linkedin_admined_orgs(access_token: str) -> list[dict]:
+    """v1.179: the company PAGES this member administers, so the operator can pick
+    one to post to instead of their personal profile. Best-effort — needs the
+    token's r_organization_admin / rw_organization_admin scope; returns [] without
+    it (the operator can then paste the org id by hand). Each: {urn, id, name}."""
+    import json as _json
+    from urllib import request as _rq
+    def _get(url: str):
+        req = _rq.Request(url, headers={"Authorization": f"Bearer {access_token}",
+                                        "X-Restli-Protocol-Version": "2.0.0",
+                                        "Accept": "application/json"})
+        with _rq.urlopen(req, timeout=15) as resp:
+            return _json.loads(resp.read().decode() or "{}")
+    urns: list[str] = []
+    try:
+        data = _get("https://api.linkedin.com/v2/organizationalEntityAcls"
+                    "?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED")
+        for el in data.get("elements", []):
+            tgt = el.get("organizationalTarget") or el.get("organization") or ""
+            if "urn:li:organization:" in str(tgt):
+                urns.append(str(tgt))
+    except Exception:  # noqa: BLE001 — scope not granted / API not enabled
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    for urn in urns:
+        if urn in seen:
+            continue
+        seen.add(urn)
+        oid = urn.rsplit(":", 1)[-1]
+        name = None
+        try:  # name is a nicety; the urn is what we actually need
+            name = (_get(f"https://api.linkedin.com/v2/organizations/{oid}") or {}).get("localizedName")
+        except Exception:  # noqa: BLE001
+            pass
+        out.append({"urn": urn, "id": oid, "name": name or f"Organization {oid}"})
+    return out
+
+
 _URN_RE = __import__("re").compile(r"urn:li:(?:person|member|organization):[A-Za-z0-9_-]+")
 
 
@@ -221,9 +260,15 @@ def _linkedin_poster(db: Session):
     # an outbound call for a hand-pasted/placeholder token in tests.
     if oauth_token and not urn:
         urn = _derive_linkedin_urn(db, str(oauth_token))
-    if not (token and urn):
+    # v1.179 COMPANY PAGE: when an organization URN is configured, post to the
+    # BVTech LLC page (author = urn:li:organization:...; the token needs the
+    # w_organization_social scope and the member must be a page admin). With no
+    # org set, posts go to the member's own profile exactly as before.
+    org = _clean_urn(secure_config.get_secret(cfg, "org_urn") or cfg.get("org_urn"))
+    author = org or urn
+    if not (token and author):
         return None
-    return lambda text, url, image=None: publishers.post_linkedin(str(token), str(urn), text, url or "")
+    return lambda text, url, image=None: publishers.post_linkedin(str(token), str(author), text, url or "")
 
 
 def _gbp_poster_from(db: Session, vault_key: str):

@@ -3298,6 +3298,32 @@ def main():
         print("v1.178: LinkedIn one-paste connect — a pasted access token auto-derives + "
               "stores the author URN (paste just the token to go live); a token missing "
               "openid/profile returns a clear scope fix, never a silent connected-but-dead OK")
+        # v1.179 COMPANY PAGE: an org urn (accepted as id / admin-URL / urn) makes the
+        # daily post publish as the company PAGE; clearing it (org_urn:"") reverts to
+        # the personal profile. The poster must author as whichever is configured.
+        from app.api.routes.publishers import _normalize_org as _no179
+        assert _no179("https://www.linkedin.com/company/555/admin/") == "urn:li:organization:555"
+        assert _no179("90210") == "urn:li:organization:90210" and _no179("bvtech-llc") is None
+        _s36.query(_IC27).filter(_IC27.provider == "pub_linkedin").delete(synchronize_session=False); _s36.commit()
+        c.put("/api/publishers/linkedin", json={"access_token": "tok179", "person_urn": "urn:li:person:ME179"})
+        _r179 = c.put("/api/publishers/linkedin", json={"org_urn": "777999"}).json()
+        assert _r179.get("org_urn") == "urn:li:organization:777999" and _r179.get("target") == "company page", _r179
+        import app.services.publishers as _pub179
+        _origpl179 = _pub179.post_linkedin; _cap179 = {}
+        _pub179.post_linkedin = lambda token, author, text, url="": _cap179.setdefault("a", author) or "urn:li:share:179"
+        _s36.expire_all()
+        _ap36._linkedin_poster(_s36)("hi", "")
+        assert _cap179.get("a") == "urn:li:organization:777999", ("daily post must author as the page", _cap179)
+        _cap179.clear()
+        _r179b = c.put("/api/publishers/linkedin", json={"org_urn": ""}).json()
+        assert _r179b.get("target") == "personal profile", _r179b
+        _s36.expire_all()
+        _ap36._linkedin_poster(_s36)("hi", "")
+        assert _cap179.get("a") == "urn:li:person:ME179", ("cleared page must revert to the profile", _cap179)
+        _pub179.post_linkedin = _origpl179
+        _s36.query(_IC27).filter(_IC27.provider == "pub_linkedin").delete(synchronize_session=False); _s36.commit()
+        print("v1.179: LinkedIn company-page posting — org urn (id / admin-URL / urn) sets the "
+              "page as author; clearing it reverts to the personal profile OK")
         # (e) A successful delivery also clears a lingering flag (belt+braces),
         #     and non-auth errors still use the normal retry path.
         _ap36.set_reauth(_s36, "linkedin", "lingering")
@@ -8622,7 +8648,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.178.0"
+    assert _gs101().APP_VERSION == "1.179.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9073,7 +9099,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.178.0"
+    assert _gs101().APP_VERSION == "1.179.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9109,7 +9135,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.178.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.179.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9129,7 +9155,7 @@ def main():
     # Explore carries the festive papel-picado theme
     _xp3 = _PEa.body()
     assert "xp-papel" in _xp3 and "Happy Thanksgiving" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.178.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.179.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive papel-picado Explore OK")
 
@@ -9403,7 +9429,7 @@ def main():
           "+ LinkedIn URN/app checks + 1 post/site/day (ledger+repo, shared domain) + "
           "one-card-per-day preview + intel shielded + no stale briefings OK")
 
-    print("\n=== OpsPilot v1.178.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.179.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()
