@@ -6996,7 +6996,11 @@ def main():
             try:
                 # earlier armed ticks stamped today via the no-key path — reset
                 # so this direct call exercises the full scrape+enrich flow
-                _ob56.save_config(_edb6, prospected_on="", prospect_cycle=0)
+                # v1.174: this block tests BUSINESS scraping only — turn the
+                # court_support faith scrape off so it doesn't add faith leads
+                # that would change the enriched/pool counts asserted here.
+                _ob56.save_config(_edb6, prospected_on="", prospect_cycle=0,
+                                  campaigns={"court_support": False})
                 _r57 = _ob56._ensure_leads(_edb6, _ob56.get_config(_edb6), _hour56)
                 assert _r57["ran"] is True and _r57["scraped"] == 1, _r57
                 assert _r57["enriched"] == 1 and _r57["pool"] >= 1, _r57
@@ -7081,7 +7085,11 @@ def main():
             _ob56._OVERPASS_FACTORY = lambda: _FakeOverpass78()
             _ob56._FETCH_PAGE = _fake_fetch78
             try:
-                _ob56.save_config(_edb6, prospected_on="", prospect_cycle=0)
+                # v1.174: this block tests BUSINESS scraping only — turn the
+                # court_support faith scrape off so it doesn't add faith leads
+                # that would change the enriched/pool counts asserted here.
+                _ob56.save_config(_edb6, prospected_on="", prospect_cycle=0,
+                                  campaigns={"court_support": False})
                 _r78 = _ob56._ensure_leads(_edb6, _ob56.get_config(_edb6), _hour56)
                 assert _r78["ran"] is True and _r78["source"] == "free", _r78
                 assert _r78["scraped"] == 2, _r78
