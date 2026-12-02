@@ -65,10 +65,25 @@ REPO_VER=$(grep -oP 'APP_VERSION: str = "\K[^"]+' "$COMPOSE_DIR/app/core/config.
 
 cd "$COMPOSE_DIR" || { log "ERROR: compose dir not found"; exit 1; }
 ver(){ docker compose exec -T api python -c "import app.core.config as c;print(c.get_settings().APP_VERSION)" 2>/dev/null | tr -d '\r\n '; }
-RUN_VER=$(ver)
+# v1.175: the version the LIVE server actually ANSWERS with (the same /api/health
+# the Docker HEALTHCHECK probes) — not merely the code on disk. "Already deployed"
+# must mean the running process serves the committed version, so a half-failed
+# deploy (new code present, old process still serving) is NOT mistaken for current
+# and gets re-converged on the next tick instead of silently wedging on stale code.
+served_ver(){
+  docker compose exec -T api python - <<'PYSV' 2>/dev/null | tr -d '\r\n '
+import json, urllib.request
+try:
+    with urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=5) as _r:
+        print(json.loads(_r.read().decode() or "{}").get("version", ""))
+except Exception:
+    print("")
+PYSV
+}
+RUN_VER=$(served_ver); [ -n "$RUN_VER" ] || RUN_VER=$(ver)
 
 if [ "${OPSPILOT_FORCE:-0}" != "1" ] && [ "$LOCAL" = "$REMOTE" ] && [ -n "$RUN_VER" ] && [ "$RUN_VER" = "$REPO_VER" ]; then
-  exit 0   # already current — nothing to do (OPSPILOT_FORCE=1 overrides)
+  exit 0   # already serving the committed version — nothing to do (OPSPILOT_FORCE=1 overrides)
 fi
 
 # v1.150: don't re-smoke a commit we already rejected — a failing push would
@@ -139,11 +154,38 @@ docker compose stop game 2>/dev/null; docker compose rm -f game 2>/dev/null || t
 log "applying migrations..."
 docker compose exec -T api alembic upgrade head 2>&1 | tail -5 | sed 's/^/  /' || log "WARN: alembic failed"
 docker compose restart api >/dev/null 2>&1 || log "WARN: restart failed"
-sleep 3
+# v1.175 VERIFY-OR-FAIL: a deploy is NOT "done" until the box actually SERVES the
+# new version. Poll the live /api/health (a cold reload needs a moment) for up to
+# ~75s and require it to report REPO_VER. If it never does, exit non-zero so the
+# push-deploy job turns RED and the operator is alerted — instead of reporting
+# green over stale code (the deploy-side version of the "looks live but isn't" bug).
+HEALTH_VER=""
+if [ -n "$REPO_VER" ]; then
+  for _vtry in $(seq 1 25); do
+    HEALTH_VER=$(served_ver)
+    [ "$HEALTH_VER" = "$REPO_VER" ] && break
+    sleep 3
+  done
+fi
 NOW_VER=$(ver)
-log "DEPLOY COMPLETE — running version now: ${NOW_VER:-unknown}"
-if [ -n "$REPO_VER" ] && [ "$NOW_VER" != "$REPO_VER" ]; then
-  log "ERROR: running version ($NOW_VER) still != repo version ($REPO_VER) — check 'docker compose logs api' and disk space (df -h)"
+log "DEPLOY COMPLETE — code=${NOW_VER:-unknown} | live /api/health=${HEALTH_VER:-unreachable} | repo=${REPO_VER:-?}"
+if [ -n "$REPO_VER" ] && [ "$HEALTH_VER" != "$REPO_VER" ]; then
+  log "ERROR: the box did NOT converge to $REPO_VER — the live server reports '${HEALTH_VER:-unreachable}'. Recent api logs:"
+  docker compose logs --tail 30 api 2>&1 | sed 's/^/  /'
+  # Tell the operator through the app's own notifier (best-effort; never masks the exit).
+  docker compose exec -T api python - <<'PYNOTE' 2>/dev/null | sed 's/^/  /' || true
+from app.core.db import SessionLocal
+from app.models import Notification
+_db = SessionLocal()
+try:
+    _db.add(Notification(client_id=None, target_user_id=None, kind="deploy", severity="critical",
+        message=("🚨 Deploy did NOT converge — the box is still serving the OLD version. "
+                 "Check /var/log/opspilot-deploy.log and 'docker compose logs api' on the box.")))
+    _db.commit()
+finally:
+    _db.close()
+PYNOTE
+  exit 1   # <-- turns the GitHub "Deploy to production" job RED instead of a green lie
 fi
 
 # v1.124: bust Cloudflare's edge cache on every real deploy. The portal and
