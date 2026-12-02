@@ -7409,7 +7409,14 @@ def main():
                 ("tools-only STOP must be honored", _lead_tt.status, _lead_tt.do_not_contact)
             print("v1.175: bounce-retire + STOP/opt-out honored across ALL campaigns "
                   "(not just the default bvtech_acq) OK")
-            _ob56.save_config(_edb6, replies_checked_at="")   # leave watermark clear for later blocks
+            # Isolate: remove these two leads + all their activities so the 7-day
+            # weekly-scorecard counts asserted further below (sends/replies/stops/
+            # bounces) are unchanged by this cross-campaign case.
+            from app.models import CrmActivity as _CA175
+            for _L in (_lead_cc, _lead_tt):
+                _edb6.query(_CA175).filter(_CA175.contact_id == _L.id).delete(synchronize_session=False)
+            _edb6.query(_CC56).filter(_CC56.id.in_([_lead_cc.id, _lead_tt.id])).delete(synchronize_session=False)
+            _edb6.commit()
             # v1.87 DELIVERABILITY GUARD: verify MX before sending; a dead domain
             # is suppressed (do_not_contact + 'invalid'), never emailed, so it can't
             # bounce and burn sender reputation. MX lookup is stubbed for offline.
