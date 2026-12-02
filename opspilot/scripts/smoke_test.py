@@ -4350,6 +4350,68 @@ def main():
         print("v1.174.0: four campaigns (court support / acquisition / free tools / academy) "
               "share one mailbox + one warm-up cap; court email carries zero case details OK")
 
+        # ==== v1.175.0: autopilot status tells the TRUTH (no "live" hallucination) ====
+        # LinkedIn + Google Business queue to the autopost engine; a runner returns
+        # True on ENQUEUE. Pre-1.175 that stamped cfg["last"] and the cockpit showed
+        # "LinkedIn live, last post today" while a dead 60-day token meant nothing had
+        # actually posted for weeks. Status must report ACTUAL delivery + real
+        # reachability, and last_error must ALWAYS be a dict (never render [object Object]).
+        from app.services import content_autopilot as _ca175, autopost as _ap175, secure_config as _sc175
+        from app.core.db import SessionLocal as _SL175
+        from app.models import OAuthToken as _OT175, IntegrationConnection as _IC175
+        from app.services import crypto as _cy175
+        from datetime import datetime as _d175, timezone as _z175, timedelta as _td175
+        _c175 = _SL175()
+        try:
+            _now175 = _d175.now(_z175.utc)
+            _today175 = _now175.date().isoformat()
+            # pristine LinkedIn/content/autopost state
+            _c175.query(_OT175).filter(_OT175.provider == "linkedin").delete(synchronize_session=False)
+            _c175.query(_IC175).filter(_IC175.provider.in_(
+                ["pub_linkedin", "content_autopilot", "autopost", "gbp"])).delete(synchronize_session=False)
+            _c175.commit()
+            # (A) HALLUCINATION GUARD: enqueue stamped cfg["last"]["linkedin"]=today,
+            #     but the member token EXPIRED (no refresh) -> must read NOT connected,
+            #     last_success is NOT the enqueue date, last_error says "Connect LinkedIn".
+            _sc175.upsert_platform(_c175, "content_autopilot", "Content Autopilot", "Publishing",
+                                   {"enabled": True, "last": {"linkedin": _today175, "gbp": _today175},
+                                    "last_error": {}})
+            _c175.add(_OT175(provider="linkedin", access_token_enc=_cy175.encrypt("DEAD"),
+                             refresh_token_enc=None,
+                             expires_at=_now175 - _td175(days=3)))   # expired, no refresh
+            _c175.commit()
+            _st175 = _ca175.status(_c175)
+            _li175 = next(x for x in _st175["channels"] if x["key"] == "linkedin")
+            assert _li175["connected"] is False, ("expired LinkedIn must NOT read connected", _li175)
+            assert _li175["last_success"] != _today175, ("must not show the ENQUEUE date as last post", _li175)
+            assert isinstance(_li175["last_error"], dict) and "Connect LinkedIn" in _li175["last_error"]["error"], _li175
+            # every channel's last_error is a dict-or-None -> the cockpit can never render [object Object]
+            for _x in _st175["channels"]:
+                assert _x["last_error"] is None or (isinstance(_x["last_error"], dict)
+                                                    and "error" in _x["last_error"]), _x
+            # (B) HEALTHY: a live token + a REAL delivery stamp -> connected + real last post.
+            _c175.query(_OT175).filter(_OT175.provider == "linkedin").delete(synchronize_session=False)
+            _c175.add(_OT175(provider="linkedin", access_token_enc=_cy175.encrypt("GOOD"),
+                             refresh_token_enc=None, expires_at=_now175 + _td175(days=30)))
+            _c175.commit()
+            _ap175._mark_channel_posted(_c175, "linkedin", _now175)   # a real delivery happened
+            _st175b = _ca175.status(_c175)
+            _li175b = next(x for x in _st175b["channels"] if x["key"] == "linkedin")
+            assert _li175b["connected"] is True, ("live token must read connected", _li175b)
+            assert _li175b["last_success"], ("a real delivery must surface as last post", _li175b)
+            assert _li175b["last_error"] is None, _li175b
+        finally:
+            _c175.query(_OT175).filter(_OT175.provider == "linkedin").delete(synchronize_session=False)
+            _c175.query(_IC175).filter(_IC175.provider.in_(
+                ["pub_linkedin", "content_autopilot", "autopost", "gbp"])).delete(synchronize_session=False)
+            _c175.commit()
+            _c175.close()
+        # the cockpit channel renderer must read last_error.error, never the raw object
+        _dash175 = open("app/templates/dashboard.html").read()
+        assert "esc(ch.last_error)}" not in _dash175, "cockpit must not render a raw error object ([object Object])"
+        print("v1.175.0: autopilot status is truthful — queued != posted; expired LinkedIn reads "
+              "'connect' with the real last-post date; last_error is always structured OK")
+
         # ==== v1.53.0: pipeline never spends Claude credit (FREE_LLM_ONLY) ====
         import app.services.ai as _ai53
         from app.core.config import get_settings as _gs53

@@ -1230,7 +1230,29 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
                   "jp": "jordanpolasek.com", "txplants": "tx-plants.com",
                   "linkedin": "LinkedIn", "gbp": "Google Business"}
 
+    # v1.175: LinkedIn + Google Business report on ACTUAL delivery (autopost's
+    # per-channel clock), not the enqueue stamp — so the receipt can't say
+    # "[OK] LinkedIn" while a dead token means nothing has actually posted.
+    from . import autopost as _ap
+
+    def _delivered_today(ap_key: str) -> bool:
+        dt = _ap._last_posted_channel(db, ap_key)
+        return bool(dt and biz_now(dt).date() == biz_now(now).date())
+
     def _line(ch: str) -> str:
+        if ch in ("linkedin", "gbp"):
+            ap_key = "linkedin" if ch == "linkedin" else "google_business"
+            if _delivered_today(ap_key):
+                return f"  [OK]   {site_names[ch]}"
+            if ch == "linkedin":
+                st = _ap.linkedin_connection_status(db, now)
+                if st.get("connected") and st.get("expired"):
+                    return ("  [!!]   LinkedIn — queued but NOT delivered: connection expired, "
+                            "click Connect LinkedIn (Settings -> One-click Connect)")
+            ra = _ap.get_reauth(db, ap_key)
+            if ra:
+                return f"  [!!]   {site_names[ch]} — paused: {str(ra.get('reason',''))[:90]}"
+            return f"  [--]   {site_names[ch]} — queued; delivers on cadence"
         if last.get(ch) == today:
             return f"  [OK]   {site_names[ch]}"
         e = lerr.get(ch)
@@ -1319,15 +1341,60 @@ def status(db: Session) -> dict:
         "linkedin": "Settings → One-click Connect → LinkedIn (Connect →)",
         "gbp": "Settings → Google Business Profile: connect + pick your location",
     }
+    # v1.175 TRUTHFUL per-channel delivery status. LinkedIn + Google Business do
+    # NOT publish inline — they QUEUE to the autopost engine, which delivers on its
+    # own cadence. Each runner returns True on ENQUEUE, which (pre-1.175) stamped
+    # cfg["last"] and made the cockpit read "live / last post today" even while a
+    # dead 60-day LinkedIn token meant nothing had actually posted for weeks. For
+    # these two channels, report what ACTUALLY delivered (autopost's per-channel
+    # clock) and whether the channel can post RIGHT NOW — so a lapsed connection
+    # reads "connect" + a clear reason, never a green lie.
+    from . import autopost as _ap
+    _now = datetime.now(timezone.utc)
+
+    def _queue_truth(channel: str, ap_key: str, token_present: bool):
+        """(can_post_now, real_last_delivery_iso_or_None, error_dict_or_None)."""
+        last_dt = _ap._last_posted_channel(db, ap_key)
+        last_iso = last_dt.isoformat() if last_dt else None
+        err = None
+        can_post = bool(token_present)
+        if channel == "linkedin":
+            has_manual = bool(secure_config.get_secret(li_cfg, "access_token"))
+            st = _ap.linkedin_connection_status(db, _now)
+            if has_manual:
+                can_post = True            # a pasted token: trust it until a real 401 pauses it
+            elif st.get("connected"):
+                can_post = not st.get("expired")
+                if st.get("expired"):
+                    err = {"date": _today(_now),
+                           "error": ("LinkedIn connection expired — click Connect LinkedIn "
+                                     "(Settings -> One-click Connect). Your queued posts send "
+                                     "the moment you reconnect; LinkedIn requires this every "
+                                     "60 days.")}
+            else:
+                can_post = False
+        reauth = _ap.get_reauth(db, ap_key)
+        if reauth:                          # a real delivery auth-error paused the channel
+            can_post = False
+            err = {"date": str(reauth.get("at", ""))[:10],
+                   "error": str(reauth.get("reason", "needs re-connect"))[:300]}
+        return can_post, last_iso, err
+
+    names = {"bvtech": "bvtech.org blog", "news": "bvtech.org/news (KEV)",
+             "jp": "jordanpolasek.com", "txplants": "tx-plants.com blog",
+             "linkedin": "LinkedIn", "gbp": "Google Business"}
+    channels_out = []
+    for c in CHANNELS:
+        conn_c, last_c, err_c = connected[c], cfg["last"].get(c), cfg["last_error"].get(c)
+        if c == "linkedin":
+            can, last_iso, err = _queue_truth("linkedin", "linkedin", bool(conn_c))
+            conn_c, last_c, err_c = bool(conn_c and can), last_iso, (err or err_c)
+        elif c == "gbp":
+            can, last_iso, err = _queue_truth("gbp", "google_business", bool(conn_c))
+            conn_c, last_c, err_c = bool(conn_c and can), last_iso, (err or err_c)
+        channels_out.append({"key": c, "name": names[c],
+                             "enabled": cfg["channels"].get(c, True),
+                             "connected": conn_c, "last_success": last_c,
+                             "last_error": err_c, "setup_hint": hints[c]})
     return {"enabled": cfg["enabled"], "hour_utc": cfg["hour_utc"],
-            "ai_connected": ai.enabled(),
-            "channels": [{"key": c,
-                          "name": {"bvtech": "bvtech.org blog", "news": "bvtech.org/news (KEV)",
-                                   "jp": "jordanpolasek.com",
-                                   "txplants": "tx-plants.com blog",
-                                   "linkedin": "LinkedIn", "gbp": "Google Business"}[c],
-                          "enabled": cfg["channels"].get(c, True),
-                          "connected": connected[c],
-                          "last_success": cfg["last"].get(c),
-                          "last_error": cfg["last_error"].get(c),
-                          "setup_hint": hints[c]} for c in CHANNELS]}
+            "ai_connected": ai.enabled(), "channels": channels_out}

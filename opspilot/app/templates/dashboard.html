@@ -4700,7 +4700,7 @@ async function loadAutopilotCenter(){
     const label=ok?'live':(ch.connected?'off':'connect');
     const col=ok?['#064e3b','#34d399']:(ch.connected?['#3b2e14','#f0b429']:['#1e293b','#8ea0c9']);
     let line;
-    if(ch.last_error){ line=`<span style="color:#f87171">⚠ ${esc(ch.last_error)}</span>`; }
+    if(ch.last_error){ const _em=(ch.last_error&&ch.last_error.error)||ch.last_error||''; line=`<span style="color:#f87171">⚠ ${esc(String(_em).slice(0,120))}</span>`; }
     else if(ch.last_success){ line='last post: '+ago(ch.last_success); }
     else if(ch.connected){ line='ready — posts on schedule'; }
     else { line=esc(ch.setup_hint||''); }
