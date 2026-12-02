@@ -7371,6 +7371,45 @@ def main():
             _rw2 = _ob56._watch_replies(_edb6, _ob56.get_config(_edb6),
                                         _hour56.replace(hour=17, minute=5))
             assert _rw2["reason"] == "recently_checked", _rw2
+            # v1.175 CROSS-CAMPAIGN: a lead whose only sends were under a NON-default
+            # campaign (court_support / tools / academy) must STILL be retired on
+            # bounce and have its STOP honored. Pre-fix the watcher gated on the
+            # default bvtech_acq position only, so these leads got re-emailed every
+            # morning and their opt-outs were silently ignored (a CAN-SPAM gap).
+            _ob56.save_config(_edb6, replies_checked_at="")   # clear watermark for a fresh scan
+            _lead_cc = _CC56(name="Faith Rivera", email="pastor@grace-xcamp.org",
+                             company="Grace Fellowship", status="contacted")
+            _lead_tt = _CC56(name="Tim Toolman", email="tim@toolshop-xcamp.com",
+                             company="Toolman LLC", status="contacted")
+            _edb6.add_all([_lead_cc, _lead_tt]); _edb6.commit()
+            _crm56.log_activity(_edb6, _lead_cc, "email", subject="c1", body="x",
+                                direction="outbound", meta={"campaign": "court_support", "step": 0})
+            _crm56.log_activity(_edb6, _lead_tt, "email", subject="t1", body="x",
+                                direction="outbound", meta={"campaign": "bvtech_tools", "step": 0})
+            # default-campaign position is 0, but the GLOBAL touch count is 1 — the
+            # watcher must gate on the global count, not the default-campaign one.
+            assert _ob56._position(_edb6, _lead_cc.id) == 0 \
+                and _ob56._any_outbound_count(_edb6, _lead_cc.id) == 1
+            _msgs_xc = [
+                {"id": "x1", "subject": "Undeliverable",
+                 "from": {"address": "postmaster@grace-xcamp.org"},
+                 "received": "2026-07-28T18:05:00Z",
+                 "preview": "delivery failed for pastor@grace-xcamp.org"},
+                {"id": "x2", "subject": "re: tools",
+                 "from": {"address": "tim@toolshop-xcamp.com"},
+                 "received": "2026-07-28T18:06:00Z", "preview": "STOP"},
+            ]
+            _FakeGraph56.list_messages = (lambda self, mb, folder="inbox", top=25, **k: _msgs_xc)
+            _rwxc = _ob56._watch_replies(_edb6, _ob56.get_config(_edb6), _hour56.replace(hour=18))
+            assert _rwxc["ran"] is True and _rwxc["bounced"] == 1 and _rwxc["stops"] == 1, _rwxc
+            _edb6.refresh(_lead_cc); _edb6.refresh(_lead_tt)
+            assert _lead_cc.status == "bounced" and _lead_cc.do_not_contact is True, \
+                ("court-only bounce must be retired", _lead_cc.status, _lead_cc.do_not_contact)
+            assert _lead_tt.do_not_contact is True and _lead_tt.status == "unsubscribed", \
+                ("tools-only STOP must be honored", _lead_tt.status, _lead_tt.do_not_contact)
+            print("v1.175: bounce-retire + STOP/opt-out honored across ALL campaigns "
+                  "(not just the default bvtech_acq) OK")
+            _ob56.save_config(_edb6, replies_checked_at="")   # leave watermark clear for later blocks
             # v1.87 DELIVERABILITY GUARD: verify MX before sending; a dead domain
             # is suppressed (do_not_contact + 'invalid'), never emailed, so it can't
             # bounce and burn sender reputation. MX lookup is stubbed for offline.

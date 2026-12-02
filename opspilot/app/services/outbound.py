@@ -1226,7 +1226,7 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
             tl = text.lower()
             for c in (db.query(CrmContact)
                       .filter(CrmContact.email.isnot(None)).all()):
-                if c.email and c.email.lower() in tl and _position(db, c.id) > 0:
+                if c.email and c.email.lower() in tl and _any_outbound_count(db, c.id) > 0:
                     c.status = "bounced"
                     c.do_not_contact = True   # v1.87: retire permanently, never retry
                     _hubspot_flag(db, c.email, "Pulse: email bounced — retired.")
@@ -1238,8 +1238,10 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
             continue
         c = (db.query(CrmContact)
              .filter(CrmContact.email.ilike(sender)).first())
-        if not c or _position(db, c.id) == 0:
-            continue                     # not a campaign-touched lead
+        if not c or _any_outbound_count(db, c.id) == 0:
+            continue                     # not a campaign-touched lead (ANY campaign —
+            # a reply/STOP/bounce must be honored even if the lead's only sends were
+            # under court_support / tools / academy, not the default bvtech_acq)
         if _is_stop(m.get("subject") or "", m.get("preview") or ""):
             c.do_not_contact = True
             c.status = "unsubscribed"
