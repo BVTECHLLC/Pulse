@@ -1346,6 +1346,21 @@ def _domain_of(site: str) -> str:
     return SITES[site]["site"].split("//", 1)[-1].strip("/").lower()
 
 
+# v1.180: bvtech.org intentionally publishes TWO distinct posts a day — the SMB
+# blog article (site "bvtech") AND the daily CISA-KEV briefing (site
+# "bvtech_news"). Both resolve to the same domain, so a single per-DOMAIN daily
+# guard let the blog (which runs first in the channel order) trip the guard and
+# STARVE the news briefing every single day — which is exactly why "This Week in
+# Cybersecurity" froze on the newest briefing while the blog + KEV marquee stayed
+# current. Give the news briefing its own guard lane so each gets one post/day.
+_NEWS_LANE_SITES = {"bvtech_news"}
+
+
+def _guard_key(site: str) -> str:
+    base = _domain_of(site)
+    return base + "#news" if site in _NEWS_LANE_SITES else base
+
+
 def _is_post_commit(title: str) -> bool:
     t = (title or "").strip()
     return (t.startswith("blog: ") and t.endswith("(via Pulse)")
@@ -1362,12 +1377,16 @@ def site_posted_today(db: Session, site: str, now: datetime | None = None, *,
         return None
     biz = biz_now(now)
     today = biz.date().isoformat()
-    dom = _domain_of(site)
+    dom = _guard_key(site)
     conn = secure_config.get_platform(db, DAILY_GUARD_PROVIDER)
     led = (((conn.config if conn else None) or {}).get(dom)) or {}
     if isinstance(led, dict) and led.get("date") == today:
         return {"slug": led.get("slug"), "title": led.get("title"), "source": "ledger"}
-    if not check_repo:
+    # v1.180: the news-briefing lane is guarded ONLY by its own ledger entry (above)
+    # plus content_autopilot's per-channel day guard — never by the shared repo
+    # commit scan below, which cannot tell a news "blog:" commit from the SMB blog's
+    # own and would otherwise let the blog's daily post starve the briefing.
+    if not check_repo or site in _NEWS_LANE_SITES:
         return None
     try:
         cfg = get_config(db, site)
@@ -1392,7 +1411,7 @@ def _record_daily_post(db: Session, site: str, slug: str, title: str,
     try:
         conn = secure_config.get_platform(db, DAILY_GUARD_PROVIDER)
         raw = dict((conn.config if conn else None) or {})
-        raw[_domain_of(site)] = {"date": biz_now(now).date().isoformat(), "slug": slug,
+        raw[_guard_key(site)] = {"date": biz_now(now).date().isoformat(), "slug": slug,
                                  "title": (title or slug)[:140], "site": site,
                                  "at": datetime.now(timezone.utc).isoformat()}
         secure_config.upsert_platform(db, DAILY_GUARD_PROVIDER, "Site daily post guard",

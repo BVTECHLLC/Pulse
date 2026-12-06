@@ -8648,7 +8648,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.179.0"
+    assert _gs101().APP_VERSION == "1.180.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9099,7 +9099,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.179.0"
+    assert _gs101().APP_VERSION == "1.180.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9135,7 +9135,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.179.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.180.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9155,7 +9155,7 @@ def main():
     # Explore carries the festive papel-picado theme
     _xp3 = _PEa.body()
     assert "xp-papel" in _xp3 and "Happy Thanksgiving" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.179.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.180.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive papel-picado Explore OK")
 
@@ -9375,20 +9375,32 @@ def main():
                                                    "style": "blog-file", "file_dir": "blog"}
         _js171._HTTP = lambda *a, **k: []                     # repo: no post commits today
         _js171._fetch_file = lambda cfg, p: None
+        # v1.180: bvtech blog and bvtech_news are SEPARATE daily lanes on the SAME
+        # domain. A blog post must NOT starve the daily KEV briefing (the bug that
+        # froze "This Week in Cybersecurity" while the blog + marquee stayed fresh);
+        # each lane still caps its own second post of the day.
         assert _js171.site_posted_today(_db171, "bvtech", _now171) is None
         _js171._record_daily_post(_db171, "bvtech", "sugar-land-guide", "Sugar Land Guide", _now171)
-        _g171 = _js171.site_posted_today(_db171, "bvtech_news", _now171)   # same domain
-        assert _g171 and _g171["slug"] == "sugar-land-guide", _g171
+        assert _js171.site_posted_today(_db171, "bvtech", _now171), "blog lane must cap its own 2nd post"
+        assert _js171.site_posted_today(_db171, "bvtech_news", _now171) is None, \
+            "a blog post must NOT block the KEV briefing — separate lane"
         assert _js171.site_posted_today(_db171, "jp", _now171) is None     # other domain free
-        # publish() checks against the REAL clock; record for today's Central date too
-        _js171._record_daily_post(_db171, "bvtech", "sugar-land-guide", "Sugar Land Guide")
-        _cap = _js171.publish(_db171, {"title": "KEV briefing", "slug": "bvtech-news-x",
+        # the news lane caps its OWN second briefing
+        _js171._record_daily_post(_db171, "bvtech_news", "bvtech-news-x", "KEV briefing", _now171)
+        _gn = _js171.site_posted_today(_db171, "bvtech_news", _now171)
+        assert _gn and _gn["slug"] == "bvtech-news-x", _gn
+        assert _js171.site_posted_today(_db171, "bvtech", _now171)["slug"] == "sugar-land-guide", \
+            "news post must not disturb the blog lane"
+        # publish() checks against the REAL clock; record a news post for today's
+        # Central date, then a SECOND news publish is DAILY-CAPPED in its own lane.
+        _js171._record_daily_post(_db171, "bvtech_news", "bvtech-news-x", "KEV briefing")
+        _cap = _js171.publish(_db171, {"title": "KEV briefing 2", "slug": "bvtech-news-y",
                                        "html": "<p>x</p>"}, site="bvtech_news")
         assert _cap["ok"] is False and _cap.get("capped") and _cap["error"].startswith("DAILY CAP"), _cap
         # tomorrow (Central) the slot is free again
         assert _js171.site_posted_today(_db171, "bvtech",
                                         _dt171(2030, 1, 16, 15, 0, tzinfo=_tz171.utc)) is None
-        # repo check: a post commit made by ANY process today counts
+        # repo check: a post commit made by ANY process today counts (non-news lane)
         _js171._HTTP = lambda *a, **k: [{"title": "blog: Another Bots Post (via Pulse)"}]
         _g2 = _js171.site_posted_today(_db171, "txplants", _now171)
         assert _g2 and _g2["source"] == "repo" and "Another Bots Post" in _g2["title"], _g2
@@ -9429,7 +9441,7 @@ def main():
           "+ LinkedIn URN/app checks + 1 post/site/day (ledger+repo, shared domain) + "
           "one-card-per-day preview + intel shielded + no stale briefings OK")
 
-    print("\n=== OpsPilot v1.179.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.180.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()
