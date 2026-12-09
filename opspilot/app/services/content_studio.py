@@ -165,7 +165,7 @@ def normalize_post(post: dict) -> dict:
     html_body = (post.get("html") or "").strip()
     slug = post.get("slug") or slugify(title)
     pub = post.get("date") or _date.today().isoformat()
-    desc = (post.get("description")
+    desc = (post.get("description") or post.get("excerpt")
             or (_excerpt(body) if body else _excerpt_from_html(html_body))).strip()
     # Site/brand are overridable per post so the SAME renderer publishes correctly
     # to bvtech.org OR jordanpolasek.com (defaults keep BVTech behavior intact).

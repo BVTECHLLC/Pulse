@@ -468,9 +468,9 @@ def _compose_news_deterministic(now: datetime, kev: list[dict]) -> dict | None:
             else f"{vendors[0]}, {vendors[1]}, and more")
     title = (f"BVTech News — {n} New KEV {'Entry' if n == 1 else 'Entries'} "
              f"Hit {vsum} — {date_str}")
-    excerpt = (f"CISA added {n} actively-exploited "
-               f"{'vulnerability' if n == 1 else 'vulnerabilities'} to the KEV "
-               f"catalog: {vsum}. What each one is, and what to do about it.")[:200]
+    excerpt = (f"{vsum}: CISA added {n} actively-exploited "
+               f"{'vulnerability' if n == 1 else 'vulnerabilities'} to its KEV "
+               f"catalog on {date_str}. What each flaw is, and what to do about it.")[:200]
 
     def _days(added: str, due: str) -> str:
         try:

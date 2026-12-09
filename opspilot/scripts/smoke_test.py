@@ -8648,7 +8648,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.180.0"
+    assert _gs101().APP_VERSION == "1.181.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9099,7 +9099,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.180.0"
+    assert _gs101().APP_VERSION == "1.181.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9135,7 +9135,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.180.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.181.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9155,7 +9155,7 @@ def main():
     # Explore carries the festive papel-picado theme
     _xp3 = _PEa.body()
     assert "xp-papel" in _xp3 and "Happy Thanksgiving" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.180.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.181.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive papel-picado Explore OK")
 
@@ -9441,7 +9441,29 @@ def main():
           "+ LinkedIn URN/app checks + 1 post/site/day (ledger+repo, shared domain) + "
           "one-card-per-day preview + intel shielded + no stale briefings OK")
 
-    print("\n=== OpsPilot v1.180.0 SMOKE TEST PASSED ===")
+    # ==== v1.181: post <meta description> uses the composer's unique excerpt,
+    # not the body's first paragraph. KEV briefings shared one templated intro
+    # ("CISA just added N new vulnerabilities...") -> duplicate meta descriptions.
+    from app.services import content_studio as _cs181
+    _np181 = _cs181.normalize_post({
+        "title": "BVTech News - 10 New KEV Entries Hit Fortinet, Cisco, and more",
+        "excerpt": "Fortinet, Cisco, and more: CISA added 10 actively-exploited vulnerabilities to its KEV catalog.",
+        "html": "<p>CISA just added 10 new vulnerabilities to its Known Exploited Vulnerabilities (KEV) catalog. A KEV listing isn't theoretical.</p>",
+    })
+    assert _np181["description"].startswith("Fortinet, Cisco, and more:"), _np181["description"]
+    assert "theoretical" not in _np181["description"], "must not fall back to the body intro"
+    # the deterministic KEV composer's excerpt is unique per day (vendors + date)
+    from app.services import content_autopilot as _ca181
+    from datetime import datetime as _dt181, timezone as _tz181
+    _ed1 = _ca181._compose_news_deterministic(_dt181(2026, 7, 1, 18, tzinfo=_tz181.utc),
+        [{"cve": "CVE-1", "vendor": "Fortinet", "product": "X", "added": "2026-07-01", "due": "2026-07-21"}])
+    _ed2 = _ca181._compose_news_deterministic(_dt181(2026, 8, 2, 18, tzinfo=_tz181.utc),
+        [{"cve": "CVE-2", "vendor": "Fortinet", "product": "X", "added": "2026-08-02", "due": "2026-08-22"}])
+    assert _ed1["excerpt"] != _ed2["excerpt"], "same vendor, different day -> excerpt must differ"
+    assert "Fortinet" in _ed1["excerpt"] and "CISA" in _ed1["excerpt"]
+    print("v1.181: post meta description prefers unique excerpt; KEV excerpt is date-unique OK")
+
+    print("\n=== OpsPilot v1.181.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()
