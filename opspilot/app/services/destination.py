@@ -99,7 +99,8 @@ def _org_node() -> dict:
         "areaServed": ([{"@type": "City", "name": c} for c in SERVICE_CITIES]
                        + [{"@type": "State", "name": "Texas"}]),
         "serviceType": SERVICE_TYPES, "knowsAbout": SERVICE_TYPES,
-        "address": {"@type": "PostalAddress", "addressRegion": "TX", "addressCountry": "US"},
+        "address": {"@type": "PostalAddress", "addressLocality": "Houston",
+                    "addressRegion": "TX", "addressCountry": "US"},
         "founder": {"@type": "Person", "name": AUTHOR},
     }
 
