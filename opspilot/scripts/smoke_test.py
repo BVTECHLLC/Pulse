@@ -8648,7 +8648,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.182.0"
+    assert _gs101().APP_VERSION == "1.183.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9099,7 +9099,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.182.0"
+    assert _gs101().APP_VERSION == "1.183.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9135,7 +9135,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.182.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.183.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9155,7 +9155,7 @@ def main():
     # Explore carries the festive papel-picado theme
     _xp3 = _PEa.body()
     assert "xp-papel" in _xp3 and "Happy Thanksgiving" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.182.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.183.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive papel-picado Explore OK")
 
@@ -9474,7 +9474,15 @@ def main():
     assert '"addressLocality": "Houston"' in _sch182, "org schema must declare Houston locality"
     print("v1.182: generated-page org schema declares Houston locality; Houston leads service areas")
 
-    print("\n=== OpsPilot v1.182.0 SMOKE TEST PASSED ===")
+    # ==== v1.183: the threat-map static source carries its self-canonical, so the
+    # page published verbatim to /cyber-range/threat-map/ never ships without one
+    # (a regen had dropped it and reddened the site's canonical CI guard).
+    from app.services import pages_threatmap as _tm183
+    assert '<link rel="canonical" href="https://bvtech.org/cyber-range/threat-map/">' in _tm183.html(), \
+        "threat-map static source is missing its self-canonical"
+    print("v1.183: threat-map static source carries its self-canonical")
+
+    print("\n=== OpsPilot v1.183.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()
