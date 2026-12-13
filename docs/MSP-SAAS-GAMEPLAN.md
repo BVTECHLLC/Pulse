@@ -247,12 +247,11 @@ suite enterprise-sellable (see §6).
 > with MRs. Production deploys (merge→main→SSH to Linode) only on explicit
 > owner approval.
 
-**Phase 0 — Baseline & harness (DONE / in progress)**
-- ✅ Green e2e baseline reproduced locally (sqlite). ✅ Migrations up/down/up.
-- Next: stand the app up locally end-to-end (uvicorn + seeded owner) and
-  screenshot the real portal to catalog every surface that shows brand.
+**Phase 0 — Baseline & harness ✅ DONE (2026-12-13)**
+- ✅ Green e2e baseline reproduced locally (sqlite, clean venv). ✅ Migrations
+  up/down/up. ✅ White-label leak audit (Appendix A). ✅ This plan committed.
 
-**Phase 1 — White-label everywhere (shared foundation)**
+**Phase 1 — White-label everywhere (shared foundation) ⬅ NEXT**
 - Audit + fix every hardcoded brand/phone/domain/logo leak (emails, PDFs,
   generated pages, agent, download names). Drive them all through
   `branding`/settings. Deliverable: a "brand-neutral build" that shows a test
@@ -311,14 +310,19 @@ suite enterprise-sellable (see §6).
 
 ---
 
-## 9. Open decisions for the owner
-1. **Track A-first vs Track B-first vs both in parallel?** (Plan recommends
-   A-first.)
-2. **Dedicated-instance hosting:** more Linode boxes, or containerize for
-   one-box-many-instances?
-3. **Subdomain strategy:** `*.bvtech.app` for partners, or bring-your-own-domain?
-4. **Pricing** (owner sets real numbers).
-5. **Legal:** partner agreement + DPA (owner + counsel).
+## 9. Decisions & open items
+
+**Decided 2026-12-13 (owner):**
+- ✅ **Track A first** (Dedicated Branded Instance), then Track B. In-house SaaS
+  continues underneath both.
+- ✅ **Fresh chat per phase.** This doc + MR history carry state between sessions.
+
+**Still open (owner, when relevant to each phase):**
+1. **Dedicated-instance hosting:** more Linode boxes, or containerize for
+   one-box-many-instances? (Phase 2 decision.)
+2. **Subdomain strategy:** `*.bvtech.app` for partners, or bring-your-own-domain?
+3. **Pricing** (owner sets real numbers).
+4. **Legal:** partner agreement + DPA (owner + counsel).
 
 _This document is the source of truth; update it as phases land._
 
