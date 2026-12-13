@@ -33,10 +33,12 @@ _TABS = "".join(
     f'<button class="xp-tab{" on" if i == 0 else ""}" data-cat="{c}">{label}</button>'
     for i, (c, label) in enumerate(CATS))
 
-# warm Thanksgiving bunting — amber / rust / gold / cranberry pennants
-_PAPEL_COLORS = ["#d97706", "#b45309", "#c2410c", "#a3561f", "#d4a017", "#7c2d12"]
-_PAPEL = ('<div class="xp-papel" aria-hidden="true">'
-          + "".join(f'<i style="background:{_PAPEL_COLORS[i % 6]}"></i>' for i in range(20))
+# festive Christmas string-lights garland — 3D-shaded twinkling bulbs (+ a snow layer)
+_XMAS_BULBS = ["#ff3b3b", "#2ecc71", "#ffd34d", "#4aa3ff", "#ff7bd5"]
+_PAPEL = ('<div class="xp-snow" aria-hidden="true"></div>'
+          '<div class="xp-garland" aria-hidden="true"><span class="wire"></span>'
+          + "".join(f'<i style="--b:{_XMAS_BULBS[i % 5]};--tw:{(i % 7) * 0.3:.1f}s"></i>'
+                    for i in range(18))
           + "</div>")
 
 
@@ -44,7 +46,7 @@ def body() -> str:
     return r"""
 <section class="xp" id="xp">
 <style>
-.xp{--o:#EB6F24;--o2:#F5BE58;--up:#26C485;--dn:#ff6b6b;max-width:1160px;margin:0 auto;padding:104px 18px 100px}
+.xp{--o:#EB6F24;--o2:#F5BE58;--up:#26C485;--dn:#ff6b6b;max-width:1160px;margin:0 auto;padding:104px 18px 100px;position:relative}
 @media(max-width:700px){.xp{padding-top:84px}}
 .xp *{box-sizing:border-box}
 .xp a{text-decoration:none}
@@ -288,6 +290,39 @@ def body() -> str:
 .xp-band{margin:34px 0 0}
 .xp-foot{color:var(--muted);font-size:.8rem;text-align:center;margin-top:32px;line-height:1.7}
 .xp-foot a{color:var(--o2)}
+/* ===================== Winter / Christmas seasonal theme (3D) ===================== */
+/* falling snow — scoped to the Explore column so it never affects site-wide stacking */
+.xp-snow{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;border-radius:inherit}
+.xp-snow::before,.xp-snow::after{content:"";position:absolute;left:0;right:0;top:-40%;bottom:-40%;background-repeat:repeat;
+  background-image:
+    radial-gradient(2.2px 2.2px at 15% 20%,rgba(255,255,255,.9),transparent),
+    radial-gradient(2px 2px at 65% 55%,rgba(255,255,255,.7),transparent),
+    radial-gradient(1.7px 1.7px at 40% 78%,rgba(255,255,255,.8),transparent),
+    radial-gradient(2.4px 2.4px at 85% 32%,rgba(255,255,255,.65),transparent),
+    radial-gradient(1.5px 1.5px at 52% 40%,rgba(255,255,255,.6),transparent);
+  background-size:360px 360px;animation:xp-snow 16s linear infinite;opacity:.5}
+.xp-snow::after{background-size:240px 240px;animation-duration:10s;opacity:.3;filter:blur(.5px)}
+@keyframes xp-snow{from{transform:translateY(-15%)}to{transform:translateY(15%)}}
+.xp>*:not(.xp-snow){position:relative;z-index:1}
+/* string-lights garland: 3D-shaded, gently twinkling bulbs */
+.xp-garland{position:relative;display:flex;justify-content:space-around;align-items:flex-start;height:28px;margin:0 2px 20px;padding:0 4px}
+.xp-garland .wire{position:absolute;top:2px;left:1%;right:1%;height:12px;border-bottom:2px solid rgba(255,255,255,.16);border-radius:0 0 50% 50%}
+.xp-garland i{position:relative;top:9px;width:11px;height:15px;border-radius:50% 50% 50% 50%/58% 58% 42% 42%;
+  background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.95),var(--b) 58%,rgba(0,0,0,.45));
+  box-shadow:0 0 9px 1px var(--b);animation:xp-twinkle 2.6s ease-in-out infinite;animation-delay:var(--tw)}
+.xp-garland i::before{content:"";position:absolute;top:-5px;left:50%;transform:translateX(-50%);width:3px;height:5px;background:#9198a3;border-radius:1px}
+@keyframes xp-twinkle{0%,100%{opacity:1;filter:brightness(1.2)}50%{opacity:.45;filter:brightness(.65)}}
+/* 3D ornament bauble in the hero greeting */
+.xp-bauble{display:inline-block;width:.95em;height:.95em;margin:0 .1em;vertical-align:-.12em;border-radius:50%;position:relative;
+  background:radial-gradient(circle at 32% 26%,#fff,#ff5a5a 44%,#9e1b1b 95%);
+  box-shadow:inset -3px -4px 7px rgba(0,0,0,.45),0 3px 9px rgba(0,0,0,.45),0 0 13px rgba(255,80,80,.5);
+  animation:xp-bob 3.8s ease-in-out infinite}
+.xp-bauble::before{content:"";position:absolute;top:-.2em;left:50%;transform:translateX(-50%);width:.28em;height:.2em;background:linear-gradient(#f3d27a,#b9881f);border-radius:2px}
+@keyframes xp-bob{0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-3px) rotate(8deg)}}
+/* festive tint on the seasonal badge */
+.xp-season{background:rgba(46,204,113,.14)!important;border-color:rgba(46,204,113,.42)!important;color:#80e6a9!important}
+@media(prefers-reduced-motion:reduce){.xp-snow::before,.xp-snow::after,.xp-garland i,.xp-bauble{animation:none}}
+/* ================================================================================= */
 @media(prefers-reduced-motion:reduce){.xp-mkt .scroll{animation:none}.xp-sk.sh{animation:none}}
 </style>
 
@@ -295,8 +330,8 @@ def body() -> str:
 <!-- HERO -->
 <div class="xp-hero">
   <div>
-    <h1 class="xp-hello"><span id="xp-greet">Welcome</span> to Explore <span class="xp-greet-season">🦃🍂🥧</span></h1>
-    <p class="xp-sub">The fun, useful side of tech — curated by <b>Jordan Polasek</b> at BVTech. No politics, no doomscroll. <span style="color:#d97706">Happy Thanksgiving! 🦃</span> <span class="xp-clock" id="xp-clock"></span></p>
+    <h1 class="xp-hello"><span id="xp-greet">Welcome</span> to Explore <span class="xp-greet-season">🎄<span class="xp-bauble"></span>🎁</span></h1>
+    <p class="xp-sub">The fun, useful side of tech — curated by <b>Jordan Polasek</b> at BVTech. No politics, no doomscroll. <span style="color:#2ecc71;font-weight:700">Happy Holidays! 🎄</span> <span class="xp-clock" id="xp-clock"></span></p>
   </div>
   <div class="xp-wx" id="xp-wx" hidden>
     <div class="e" id="xp-wx-e">🌡️</div>
