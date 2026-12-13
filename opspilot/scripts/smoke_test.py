@@ -9152,12 +9152,12 @@ def main():
     # the rebuilt wasm is shipped
     _gv2wasm = _P110(__file__).resolve().parent.parent / "games" / "graveyard-web" / "game.wasm"
     assert _gv2wasm.exists() and _gv2wasm.stat().st_size > 50000 and _gv2wasm.read_bytes()[:4] == b"\x00asm"
-    # Explore carries the festive papel-picado theme
+    # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
-    assert "xp-papel" in _xp3 and "Happy Thanksgiving" in _xp3, "seasonal Explore theme missing"
+    assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
     assert _gs101().APP_VERSION == "1.183.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
-          "moonbeam, chests, calaveras, win-at-dawn) + festive papel-picado Explore OK")
+          "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
     # ==== v2.0: Sales engine — deals (pipeline) + signable quotes ====
     # Service-level money math is exact and never trusted from the client.
