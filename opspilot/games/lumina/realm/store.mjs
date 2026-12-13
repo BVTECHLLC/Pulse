@@ -1,0 +1,227 @@
+// Signal v3 uses node:sqlite and WAL. These tables belong only to the new realm.
+import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
+import {mkdirSync, readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {CLASSES} from '../vale/classes.js';
+
+const identityPart = s => typeof s==='string' && /^[\x20-\x7e]{1,255}$/.test(s);
+const identityHash = (issuer,value) => createHash('sha256').update(issuer).update('\0').update(value).digest('hex');
+
+export function openStore(dir) {
+  mkdirSync(dir, {recursive:true, mode:0o700});
+  // OS-managed lock released even on abrupt exit. Separate from the world DB
+  // so that SQLite online backup can always read committed state.
+  const lock = new DatabaseSync(join(dir, 'writer.lock.sqlite'));
+  let db;
+  try {
+    lock.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE');
+    db = new DatabaseSync(join(dir, 'vesper.sqlite'));
+    return initializeStore(db,lock);
+  } catch (error) {
+    db?.close();
+    lock.close();
+    throw error;
+  }
+}
+
+function initializeStore(db,lock) {
+  const query = sql => db.prepare(sql);
+  const version = query('PRAGMA user_version').get().user_version;
+  const app = query('PRAGMA application_id').get().application_id;
+  if (version === 0 ? (app !== 0 || query('SELECT 1 FROM sqlite_schema LIMIT 1').get()) : app !== 0x56535052) {
+    throw new Error('Unrecognized realm data');
+  }
+  const upgrades = ['001-realm.sql','002-exchange.sql','003-portal.sql','004-lumina.sql','005-classes.sql'];
+  if (version > upgrades.length || version < 0) throw new Error('Unsupported schema');
+  if (version > 0 && version < upgrades.length) {
+    // Do not stamp an incomplete or unrelated file as migrated. Prepare these
+    // reads before the first schema write and fail if columns are missing.
+    query(`SELECT id,username,password_hash,salt,palette,created_at,updated_at,x,y,hp,level,xp,
+      gold,quest,scale,ore,fish,pearl,mining,fishing,mine_at,fish_at,attacked_at FROM players LIMIT 0`);
+    query('SELECT player_id,token_hash,expires_at FROM sessions LIMIT 0');
+    query('SELECT player_id,kind,cycle,awarded_at FROM rewards LIMIT 0');
+    query('SELECT player_id,hit_at FROM hits LIMIT 0');
+    if (version>=2) {
+      query('SELECT world_x,world_y,zone,gear,potion,shard,kills,contract FROM players LIMIT 0');
+      query('SELECT encounters FROM world LIMIT 0');
+      query('SELECT player_id,kind,cycle,awarded_at FROM field_rewards LIMIT 0');
+      query('SELECT id,seller_id,buyer_id,status,item,qty,price FROM listings LIMIT 0');
+      query('SELECT player_id,request_id,action,listing_id,item,qty FROM trade_log LIMIT 0');
+    }
+    if (version>=3) {
+      query('SELECT auth_mode FROM sessions LIMIT 0');
+      query('SELECT issuer,subject_hash,player_id,created_at FROM portal_identities LIMIT 0');
+      query('SELECT issuer,jti_hash,expires_at FROM portal_nonces LIMIT 0');
+      if (query(`SELECT 1 FROM sessions s LEFT JOIN portal_identities i ON i.player_id=s.player_id
+        WHERE s.auth_mode!=coalesce('portal:'||i.issuer,'local') LIMIT 1`).get()) {
+        throw new Error('Inconsistent source session mode');
+      }
+    }
+    if (version>=4) {
+      query(`SELECT active_x,active_y,active_zone,hero,hair,skin,key_count,prime,power,power_at,
+        pending_drops,node_timers,mission_state FROM players LIMIT 0`);
+    }
+    if (!query('SELECT spawn,hp,bell,respawn_at,last_hit FROM world WHERE id=1').get() ||
+        query('PRAGMA quick_check').get().quick_check!=='ok' || query('PRAGMA foreign_key_check').get()) {
+      throw new Error('Invalid source realm data');
+    }
+  }
+  db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000');
+  function atomic(fn) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result = fn();
+      db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+  if (version<upgrades.length) atomic(() => {
+    for (let index=version; index<upgrades.length; index++) {
+      const migration = readFileSync(new URL('./migrations/'+upgrades[index],import.meta.url),'utf8');
+      db.exec(migration);
+      if (query('PRAGMA user_version').get().user_version !== index+1 ||
+          query('PRAGMA foreign_key_check').get()) throw new Error('Migration verification failed');
+    }
+  });
+  const sql = {
+    add: query(`INSERT INTO players(username,password_hash,salt,palette,created_at,updated_at,hero,hair,skin,job,hp)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(username) DO NOTHING RETURNING id`),
+    byName: query(`SELECT id,password_hash,salt FROM players WHERE username=?
+      AND NOT EXISTS (SELECT 1 FROM portal_identities WHERE player_id=players.id)`),
+    linked: query('SELECT player_id FROM portal_identities WHERE issuer=? AND subject_hash=?'),
+    isPortal: query('SELECT 1 FROM portal_identities WHERE player_id=?'),
+    bind: query('INSERT INTO portal_identities(issuer,subject_hash,player_id,created_at) VALUES (?,?,?,?)'),
+    nonce: query(`INSERT INTO portal_nonces(issuer,jti_hash,expires_at) VALUES (?,?,?)
+      ON CONFLICT(issuer,jti_hash) DO UPDATE SET expires_at=excluded.expires_at
+      WHERE portal_nonces.expires_at<=?`),
+    reapNonces: query('DELETE FROM portal_nonces WHERE expires_at<=?'),
+    createSession: query(`INSERT INTO sessions(token_hash,player_id,expires_at,auth_mode)
+      SELECT ?,p.id,?,? FROM players p LEFT JOIN portal_identities i ON i.player_id=p.id
+      WHERE p.id=? AND ?=coalesce('portal:'||i.issuer,'local')
+      ON CONFLICT(player_id) DO UPDATE SET token_hash=excluded.token_hash,
+      expires_at=excluded.expires_at,auth_mode=excluded.auth_mode`),
+    endSession: query('DELETE FROM sessions WHERE token_hash=? AND auth_mode=?'),
+    session: query(`SELECT s.player_id,s.expires_at FROM sessions s
+      LEFT JOIN portal_identities i ON i.player_id=s.player_id
+      WHERE s.token_hash=? AND s.expires_at>? AND s.auth_mode=?
+      AND s.auth_mode=coalesce('portal:'||i.issuer,'local')`),
+    reap: query('DELETE FROM sessions WHERE expires_at<=?'),
+    player: query(`SELECT id,username name,palette,hero,hair,skin,active_x x,active_y y,active_zone zone,
+      key_count keys,prime,power,power_at powerAt,pending_drops drops,node_timers nodes,mission_state tasks,
+      job,skill_a_at skillAAt,skill_b_at skillBAt,ultimate_at ultimateAt,hurt_at hurtAt,charge,
+      hp,level,xp,gold,quest,
+      scale,ore,fish,pearl,mining,fishing,mine_at mineAt,fish_at fishAt,attacked_at attackedAt,
+      spell_at spellAt,heal_at healAt,kills,drake,golem,essence,shard,potion,gear,crafting,contract
+      FROM players WHERE id=?`),
+    save: query(`UPDATE players SET active_x=?,active_y=?,active_zone=?,hp=?,level=?,xp=?,gold=?,quest=?,scale=?,ore=?,fish=?,pearl=?,
+      mining=?,fishing=?,mine_at=?,fish_at=?,attacked_at=?,spell_at=?,heal_at=?,kills=?,drake=?,golem=?,
+      essence=?,shard=?,potion=?,gear=?,crafting=?,contract=?,
+      key_count=?,prime=?,power=?,power_at=?,pending_drops=?,node_timers=?,mission_state=?,
+      hero=?,job=?,skill_a_at=?,skill_b_at=?,ultimate_at=?,hurt_at=?,charge=?,
+      updated_at=? WHERE id=?`),
+    world: query('SELECT spawn,hp,bell,respawn_at respawnAt,last_hit lastHit,encounters FROM world WHERE id=1'),
+    saveWorld: query('UPDATE world SET spawn=?,hp=?,bell=?,respawn_at=?,last_hit=?,encounters=? WHERE id=1'),
+    hit: query(`INSERT INTO hits(player_id,hit_at) VALUES (?,?)
+      ON CONFLICT(player_id) DO UPDATE SET hit_at=excluded.hit_at`),
+    contributors: query('SELECT player_id id FROM hits WHERE hit_at>=?'),
+    clear: query('DELETE FROM hits'),
+    claim: query('INSERT INTO rewards(player_id,kind,cycle,awarded_at) VALUES (?,?,?,?)'),
+    fieldClaim: query('INSERT INTO field_rewards(player_id,kind,cycle,awarded_at) VALUES (?,?,?,?)'),
+    market: query(`SELECT a.id,p.username seller,a.seller_id owner,a.item,a.qty,a.price
+      FROM listings a JOIN players p ON p.id=a.seller_id WHERE a.status='open' ORDER BY a.id DESC`),
+    offer: query("SELECT id,seller_id owner,item,qty,price FROM listings WHERE id=? AND status='open'"),
+    list: query('INSERT INTO listings(seller_id,item,qty,price,created_at) VALUES(?,?,?,?,?) RETURNING id'),
+    settle: query("UPDATE listings SET status=?,buyer_id=?,closed_at=? WHERE id=? AND status='open'"),
+    seen: query('SELECT 1 FROM trade_log WHERE player_id=? AND request_id=?'),
+    last: query('SELECT recorded_at FROM trade_log WHERE player_id=? ORDER BY recorded_at DESC LIMIT 1'),
+    record: query(`INSERT INTO trade_log(player_id,request_id,action,listing_id,item,qty,gold_delta,gold_after,recorded_at)
+      VALUES(?,?,?,?,?,?,?,?,?)`)
+  };
+  function create(name,hash,salt,palette,now,{hero=0,hair=0,skin=0,job=0}={}) {
+    if (!Number.isInteger(job) || !CLASSES[job]) throw new RangeError('Invalid character class');
+    return sql.add.get(name,hash,salt,palette,now,now,hero,hair,skin,job,CLASSES[job].hp)?.id;
+  }
+  function portalId(issuer,subject) {
+    if (!identityPart(issuer) || !identityPart(subject)) return undefined;
+    return sql.linked.get(issuer,identityHash(issuer,subject))?.player_id;
+  }
+  return {
+    atomic,
+    create,
+    account: name => sql.byName.get(name),
+    portalId,
+    isPortal: id => !!sql.isPortal.get(id),
+    linkPortal(issuer,subject,name,hash,salt,palette,now,appearance) {
+      if (!identityPart(issuer) || !identityPart(subject)) return undefined;
+      function register() {
+        const existing=portalId(issuer,subject);
+        if (existing!==undefined) return existing;
+        // Never adopt an existing local account on a name collision.
+        const id=create(name,hash,salt,palette,now,appearance);
+        if (id===undefined) return undefined;
+        sql.bind.run(issuer,identityHash(issuer,subject),id,now);
+        return id;
+      }
+      return db.isTransaction ? register() : atomic(register);
+    },
+    consumeNonce(issuer,jti,expires,now) {
+      if (!identityPart(issuer) || typeof jti!=='string' || !/^[A-Za-z0-9_-]{22,128}$/.test(jti)
+          || !Number.isSafeInteger(now) || !Number.isSafeInteger(expires) || expires<=now) return false;
+      return sql.nonce.run(issuer,identityHash(issuer,jti),expires,now).changes===1;
+    },
+    issue(hash,id,expires,mode='local') {
+      const result=sql.createSession.run(hash,expires,mode,id,mode);
+      if (result.changes!==1) throw new Error('Session issuer does not match account');
+      return result;
+    },
+    revoke: (hash,mode='local') => sql.endSession.run(hash,mode),
+    session: (hash,mode='local') => sql.session.get(hash,Date.now(),mode),
+    reap() {
+      const now=Date.now();
+      sql.reap.run(now);
+      sql.reapNonces.run(now);
+    },
+    player(id) {
+      const p=sql.player.get(id);
+      if (!p) return undefined;
+      p.drops=JSON.parse(p.drops);
+      p.nodes=JSON.parse(p.nodes);
+      p.tasks=JSON.parse(p.tasks);
+      return p;
+    },
+    save(p) {
+      sql.save.run(p.x,p.y,p.zone,p.hp,p.level,p.xp,p.gold,p.quest,p.scale,p.ore,p.fish,p.pearl,
+        p.mining,p.fishing,p.mineAt,p.fishAt,p.attackedAt,p.spellAt,p.healAt,p.kills,p.drake,p.golem,
+        p.essence,p.shard,p.potion,p.gear,p.crafting,p.contract,
+        p.keys,+p.prime,p.power,p.powerAt,JSON.stringify(p.drops),JSON.stringify(p.nodes),JSON.stringify(p.tasks),
+        p.hero,p.job,p.skillAAt,p.skillBAt,p.ultimateAt,p.hurtAt,p.charge,
+        Date.now(),p.id);
+    },
+    world() {
+      const w = sql.world.get();
+      w.encounters = JSON.parse(w.encounters);
+      return w;
+    },
+    saveWorld: w => sql.saveWorld.run(w.spawn,w.hp,+w.bell,w.respawnAt,w.lastHit,JSON.stringify(w.encounters ?? {})),
+    hit: (id,now) => sql.hit.run(id,now),
+    contributors: since => sql.contributors.all(since),
+    clear: () => sql.clear.run(),
+    claim: (id,kind,cycle,now) => (kind==='stag'||kind==='bell'?sql.claim:sql.fieldClaim).run(id,kind,cycle,now),
+    market: () => sql.market.all(),
+    offer: id => sql.offer.get(id),
+    list: (id,item,qty,price,now) => sql.list.get(id,item,qty,price,now).id,
+    settle(id,buyer,now) {
+      const row = sql.settle.run(buyer===null?'cancelled':'bought',buyer,now,id);
+      if (row.changes!==1) throw new Error('Listing was already closed');
+    },
+    seen: (id,nonce) => !!sql.seen.get(id,nonce),
+    tradedAt: id => sql.last.get(id)?.recorded_at ?? 0,
+    record: (id,nonce,action,listing,item,qty,delta,balance,now) =>
+      sql.record.run(id,nonce,action,listing,item,qty,delta,balance,now),
+    close() { db.close(); lock.close(); }
+  };
+}

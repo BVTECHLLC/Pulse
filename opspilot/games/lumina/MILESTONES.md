@@ -1,0 +1,28 @@
+# Realm of Lumina • Dawnfall release notes
+
+## Current build
+
+Dawnfall upgrades the existing seven-zone Realm of Lumina, previously Vesperwake. It keeps the WebGL 2 client, procedural environments, input prediction, WebSocket realm, server-owned combat and SQLite economy. The portal adapter and signed login contract still support a separate deployment behind a trusted gateway. This package can run on loopback without any portal access. Its standalone HTML is for session-only play.
+
+## Milestones
+
+| Goal | Main changes | How to verify | Remaining risk |
+| --- | --- | --- | --- |
+| Select a hero and class | `vale/index.html`, `game.js`, `interface.js`, `dawn.css`, `actors.js`, `journal.js`, `journal.css` | Choose a job and look independently. Open L in town, change both, sign out and sign back in. Check the saved hero before entering the world. | One persistent character per account. Color selection is available at creation. |
+| Make co-op roles matter | `vale/classes.js`, `realm/rules.mjs`, `tests/classes.mjs` | Run `node --test tests/classes.mjs`. Practice with a coordinated tank, healer and two damage dealers at a camp. Test actual guard and healing credit and a spectator. | Tune cooldowns and enemy health after observing human parties, especially in the duel court. |
+| Improve navigation and feedback | `vale/navigation.js`, `game.js`, `luminaConfig.js`, `atlas.js`, `land.js`, `tests/navigation.mjs` | Right-click Orra, right-click terrain, select an enemy, use 4 and 5, cancel with Esc, follow a route across the bridge. Run `node --test tests/navigation.mjs`. | Pointer steering uses a half-metre grid. Moving manually cancels the route. Very tight approaches can require a closer click. |
+| Soften Dawnwell and improve spell readability | `vale/renderer.js`, `light.js`, `radiance.js`, `sound.js` | Use F3 and G at spawn. Compare Auto, Ultra and Eco. Rotate at the stalls. Cast all class skills, watch the target ring, guard, charge and distinct ultimates. | Actual desktop and mobile GPU performance must be profiled separately. |
+| Preserve progress and identity | `realm/store.mjs`, `realm/server.mjs`, `realm/migrations/005-classes.sql`, `ops/backup.mjs`, `ops/local-capacity.mjs` | Run `npm run test:lumina` against temporary data. Check old saves, appearance, inventory, trade escrow, cooldowns, charge, login, recovery and rollback. | Startup applies schema 5 automatically. Use a verified restore to rehearse. Keep the previous version paired with its old database. |
+| Package for private review | `ops/build-solo.mjs`, `ops/solo-entry.js`, `package.json`, `ops/` and `CLAUDE_CODE_HANDOFF.md` | Run `npm test`, `npm run test:lumina`, `node ops/local-capacity.mjs` and a fresh standalone build. See [START-HERE.md](START-HERE.md). | The previous builds, portal and Linode have not been changed. Staging needs a real gateway and explicit approval. |
+
+All frontend filenames in the table are inside `vale/`. The original Signal project remains separate. Its existing launchers and `npm start` still start that game.
+
+## Playtest record
+
+- **Combat** covers four roles, eight techniques, four ultimates, independent appearances, 31 enemy spawns including the four guardians, and two three-enemy hunting camps. Thornwake Thicket and Glassfin Shoal appear in the atlas. Charge from qualifying PvE actions is durable. Arena charge and Nightblade combo points are transient. The protocol accepts a requested target identifier but the realm checks every cast and computes the results.
+- **Mouse and keyboard** were exercised using browser tests. Right-clicking Orra walked into range and accepted the quest. A ground click moved the player. Tab locked Briarhart. A Nightblade used Twin Cut, a basic hit and Sever from the hotbar to earn a Verdant Keystone drop. The movement tests cover valid segments to all interactable sites, closed gates and the bridge.
+- **Graphics** use unchanged collision sizes with larger models. The hero grew by 7.5%, guardians by 9%, NPCs by 5.5% and other foes by 10.5%. Changes include softer highlights, contact shadows, class-specific equipment, attack effects, a lifted combat camera, directional movement markers and confirmed damage numbers. Render tests used Mesa WebGL 2. The mobile checks used simulated viewport sizes.
+- **Performance** on the software renderer measured 10.7–18.3 FPS during a brief local sample at a 1280 × 720 viewport with Auto rendering at 768 × 432. This is slow. Test on a real GPU with acceleration enabled. Use Eco if needed. The renderer requests high-performance graphics and cannot force a particular graphics adapter.
+- **Multiplayer** was tested with two local browsers and separate accounts. A Lifebinder and a Bastion saw each other. A local simulated signed gateway exercised creation, logout, the saved hero screen and reentry. Authentication tests use temporary fixtures. The actual BVTech services and real production traffic were outside this verification.
+- **Capacity** stays capped at 16 online players per realm. See [development measurements](ops/LOOPBACK.md) for rates during short synthetic local movement tests. Measure the final build with combat, trading, reconnects, mobile clients and portal traffic before considering a limit change.
+- **Release decisions** retain the existing URL prefix, private database naming, prior saves and one active controller per account. No public deployment, live migration, credential access or production configuration change was performed. Real staging, authorization review, audio rights checks for optional external packs, account recovery and longer hardware tests remain open. See [operations](ops/LINODE.md).

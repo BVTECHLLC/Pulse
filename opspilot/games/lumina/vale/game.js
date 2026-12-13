@@ -1,0 +1,746 @@
+import {CLASSES} from './classes.js'
+import {creator,dress,combatUI} from './interface.js'
+import {route} from './navigation.js'
+import {GATES,GUARDIANS,HEROES,NODES,POWERS,ZONES,arenaSafe,nextGate,passGate,questGoal} from './luminaConfig.js'
+import {walkable,heightAt,huts,groves} from './atlas.js'
+import {points,nearest} from './points.js'
+import {createJournal} from './journal.js'
+const offline=typeof startLocal==='function'
+import {createRenderer} from './renderer.js'
+import {cue,setSound} from './sound.js'
+
+const el=id=>document.getElementById(id)
+const show=(id,on)=>el(id).hidden=!on
+const text=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s}
+const screen=el('view')
+/* @network */
+const base=new URL('./',location.href)
+const wsURL=new URL('ws',base)
+if(!offline)wsURL.protocol=location.protocol==='https:'?'wss:':'ws:'
+
+/* @end */
+let renderer, socket, world, joining=false, epoch=0, retry=0, received=0, register=true, voice=false, palette=0
+const active=new Set(), stick={x:0,y:0}, tags=new Map()
+let noticeTimer, moving=false, orbiting=null, lastCast=0, lost=false
+const avatar={job:0,hero:0,skin:1,hair:0,palette:1,yaw:0}
+const selectClass=creator(avatar,i=>cue('choose',i))
+const updateClass=combatUI()
+const selection=()=>({job:avatar.job,hero:avatar.hero,skin:avatar.skin,hair:avatar.hair,palette:avatar.palette})
+function choices(id,values){
+ const group=el(id)
+ values.forEach((v,i)=>{
+   const b=document.createElement('button');b.type='button'
+   if(id==='heroes'){
+     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+     const use=document.createElementNS(svg.namespaceURI,'use');use.setAttribute('href','#'+v.symbol);svg.append(use)
+     b.append(svg,document.createTextNode(v.name));b.title=v.detail
+   }else{
+     b.setAttribute('aria-label',id+' '+(i+1));b.style.backgroundColor=v
+   }
+   b.onclick=()=>{
+     if(id==='heroes'){avatar.hero=i;dress(avatar);avatar.yaw=0;text('blurb',v.detail)}
+     else avatar[id]=i
+     for(const child of group.children)child.setAttribute('aria-pressed',String(child===b))
+     cue('open')
+   }
+   group.append(b)
+ })
+ group.children[id==='heroes'?avatar.hero:avatar[id]].click()
+}
+choices('heroes',HEROES)
+choices('skin',['#ffd6b1','#e79d76','#ad6549','#6f3c32'])
+choices('hair',['#ffc754','#492b41','#dfeaff','#da4169','#2dc1ae'])
+choices('palette',['#bf2540','#2756bb','#157d6d','#813caf','#e56a20'])
+el('leftTurn').onclick=()=>avatar.yaw-=Math.PI*.33
+el('rightTurn').onclick=()=>avatar.yaw+=Math.PI*.33
+if(offline){
+ text('modeLabel','Solo adventure');show('soloControls',true)
+ el('play').onclick=()=>{
+   if(world||!renderer)return
+   const name=el('alias').value.trim()
+   if(!/^[a-zA-Z0-9_]{3,16}$/.test(name)){text('message','Use 3–16 letters, digits or underscores.');return}
+   cue('start')
+   localRealm=startLocal(msg=>msg.type==='snapshot'?accept(msg):eventFromRealm(msg),{name,...selection()})
+ }
+ el('alias').onkeydown=e=>{if(e.key==='Enter')el('play').click()}
+}
+let status='landing', portal=false
+function page(mode){
+ status=mode
+ const live=mode==='playing'
+ document.body.className=mode
+ if(!offline){
+   show('gate',mode==='auth');show('welcome',mode==='landing');show('roster',mode==='roster')
+ }
+ show('landing',!live)
+ show('appearance',mode==='landing')
+ if(!offline)text('modeLabel',mode==='roster'?'Your character':portal?'BVTech portal':'Online realm')
+ if(!live)el('intro').scrollTop=0
+ show('hud',live)
+ if(!live)journal.close()
+}
+function notice(msg,kind='info'){
+ clearTimeout(noticeTimer);text('notice',msg);el('notice').className=kind
+ noticeTimer=setTimeout(()=>text('notice',''),kind==='hit'?420:kind==='quest'?5800:2550)
+ if(['loot','quest','mine','fish','wave','hurt','hit'].includes(kind))cue(kind)
+}
+/* @network */
+function chooseSaved(p){
+ if(!p){locking(false);page('landing');return}
+ for(const k of ['palette','skin','hair','hero','job'])avatar[k]=p[k]??0
+ avatar.yaw=0;dress(avatar);locking(false);page('roster')
+ text('message','');text('resumeName',p.name)
+ text('rosterRole','Level '+p.level+'  ·  '+CLASSES[avatar.job].name+'  ·  '+HEROES[avatar.hero].name)
+ text('lastZone',p.region||ZONES[p.zone]?.name||'Dawnwell')
+ text('savedHp',p.hp+' / '+p.maxHp)
+ text('savedKeys',p.prime?'Complete':p.keys+' / 4 keystones')
+}
+function auth(signup){
+ register=signup;page('auth');show('signup',signup)
+ text('authTitle',signup?'Save your hero':'Welcome back')
+ text('authLook',signup?HEROES[avatar.hero].name+'  ·  '+CLASSES[avatar.job].name:'Sign in to choose your saved hero.')
+ el('age').required=signup
+ el('password').autocomplete=signup?'new-password':'current-password'
+ el('password').value=''
+ text('enter',signup?'Enter Dawnwell':'Sign in')
+ text('swap',signup?'I already have a character':'Create a new character')
+ text('message','');el('username').focus()
+}
+async function enterPortal(){
+ if(joining)return
+ locking(true)
+ try{
+   const result=await api('portal',{})
+   if(result.needsCharacter){locking(false);auth(true);return}
+   chooseSaved(result.player)
+ }catch(e){locking(false);text('message',e.message)}
+}
+function usePortal(){
+ portal=true
+ el('begin').querySelector('span').textContent='Continue with BVTech'
+ for(const id of ['swap','signin'])show(id,false)
+ el('password').required=false
+ el('password').disabled=true
+ el('password').closest('label').hidden=true
+ el('password').value=''
+}
+el('begin').onclick=()=>portal?enterPortal():auth(true)
+el('signin').onclick=()=>auth(false)
+el('swap').onclick=()=>register?auth(false):page('landing')
+el('back').onclick=()=>{page('landing');el('password').value='';text('message','')}
+el('resume').onclick=()=>{if(!joining)join()}
+el('signout').onclick=()=>logout()
+
+
+/* @end */
+el('sound').onclick=()=>{
+ voice=setSound(!voice)
+ el('sound').setAttribute('aria-pressed',String(voice))
+ el('sound').querySelector('use').setAttribute('href',voice?'#voice':'#mute')
+ el('sound').querySelector('span').textContent=voice?'Sound on':'Sound off'
+ if(voice)cue('open')
+}
+if(!document.fullscreenEnabled)show('full',false)
+el('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{show('full',false)}}
+/* @network */
+async function api(route,data){
+ const res=await fetch(new URL('api/'+route,base),{
+   cache:'no-store',credentials:'same-origin',
+   ...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ })
+ const result=await res.json()
+ if(!res.ok)throw Error(result.error||'The realm did not respond.')
+ return result
+}
+function locking(on){
+ joining=on
+ for(const k of ['enter','swap','begin','signin','resume','back','signout'])el(k).disabled=on
+}
+el('gate').onsubmit=async ev=>{
+ ev.preventDefault()
+ if(joining)return
+ locking(true)
+ text('message','Opening the gate…')
+ try{
+   const input={username:el('username').value.trim()}
+   if(!portal)input.password=el('password').value
+   if(register)Object.assign(input,{age13:el('age').checked,...selection()})
+   const result=await api(portal?'portal':register?'register':'login',input)
+   el('password').value=''
+   if(register)join()
+   else chooseSaved(result.player)
+ }catch(e){locking(false);text('message',e.message)}
+}
+function leave(msg=''){
+ epoch++;locking(false)
+ const previous=socket;socket=null;previous?.close()
+ world=null;focus=null;pin=null;retry=0;page('landing')
+ for(const [k,v] of Object.entries({heroes:0,skin:1,hair:0,palette:1}))el(k).children[v].click()
+ selectClass(0)
+ resetKeys();text('message',msg);show('connection',false)
+ text('notice','');tags.clear();el('tags').replaceChildren()
+}
+
+/* @end */
+async function logout(){
+ if(offline){
+   if(confirm('Restart this solo adventure? Progress in this tab will be lost.'))location.reload()
+   return
+ }
+/* @network */
+ try{await api('logout',{});leave('Signed out.')}
+ catch{journal.close();notice('Sign-out failed. Reconnect and try again.')}
+/* @end */
+
+}
+/* @network */
+function join(){
+ const serial=++epoch
+ locking(true)
+ socket?.close();retry=0;connect(serial)
+}
+function connect(serial){
+ if(serial!==epoch)return
+ const ws=socket=new WebSocket(wsURL)
+ let welcomed=false
+ const timeout=setTimeout(()=>{if(ws===socket&&!welcomed)ws.close()},10000)
+ ws.onmessage=event=>{
+   if(ws!==socket)return
+   const msg=JSON.parse(event.data)
+   if(msg.type==='welcome'){
+     welcomed=true;clearTimeout(timeout)
+     show('connection',false);retry=0;received=performance.now()
+     text('message','')
+     if(!world){renderer.reset();cue('start')}
+   }
+   if(msg.type==='snapshot'){
+     if(!welcomed)return
+     accept(msg)
+   }
+   if(msg.type!=='snapshot')eventFromRealm(msg)
+ }
+ ws.onclose=async e=>{
+   clearTimeout(timeout)
+   if(ws!==socket||serial!==epoch)return
+   resetKeys()
+   if(e.code===4010){show('connection',true);setTimeout(()=>connect(serial),280);return}
+   if(e.code===4001)return leave('Your character entered on another screen.')
+   if(e.code===4003)return leave('Session ended. Sign in to continue.')
+   if(e.code===1008)return leave('Input limit reached. Sign in to continue.')
+   if(!welcomed||retry>1){
+     try{
+       const who=await api('me')
+       if(serial!==epoch)return
+       if(!who.player)return leave('Sign in to continue.')
+     }catch{}
+   }
+   if(serial!==epoch)return
+   retry++
+   if(!world&&retry>3)return leave('The realm is busy or offline. Sign in again shortly.')
+   if(!world)text('message','Waiting for Dawnwell…')
+   else show('connection',true)
+   setTimeout(()=>connect(serial),Math.min(8000,450*2**Math.min(retry,5))+Math.random()*200)
+ }
+}
+
+
+/* @end */
+let queued=null,actionTime=-Infinity,lockedId=null,journey=null,mouseRun=false,holdStrike=false
+let nextStop=0,lastMouse=0
+function enemiesInRange(radius=28){
+ const p=world.self
+ return (p.zone==='arena'?p.pvp&&!p.safe?world.players.filter(q=>q.id!==p.id&&q.pvp&&!arenaSafe(q.x,q.y)):[]:world.enemies.filter(e=>e.alive))
+   .filter(q=>near(q.x,q.y)<radius).sort((a,b)=>near(a.x,a.y)-near(b.x,b.y))
+}
+function tabSelect(reverse){
+ const list=enemiesInRange(21),i=list.findIndex(q=>q.id===lockedId)
+ lockedId=list.length?list[i<0?0:(i+(reverse?-1:1)+list.length)%list.length].id:null
+ if(!list.length)notice('No enemies nearby.')
+ updateHUD()
+}
+let focus=null, pin=null, localRealm, seq=0, aim={dx:0,dy:0,sprint:false}, lastFrame=0, sentAt=0, lastDir='', qualityIndex=0
+const journal=createJournal({send,closeKeys:resetKeys,offline,waypoint:p=>{pin=p;updateHUD()},logout})
+function accept(msg){
+ const p=msg.self
+ if(p.castFx?.slot>=0&&world?.self.castFx?.at!==p.castFx.at&&msg.serverTime-p.castFx.at<450)cue('class',p.job,p.castFx.slot)
+ if(world&&p.charge===100&&p.ultimateAt<=msg.serverTime&&(world.self.charge<100||world.self.ultimateAt>world.serverTime))cue('ready',p.job)
+ if(world&&world.self.job!==p.job)cue('choose',p.job)
+ if(world&&((!world.bell&&msg.bell)||(world.self.quest<3&&p.quest===3)))cue('bell')
+ if(world&&!world.self.companion&&p.companion){
+   cue('bell')
+   notice('A lantern moth has joined you!','quest')
+ }
+ const warp=!world||world.self.zone!==p.zone||!focus||Math.hypot(p.x-focus.x,p.y-focus.y)>3.2
+ if(warp){
+   if(world&&pin&&pin.zone!==p.zone&&pin.to===p.zone)pin=null
+   lockedId=null;journey=null
+   focus={x:p.x,y:p.y,ex:0,ey:0}
+   // Keep the camera and held movement on a server-approved dash.
+   if(!world||p.zone!==world.self.zone||!p.dashAt||p.dashAt===world.self.dashAt){
+     renderer.reset()
+     if(world)resetKeys()
+   }
+ }else{
+   // Reconcile the local presentation to acknowledged authoritative movement.
+   // A short lead compensates for the snapshot interval, never sent to the server.
+   const lead=p.state==='walk'&&p.ack&&p.ack<=seq?(p.sprint?8.5:5)*.044:0
+   focus.ex=p.x+aim.dx*lead-focus.x
+   focus.ey=p.y+aim.dy*lead-focus.y
+ }
+ received=performance.now();world=msg
+ if(status!=='playing'){if(!offline)locking(false);page('playing')}
+ if(p.state==='walk')cue('step')
+ journal.update(msg);updateHUD()
+}
+function eventFromRealm(msg){
+ if(msg.type==='open'){journal.open(msg.page);cue('open')}
+ if(msg.type==='toast'){
+   if(msg.kind==='hit')cue('hit')
+   else notice(msg.msg,msg.kind)
+   if(['mine','fish','loot'].includes(msg.kind))renderer.reward(msg.kind,performance.now()/1000)
+ }
+ if(msg.type==='toast'||msg.type==='market')journal.message(msg)
+}
+function send(data){
+ if(!world)return
+ if(offline){localRealm.send(data);return}
+/* @network */
+ if(socket?.readyState===1&&performance.now()-received<3000)socket.send(JSON.stringify(data))
+/* @end */
+
+}
+function perform(action,chosen=lockedId){
+ if(journal.active||!world)return
+ if(action==='interact'||action==='attack')journey=null
+ const left=100-(performance.now()-actionTime)
+ if(action==='attack'&&(left>0||queued))return
+ if(left>0){
+   clearTimeout(queued)
+   queued=setTimeout(()=>{queued=null;perform(action,chosen)},left+3)
+   return
+ }
+ if(action==='attack'){
+   if(lastCast&&performance.now()-lastCast<509)return
+   lastCast=performance.now();cue('attack')
+ }
+ if(action==='spell')cue('attack')
+ actionTime=performance.now()
+ const msg={type:'action',action}
+ const idx=['skillA','skillB','ultimate'].indexOf(action)
+ const targeted=action==='attack'||action==='spell'||(action==='power'&&world.self.power==='flare')||CLASSES[world.self.job].skills[idx]?.offensive
+ if(targeted&&chosen!==null)msg.target=chosen
+ send(msg)
+}
+function resetKeys(){
+ clearTimeout(queued);queued=null
+ active.clear();stick.x=stick.y=0;el('stick').firstElementChild.style.transform='none'
+ orbiting=null;holdStrike=false;mouseRun=false;journey=null
+ if(!world)lockedId=null
+ show('tooltip',false)
+ if(moving)send({type:'input',dx:0,dy:0,seq:++seq})
+ moving=false;lastDir='';aim={dx:0,dy:0,sprint:false}
+}
+function steer(force=false){
+ if(!world||journal.active||document.hidden)return
+ const key=(a,b)=>+(active.has(a)||active.has(b))
+ const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stick.x
+ const y=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stick.y-(mouseRun?1:0)
+ const f=Math.max(1,Math.hypot(x,y)),cs=Math.cos(renderer.yaw),sn=Math.sin(renderer.yaw)
+ let sprint=!!key('ShiftLeft','ShiftRight')||Math.hypot(stick.x,stick.y)>.94||mouseRun
+ let dx=(x*cs+y*sn)/f,dy=(y*cs-x*sn)/f
+ if(x||y)journey=null
+ if(journey){
+   const p=world.self,j=journey
+   if(j.goal.id&&nearest(p)?.id===j.goal.id&&near(j.goal.x,j.goal.y)<=j.goal.range-.18){
+     journey=null;perform('interact')
+   }else{
+     while(j.steps.length&&near(j.steps[0].x,j.steps[0].y)<.39)j.steps.shift()
+     if(!j.steps.length||performance.now()>nextStop){
+       if(j.goal.id&&nearest(p)?.id===j.goal.id)perform('interact')
+       else if(j.steps.length)notice('Path blocked. Choose a closer spot.')
+       journey=null
+     }else{
+       const to=j.steps[0],dist=near(to.x,to.y)
+       sprint=dist>3;const n=Math.max(dist,1)
+       dx=(to.x-p.x)/n;dy=(to.y-p.y)/n
+     }
+   }
+ }
+ aim={dx,dy,sprint}
+ const now=performance.now(),dir=[dx,dy,sprint].join('|')
+ if((moving||dx||dy)&&(now-sentAt>=48||force&&dir!==lastDir||(!dx&&!dy&&moving))){
+   sentAt=now;lastDir=dir;send({type:'input',...aim,seq:++seq})
+ }
+ moving=!!(dx||dy)
+ if(active.has('KeyF')||holdStrike&&!world.self.safe)perform('attack')
+}
+setInterval(()=>{
+ if(!offline&&world&&socket?.readyState===1&&performance.now()-received>6000)socket.close()
+ steer()
+},50)
+function predict(ms){
+ const dt=Math.min(.095,Math.max(0,(ms-lastFrame)/1000)),p=world.self
+ const motion=(aim.sprint?8.5:5)*(ms-received>350?0:dt)
+ const k=1-Math.exp(-dt*11)
+ let x=focus.x+aim.dx*motion+focus.ex*k,y=focus.y+aim.dy*motion+focus.ey*k
+ if(walkable(x,focus.y,p.zone)&&passGate(x,focus.y,p.zone,p.keys))focus.x=x
+ if(walkable(focus.x,y,p.zone)&&passGate(focus.x,y,p.zone,p.keys))focus.y=y
+ focus.ex*=1-k;focus.ey*=1-k
+ const self={...p,x:focus.x,y:focus.y,heading:moving?Math.atan2(aim.dx,aim.dy):null,state:moving&&p.state==='idle'?'walk':p.state}
+ return {...world,self,players:world.players.map(q=>q.id===p.id?self:q),serverTime:world.serverTime+Math.max(0,Math.min(ms-received,300))}
+}
+const pages={KeyL:'class',KeyJ:'quest',KeyH:'help',KeyM:'map',KeyI:'pack',KeyC:'craft',KeyB:'market',KeyK:'skills'}
+const casts={Digit4:'skillA',Digit5:'skillB',Digit6:'ultimate',Numpad4:'skillA',Numpad5:'skillB',Numpad6:'ultimate',Digit3:'power',Numpad3:'power',KeyV:'pvp',KeyE:'interact',KeyQ:'wave',Space:'jump',Digit1:'spell',Digit2:'heal',Numpad1:'spell',Numpad2:'heal'}
+const moveKeys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyF','ShiftLeft','ShiftRight']
+function openPanel(name){cue('open');journal.open(name)}
+for(const b of document.querySelectorAll('[data-panel]'))b.onclick=()=>openPanel(b.dataset.panel)
+for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>perform(b.dataset.action)
+el('quality').onclick=()=>{
+ const mode=['auto','ultra','eco'][qualityIndex=(qualityIndex+1)%3]
+ renderer.setQuality(mode);text('quality',mode[0].toUpperCase()+mode.slice(1))
+}
+window.addEventListener('blur',resetKeys)
+document.addEventListener('visibilitychange',resetKeys)
+addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey)return
+ if(e.code==='F3'&&world){e.preventDefault();if(!e.repeat)show('perf',el('perf').hidden);return}
+ if(e.code==='Escape'&&!world&&!joining&&status==='auth'){el('back').click();return}
+ if(!world&&offline&&e.code==='Enter'&&e.target===document.body){el('play').click();return}
+ if(!world)return
+ if(pages[e.code]&&!e.repeat){e.preventDefault();openPanel(pages[e.code]);return}
+ if(journal.active){
+   if(e.code==='Escape'){e.preventDefault();journal.close()}
+   return
+ }
+ if(e.code==='Tab'){e.preventDefault();if(!e.repeat)tabSelect(e.shiftKey);return}
+ if(e.code==='Escape'&&(lockedId!==null||journey||holdStrike)){lockedId=null;journey=null;holdStrike=false;steer(true);updateHUD();return}
+ if(moveKeys.includes(e.code)||casts[e.code])e.preventDefault()
+ if(e.repeat)return
+ if(moveKeys.includes(e.code)){active.add(e.code);steer(true)}
+ if(casts[e.code])perform(casts[e.code])
+ if(e.code==='KeyR')renderer.reset()
+ if(e.code==='KeyG')el('quality').click()
+ if(e.code==='Escape')openPanel('help')
+})
+addEventListener('keyup',e=>{if(active.delete(e.code))steer(true)})
+// Hit testing selects an entity ID. Only the realm decides who can be hit,
+// how far a cast reaches, and whether a nearby interaction is valid.
+const isPerson=q=>['shop','craft','orra','bounty','scout','sage','tide'].includes(q.id)
+function pointerHit(x,y,interactions){
+ const zone=world.self.zone
+ let best=null,score=Infinity
+ const entities=interactions?points.filter(q=>q.zone===zone&&near(q.x,q.y)<24):enemiesInRange()
+ for(const q of entities){
+   const h=heightAt(q.x,q.y,zone)
+   const size=interactions?(isPerson(q)?2.48:q.to?3.25:1.32):q.boss?3.9:q.kind?1.38:2.35
+   const a=renderer.project(q.x,h,q.y),b=renderer.project(q.x,h+size,q.y)
+   if(!a||!b||Math.abs(b[1]-a[1])<6)continue
+   const w=Math.min(122,Math.max(18,Math.abs(b[1]-a[1])*(q.boss?.5:.38)))
+   const dx=Math.abs((a[0]+b[0])/2-x)/w
+   const dy=Math.abs((a[1]+b[1])/2-y)/(10+Math.abs(b[1]-a[1])/2)
+   const tag=interactions&&tags.get(q.id)?.getBoundingClientRect()
+   if(tag&&x>=tag.left&&x<=tag.right&&y>=tag.top&&y<=tag.bottom)return q
+   const d=dx*dx+dy*dy*.65
+   if(d<score&&d<1.18){score=d;best=q}
+ }
+ return best
+}
+function approach(goal){
+ if(!goal)return
+ const steps=route(world.self,goal)
+ if(!steps){notice('No clear path from here.');return}
+ journey={goal,steps}
+ nextStop=performance.now()+Math.max(5200,1800+near(goal.x,goal.y)*600)
+ lastDir='';steer(true)
+}
+function pointClick(e){
+ const x=e.clientX,y=e.clientY
+ const point=pointerHit(x,y,true)
+ journey=null
+ if(e.button===2&&point){approach(point);return}
+ const foe=pointerHit(x,y,false)
+ if(foe){
+   lockedId=foe.id;updateHUD()
+   if(!world.self.safe&&near(foe.x,foe.y)<=CLASSES[world.self.job].range)perform('attack')
+   return
+ }
+ if(point){approach(point);return}
+ if(e.button===2){
+   const ground=renderer.groundPick(x,y)
+   if(ground)approach(ground)
+   else notice('Pick a walkable spot on the ground.')
+ }else if(lockedId!==null){lockedId=null;updateHUD()}
+ else if(!world.self.safe)perform('attack')
+}
+screen.oncontextmenu=e=>e.preventDefault()
+function chord(e){
+ if(world&&!journal.active&&(e.buttons&3)===3&&orbiting){
+   holdStrike=false;mouseRun=true;orbiting.span=100
+   steer(true)
+ }else if(mouseRun&&(e.buttons&3)!==3){mouseRun=false;steer(true)}
+}
+screen.onmousedown=chord
+screen.onmouseup=chord
+screen.onpointerdown=e=>{
+ if(journal.active||!e.isPrimary)return
+ orbiting={id:e.pointerId,x:e.clientX,y:e.clientY,span:0,button:e.button}
+ screen.setPointerCapture(e.pointerId)
+ const press=orbiting
+ if(world&&e.button===0&&e.pointerType==='mouse'){
+   setTimeout(()=>{
+     if(press!==orbiting||journal.active||press.span>=6||!world)return
+     const q=pointerHit(press.x,press.y,false)
+     if(!q&&pointerHit(press.x,press.y,true))return
+     if(q)lockedId=q.id
+     if(!q&&lockedId===null&&world.self.safe)return
+     press.held=true;holdStrike=true;journey=null;steer(true)
+   },190)
+ }
+}
+screen.onpointermove=e=>{
+ if(orbiting?.id!==e.pointerId){
+   if(world&&e.pointerType==='mouse'&&performance.now()-lastMouse>60){
+     lastMouse=performance.now()
+     screen.style.cursor=pointerHit(e.clientX,e.clientY,false)?'crosshair':pointerHit(e.clientX,e.clientY,true)?'pointer':'grab'
+   }
+   return
+ }
+ chord(e)
+ const dx=e.clientX-orbiting.x,dy=e.clientY-orbiting.y
+ orbiting.span+=Math.hypot(dx,dy)
+ if(!world)avatar.yaw+=dx*.014
+ else if(orbiting.span>=6){renderer.orbit(dx,dy);screen.style.cursor='grabbing'}
+ orbiting.x=e.clientX;orbiting.y=e.clientY
+}
+function releaseMouse(){
+ const ran=mouseRun
+ orbiting=null;holdStrike=false;mouseRun=false;screen.style.cursor='grab'
+ if(ran)steer(true)
+}
+screen.onpointerup=e=>{
+ const click=world&&orbiting?.id===e.pointerId&&orbiting.span<6&&!orbiting.held
+ releaseMouse()
+ if(click)pointClick(e)
+}
+screen.onlostpointercapture=screen.onpointercancel=releaseMouse
+screen.addEventListener('wheel',e=>{if(world){e.preventDefault();renderer.zoom(.65*Math.sign(e.deltaY))}},{passive:false})
+const pad=el('stick')
+pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);moveStick(e)}
+pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))moveStick(e)}
+pad.onlostpointercapture=()=>{stick.x=stick.y=0;pad.firstElementChild.style.transform='none';steer(true)}
+function moveStick(e){
+ const rect=pad.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width-.5,y=(e.clientY-rect.top)/rect.height-.5
+ const m=Math.max(.3,Math.hypot(x,y))
+ stick.x=x/m;stick.y=y/m
+ pad.firstElementChild.style.transform='translate('+stick.x*34+'px,'+stick.y*34+'px)'
+}
+const near=(x,z)=>Math.hypot(world.self.x-x,world.self.y-z)
+const point=id=>points.find(q=>q.id===id)
+let target=null
+const bar=(id,ratio)=>{el(id).style.width=Math.max(0,Math.min(100,ratio*100))+'%'}
+function updateHUD(){
+ const p=world.self
+ updateClass(world,renderer.project,heightAt)
+ text('name',p.name);text('level',p.level);text('life',p.hp+' / '+p.maxHp)
+ bar('hp',p.hp/p.maxHp);bar('xp',p.xp/p.xpNeeded)
+ text('gold',p.gold);text('area',p.region)
+ const inCourt=p.zone==='arena',duel=inCourt&&p.pvp
+ text('safety',inCourt?(p.safe?'Safe court':'Duel active'):p.safe?'Sanctuary':['field','coast'].includes(p.zone)?'Wilderness':'Dungeon')
+ el('safety').classList.toggle('wild',!p.safe)
+ text('online',offline?'Solo · session only':world.players.length+' in zone')
+ const goal=questGoal(p)
+ if(pin?.mainStory)pin=p.prime?null:{...goal,mainStory:true}
+ else if(pin&&pin.zone===p.zone&&near(pin.x,pin.y)<1.35)pin=null
+ let dest=pin||goal
+ if(p.prime&&!pin)dest=p.zone==='field'?point('bounty'):point('orra')
+ if(!pin&&p.keys===0&&p.quest===0&&p.zone==='field'&&p.y>3&&!goal.at)dest=point('orra')
+ const turningIn=!pin&&p.quest===2&&p.zone==='field'&&near(-.95,9)<7&&p.keys>0
+ if(turningIn)dest=point('orra')
+ target=dest.zone&&dest.zone!==p.zone?nextGate(p.zone,dest.zone):dest
+ if(!target)target=dest
+ const dist=near(target.x,target.y)
+ const qname=target.verb||target.name
+ text('taskTitle',pin&&!pin.mainStory?'Wayfinder':p.prime?'Heart restored':'The Heart of Lumina')
+ let tip=target.id==='orra'?'Speak to Orra':target.at?'Collect '+target.name:target.tier?'Defeat '+target.name:qname
+ if(turningIn)tip='Return the scale to Orra'
+ text('objective',tip+'  ·  '+Math.ceil(dist)+' m')
+ for(let i=0;i<4;i++){
+   const node=el('sealrow').children[i],col=GUARDIANS[i].color
+   if(node.dataset.done!==String(i<p.keys)){
+     node.dataset.done=String(i<p.keys);node.style.backgroundColor=i<p.keys?col:''
+     node.style.borderColor=col;node.title=GUARDIANS[i].key
+   }
+ }
+ show('duel',inCourt&&!offline&&arenaSafe(p.x,p.y))
+ text('duel',duel?'V · Leave duel mode':'V · Opt in to PvP')
+ const closest=nearest(p)
+ const available=enemiesInRange()
+ const threat=available.find(e=>e.windupAt&&near(e.x,e.y)<=e.range)
+ const locked=lockedId===null?null:available.find(e=>e.id===lockedId)
+ if(!locked&&lockedId!==null){lockedId=null;holdStrike=false}
+ const enemy=locked||(!p.safe&&(threat||available.find(e=>near(e.x,e.y)<(e.boss||inCourt?12:8))))
+ show('lockLabel',!!locked)
+ show('boss',!!enemy);show('place',!enemy)
+ show('bearing',!enemy&&!inCourt&&dist>3.5)
+ text('direction',target.name+' · '+Math.ceil(dist)+' m')
+ el('arrow').textContent='↑'
+ el('arrow').style.transform='rotate('+(Math.atan2(target.x-p.x,p.y-target.y)+renderer.yaw)+'rad)'
+ let hint=''
+ if(enemy){
+   const d=near(enemy.x,enemy.y),risk=!p.safe&&threat
+   text('foe',enemy.name)
+   bar('bhp',enemy.hp/enemy.maxHp)
+   const range=CLASSES[p.job].range
+   const label=risk?'Dodge out of the ring!':p.safe?'In sanctuary':d>7?'Move closer':d>range?'Burst in range':'Hold F to cast'
+   text('warning',label+'  ·  '+enemy.hp+' HP  ·  '+Math.ceil(d)+' m')
+   el('telegraph').style.width=risk?Math.min(100,Math.max(0,100*(1-(threat.windupAt-world.serverTime)/1500)))+'%':'0%'
+   el('boss').classList.toggle('danger',!!risk)
+ }
+ const touch=matchMedia('(pointer:coarse)').matches
+ if(closest){
+   const ready=closest.id==='fish'?p.fishAt:closest.id.startsWith('ore')?p.mineAt:p.nodes?.[closest.id]||0
+   const seconds=Math.ceil((ready-world.serverTime)/1000)
+   hint=(touch?'Action   ·   ':'E   ·   ')+closest.verb+(seconds>0?' in '+seconds+'s':'')
+   if(closest.required>p.keys)hint='Sealed by Ancient Light — Requires '+GUARDIANS[closest.required-1].key
+ }else if(inCourt)hint=offline?'PvP is available in the online realm':!duel?'Opt in with V at the outer rim':p.safe?'Enter the inner circle to duel':'Dueling · Return to the rim for safety'
+ else if(!pin&&p.quest===0&&p.safe&&p.zone==='field'&&dist<8&&target.id==='orra'){
+   hint=touch?'Walk to Orra · Tap Action':'Right-click Orra   ·   or walk with WASD and press E'
+ }else if(!enemy&&target.at&&dist<10)hint='Step into the beam to claim your Keystone'
+ else if(!enemy&&target.tier&&dist<=4&&!pin)hint='Waiting for the guardian…'
+ else if(p.quest===1&&p.safe&&p.zone==='field'&&p.keys===0)hint='Follow the gold diamond north'
+ text('hint',hint)
+ el('interact').classList.toggle('hot',!!closest)
+ el('attack').classList.toggle('hot',!!enemy&&!p.safe&&near(enemy.x,enemy.y)<=CLASSES[p.job].range)
+ const pow=POWERS.find(q=>q.id===p.power)||POWERS[0]
+ el('powerIcon').setAttribute('href',p.power==='dash'?'#moon':p.power==='shield'?'#gem':'#sun')
+ el('powerIcon').parentElement.style.color=pow.color
+ el('power').title=pow.name+' · J to equip'
+ for(const [key,until,label] of [['spell',p.spellAt,'Burst'],['heal',p.healAt,'Tonic ×'+p.potion],['power',p.powerAt,pow.name.split(' ')[1]]]){
+   const left=Math.ceil((until-world.serverTime)/1000)
+   text(key+'Label',left>0?left+'s':label)
+   el(key).classList.toggle('cool',left>0)
+ }
+ drawRadar(p)
+}
+const radar=el('radar').getContext('2d')
+function drawRadar(p){
+ const c=radar,field=p.zone==='field'
+ c.save();c.setTransform(7.8,0,0,7.8,160,160)
+ const dot=(x,y,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fill()}
+ c.fillStyle=field?'#344f43':'#2f2946';c.fillRect(-22,-22,44,44)
+ c.save();c.translate(-p.x,-p.y)
+ if(field){
+   c.fillStyle='#446b55';c.fillRect(-11,0,29,21)
+   c.fillStyle='#205467';c.fillRect(-42,-100,31,180);c.fillRect(-11,-34,30,10)
+   c.fillStyle='#ae9661';c.fillRect(-1,-76,2,128);c.fillRect(-11,1,64,2)
+   c.fillRect(-6,13,12,2)
+   for(const [x,y] of groves)if(near(x,y)<22)dot(x,y,.91,'#213f39')
+   for(const [x,y] of huts){
+     c.fillStyle='#132629';c.fillRect(x-2,y-2,4,4)
+     c.fillStyle='#be8661';c.fillRect(x-1.62,y-1.62,3.24,3.24)
+   }
+ }else if(p.zone==='arena'){dot(0,0,13,'#182e48');dot(0,0,9,'#723951')}
+ else if(p.zone==='coast'){c.fillStyle='#2b6172';c.fillRect(-11,-78,78,130);dot(0,7,13,'#328776')}
+ else{c.fillStyle='#564869';c.fillRect(-12,-42,24,54)}
+ for(const o of points)if(o.zone===p.zone){
+   dot(o.x,o.y,1.15,'#16252b');dot(o.x,o.y,.75,o.to?'#b894ff':o.id==='fish'||o.id.startsWith('vein')?'#74dbff':'#ffeda0')
+ }
+ for(const e of world.enemies)if(e.alive){
+   dot(e.x,e.y,e.boss?1.63:1.08,'#382428');dot(e.x,e.y,e.boss?1.19:.73,'#ff8364')
+ }
+ for(const q of world.players)if(q.id!==p.id)dot(q.x,q.y,1,'#58ffe0')
+ c.restore()
+ c.save();c.strokeStyle='#f7e39d99';c.lineWidth=.14
+ for(let i=0;i<64;i++){c.beginPath();c.moveTo(0,20.45);c.lineTo(0,i%4?19.91:19.2);c.stroke();c.rotate(Math.PI/32)}
+ c.restore()
+ c.fillStyle='#fff5ce';c.font='bold 3.1px serif';c.textAlign='center';c.fillText('N',0,-16)
+ if(target&&near(target.x,target.y)>1){
+   const x=target.x-p.x,y=target.y-p.y,k=Math.min(1,14.1/Math.hypot(x,y))
+   c.save();c.translate(x*k,y*k);c.rotate(Math.PI/4)
+   c.fillStyle='#1f292b';c.fillRect(-1.64,-1.64,3.28,3.28)
+   c.fillStyle='#ffce54';c.fillRect(-1.24,-1.24,2.48,2.48);c.restore()
+ }
+ c.rotate(-renderer.yaw)
+ c.fillStyle='#fff';c.strokeStyle='#0e2128';c.lineWidth=.4
+ c.beginPath();c.moveTo(0,-2.3);c.lineTo(1.43,1.51);c.lineTo(0,.8);c.lineTo(-1.43,1.51);c.closePath();c.fill();c.stroke()
+ c.restore()
+}
+function drawLabels(){
+ const shown=new Set()
+ function tag(key,x,h,z,label,highlight=false){
+   const xy=renderer.project(x,h,z)
+   if(!xy||xy[0]<0||xy[0]>innerWidth||xy[1]<15||xy[1]>innerHeight)return
+   shown.add(key)
+   let item=tags.get(key)
+   if(!item){item=document.createElement('span');tags.set(key,item);el('tags').append(item)}
+   if(item.textContent!==label)item.textContent=label
+   item.classList.toggle('target',highlight)
+   item.style.left=xy[0]+'px';item.style.top=xy[1]+'px'
+ }
+ const p=world.self
+
+ for(const q of points){
+   if(q.zone!==p.zone||near(q.x,q.y)>(q.id==='orra'?12:q.to?10:q.id.startsWith('vein')?4:8))continue
+   if(q.to&&q.required>p.keys&&near(q.x,q.y)<5){
+     tag(q.id,q.x,heightAt(q.x,q.y,q.zone)+3.46,q.y,'Sealed by Ancient Light — Requires '+GUARDIANS[q.required-1].key,true);continue
+   }
+   const tracked=target&&q.x===target.x&&q.y===target.y
+   tag(q.id,q.x,heightAt(q.x,q.y,q.zone)+(q.to?3.42:['orra','craft','shop','bounty','tide','scout','sage'].includes(q.id)?2.69:1.87),q.y,(tracked?'◆  ':'')+q.name,tracked)
+ }
+ for(const d of p.drops)if(d.zone===p.zone&&d.tier&&near(d.x,d.y)<20)tag('key'+d.id,d.x,heightAt(d.x,d.y,d.zone)+2.23,d.y,'◆  '+GUARDIANS[d.tier-1].key,true)
+ for(const q of world.players)if(q.id!==p.id&&near(q.x,q.y)<25)tag(q.id,q.x,heightAt(q.x,q.y,q.zone)+2.47,q.y,(q.pvp?'⚔  ':'')+q.name)
+ for(const [id,item] of tags)if(!shown.has(id)){item.remove();tags.delete(id)}
+}
+let perfStart=0,perfCount=0
+function frame(ms){
+ if(lost)return
+ if(!document.hidden){
+   renderer.render(world?predict(ms):null,ms/1000,avatar,target,lockedId,journey?.goal)
+   if(world){
+     drawLabels()
+     if(!el('perf').hidden){
+       perfCount++
+       if(ms-perfStart>900){
+         text('perf',Math.round(perfCount*1000/(ms-perfStart))+' FPS  ·  '+screen.width+' × '+screen.height+'  ·  '+world.self.x.toFixed(1)+', '+world.self.y.toFixed(1))
+         perfCount=0;perfStart=ms
+       }
+     }else{perfCount=0;perfStart=ms}
+   }
+ }
+ lastFrame=ms
+ requestAnimationFrame(frame)
+}
+screen.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();lost=true;resetKeys();text('load','Graphics interrupted. Restoring the scene…');show('load',true)
+})
+screen.addEventListener('webglcontextrestored',()=>{
+ try{
+   renderer=createRenderer(screen)
+   lost=false;show('load',false);qualityIndex=0;text('quality','Auto')
+   requestAnimationFrame(frame)
+ }catch{ text('load','Graphics recovery failed. Reload to restart the scene.') }
+})
+async function boot(){
+ try{
+   renderer=createRenderer(screen)
+   renderer.render(null,0,avatar)
+ }catch(err){
+   console.error('Scene setup failed',err.message)
+   text('load','Unable to open the 3D scene. Enable WebGL 2 and hardware acceleration, then reload.')
+   return
+ }
+ show('load',false);show('tools',true)
+ page('landing');if(!offline)locking(true)
+ requestAnimationFrame(frame)
+/* @network */
+ if(offline)return
+ try{
+   const current=await api('me')
+   if(current.portal)usePortal()
+   locking(false)
+   if(current.player&&status==='landing'&&!epoch)chooseSaved(current.player)
+ }catch{text('message','Realm unavailable. Check the connection and reload.')}
+/* @end */
+
+}
+boot()
