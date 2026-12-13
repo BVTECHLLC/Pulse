@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111e27"><title>Realm of Lumina | BVTech Arcade</title>
+<link rel="icon" href="./crest.svg"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./journal.css">
+<link rel="stylesheet" href="./dawn.css">
+</head>
+<body>
+<svg id="icons" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="star" viewBox="0 0 24 24"><path d="m12 1 2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7Z"/><path d="M12 6v12M6 12h12"/></symbol>
+<symbol id="voice" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 9l6 6m0-6-6 6"/></symbol>
+<symbol id="wide" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+<symbol id="bag" viewBox="0 0 24 24"><path d="M9 5V4a3 2 0 0 1 6 0v1M5 11a7 6 0 0 1 14 0v10H5ZM5 15h14m-10 0v3m6-3v3M9 9h6M5 12l-3 2v5h3m14-7 3 2v5h-3"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14M5 9q2-1 4 0m-4 3q2-1 4 0m6-3 4-1m-4 4 4-1"/></symbol>
+<symbol id="hand" viewBox="0 0 24 24"><path d="M8 21c-4-2-6-11-5-12q2-1 4 4L5 6q1-3 3-1l3 6-2-8q1-2 3 0l3 7-1-6q2-2 3 1l2 7q3-6 4-3l-2 8q-3 7-13 4Z"/></symbol>
+<symbol id="cast" viewBox="0 0 24 24"><path d="M13 1Q4 11 5 16a7 6 0 0 0 14 0q0-6-2-8l-3 4Q11 9 13 1ZM8 19l4-6 3 7M3 5l2 2m16-5-2 3"/></symbol>
+<symbol id="coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m12 6 4 6-4 6-4-6Z"/></symbol>
+<symbol id="talk" viewBox="0 0 24 24"><path d="M12 3a10 8 0 1 1-4 15l-5 3 1-5A10 8 0 0 1 12 3ZM7 11h.5m4 0h.5m4 0h.5"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+<symbol id="bell" viewBox="0 0 24 24"><path d="M11 3h2l1 2q4 1 4 7l3 5H3l3-5q0-6 4-7ZM7 14h10m-8 5q3 4 6 0"/></symbol>
+<symbol id="tonic" viewBox="0 0 24 24"><path d="M8 2h8v3H8zM9 5v4a7 7 0 1 0 6 0V5M6 15q3-3 6 0t6 0M10 18h4m-2-2v4"/></symbol>
+<symbol id="burst" viewBox="0 0 24 24"><path d="m12 2 2.5 6L21 5l-3 6 5 3-7 1 1 7-5-5-6 5 2-7-7-1 5-3-3-6 7 3Z"/><circle cx="12" cy="12" r="2"/></symbol>
+<symbol id="jump" viewBox="0 0 24 24"><path d="m5 10 7-7 7 7m-14 6 7-7 7 7m-9-3v7m4-7v4"/></symbol>
+<symbol id="gem" viewBox="0 0 24 24"><path d="M12 1 3 10l9 13 9-13Zm0 0L8 10l4 13 4-13ZM3 10h18"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><path d="M12 1l2.4 7.3L21 5l-4.6 6.2L23 14l-7.2.3L17 22l-5-5-5 5 1-7.5L1 14l6.6-3L3 5l6.7 3.4Z"/><circle cx="12" cy="12" r="3.2"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M19 18A10 10 0 0 1 8 3a10 10 0 1 0 11 15ZM16 2l1.5 5.5L22 9l-4.5 1.5L16 16l-1.5-5.5L10 9l4.5-1.5Z"/></symbol>
+<symbol id="leaf" viewBox="0 0 24 24"><path d="M2 2l9 6h2l9-6-2 12-8 8-8-8ZM6 12l4 2m8-2-4 2m-4 4h4M12 2v3"/></symbol>
+<symbol id="crystal" viewBox="0 0 24 24"><path d="M12 2 7 11l5 11 5-11zM7 8 2 6l2 10 5 3m8-11 5-2-2 10-5 3M12 3v18"/></symbol>
+<symbol id="journal" viewBox="0 0 24 24"><path d="M5 3h14v18H5a2 2 0 0 1 0-4h14M3 19V5a2 2 0 0 1 2-2m7 3-3 4 3 4 3-4Z"/></symbol>
+<symbol id="sig-arc" viewBox="0 0 24 24"><path d="M12 2 18 12 12 22 6 12ZM12 2v20M6 12h12M4 8C-3 15 9 20 18 17s5-9 1-10M20 2v5m-2.5-2.5h5"/></symbol>
+<symbol id="sig-bulwark" viewBox="0 0 24 24"><path d="M12 2 3 5v7c1 5 4 8 9 10 5-2 8-5 9-10V5ZM12 5v14m0-13-5 2 2 4h6l2-4Z"/></symbol>
+<symbol id="sig-edge" viewBox="0 0 24 24"><path d="M5 20 20 5m-3 6 4-9-9 4-6 8 3 3ZM2 15l7 7M3 12 2 4l7 1m3 13 3-3 6 6m-3 1 4-4"/></symbol>
+<symbol id="sig-bloom" viewBox="0 0 24 24"><path d="M12 21C9 20 2 15 2 8q7 1 10 7 3-6 10-7c0 7-7 12-10 13ZM8 10q0-4 4-8 4 4 4 8M12 15v7M4 3v3M2.5 4.5h3"/></symbol>
+<symbol id="sig-shower" viewBox="0 0 24 24"><path d="M15 2 8 11 2 15l7 2 2 5 3-7 8-9-9 4ZM5 5l3-3M2 9l3-3m13 14 4-5"/></symbol>
+<symbol id="sig-storm" viewBox="0 0 24 24"><path d="M3 10a10 10 0 0 1 18-2l1 3-5-1M22 14a10 10 0 0 1-18 2l-2-3 5 1M13 5l-6 8h5l-1 6 6-9h-5Z"/></symbol>
+<symbol id="sig-nova" viewBox="0 0 24 24"><path d="M12 1l2 7 7-5-5 8 7 1-7 2 5 7-7-5-2 7-2-7-7 5 5-7-7-2 7-1-5-8 7 5ZM12 9l3 3-3 3-3-3Z"/></symbol>
+<symbol id="sig-call" viewBox="0 0 24 24"><path d="M3 11h5l11-7v16L8 15H3Zm5 0v4l2 6H6l-2-6M22 8v8M15 7v10"/></symbol>
+<symbol id="sig-wall" viewBox="0 0 24 24"><path d="M5 21V10l7-7 7 7v11l-7-4ZM2 6v12M22 6v12M12 7v9m-4-4h8"/></symbol>
+<symbol id="sig-fort" viewBox="0 0 24 24"><path d="M2 21V6h3v3h3V3h3v3h2V3h3v6h3V6h3v15h-7v-5a3 3 0 0 0-6 0v5ZM5 13v3m14-3v3"/></symbol>
+<symbol id="sig-twin" viewBox="0 0 24 24"><path d="M3 21 9 8l7-6-6 13ZM12 22l4-12 6-6-3 12ZM2 7l4-4"/></symbol>
+<symbol id="sig-cut" viewBox="0 0 24 24"><path d="M2 17Q10 14 17 2c0 10-5 16-15 15Zm6 5q11-2 14-13M3 3l4 4M2 5l4-2"/></symbol>
+<symbol id="sig-shade" viewBox="0 0 24 24"><path d="M9 4l10 2 3 8-8 8H8l-5-8ZM7 11l4 3m7-3-4 3m-5 4h6M2 5l3-3M1 9l4-4"/></symbol>
+<symbol id="sig-thorn" viewBox="0 0 24 24"><path d="M3 20 20 3Q7 2 5 15c7 3 15-2 15-12M12 8l1 3 3 1M17 18v5m-2.5-2.5h5"/></symbol>
+<symbol id="sig-sprout" viewBox="0 0 24 24"><path d="M12 3c-6 0-6 7 0 9 6-2 6-9 0-9ZM3 12c0-6 7-6 9 0-2 6-9 6-9 0ZM12 21c-6 0-6-7 0-9 6 2 6 9 0 9ZM21 12c0-6-7-6-9 0 2 6 9 6 9 0Z"/></symbol>
+<symbol id="sig-tide" viewBox="0 0 24 24"><path d="M2 14q3-4 7 0t7 0q3-3 6-1M2 19q3-4 7 0t7 0q3-3 6-1M12 1v9M7.5 5.5h9M3 3l2 5m16-5-2 5"/></symbol>
+<symbol id="sig-crosshair" viewBox="0 0 24 24"><path d="M9 4a9 9 0 1 0 6 0M12 2v6m-3-3 3 3 3-3m-13 7h5m10 0h5M12 17v5"/></symbol>
+<symbol id="sig-person" viewBox="0 0 24 24"><path d="M4 21c0-9 16-9 16 0ZM12 3a4 4 0 1 0 .01 0Z"/></symbol>
+<symbol id="sig-mouse" viewBox="0 0 24 24"><path d="M5 8a7 7 0 0 1 14 0v7a7 7 0 0 1-14 0Zm7-6v8M5 10h14"/></symbol>
+</svg>
+<canvas id="view" aria-label="3D world of Dawnwell"></canvas>
+<div id="scrim"></div>
+<div id="load" role="status">Awakening the Realm of Lumina…</div>
+<div id="tools" hidden>
+<button id="sound" title="Toggle sound" aria-label="Toggle sound" aria-pressed="false"><svg><use href="#mute"/></svg><span>Sound off</span></button>
+<button id="quality" title="Graphics · Auto, Ultra or Eco (G)">Auto</button>
+<button id="full" title="Fullscreen" aria-label="Fullscreen"><svg><use href="#wide"/></svg></button>
+</div>
+<main id="landing" hidden>
+ <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1></div></div>
+ <div id="turntable"><button aria-label="Rotate left" title="Drag the hero to rotate" id="leftTurn">‹</button><div id="plinth"><strong id="chosen">Sunwarden</strong><span id="chosenRole">Arcanist</span></div><button aria-label="Rotate right" title="Drag the hero to rotate" id="rightTurn">›</button></div>
+ <section id="intro">
+  <div class="eyebrow"><svg><use href="#crystal"/></svg><span id="modeLabel">Online realm</span><i></i></div>
+  <div id="appearance">
+   <h2>Choose your hero</h2>
+   <div id="customize">
+    <button id="classTab" type="button" aria-pressed="true"><svg><use href="#sig-arc"/></svg>Class</button>
+    <button id="styleTab" type="button" aria-pressed="false"><svg><use href="#sig-person"/></svg>Appearance</button>
+   </div>
+   <div id="professions">
+     <div id="jobs"></div>
+     <div id="talents"><div id="signature"></div><span id="skillInfo" aria-live="polite"></span></div>
+   </div>
+   <div id="looks" hidden>
+   <div id="heroes"></div>
+   <div id="blurb"></div>
+   <div class="dyes">
+    <div class="lineup"><span>Skin tone</span><div id="skin"></div></div>
+    <div class="lineup"><span>Hair</span><div id="hair"></div></div>
+    <div class="lineup"><span>Cloak</span><div id="palette"></div></div>
+   </div>
+   </div>
+  </div>
+  <div id="soloControls" hidden>
+   <label for="alias">Hero name</label>
+   <input id="alias" maxlength="16" value="Lark" autocomplete="off" spellcheck="false">
+   <button class="primary" id="play"><svg><use href="#star"/></svg>Enter Lumina<svg><use href="#star"/></svg></button>
+   <div class="sub">Solo progress lasts until you close or reload.</div>
+  </div>
+  <!-- network -->
+  <div id="roster" hidden>
+   <h2 id="resumeName"></h2>
+   <p id="rosterRole"></p>
+   <div class="savedHero">
+     <span>Last location</span><b id="lastZone"></b>
+     <span>Health</span><b id="savedHp"></b>
+     <span>Heart of Lumina</span><b id="savedKeys"></b>
+   </div>
+   <p class="resumeHint">Change your class or appearance in town with L.</p>
+   <button class="primary" id="resume"><svg><use href="#star"/></svg>Return to the realm<svg><use href="#star"/></svg></button>
+   <button class="text" id="signout">Sign out</button>
+  </div>
+  <div id="welcome">
+    <button class="primary" id="begin"><svg><use href="#star"/></svg><span>Create character</span><svg><use href="#star"/></svg></button>
+    <button class="text" id="signin">Sign in with an existing character</button>
+  </div>
+  <form id="gate" hidden>
+   <h2 id="authTitle">Save your hero</h2>
+   <p id="authLook"></p>
+   <label>Traveler name<input required id="username" name="username" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" placeholder="3–16 letters, digits or _" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+   <label>Password<input id="password" required name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters"></label>
+   <div id="signup"><label class="age"><input type="checkbox" id="age">I’m at least 13 years old.</label></div>
+   <button type="submit" class="primary" id="enter">Enter Lumina</button>
+   <button type="button" class="text" id="back">Back to selection</button><button type="button" class="text" id="swap">I already have a character</button>
+  </form>
+  <!-- end network -->
+  <p id="message" role="alert"></p>
+ </section>
+</main>
+<section id="hud" aria-label="Game controls" hidden>
+ <div id="tags"></div><output id="perf" hidden></output>
+ <aside id="character">
+  <button id="jobBadge" data-panel="class" title="Class and abilities (L)" aria-label="Class and abilities"><svg><use id="badgeIcon" href="#sig-arc"/></svg><span id="level">1</span></button>
+  <div id="stats"><strong id="name"></strong><span id="life"></span>
+  <div class="bar"><i id="hp"></i></div><div class="bar xp"><i id="xp"></i></div>
+  <div id="statusRow"><span id="jobName"></span><span id="stance"></span></div></div>
+  <div id="wallet" title="Lumen Shards"><svg><use href="#crystal"/></svg><span id="gold">0</span></div>
+ </aside>
+ <div id="party" aria-label="Nearby allies"></div>
+ <button id="task" data-panel="quest"><svg><use href="#journal"/></svg><span><strong id="taskTitle">The Heart of Lumina</strong><span id="objective"></span><span id="sealrow"><i></i><i></i><i></i><i></i></span></span><kbd>J</kbd></button>
+ <div id="bearing" hidden><span id="arrow">◆</span><span id="direction"></span></div>
+ <button id="duel" data-action="pvp" hidden>V · Join duel</button>
+ <div id="place"><span id="safety"></span><strong id="area"></strong></div>
+ <div id="mapArea"><button id="map" data-panel="map" aria-label="World map" title="Map and waypoints (M)"><canvas width="320" height="320" id="radar"></canvas><span id="mapKey">M</span></button>
+ <div id="online"></div></div>
+ <div id="boss" hidden><span id="lockLabel" hidden>Target locked</span><strong id="foe"></strong><div class="bar"><i id="bhp"></i></div><span id="warning"></span><i id="telegraph"></i></div>
+ <div id="notice" role="status"></div>
+ <div id="hint"></div>
+ <div id="stick"><i></i></div>
+ <div id="tooltip" hidden><strong id="tipTitle"></strong><p id="tipDetail"></p><small id="tipRange"></small></div>
+ <div id="hotbar">
+ <button data-action="interact" id="interact"><svg><use href="#talk"/></svg><span>Action</span><kbd>E</kbd></button>
+ <button data-action="attack" id="attack"><svg><use href="#cast"/></svg><span>Cast</span><kbd>F</kbd></button>
+ <button data-action="spell" id="spell"><svg><use href="#burst"/></svg><span id="spellLabel">Burst</span><kbd>1</kbd></button>
+ <button data-action="heal" id="heal"><svg><use href="#tonic"/></svg><span id="healLabel">Tonic</span><kbd>2</kbd></button>
+ <button data-action="power" id="power"><svg><use id="powerIcon" href="#sun"/></svg><span id="powerLabel">Flare</span><kbd>3</kbd></button>
+ <button data-action="skillA" id="skillA" class="talent"><svg><use id="glyph0" href="#sig-shower"/></svg><span id="skillALabel"></span><kbd>4</kbd></button>
+ <button data-action="skillB" id="skillB" class="talent"><svg><use id="glyph1" href="#sig-storm"/></svg><span id="skillBLabel"></span><kbd>5</kbd></button>
+ <button data-action="ultimate" id="ultimate" class="talent"><svg><use id="glyph2" href="#sig-nova"/></svg><span id="ultimateLabel"></span><i id="charge"></i><kbd>6</kbd></button>
+ <button data-action="jump" id="jumpBtn"><svg><use href="#jump"/></svg><span>Jump</span><kbd>Space</kbd></button>
+ <button data-action="wave" id="wave"><svg><use href="#hand"/></svg><span>Wave</span><kbd>Q</kbd></button>
+ <button data-panel="pack" id="pack"><svg><use href="#bag"/></svg><span>Pack</span><kbd>I</kbd></button>
+ <button data-panel="help" id="guide"><svg><use href="#book"/></svg><span>Guide</span><kbd>H</kbd></button>
+ </div>
+ <div id="keys"><b>WASD</b> Move &nbsp; <b>Shift</b> Sprint &nbsp; <b>L</b> Class<br>Right-click to move &nbsp; · &nbsp; Drag to look</div>
+ <aside id="connection" hidden role="alert">Reconnecting…</aside>
+</section>
+<script type="module" src="./game.js"></script>
+</body></html>
