@@ -1,0 +1,13 @@
+node_modules/
+data/
+.env
+*.log
+.DS_Store
+
+vesper-data/
+vale/sfx/
+*.sqlite*
+snapshot-*/
+recovered-*/
+restored-*/
+Vesperwake_3D_Tour.html

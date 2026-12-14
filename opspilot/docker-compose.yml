@@ -40,6 +40,11 @@ services:
       - ./games/graveyard-3d:/app/games/graveyard-3d:ro
       - ./games/graveyard-shift-beta:/app/games/graveyard-shift-beta:ro
       - ./games/volt-rush/dist:/app/games/volt-rush/dist:ro
+      # Realm of Lumina portal-gateway keys: the PRIVATE signing key on an
+      # api-only volume, the PUBLIC key on a volume shared (read-only) with the
+      # lumina realm container. Generated on startup; never in git.
+      - lumina_gwkey:/gwkey
+      - lumina_pub:/lumina-pub
     # No host port published — Caddy (or cloudflared) reaches it on the internal network.
     expose:
       - "8000"
@@ -61,6 +66,34 @@ services:
     expose:
       - "3108"
 
+  # REALM OF LUMINA — authoritative Node multiplayer realm for /arcade/lumina/.
+  # Internal-only (no published port): the api container serves the trusted
+  # gateway (validates the portal session, mints the Ed25519 assertion) and
+  # proxies /arcade/lumina/* here. Like volt-rush, it is brought up by the deploy
+  # (docker compose up -d --build lumina), not the api-only rebuild. The
+  # entrypoint waits for the gateway PUBLIC key on the shared volume, then runs
+  # the realm in portal mode.
+  lumina:
+    build: ./games/lumina
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3210"
+      BASE_PATH: /arcade/lumina/
+      DATA_DIR: /game/data
+      TRUST_PROXY: "true"
+      AUTH_MODE: portal
+      PUBLIC_ORIGIN: https://portal.bvtech.org
+      PORTAL_ISSUER: bvtech-portal
+      PORTAL_AUDIENCE: lumina-prod
+      LUMINA_PUBKEY_PATH: /lumina-pub/public.pem
+    volumes:
+      - lumina_pub:/lumina-pub:ro        # read the gateway's public key
+      - lumina_data:/game/data           # persistent world (schema 5 sqlite)
+    expose:
+      - "3210"
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -79,3 +112,6 @@ volumes:
   redisdata:
   caddydata:
   caddyconfig:
+  lumina_gwkey:     # gateway Ed25519 private key (api only)
+  lumina_pub:       # gateway public key, shared read-only with the realm
+  lumina_data:      # Realm of Lumina persistent world

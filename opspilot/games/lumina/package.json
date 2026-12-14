@@ -1,0 +1,20 @@
+{
+  "name": "signal-199x",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Realm of Lumina • Vesperwake upgrade and preserved Signal-199X source",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "test": "node --test tests/smoke.mjs",
+    "vesper": "node realm/server.mjs",
+    "test:vesper": "npm run test:lumina",
+    "solo": "node ops/build-solo.mjs",
+    "lumina": "node realm/server.mjs",
+    "test:lumina": "node --test --test-concurrency=1 tests/realm.mjs tests/realm-rules.mjs tests/expedition.mjs tests/economy.mjs tests/portal.mjs tests/client.mjs tests/lumina.mjs tests/classes.mjs tests/navigation.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

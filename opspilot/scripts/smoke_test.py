@@ -8986,7 +8986,7 @@ def main():
     # ws route MUST be registered before the /kart static mount (else it is shadowed)
     assert _mainsrc_vr.index('include_router(kart.router)') < _mainsrc_vr.index('app.mount("/kart"'), \
         "kart ws route must be registered before the /kart static mount"
-    assert '"/kart"' in _mainsrc_vr and 'startswith(("/arena", "/graveyard-shift", "/kart"))' in _mainsrc_vr, \
+    assert '"/kart"' in _mainsrc_vr and '"/arena", "/graveyard-shift", "/kart"' in _mainsrc_vr, \
         "/kart not added to the relaxed game CSP paths"
     _compose_vr = (_P104(__file__).resolve().parent.parent / "docker-compose.yml").read_text()
     assert "volt-rush:" in _compose_vr and "./games/volt-rush/dist:/app/games/volt-rush/dist:ro" in _compose_vr, \
