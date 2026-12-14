@@ -119,6 +119,31 @@ def body() -> str:
 @media(prefers-reduced-motion:reduce){.xp-feature .kart,.xp-feature .streak{animation:none}}
 .xp-season{display:inline-flex;align-items:center;gap:7px;background:rgba(80,190,255,.15);border:1px solid rgba(80,190,255,.38);
   color:#7fd0ff;font-weight:800;font-size:.72rem;letter-spacing:.06em;padding:5px 12px;border-radius:999px;margin-bottom:10px}
+/* Realm of Lumina featured variant — radiant dawn fantasy art */
+.xp-feature.lumina{border-color:rgba(245,200,120,.5);background:#120e26}
+.xp-feature.lumina:hover{border-color:rgba(245,210,140,.85)}
+.xp-feature.lumina .art{background:radial-gradient(130% 120% at 50% 122%,#3a2a66 0%,#241a46 46%,#120e26 100%)}
+.xp-feature.lumina .lm-dawn{position:absolute;left:-10%;right:-10%;bottom:-32%;height:78%;border-radius:50%;
+  background:radial-gradient(60% 100% at 50% 100%,rgba(245,205,120,.55),rgba(245,120,200,.18) 55%,transparent 72%);filter:blur(3px)}
+.xp-feature.lumina .lm-orb{position:absolute;top:30%;left:50%;width:60px;height:60px;transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle at 42% 38%,#fff,#ffe08a 38%,#f7b34a 70%,rgba(247,120,60,.2));
+  box-shadow:0 0 30px 10px rgba(255,200,110,.5),0 0 72px 24px rgba(245,140,210,.25);animation:lm-pulse 3.4s ease-in-out infinite}
+@keyframes lm-pulse{0%,100%{transform:translate(-50%,-50%) scale(1);filter:brightness(1)}50%{transform:translate(-50%,-50%) scale(1.07);filter:brightness(1.18)}}
+.xp-feature.lumina .lm-rune{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);font-size:2.3rem;
+  filter:drop-shadow(0 6px 10px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(255,210,120,.5));animation:lm-float 3s ease-in-out infinite}
+@keyframes lm-float{0%,100%{transform:translateX(-50%) translateY(0) rotate(-6deg)}50%{transform:translateX(-50%) translateY(-6px) rotate(6deg)}}
+.xp-feature.lumina .lm-mote{position:absolute;width:4px;height:4px;border-radius:50%;background:radial-gradient(circle,#ffe6a8,transparent 70%);opacity:.8;animation:lm-rise 4.6s linear infinite}
+.xp-feature.lumina .lm-mote.a{left:24%;bottom:8%}
+.xp-feature.lumina .lm-mote.b{left:64%;bottom:4%;animation-delay:1.2s}
+.xp-feature.lumina .lm-mote.c{left:44%;bottom:12%;animation-delay:2.1s;width:3px;height:3px}
+.xp-feature.lumina .lm-mote.d{left:80%;bottom:10%;animation-delay:3s;width:3px;height:3px}
+@keyframes lm-rise{0%{transform:translateY(0);opacity:0}15%{opacity:.85}100%{transform:translateY(-120px);opacity:0}}
+.xp-feature.lumina .txt{background:linear-gradient(135deg,rgba(245,190,88,.14),rgba(150,90,230,.12))}
+.xp-feature.lumina .kick{color:#f5d58a}
+.xp-feature.lumina .season{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;background:rgba(245,200,120,.14);
+  border:1px solid rgba(245,200,120,.4);color:#f5d58a;font-weight:800;font-size:.72rem;letter-spacing:.04em;padding:5px 12px;border-radius:999px;margin-bottom:10px}
+.xp-feature.lumina .play{background:linear-gradient(135deg,#f5c45a,#b06bd6);color:#1a1230}
+@media(prefers-reduced-motion:reduce){.xp-feature.lumina .lm-orb,.xp-feature.lumina .lm-rune,.xp-feature.lumina .lm-mote{animation:none}}
 /* previously-featured strip (old news) */
 .xp-encore{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin:0 0 30px;padding:11px 18px;border-radius:12px;
   border:1px dashed var(--border);background:rgba(255,255,255,.02)}
@@ -371,21 +396,21 @@ def body() -> str:
   </div>
 </a>
 
-<!-- FEATURED GAME (VOLT RUSH — 3D multiplayer racer) -->
-<a class="xp-feature" href="https://portal.bvtech.org/kart/">
+<!-- FEATURED GAME (Realm of Lumina — multiplayer action-RPG) -->
+<a class="xp-feature lumina" href="https://portal.bvtech.org/arcade/lumina/">
   <div class="art">
     <div class="sky"></div>
-    <div class="road"></div>
-    <div class="flag"></div>
-    <span class="streak a"></span><span class="streak b"></span><span class="streak c"></span>
-    <span class="kart">🏎️</span>
+    <div class="lm-dawn"></div>
+    <div class="lm-orb"></div>
+    <span class="lm-mote a"></span><span class="lm-mote b"></span><span class="lm-mote c"></span><span class="lm-mote d"></span>
+    <span class="lm-rune">🗡️</span>
   </div>
   <div class="txt">
-    <span class="season">🆕 Now V5 · 9 tracks · joystick · music</span>
-    <span class="kick">🏁 Featured Game</span>
-    <h2>VOLT RUSH</h2>
-    <p>Our 3D multiplayer kart racer — now <b>nine</b> circuits, <b>ten</b> wild power-ups (new Lightning &amp; Warp) and hand-made racers. <b>V5</b> adds an analog steering joystick, an Options panel, original race music &amp; sound, a multiplayer lobby with smooth rematch, and three brand-new tracks. Free in your browser, cross-play on phone, desktop or your Tesla.</p>
-    <span class="play">▶ Race now →</span>
+    <span class="season">🆕 Online · 4 classes · co-op · up to 16</span>
+    <span class="kick">🗡️ Featured Game</span>
+    <h2>Realm of Lumina — Dawnfall</h2>
+    <p>Our own online action-RPG. Choose a class — <b>Arcanist</b>, <b>Bastion</b>, <b>Nightblade</b> or <b>Lifebinder</b> — and team up in real time to fight guardians, gather, craft and claim the realm. Persistent characters, co-op credit and an opt-in arena. Sign in with your BVTech portal account and play right in your browser.</p>
+    <span class="play">▶ Enter the realm →</span>
   </div>
 </a>
 
@@ -478,12 +503,6 @@ def body() -> str:
 <div class="xp-band" id="xp-games">
   <div class="xp-h"><span class="pre"></span><h2>Play — Free, in your browser</h2></div>
   <div class="xp-games">
-    <a class="xp-gcard" href="https://portal.bvtech.org/arcade/lumina/" style="background:linear-gradient(135deg,rgba(245,190,88,.18),rgba(90,120,255,.15));border-color:rgba(245,200,120,.5)">
-      <div class="k" style="color:#f5d58a">🗡️ NEW · MULTIPLAYER RPG · SIGN IN TO PLAY</div>
-      <h3>Realm of Lumina — Dawnfall</h3>
-      <p>Our own online action-RPG: choose a class — Arcanist, Bastion, Nightblade or Lifebinder — and team up in real time to fight guardians, gather, craft and claim the realm. Sign in with your BVTech portal account.</p>
-      <span class="go" style="color:#f5d58a">▶ Enter the realm →</span>
-    </a>
     <a class="xp-gcard" href="https://portal.bvtech.org/kart/" style="background:linear-gradient(135deg,rgba(80,190,255,.16),rgba(245,190,88,.10));border-color:rgba(80,190,255,.45)">
       <div class="k" style="color:#7fd0ff">🏁 NEW · 3D MULTIPLAYER RACER</div>
       <h3>VOLT RUSH</h3>
