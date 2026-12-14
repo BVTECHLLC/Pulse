@@ -50,9 +50,15 @@ _AUTH_ROUTES = {"api/portal", "api/me", "ws"}
 
 # Request headers we relay upstream (never Host/Origin/Cookie verbatim — those are
 # set/filtered below; never any client-supplied x-vesper-assertion/x-forwarded-*).
-_REQ_HDRS = {"content-type", "accept", "accept-language", "accept-encoding",
+# NB: we deliberately do NOT forward accept-encoding, and do NOT copy back
+# content-encoding. httpx transparently decompresses the upstream body, so if the
+# realm gzipped it and we re-advertised content-encoding:gzip the browser would
+# try to gunzip already-plain bytes and every asset would fail to load. Letting
+# the realm serve uncompressed (and leaving edge/Cloudflare to compress) keeps the
+# proxied bytes and their headers consistent.
+_REQ_HDRS = {"content-type", "accept", "accept-language",
              "range", "if-none-match", "if-modified-since"}
-_RESP_HDRS = {"content-type", "content-encoding", "cache-control", "etag",
+_RESP_HDRS = {"content-type", "cache-control", "etag",
               "last-modified", "expires", "content-disposition", "content-range",
               "accept-ranges", "vary"}
 
