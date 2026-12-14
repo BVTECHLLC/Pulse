@@ -478,6 +478,12 @@ def body() -> str:
 <div class="xp-band" id="xp-games">
   <div class="xp-h"><span class="pre"></span><h2>Play — Free, in your browser</h2></div>
   <div class="xp-games">
+    <a class="xp-gcard" href="https://portal.bvtech.org/arcade/lumina/" style="background:linear-gradient(135deg,rgba(245,190,88,.18),rgba(90,120,255,.15));border-color:rgba(245,200,120,.5)">
+      <div class="k" style="color:#f5d58a">🗡️ NEW · MULTIPLAYER RPG · SIGN IN TO PLAY</div>
+      <h3>Realm of Lumina — Dawnfall</h3>
+      <p>Our own online action-RPG: choose a class — Arcanist, Bastion, Nightblade or Lifebinder — and team up in real time to fight guardians, gather, craft and claim the realm. Sign in with your BVTech portal account.</p>
+      <span class="go" style="color:#f5d58a">▶ Enter the realm →</span>
+    </a>
     <a class="xp-gcard" href="https://portal.bvtech.org/kart/" style="background:linear-gradient(135deg,rgba(80,190,255,.16),rgba(245,190,88,.10));border-color:rgba(80,190,255,.45)">
       <div class="k" style="color:#7fd0ff">🏁 NEW · 3D MULTIPLAYER RACER</div>
       <h3>VOLT RUSH</h3>

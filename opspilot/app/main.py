@@ -24,7 +24,7 @@ from .api.routes import (
     remediation, inventory, autopost, setup, ai, branding, practice, status, users,
     library, academy, website, patching, copilot, psa, vcio, autonomy, incidents,
     content_autopilot, browser, public_tools, onboarding, answers, coop, kart, memorial,
-    email_filter, deals, automation_center, guest_portal,
+    email_filter, deals, automation_center, guest_portal, lumina_gateway,
 )
 
 _s = get_settings()
@@ -70,6 +70,14 @@ _kart_dir = Path(__file__).resolve().parent.parent / "games" / "volt-rush" / "di
 if _kart_dir.is_dir():
     app.mount("/kart", StaticFiles(directory=str(_kart_dir), html=True), name="volt-rush")
 
+# REALM OF LUMINA — multiplayer RPG at /arcade/lumina/. The portal gateway
+# (lumina_gateway) validates the signed-in portal session, mints the Ed25519
+# assertion the realm requires, strips client identity headers, and reverse-
+# proxies /arcade/lumina/* (client, JSON API and the WebSocket) to the internal
+# `lumina` realm service. The realm serves its own client through the gateway, so
+# there is no static mount here.
+app.include_router(lumina_gateway.router)
+
 # Keep the retired /signal path working: redirect it to the new home.
 from fastapi.responses import RedirectResponse as _Redir  # noqa: E402
 @app.get("/signal")
@@ -111,7 +119,7 @@ async def security_headers(request: Request, call_next):
     resp.headers["Permissions-Policy"] = (
         "camera=(), microphone=(), geolocation=(), payment=(), usb=(), "
         "interest-cohort=()")
-    _game_path = request.url.path.startswith(("/arena", "/graveyard-shift", "/kart"))
+    _game_path = request.url.path.startswith(("/arena", "/graveyard-shift", "/kart", "/arcade/lumina"))
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
         # the Godot/WASM game shells load their boot splash + icons as blob: images
@@ -409,6 +417,15 @@ def _startup():
     # Always reconcile (prod + dev): the cost is one cheap inspection per boot and
     # it guarantees the schema matches the deployed code.
     _reconcile_schema()
+
+    # Publish the Realm of Lumina gateway's Ed25519 PUBLIC key to the shared
+    # volume so the realm container can boot in portal mode. Best-effort: on a
+    # box without the volume (CI / local) this is a quiet no-op.
+    try:
+        from .services import lumina_keys
+        lumina_keys.ensure_keys()
+    except Exception:
+        pass
 
     db = SessionLocal()
     try:

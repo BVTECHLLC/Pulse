@@ -194,6 +194,18 @@ fi
 # but the site didn't change"). A full-zone purge on bvtech.org clears the
 # portal.bvtech.org subdomain too, so the game, explore, and forms all go
 # fresh at once. Best-effort: a missing/invalid token just logs and moves on.
+# REALM OF LUMINA — bring up the internal multiplayer realm at /arcade/lumina/.
+# Like volt-rush this is NOT part of the api-only rebuild above, so start it here
+# so a push goes live without manual box access. The api container (just
+# deployed) writes the gateway's PUBLIC key to the shared volume on startup; we
+# re-ensure it here, then build + start the realm. Best-effort — it can never
+# break the core deploy. Opt out with OPSPILOT_LUMINA=0.
+if [ "${OPSPILOT_LUMINA:-1}" = "1" ] && [ -f "$COMPOSE_DIR/games/lumina/realm/server.mjs" ]; then
+  log "Realm of Lumina: ensuring gateway key + bringing up the realm..."
+  docker compose exec -T api python -c "from app.services import lumina_keys; print('lumina gateway key ready' if lumina_keys.ensure_keys() else 'lumina gateway key FAILED')" 2>&1 | sed 's/^/  /' || log "WARN: lumina key ensure failed"
+  docker compose up -d --build lumina 2>&1 | tail -3 | sed 's/^/  /' || log "WARN: lumina up failed"
+fi
+
 log "purging Cloudflare edge cache (bvtech + jp zones)..."
 docker compose exec -T api python - <<'PYPURGE' 2>&1 | sed 's/^/  /' || log "WARN: cache purge step failed"
 from app.core.db import SessionLocal
