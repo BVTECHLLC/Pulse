@@ -24,6 +24,11 @@ os.environ["PULSE_SITE_DAILY_CAP"] = "0"   # v1.171: suite publishes many fake p
 os.environ["SCHEDULER_ENABLED"] = "0"
 from fastapi.testclient import TestClient
 from app.main import app
+# v1.184: pasting a LinkedIn token now asks LinkedIn whether it is alive. The
+# suite pastes fake tokens and must stay offline, so the check answers
+# "unknown" (None) here; the reconnect-loop test stubs real answers (401/200).
+from app.services import autopost as _ap_offline
+_ap_offline.check_linkedin_token = lambda token: None
 
 
 def _human_pow():
@@ -9700,6 +9705,124 @@ def main():
         _s184.query(_SP184).filter(_SP184.status == "queued").delete(synchronize_session=False)
         _s184.commit()
         _s184.close()
+
+    # ==== v1.184: the LinkedIn RECONNECT LOOP. Live: the tile said "Reconnect
+    # needed - click Connect (or paste a fresh token)", but the One-click tile read
+    # 'connected' (a dead login row existed) so no Connect button showed anywhere.
+    # Re-saving the Client ID + Secret lifted the pause, the next tick posted with
+    # the dead login, got a 401 and paused again. The tile must now tell the truth
+    # and carry its own Connect button, and saves must not lift the pause over a
+    # dead login.
+    from app.models import AuditLog as _AL185
+    from app.services import oauth as _oa185
+    import urllib.parse as _up185
+    _s185 = _SL184()
+    _o185 = (_oa185.verify_linkedin_app, _ap184.check_linkedin_token,
+             _oa185.exchange_code, _oa185.fetch_userinfo)
+
+    def _li_tile185():
+        return next(i for i in c.get("/api/setup/connections").json()["items"]
+                    if i["key"] == "pub_linkedin")
+
+    def _connect185(exchange):
+        _oa185.exchange_code = exchange
+        _r = c.get("/api/oauth/linkedin/connect", follow_redirects=False)
+        assert _r.status_code == 302 and "linkedin.com/oauth" in _r.headers["location"], _r.headers
+        _st = _up185.parse_qs(_up185.urlparse(_r.headers["location"]).query)["state"][0]
+        return c.get(f"/api/oauth/linkedin/callback?state={_st}&code=AC185", follow_redirects=False)
+
+    try:
+        _now185 = _d184.now(_z184.utc)
+        _s185.query(_OT184).filter(_OT184.provider == "linkedin").delete(synchronize_session=False)
+        _s185.query(_IC184).filter(_IC184.provider == "pub_linkedin").delete(synchronize_session=False)
+        _s185.query(_AL185).filter(_AL185.action == "oauth.connect_failed").delete(synchronize_session=False)
+        _s185.commit()
+        _ap184.clear_reauth(_s185, "linkedin")
+        _oa185.verify_linkedin_app = lambda cid, sec: {"ok": True, "detail": "App credentials verified."}
+        # (a) nothing saved -> Not set up, no Connect button yet
+        _t185 = _li_tile185()
+        assert _t185["state"] == "missing" and not _t185.get("connect_url"), _t185
+        # (b) app creds saved + a DEAD Connect login + the pause set
+        _r185 = c.post("/api/setup/connections/pub_linkedin",
+                       json={"values": {"li_client_id": "863d4n8qzw695v",
+                                        "li_client_secret": "WPL_AP1.k185Xq9Lm2=="}})
+        assert _r185.status_code == 200, _r185.text
+        _s185.add(_OT184(provider="linkedin", access_token_enc=_cy184.encrypt("DEAD185"),
+                         refresh_token_enc=None, expires_at=_now185 - _td184(days=5)))
+        _s185.commit()
+        _ap184.set_reauth(_s185, "linkedin",
+                          "LinkedIn auth failed (HTTP 401) — the token is likely expired.")
+        _t185 = _li_tile185()
+        assert _t185["state"] == "action" and _t185["status_label"] == "Click Connect LinkedIn", _t185
+        assert _t185["connect_url"] == "/api/oauth/linkedin/connect", _t185
+        assert "paste a fresh token" not in _t185["next_action"] and "60 days" in _t185["next_action"], _t185
+        # (c) re-saving app creds must NOT lift the pause over a dead login (the loop)
+        c.post("/api/setup/connections/pub_linkedin",
+               json={"values": {"li_client_secret": "WPL_AP1.k185Xq9Lm2=="}})
+        _s185.expire_all()
+        assert _ap184.get_reauth(_s185, "linkedin"), "creds-only save lifted the pause over a dead login"
+        assert c.put("/api/publishers/linkedin", json={"li_client_id": "863d4n8qzw695v"}).status_code == 200
+        _s185.expire_all()
+        assert _ap184.get_reauth(_s185, "linkedin"), "publisher save lifted the pause over a dead login"
+        # (d) a pasted token LinkedIn calls dead (401) is refused and never stored
+        _ap184.check_linkedin_token = lambda tok: 401
+        _r185 = c.put("/api/publishers/linkedin", json={"access_token": "AQDEADPASTE185"})
+        assert _r185.status_code == 400 and "Connect LinkedIn" in _r185.json()["detail"], _r185.text
+        _s185.expire_all()
+        assert _ap184.best_linkedin_token(_s185) != "AQDEADPASTE185"
+        assert _ap184.get_reauth(_s185, "linkedin")
+        _ap184.check_linkedin_token = _o185[1]
+        # (e) a failed Connect lands on the dashboard with the REAL reason, and the
+        #     tile names the fix (wrong Client Secret) until a Connect succeeds
+        def _bad_secret185(*a, **k):
+            raise _oa185.TokenError(401, "invalid_client", "Client authentication failed")
+        _cb185 = _connect185(_bad_secret185)
+        assert _cb185.status_code == 302, _cb185.status_code
+        assert _cb185.headers["location"] == "/dashboard?oauth_error=invalid_client&oauth_provider=linkedin", \
+            _cb185.headers["location"]
+        _t185 = _li_tile185()
+        assert _t185["status_label"] == "Connect failed" and "Client Secret" in _t185["next_action"], _t185
+        assert _t185.get("connect_url"), _t185
+        # (f) a good Connect: fresh 60-day login, pause lifted, tile green, banner
+        _oa185.fetch_userinfo = lambda prov, tok: {"sub": "ME185"}
+        _cb185 = _connect185(lambda *a, **k: {"access_token": "AQGOOD185", "expires_in": 5184000})
+        assert _cb185.headers["location"] == "/dashboard?oauth_connected=linkedin", _cb185.headers["location"]
+        _s185.expire_all()
+        assert _ap184.get_reauth(_s185, "linkedin") is None, "a good Connect must lift the pause"
+        assert _ap184.best_linkedin_token(_s185) == "AQGOOD185"
+        _t185 = _li_tile185()
+        assert _t185["state"] == "ready" and _t185["status_label"] == "Connected", _t185
+        assert "60 days" in _t185["next_action"] and "self-refresh" not in _t185["next_action"], _t185
+        # (g) a week out -> "Renew soon" with the button
+        _good185 = (_s185.query(_OT184).filter(_OT184.provider == "linkedin")
+                    .order_by(_OT184.id.desc()).first())
+        _good185.expires_at = _d184.now(_z184.utc) + _td184(days=3, hours=1)
+        _s185.commit()
+        _t185 = _li_tile185()
+        assert _t185["status_label"] == "Renew soon" and _t185.get("connect_url"), _t185
+        # (h) a 403 pause is a permission problem, not an expired login
+        _good185.expires_at = _d184.now(_z184.utc) + _td184(days=50)
+        _s185.commit()
+        _ap184.set_reauth(_s185, "linkedin", "LinkedIn refused permission (HTTP 403): ACCESS_DENIED")
+        _t185 = _li_tile185()
+        assert _t185["status_label"] == "Permission problem" and "403" in _t185["next_action"], _t185
+        _ap184.clear_reauth(_s185, "linkedin")
+        # (i) the dashboard renders the tile's button + both Connect banners
+        _dash185 = open("app/templates/dashboard.html", encoding="utf-8").read()
+        assert "it.connect_url" in _dash185 and "oauth_connected" in _dash185
+        assert "invalid_client" in _dash185 and "tokens self-refresh</span>" not in _dash185
+        print("v1.184: LinkedIn reconnect loop closed — tile shows the real state with its own "
+              "Connect button, creds-only saves keep the pause over a dead login, a dead paste "
+              "is refused, a failed Connect shows the real reason + fix, a good one lifts the "
+              "pause OK")
+    finally:
+        (_oa185.verify_linkedin_app, _ap184.check_linkedin_token,
+         _oa185.exchange_code, _oa185.fetch_userinfo) = _o185
+        _s185.query(_OT184).filter(_OT184.provider == "linkedin").delete(synchronize_session=False)
+        _s185.query(_IC184).filter(_IC184.provider == "pub_linkedin").delete(synchronize_session=False)
+        _s185.commit()
+        _ap184.clear_reauth(_s185, "linkedin")
+        _s185.close()
 
     print("\n=== OpsPilot v1.184.0 SMOKE TEST PASSED ===")
 

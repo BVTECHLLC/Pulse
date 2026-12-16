@@ -401,8 +401,19 @@ def callback(provider: str, request: Request, response: Response,
                          success=False, detail=f"provider={provider} {str(e)[:400]}")
         except Exception:  # noqa: BLE001
             pass
-        if purpose == "connect":   # v1.184: back to the dashboard with the reason
-            return RedirectResponse(f"/dashboard?oauth_error=exchange_failed&oauth_provider={provider}",
+        if purpose == "connect":   # v1.184: back to the dashboard with the REAL reason
+            # e.g. invalid_client = the saved Client Secret doesn't match the app.
+            # The tile reads this audit row too, so it names the fix until a
+            # Connect succeeds.
+            code_ = "".join(ch for ch in str(getattr(e, "error", "") or "")
+                            if ch.isalnum() or ch in "_-")[:60] or "exchange_failed"
+            try:
+                audit.record(db, action="oauth.connect_failed", ip=_ip(request), success=False,
+                             detail=f"provider={provider} error={code_}: "
+                                    f"{str(getattr(e, 'description', '') or '')[:200]}")
+            except Exception:  # noqa: BLE001
+                pass
+            return RedirectResponse(f"/dashboard?oauth_error={code_}&oauth_provider={provider}",
                                     status_code=302)
         return RedirectResponse("/login?oauth_error=exchange_failed", status_code=302)
     access = tok.get("access_token")
@@ -555,7 +566,12 @@ def callback(provider: str, request: Request, response: Response,
         pass
     audit.record(db, action="oauth.connected", actor_user_id=uid, actor_email=email,
                  target_type="oauth_token", ip=_ip(request), detail=f"provider={provider}")
-    return RedirectResponse((next_url or "/dashboard"), status_code=302)
+    dest = next_url or "/dashboard"
+    if provider == "linkedin" and dest == "/dashboard":
+        # v1.184: say it worked. A silent bounce to the dashboard left no way to
+        # tell a good Connect from a failed one.
+        dest = "/dashboard?oauth_connected=linkedin"
+    return RedirectResponse(dest, status_code=302)
 
 
 def _store_token(db: Session, provider: str, tok: dict, *, user_id: int | None,

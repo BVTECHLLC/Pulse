@@ -97,6 +97,25 @@ def save_config(db: Session, **fields) -> dict:
 CHANNELS = ("linkedin", "google_business", "google_business_personal")
 
 
+def check_linkedin_token(access_token: str) -> int | None:
+    """v1.184: ask LinkedIn whether a member token is alive BEFORE trusting it.
+    Returns the HTTP status of the OpenID userinfo call: 200 alive, 401 expired
+    or revoked, 403 alive but without the openid/profile scopes. None means
+    LinkedIn couldn't be reached, which is unknown and never treated as dead."""
+    import urllib.error as _ue
+    from urllib import request as _rq
+    req = _rq.Request("https://api.linkedin.com/v2/userinfo",
+                      headers={"Authorization": f"Bearer {access_token}",
+                               "Accept": "application/json"})
+    try:
+        with _rq.urlopen(req, timeout=10) as resp:
+            return int(getattr(resp, "status", 200) or 200)
+    except _ue.HTTPError as he:
+        return int(he.code)
+    except Exception:  # noqa: BLE001 — network trouble is "unknown", not "dead"
+        return None
+
+
 def _derive_linkedin_urn(db: Session, access_token: str) -> str | None:
     """Fetch the author's Person URN from LinkedIn's OpenID userinfo using a live
     token, and persist it to the pub_linkedin vault. Returns the urn or None.

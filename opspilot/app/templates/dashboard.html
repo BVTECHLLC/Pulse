@@ -1639,8 +1639,8 @@
     </div>
 
     <div class="card" style="margin-bottom:16px">
-      <h3>🔗 One-click Connect <span class="pill">tokens self-refresh</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Authorize once and the token stays fresh automatically. <b>If a provider says "redirect_uri does not match"</b>, copy the exact URL under that provider below and register it in the provider's app console (each tile tells you exactly where) — then hit Connect again.</p>
+      <h3>🔗 One-click Connect <span class="pill">Google &amp; QuickBooks self-refresh</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Authorize once. Google and QuickBooks keep their tokens fresh automatically. LinkedIn gives no refresh token, so its login lasts 60 days and needs one click on Connect to renew (Pulse warns you a week ahead). <b>If a provider says "redirect_uri does not match"</b>, copy the exact URL under that provider below and register it in the provider's app console (each tile tells you exactly where) — then hit Connect again.</p>
       <div id="oc-grid" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px"></div>
       <div style="margin-top:10px">
         <label>LinkedIn app (enables LinkedIn Connect) — client id / secret</label>
@@ -5449,7 +5449,10 @@ async function loadConnCenter(){
     const dot=unreadable?'🟠':(it.state==='ready'?'🟢':(it.state==='action'?'🟡':'🔴'));
     const stColor=it.state==='ready'?'var(--good,#2ecc71)':(it.state==='action'?'var(--warn)':'var(--muted,#8893a7)');
     const statusLine=`<div style="font-size:11px;margin:4px 0 2px;color:${stColor};font-weight:600">${esc(it.status_label||'')}</div>`
-      + (it.next_action&&it.state!=='ready'?`<div class="muted" style="font-size:11px;margin-bottom:4px">👉 ${esc(it.next_action)}</div>`:'');
+      + (it.next_action&&it.state!=='ready'?`<div class="muted" style="font-size:11px;margin-bottom:4px">👉 ${esc(it.next_action)}</div>`:'')
+      // v1.184: the tile that says "click Connect" now carries the button. It used to
+      // live only on the One-click tile, which hid it behind a stale "connected".
+      + (it.connect_url?`<div style="margin:4px 0 6px"><a class="btn sm" style="text-decoration:none" href="${esc(it.connect_url)}">${esc(it.connect_label||'Connect →')}</a></div>`:'');
     const link=it.console_url?`<a class="btn sm ghost" style="text-decoration:none" target="_blank" rel="noopener" href="${esc(it.console_url)}">Get credential ↗</a>`:'';
     // The silent failure that looked like "saved but red": a stored secret that
     // won't decrypt (server SECRET_KEY changed). Now it says exactly what to do.
@@ -5697,12 +5700,26 @@ async function load(){
   if(_qp.get('oauth_error')){
     const prov=_qp.get('oauth_provider')||'the provider';
     const err=_qp.get('oauth_error');
-    const hint=/redirect|match|invalid_request|exchange_failed/i.test(err)
+    // v1.184: name the actual fix for the actual error.
+    const hint=/invalid_client/i.test(err)
+      ? ' The Client Secret saved in Pulse doesn’t match the app. Copy the Primary Client Secret from the provider’s developer console (LinkedIn: your app → Auth), paste it in the Connection Center, Save, then Connect again.'
+      : /user_cancelled|access_denied/i.test(err)
+      ? ' The approval screen was cancelled. Click Connect again and choose Allow.'
+      : /unauthorized_scope/i.test(err)
+      ? ' The app is missing a product/permission. For LinkedIn add “Share on LinkedIn” and “Sign In with LinkedIn using OpenID Connect” under Products.'
+      : /redirect|match|invalid_request|invalid_grant|exchange_failed/i.test(err)
       ? ' Most common cause: the redirect URL isn’t registered on the app — open Settings → One-click Connect, copy the exact URL under that provider, register it in the provider’s console, then Connect again.'
       : '';
     document.body.insertAdjacentHTML('afterbegin',
       `<div style="position:sticky;top:0;z-index:400;background:#3b1f24;border-bottom:1px solid var(--bad,#e74c3c);padding:10px 16px;font-size:13px">
         ⚠️ Connect to <b>${esc(prov)}</b> failed (<code>${esc(err)}</code>).${hint}
+        <button class="btn sm ghost" style="margin-left:10px" onclick="this.parentElement.remove()">Dismiss</button></div>`);
+    history.replaceState(null,'',location.pathname);
+  }
+  if(_qp.get('oauth_connected')==='linkedin'){
+    document.body.insertAdjacentHTML('afterbegin',
+      `<div style="position:sticky;top:0;z-index:400;background:#12301f;border-bottom:1px solid var(--good,#2ecc71);padding:10px 16px;font-size:13px">
+        ✅ <b>LinkedIn connected.</b> Daily posting is back on. LinkedIn logins last 60 days; Pulse reminds you a week before this one runs out.
         <button class="btn sm ghost" style="margin-left:10px" onclick="this.parentElement.remove()">Dismiss</button></div>`);
     history.replaceState(null,'',location.pathname);
   }

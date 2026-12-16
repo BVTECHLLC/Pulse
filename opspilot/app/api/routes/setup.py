@@ -4,6 +4,8 @@ Staff-only; read-only aggregation over the vault + a couple of tables.
 """
 from __future__ import annotations
 
+from datetime import timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -86,6 +88,109 @@ def _ready(state: str, label: str, action: str) -> dict:
     return {"state": state, "status_label": label, "next_action": action}
 
 
+LINKEDIN_CONNECT_URL = "/api/oauth/linkedin/connect"
+
+
+def last_connect_failure(db, provider: str) -> str | None:
+    """v1.184: the reason the most recent one-click Connect failed, if it failed
+    AFTER the newest stored token (i.e. it is still the current state)."""
+    from ...models import AuditLog, OAuthToken
+    fail = (db.query(AuditLog).filter(AuditLog.action == "oauth.connect_failed",
+                                      AuditLog.detail.like(f"provider={provider} %"))
+            .order_by(AuditLog.ts.desc()).first())
+    if not fail or not fail.ts:
+        return None
+    tok = (db.query(OAuthToken).filter(OAuthToken.provider == provider)
+           .order_by(OAuthToken.id.desc()).first())
+    if tok and tok.created_at:
+        t_tok, t_fail = tok.created_at, fail.ts
+        if t_tok.tzinfo is None:
+            t_tok = t_tok.replace(tzinfo=timezone.utc)
+        if t_fail.tzinfo is None:
+            t_fail = t_fail.replace(tzinfo=timezone.utc)
+        if t_tok >= t_fail:
+            return None
+    detail = (fail.detail or "").split("error=", 1)
+    return (detail[1] if len(detail) == 2 else fail.detail or "unknown")[:200]
+
+
+_LI_CONNECT_FIXES = {
+    "invalid_client": "Pulse's saved Client Secret doesn't match your LinkedIn app. In LinkedIn "
+                      "Developers -> your app -> Auth, copy the Primary Client Secret, paste it below, "
+                      "Save, then click Connect LinkedIn again.",
+    "user_cancelled": "The LinkedIn screen was cancelled. Click Connect LinkedIn again and choose Allow.",
+    "unauthorized_scope": "Your LinkedIn app is missing a product. It needs 'Share on LinkedIn' and "
+                          "'Sign In with LinkedIn using OpenID Connect' (LinkedIn Developers -> Products).",
+    "redirect": "The redirect URL isn't registered on the LinkedIn app. Add "
+                "https://portal.bvtech.org/api/oauth/linkedin/callback under Auth -> Authorized "
+                "redirect URLs, then Connect again.",
+}
+
+
+def _linkedin_connect_fix(reason: str) -> str:
+    r = (reason or "").lower()
+    for k, fix in _LI_CONNECT_FIXES.items():
+        if k in r:
+            return fix
+    if "invalid_request" in r or "invalid_grant" in r:
+        return _LI_CONNECT_FIXES["redirect"]
+    return "Click Connect LinkedIn to try again."
+
+
+def _linkedin_readiness(db, cfg: dict, secret) -> dict:
+    """v1.184: the LinkedIn tile, judged on the REAL login state instead of only
+    the delivery-pause flag. The old tile said 'Reconnect needed - click Connect
+    (or paste a fresh token)' while the One-click tile still read 'connected' and
+    hid its Connect button, so the only thing to do was re-save the Client ID +
+    Secret. That lifted the pause, the next tick posted with the dead login, got a
+    401 and paused again: an endless loop. Now the tile says what is actually
+    wrong and carries its own Connect button. LinkedIn member logins last 60 days
+    and this app gets no refresh token, so the honest promise is one click every
+    60 days, with a reminder a week ahead."""
+    app = bool(secret(cfg, "li_client_id")) and bool(secure_config.get_secret(cfg, "li_client_secret"))
+    st = autopost.linkedin_connection_status(db)
+    pause = autopost.get_reauth(db, "linkedin") or {}
+    reason = str(pause.get("reason") or "")
+    failed = last_connect_failure(db, "linkedin")
+
+    def out(state, label, action):
+        d = _ready(state, label, action)
+        if app:
+            d["connect_url"] = LINKEDIN_CONNECT_URL
+            d["connect_label"] = "Connect LinkedIn →"
+        return d
+
+    if not app and not st["connected"]:
+        return out("missing", "Not set up",
+                   "Paste the LinkedIn app Client ID + Secret below and Save, then click Connect LinkedIn.")
+    if failed:
+        return out("action", "Connect failed",
+                   f"LinkedIn refused the last Connect ({failed}). " + _linkedin_connect_fix(failed))
+    if pause and autopost._is_permission_error(reason):
+        return out("action", "Permission problem",
+                   "LinkedIn refused permission to post (this is not an expired login): "
+                   + reason[:220])
+    if not st["connected"] or st["expired"]:
+        when = (st.get("expires_at") or "")[:10]
+        return out("action", "Click Connect LinkedIn",
+                   f"Your LinkedIn login expired{' on ' + when if when else ''}. LinkedIn logins last "
+                   "60 days and can't renew themselves, so click Connect LinkedIn and approve. "
+                   "Re-saving the Client ID + Secret won't fix this.")
+    if pause:
+        return out("action", "Click Connect LinkedIn",
+                   "LinkedIn rejected the saved login when posting. Click Connect LinkedIn and approve "
+                   "to get a fresh 60-day login.")
+    days = st.get("days_left")
+    if days is not None and days <= 7:
+        return out("action", "Renew soon",
+                   f"Your LinkedIn login runs out in {max(days, 0)} day(s). Click Connect LinkedIn "
+                   "to renew it for another 60 days.")
+    left = f" {days} day(s) left on this login." if days is not None else ""
+    return out("ready", "Connected",
+               f"Posting daily.{left} LinkedIn asks for one click on Connect every 60 days; "
+               "Pulse reminds you a week ahead.")
+
+
 def _connector_readiness(db, spec: dict, connected: bool) -> dict:
     """Plain-English 'what's left to do' for one connector tile, so the Settings
     page SHOWS the exact next step instead of a bare red/green dot. (v1.145)
@@ -127,26 +232,9 @@ def _connector_readiness(db, spec: dict, connected: bool) -> dict:
                           "Connected ✓ — now click 'Load my locations' below and pick your listing. No IDs to type.")
         return _ready("ready", "Ready", "Posting one update per week. Nothing more to do.")
 
-    # --- LinkedIn publisher: app creds and/or a pasted token -> daily posting
+    # --- LinkedIn publisher: app creds -> Connect (member login, 60 days) -> daily posting
     if key == "pub_linkedin":
-        cfg = vcfg("pub_linkedin")
-        app = bool(secret(cfg, "li_client_id")) and bool(secure_config.get_secret(cfg, "li_client_secret"))
-        manual = bool(secure_config.get_secret(cfg, "access_token")) and bool(secret(cfg, "person_urn"))
-        tok_oauth = has_tok("linkedin")
-        if autopost.get_reauth(db, "linkedin"):
-            return _ready("action", "Reconnect needed",
-                          "LinkedIn token expired — click Connect (or paste a fresh token) to resume daily posting.")
-        if tok_oauth or manual:
-            if not app:
-                return _ready("ready", "Connected",
-                              "Posting daily via your saved token. Tip: also paste the app Client ID + Secret "
-                              "and click Connect so the token self-refreshes and never expires.")
-            return _ready("ready", "Ready", "Posting daily with self-refreshing OAuth. Nothing more to do.")
-        if app:
-            return _ready("action", "Click Connect",
-                          "App credentials saved ✓ — click Connect and approve to start daily posting.")
-        return _ready("missing", "Not set up",
-                      "Paste the LinkedIn app Client ID + Secret below, then click Connect.")
+        return _linkedin_readiness(db, vcfg("pub_linkedin"), secret)
 
     # --- QuickBooks / other one-click connectors
     if spec.get("needs_connect"):
@@ -226,6 +314,9 @@ def connection_center(db: Session = Depends(get_db),
         it["state"] = rd["state"]                 # ready | action | missing
         it["status_label"] = rd["status_label"]   # short pill text
         it["next_action"] = rd["next_action"]     # exact next step
+        if rd.get("connect_url"):                 # v1.184: the tile's own Connect button
+            it["connect_url"] = rd["connect_url"]
+            it["connect_label"] = rd.get("connect_label")
         # A tile is "ready" only when fully functional (not just creds saved).
         it["ready"] = rd["state"] == "ready"
         items.append(it)
@@ -530,9 +621,13 @@ def save_connection(key: str, body: SaveCredIn, db: Session = Depends(get_db),
               "cloudflare_analytics": ("Cloudflare Threat Analytics", "Telemetry")}
     nm, cat = _names.get(prov, (spec["name"], "Integration"))
     secure_config.upsert_platform(db, prov, nm, cat, payload)
-    if prov in ("gbp", "gbp_personal", "pub_linkedin"):
+    if prov in ("gbp", "gbp_personal"):
         # New credentials lift the delivery pause; queued posts resume next tick.
         # Never let this break the save itself (the creds are already stored).
+        # v1.184: NOT for LinkedIn. Its posts use the member login from Connect,
+        # which new app credentials don't renew, so lifting the pause here only
+        # set up the next 401 and the orange tile again (the reconnect loop).
+        # A successful Connect lifts it (oauth._store_token).
         try:
             autopost.clear_reauth(db, prov)
         except Exception:  # noqa: BLE001

@@ -115,12 +115,25 @@ def save_linkedin(body: LinkedInIn, request: Request, db: Session = Depends(get_
                             "the full urn:li:organization:<id>.")
     new_token = payload.get("access_token")
     if new_token:
+        # v1.184: never store a token LinkedIn already calls dead. Saving one used
+        # to lift the delivery pause, the next tick got a 401 and paused again:
+        # the "it went orange again" loop.
+        if _ap.check_linkedin_token(str(new_token)) == 401:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                                "LinkedIn says that access token is expired or revoked "
+                                "(HTTP 401), so it was NOT saved. Click “Connect LinkedIn” "
+                                "instead: approve once and LinkedIn issues a fresh 60-day login.")
         # v1.184: stamp the paste so token ranking knows how fresh it is (LinkedIn
         # tokens live 60 days) — a fresh paste now beats a dead Connect token.
         from datetime import datetime as _dt, timezone as _tz
         payload["access_token_saved_at"] = _dt.now(_tz.utc).isoformat()
     conn = secure_config.upsert_platform(db, LINKEDIN, "LinkedIn Publisher", "Marketing", payload)
-    _ap.clear_reauth(db, LINKEDIN)   # fresh creds lift the delivery pause
+    # v1.184: lift the delivery pause only when something that can post changed:
+    # a new live token, or a setting change while a live login exists. Lifting it
+    # over an unchanged dead login was the other half of the reconnect loop.
+    _st = _ap.linkedin_connection_status(db)
+    if new_token or (_st["connected"] and not _st["expired"]):
+        _ap.clear_reauth(db, LINKEDIN)
     cfg = conn.config or {}
     if new_token and not payload.get("person_urn"):
         # v1.184: a NEW token may belong to a different LinkedIn member than the
