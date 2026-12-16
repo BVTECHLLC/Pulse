@@ -174,7 +174,56 @@
 </style>
 <script defer src="/static/js/workspaces.js?v={{ version }}"></script>
 <link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
-</head>
+<style>
+#pref-head{margin-bottom:18px}
+#pref-nav,.pref-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#pref-nav{margin-bottom:15px}
+#pref-nav button{cursor:pointer;border:1px solid #8eabe34a;border-radius:10px;min-height:42px;padding:8px 14px;font:600 14px system-ui;color:#ccd8f8;background:#161a39}
+#pref-nav button:hover,#pref-nav button[aria-pressed=true]{border-color:#80e9ff99;color:#9eeeff;background:#1b3053}
+#settings .card[hidden],#settings [hidden]{display:none!important}
+#settings .card{margin-bottom:16px;overflow-wrap:anywhere}
+#settings .card .flex{flex-wrap:wrap}
+#settings .card .flex>*{min-width:0;max-width:100%}
+#settings :is(input,textarea,select,button,.btn){min-height:36px}
+#settings :is(input[type=checkbox],input[type=color]){min-height:initial}
+#settings :is(.muted,label){line-height:1.5;font-size:14px}
+#settings :is(.muted,label)[style*="font-size:1"]{font-size:13px!important}
+#settings #cc-grid,#settings #oc-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr))!important}
+#settings #pref-find{width:min(100%,430px);min-height:44px;font-size:16px}
+#pref-li{background:linear-gradient(112deg,#202954,#16193a 75%);padding:clamp(16px,3vw,28px)}
+#pref-li h2{font-size:1.55rem;letter-spacing:-.025em;margin:0}
+#pref-li p{max-width:74ch;margin:12px 0 15px;line-height:1.54}
+#pref-li p:last-of-type{margin-bottom:0}
+#pref-li .btn{padding:10px 16px;text-decoration:none;min-height:42px}
+#pref-connect{background:#8ddcff;color:#091837}
+#pref-status{font-size:13px;font-weight:600;color:#95f1d5}
+.pref-logo{font:bold 21px Arial;text-align:center;line-height:34px;color:white;background:#135bba;width:34px;height:34px;border-radius:8px}
+#settings #cc-card{border-color:#829ade70!important}
+#settings #cc-grid .card{margin:0}
+#settings details summary{font-weight:600;cursor:pointer;padding:10px 0;color:#b3dfff}
+@media(max-width:660px){ #pref-nav{display:grid;grid-template-columns:1fr 1fr;gap:6px}#pref-nav button{padding:6px;font-size:13px}#pref-nav button:last-child{grid-column:1/-1}
+#pref-li .btn,.bv-ui #settings .flex input:not([type=checkbox]):not([type=color]){flex:1 1 100%!important;width:100%;text-align:left}
+#pref-li #pref-status{flex-basis:100%}
+.bv-ui .bv-short .bv-open{grid-column:span 1}.bv-ui .bv-short .bv-open svg{display:none}.bv-ui .bv-short{grid-template-columns:repeat(2,minmax(0,1fr))}.bv-ui .bv-short button{padding-block:3px;font-size:14px;min-height:37px;height:37px}
+#settings #cc-grid,#settings #oc-grid{grid-template-columns:minmax(0,1fr)!important}}
+@media(min-width:661px) and (max-width:860px){.bv-ui .bv-short .bv-pick{display:none}}
+
+@media(min-width:1000px){
+.bv-ui.bv-dashboard .bv-menu{padding:10px 14px}
+.bv-ui.bv-dashboard .bv-grouped.nav{display:flex;flex-direction:column;align-items:stretch;gap:2px;margin:8px 0 0}
+.bv-ui .bv-menu [data-workgroup]{display:flex;gap:3px;align-items:center;flex-wrap:wrap;border-top:1px solid #9db4f213;padding:2px 0}
+.bv-ui .bv-menu [data-workgroup] h3{width:136px;flex-shrink:0;font-size:11px;margin:0}
+.bv-ui .bv-grouped.nav a{font-size:13px;min-height:32px;padding:6px 10px}
+.bv-ui .bv-grouped.nav a.active:after{display:none}
+.bv-ui .bv-query input{font-size:14px;padding:7px 10px}
+.bv-ui .bv-short .bv-pick{display:flex}
+}
+#pref-head:focus{outline:none}
+#pref-head{scroll-margin-top:8px}
+#settings .pref-row [hidden]{display:none!important}
+#settings #pref-li[hidden]{display:none!important}
+
+</style></head>
 <body class="bv-ui bv-dashboard">
 <nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
 <div class="topbar">
@@ -184,7 +233,7 @@
   </a>
   <div style="display:flex;align-items:center;gap:12px">
     <div style="position:relative">
-      <input id="gsearch" aria-label="Search records" placeholder="Search…  ( / )" autocomplete="off"
+      <input id="gsearch" aria-label="Search records" placeholder="Sections and records…" autocomplete="off"
         oninput="globalSearch(this.value)" onkeydown="if(event.key==='Escape')closeSearch()"
         style="width:260px;background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--ink);font-size:13px">
       <div id="gsearch-results" class="hidden" style="position:absolute;right:0;top:42px;width:380px;max-height:60vh;overflow:auto;background:#0c1430;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);z-index:50;padding:6px"></div>
@@ -209,11 +258,11 @@
   </div>
 
   <div class="bv-work" id="bv-work" role="navigation" aria-label="Staff sections">
-    <div class="bv-short" id="bv-shortcuts"><button class="bv-open" id="bv-open" aria-expanded="false" aria-controls="bv-panel"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2h7v7H2zm9 0h7v7h-7zM2 11h7v7H2zm9 0h7v7h-7z"/></svg>All sections</button><button type="button" data-work="overview">Overview</button><button type="button" data-work="tickets">Tickets</button><button type="button" data-work="devices">Devices</button><button type="button" data-work="rmm">RMM</button><button type="button" data-work="docs">Vault</button>
+    <div class="bv-short" id="bv-shortcuts"><button class="bv-open" id="bv-open" aria-expanded="false" aria-controls="bv-panel"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2h7v7H2zm9 0h7v7h-7zM2 11h7v7H2zm9 0h7v7h-7z"/></svg>All sections</button><button type="button" data-work="overview">Overview</button><button type="button" data-work="tickets">Tickets</button><button type="button" data-work="devices">Devices</button><button type="button" data-work="rmm">RMM</button><button type="button" data-work="docs">Vault</button><button type="button" data-work="settings">Settings</button><button type="button" data-work="integrations">Integrations</button>
     <button class="bv-pick" type="button" onclick="openCmdk()">Commands <kbd>Ctrl K</kbd></button></div>
     <div class="bv-menu" id="bv-panel">
       <div class="bv-query"><input type="search" id="bv-filter" aria-label="Search sections" placeholder="Find a section, like invoices or passwords" autocomplete="off"><small role="status" id="bv-count"></small><a href="/academy" style="color:var(--brand,#a29bfe)">Cyber Academy</a></div>
-      <div class="nav bv-grouped"><div data-workgroup="Service desk"><h3>Service desk</h3><a class="active" data-tab="overview" onclick="tab('overview')" role="button" tabindex="0" data-keywords="dashboard psa dispatch">Overview</a><a data-tab="action" onclick="tab('action')" role="button" tabindex="0" data-keywords="">Action center</a><a data-tab="tickets" onclick="tab('tickets')" role="button" tabindex="0" data-keywords="psa help desk sla support">Tickets</a><a data-tab="time" onclick="tab('time')" role="button" tabindex="0" data-keywords="">Time</a><a data-tab="projects" onclick="tab('projects')" role="button" tabindex="0" data-keywords="">Projects</a><a data-tab="clients" onclick="tab('clients')" role="button" tabindex="0" data-keywords="">Clients</a><a data-tab="billing" onclick="tab('billing')" role="button" tabindex="0" data-keywords="invoices charges account payment">Billing</a></div><div data-workgroup="Operations"><h3>Operations</h3><a data-tab="rmm" onclick="tab('rmm')" role="button" tabindex="0" data-keywords="fleet monitoring health tactical endpoint agent remote">RMM</a><a data-tab="devices" onclick="tab('devices')" role="button" tabindex="0" data-keywords="agent remote computers">Devices</a><a data-tab="alerts" onclick="tab('alerts')" role="button" tabindex="0" data-keywords="">Alerts</a><a data-tab="assets" onclick="tab('assets')" role="button" tabindex="0" data-keywords="">Assets</a><a data-tab="inventory" onclick="tab('inventory')" role="button" tabindex="0" data-keywords="">Inventory</a><a data-tab="network" onclick="tab('network')" role="button" tabindex="0" data-keywords="">Network</a><a data-tab="security" onclick="tab('security')" role="button" tabindex="0" data-keywords="">Security</a><a data-tab="scripts" onclick="tab('scripts')" role="button" tabindex="0" data-keywords="">Scripts</a><a data-tab="automation" onclick="tab('automation')" role="button" tabindex="0" data-keywords="workflows alerts">Automation</a></div><div data-workgroup="Resources"><h3>Resources</h3><a data-tab="docs" onclick="tab('docs')" role="button" tabindex="0" data-keywords="vault password credentials secrets">Docs &amp; passwords</a><a data-tab="kb" onclick="tab('kb')" role="button" tabindex="0" data-keywords="instructions support">Knowledge Base</a><a data-tab="library" onclick="tab('library')" role="button" tabindex="0" data-keywords="">Document Library</a><a data-tab="licenses" onclick="tab('licenses')" role="button" tabindex="0" data-keywords="">Licenses</a><a data-tab="integrations" onclick="tab('integrations')" role="button" tabindex="0" data-keywords="">Integrations</a></div><div data-workgroup="Growth"><h3>Growth</h3><a data-tab="crm" onclick="tab('crm')" role="button" tabindex="0" data-keywords="">CRM</a><a data-tab="pipeline" onclick="tab('pipeline')" role="button" tabindex="0" data-keywords="">Pipeline</a><a data-tab="outreach" onclick="tab('outreach')" role="button" tabindex="0" data-keywords="">Outreach</a><a data-tab="dialer" onclick="tab('dialer')" role="button" tabindex="0" data-keywords="">Power Dialer</a><a data-tab="autopilot" onclick="tab('autopilot')" role="button" tabindex="0" data-keywords="">Autopilot</a><a data-tab="content" onclick="tab('content')" role="button" tabindex="0" data-keywords="">Content Studio</a><a data-tab="mailbox" onclick="tab('mailbox')" role="button" tabindex="0" data-keywords="">Mailbox</a></div><div data-workgroup="Administration"><h3>Administration</h3><a data-tab="settings" onclick="tab('settings')" role="button" tabindex="0" data-keywords="">Settings</a><a data-tab="users" onclick="tab('users')" role="button" tabindex="0" data-keywords="">Users &amp; Access</a><a data-tab="helpers" onclick="tab('helpers')" role="button" tabindex="0" data-keywords="">Helpers</a><a data-tab="audit" onclick="tab('audit')" role="button" tabindex="0" data-keywords="">Audit Log</a></div></div>
+      <div class="nav bv-grouped"><div data-workgroup="Service desk"><h3>Service desk</h3><a class="active" data-tab="overview" onclick="tab('overview')" role="button" tabindex="0" data-keywords="dashboard psa dispatch">Overview</a><a data-tab="action" onclick="tab('action')" role="button" tabindex="0" data-keywords="">Action center</a><a data-tab="tickets" onclick="tab('tickets')" role="button" tabindex="0" data-keywords="psa help desk sla support">Tickets</a><a data-tab="time" onclick="tab('time')" role="button" tabindex="0" data-keywords="">Time</a><a data-tab="projects" onclick="tab('projects')" role="button" tabindex="0" data-keywords="">Projects</a><a data-tab="clients" onclick="tab('clients')" role="button" tabindex="0" data-keywords="">Clients</a><a data-tab="billing" onclick="tab('billing')" role="button" tabindex="0" data-keywords="invoices charges account payment">Billing</a></div><div data-workgroup="Operations"><h3>Operations</h3><a data-tab="rmm" onclick="tab('rmm')" role="button" tabindex="0" data-keywords="fleet monitoring health tactical endpoint agent remote">RMM</a><a data-tab="devices" onclick="tab('devices')" role="button" tabindex="0" data-keywords="agent remote computers">Devices</a><a data-tab="alerts" onclick="tab('alerts')" role="button" tabindex="0" data-keywords="">Alerts</a><a data-tab="assets" onclick="tab('assets')" role="button" tabindex="0" data-keywords="">Assets</a><a data-tab="inventory" onclick="tab('inventory')" role="button" tabindex="0" data-keywords="">Inventory</a><a data-tab="network" onclick="tab('network')" role="button" tabindex="0" data-keywords="">Network</a><a data-tab="security" onclick="tab('security')" role="button" tabindex="0" data-keywords="">Security</a><a data-tab="scripts" onclick="tab('scripts')" role="button" tabindex="0" data-keywords="">Scripts</a><a data-tab="automation" onclick="tab('automation')" role="button" tabindex="0" data-keywords="workflows alerts">Automation</a></div><div data-workgroup="Resources"><h3>Resources</h3><a data-tab="docs" onclick="tab('docs')" role="button" tabindex="0" data-keywords="vault password credentials secrets">Docs &amp; passwords</a><a data-tab="kb" onclick="tab('kb')" role="button" tabindex="0" data-keywords="instructions support">Knowledge Base</a><a data-tab="library" onclick="tab('library')" role="button" tabindex="0" data-keywords="">Document Library</a><a data-tab="licenses" onclick="tab('licenses')" role="button" tabindex="0" data-keywords="">Licenses</a><a data-tab="integrations" onclick="tab('integrations')" role="button" tabindex="0" data-keywords="">Integrations</a></div><div data-workgroup="Growth"><h3>Growth</h3><a data-tab="crm" onclick="tab('crm')" role="button" tabindex="0" data-keywords="">CRM</a><a data-tab="pipeline" onclick="tab('pipeline')" role="button" tabindex="0" data-keywords="">Pipeline</a><a data-tab="outreach" onclick="tab('outreach')" role="button" tabindex="0" data-keywords="">Outreach</a><a data-tab="dialer" onclick="tab('dialer')" role="button" tabindex="0" data-keywords="">Power Dialer</a><a data-tab="autopilot" onclick="tab('autopilot')" role="button" tabindex="0" data-keywords="">Autopilot</a><a data-tab="content" onclick="tab('content')" role="button" tabindex="0" data-keywords="">Content Studio</a><a data-tab="mailbox" onclick="tab('mailbox')" role="button" tabindex="0" data-keywords="">Mailbox</a></div><div data-workgroup="Administration"><h3>Administration</h3><a data-tab="settings" onclick="tab('settings')" role="button" tabindex="0" data-keywords="linkedin oauth connection preferences administration">Settings</a><a data-tab="users" onclick="tab('users')" role="button" tabindex="0" data-keywords="">Users &amp; Access</a><a data-tab="helpers" onclick="tab('helpers')" role="button" tabindex="0" data-keywords="">Helpers</a><a data-tab="audit" onclick="tab('audit')" role="button" tabindex="0" data-keywords="">Audit Log</a></div></div>
     </div>
   </div>
   <h1 class="bv-current" tabindex="-1" id="bv-title">Overview</h1>
@@ -1301,7 +1350,7 @@
       <summary>Tactical RMM <span class="pf-sub" id="pf-connection">Optional connector</span></summary>
       <div id="rmm-unconfigured" class="hidden">
         <p class="pf-sub">Pulse monitors enrolled devices independently. To see a separate Tactical RMM fleet here, connect it under Settings.</p>
-        <button type="button" class="btn ghost" onclick="tab('settings')">Open settings</button>
+        <button type="button" class="btn ghost" onclick="prefOpen('connections')">Open settings</button>
       </div>
       <div id="pf-bridge" hidden>
         <div id="rmm-kpis" class="grid cols-4"></div>
@@ -1658,7 +1707,7 @@
   <section id="mailbox" class="hidden">
     <div id="mb-unconfigured" class="card hidden" style="margin-bottom:16px">
       <b>Mailbox not connected.</b> <span class="muted">Add your Microsoft 365 tenant & app credentials in
-      <a href="#" onclick="tab('settings');return false">🛠️ Settings → Mailbox</a> to read and send mail from Pulse.</span>
+      <a href="#" onclick="prefOpen('contact');return false">🛠️ Settings → Mailbox</a> to read and send mail from Pulse.</span>
     </div>
     <div class="card" style="margin-bottom:16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <input id="mb-addr" placeholder="mailbox (defaults to saved)" style="min-width:200px">
@@ -1681,12 +1730,64 @@
   </section>
 
   <section id="settings" class="hidden">
-    <div class="card" style="margin-bottom:16px">
-      <b>Settings &amp; Integrations.</b>
-      <span class="muted">Connect your MSP's services to Pulse. All secrets are encrypted at rest and never shown again — leave a field blank to keep the saved value.</span>
+    <div id="pref-head" tabindex="-1">
+      <div id="pref-nav" role="group" aria-label="Settings categories">
+        <button data-group="connections">Connections</button><button data-group="linkedin">LinkedIn</button><button data-group="publish">Publishing &amp; CRM</button><button data-group="contact">Email &amp; phone</button><button data-group="identity">Identity &amp; brand</button><button data-group="billing">Billing</button><button data-group="all">All settings</button>
+      </div>
+      <div class="pref-row"><input type="search" id="pref-find" placeholder="Find a setting or service" aria-label="Find a setting or service" autocomplete="off"><span role="status" class="muted" id="pref-count"></span></div>
+    </div>
+    <div class="card" id="pref-li">
+      <div class="pref-row"><span class="pref-logo" aria-hidden="true">in</span><h2>LinkedIn</h2><span id="pref-status" role="status">Checking…</span></div>
+      <p id="pref-hint">Check the saved authorization without sending a post.</p>
+      <div class="pref-row">
+        <a id="pref-connect" class="btn" hidden>Connect LinkedIn</a>
+        <button type="button" class="btn ghost" id="pref-setup" hidden onclick="prefJump('oc-li-redirect')">Review app setup</button>
+        <button type="button" class="btn ghost" onclick="prefRefresh()">Refresh status</button>
+        <button type="button" class="btn ghost" onclick="prefView('linkedin')">Publishing settings</button>
+      </div>
+      <p class="muted">Approving LinkedIn can resume scheduled posts. Check your account and posting destination before you approve.</p>
+      <p id="pref-owner" class="muted" hidden>Only an owner can change app credentials or the publishing destination.</p>
     </div>
 
-    <div class="card" style="margin-bottom:16px;border:1px solid var(--brand,#6c5ce7)" id="cc-card">
+    <div class="card" data-pref="connections linkedin" data-terms="connections linkedin one click connect oauth authorization app linkedin microsoft google quickbooks callback redirect" style="margin-bottom:16px">
+      <h3>🔗 One-click Connect <span class="pill">App authorization</span></h3>
+      <p class="muted" style="margin:4px 0 10px">If authorization fails, compare the redirect URL with the address registered in the provider’s app settings. You may need to approve access again.</p>
+      <div id="oc-grid" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px"></div>
+      <div style="margin-top:10px">
+        <label>LinkedIn app (enables LinkedIn Connect) — client id / secret</label>
+        <div class="grid2"><input id="set-li-cid" placeholder="LinkedIn client ID"><input id="set-li-csecret" autocomplete="new-password" type="password" placeholder="LinkedIn client secret"></div>
+        <input id="oc-li-redirect" aria-label="LinkedIn authorized redirect URL" readonly onclick="this.select()" style="font-family:monospace;font-size:11px;margin-top:6px">
+        <div class="flex" style="margin-top:6px"><button class="btn sm" data-owner-edit disabled onclick="saveLinkedInApp()">Save LinkedIn app</button>
+          <span class="muted" id="oc-msg" style="font-size:12px"></span></div>
+      </div>
+    </div>
+
+    <div class="card" data-pref="linkedin publish" data-terms="linkedin publish linkedin publisher page company personal profile destination token" style="margin-bottom:16px">
+      <h3>💼 LinkedIn publishing <span class="pill" id="set-li-pill">Manual setup</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Use the LinkedIn button above to reconnect. These manual controls are optional. Leave the secret blank to keep the existing value.</p>
+      <div class="grid2">
+        <label>Access token<input id="set-li-token" autocomplete="new-password" type="password" placeholder="paste your LinkedIn access token"></label>
+        <label>Person URN <span class="muted" style="font-weight:normal">(auto-detected — leave blank)</span><input id="set-li-urn" placeholder="auto-detected from your token"></label>
+      </div>
+      <div class="flex" style="margin-top:10px"><button class="btn sm" data-owner-edit disabled onclick="saveLinkedIn()">Save</button>
+        <span class="muted" id="set-li-msg" style="font-size:12px"></span></div>
+      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#232c52)">
+        <label style="display:block;font-weight:600">🏢 Post to a company page <span class="muted" style="font-weight:normal">(instead of your personal profile)</span></label>
+        <p class="muted" style="margin:4px 0 8px">To post as <b>BVTech LLC</b>, your token also needs the <b>w_organization_social</b> scope and you must be a page admin. Click <b>Detect my pages</b>, or paste the numeric id from your page's admin URL (<code>linkedin.com/company/&lt;id&gt;/admin</code>). Leave blank to keep posting to your profile.</p>
+        <div class="flex" style="gap:6px"><input id="set-li-org" aria-label="Company page ID" placeholder="Company page ID" style="flex:1">
+          <button class="btn sm ghost" onclick="detectOrgs()">Detect my pages</button>
+          <button class="btn sm" data-owner-edit disabled onclick="saveLinkedIn(true)">Save destination</button></div>
+        <div id="set-li-orgs" style="margin-top:6px"></div>
+        <span class="muted" id="set-li-target" style="font-size:12px"></span>
+      </div>
+      <div style="margin-top:10px">
+        <textarea id="set-li-text" placeholder="Write a post to publish now…" rows="3" style="width:100%"></textarea>
+        <div class="flex" style="margin-top:6px"><input id="set-li-link" placeholder="optional article URL" style="flex:1">
+          <button class="btn sm" onclick="if(confirm('Publish this post to LinkedIn now?'))postLinkedIn()">Post to LinkedIn now</button></div>
+      </div>
+    </div>
+
+    <div class="card" data-pref="connections" data-terms="connections connection center services status integrations cloudflare github providers credentials" style="margin-bottom:16px;border:1px solid var(--brand,#6c5ce7)" id="cc-card">
       <div class="flex" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
         <h3 style="margin:0">🔌 Connection Center <span class="pill" id="cc-score">—</span></h3>
         <span class="muted" style="font-size:12px" id="cc-golive"></span>
@@ -1698,19 +1799,44 @@
       <div id="cc-grid" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;align-items:start"><div class="muted">Loading…</div></div>
     </div>
 
-    <div class="card" style="margin-bottom:16px">
-      <h3 style="margin-top:0">📭 Email Suppression <span class="muted" style="font-size:12px">— do-not-contact list</span> <span class="pill" id="supp-count">0</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Anyone here is <b>never emailed again</b> by any outreach. People add themselves via the unsubscribe link on every email (or at <a href="https://bvtech.org/unsubscribe" target="_blank" rel="noopener">bvtech.org/unsubscribe</a>); you can also add someone who asked to stop, or remove one to re-opt-in.</p>
-      <div class="flex" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
-        <div style="flex:1;min-width:180px"><label>Add an email to suppress</label>
-          <input id="supp-email" placeholder="person@example.com" onkeydown="if(event.key==='Enter')addSuppression()"></div>
-        <button class="btn sm" onclick="addSuppression()">🚫 Suppress</button>
-        <span class="muted" id="supp-msg" style="font-size:12px"></span>
+    <div class="card" data-pref="connections" data-terms="connections tactical rmm" style="margin-bottom:16px">
+      <h3>🖥️ Tactical RMM connector <span class="pill" id="set-rmm-pill">not configured</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Optional — bridge a legacy Tactical RMM instance into Pulse (for migration). Pulse's own agents are your native RMM.</p>
+      <div class="grid2">
+        <label>RMM API base URL<input id="set-rmm-url" placeholder="https://api.rmm.yourmsp.com"></label>
+        <label>API key<input id="set-rmm-key" type="password" placeholder="(unchanged)"></label>
       </div>
-      <div id="supp-list" style="margin-top:12px"></div>
+      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveRmmCfg()">Save</button>
+        <button class="btn sm ghost" onclick="testRmmCfg()">Test connection</button>
+        <span class="muted" id="set-rmm-msg" style="font-size:12px"></span></div>
     </div>
 
-    <div class="card" style="margin-bottom:16px">
+    <div class="card" data-pref="identity" data-terms="identity single sign on sso login microsoft google" style="margin-bottom:16px">
+      <h3>🔐 Single Sign-On (login with Microsoft / Google) <span class="pill" id="set-sso-pill">not configured</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Turn on "Sign in with Microsoft/Google" on the Pulse login page. Add the redirect URI below to your Microsoft (Entra) and/or Google OAuth app. <b>Microsoft can reuse your M365 mailbox app</b> — just add the redirect URI + delegated <code>openid email profile User.Read</code> permissions to it. In the Entra app, set <b>Supported account types → "Accounts in any organizational directory"</b> so you and every client's M365 org can sign in.</p>
+      <div class="grid2">
+        <label>Microsoft client ID <span class="muted" style="font-weight:normal">(blank = reuse mailbox app)</span><input id="set-sso-msid" placeholder="(unchanged / reuse mailbox)"></label>
+        <label>Microsoft client secret<input id="set-sso-mssecret" type="password" placeholder="(unchanged / reuse mailbox)"></label>
+        <label>Microsoft tenant <span class="muted" style="font-weight:normal">(blank = organizations · work/school accounts)</span><input id="set-sso-mstenant" placeholder="organizations"></label>
+        <label>Google client ID<input id="set-sso-gid" placeholder="...apps.googleusercontent.com"></label>
+        <label>Google client secret<input id="set-sso-gsecret" type="password" placeholder="(unchanged)"></label>
+      </div>
+      <div style="margin-top:10px">
+        <label>Redirect URIs — paste these into your OAuth app(s)</label>
+        <input id="set-sso-ms-redirect" readonly onclick="this.select()" style="font-family:monospace;font-size:12px">
+        <input id="set-sso-g-redirect" readonly onclick="this.select()" style="font-family:monospace;font-size:12px;margin-top:6px">
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-weight:normal;margin-top:12px">
+        <input type="checkbox" id="set-sso-provision" style="width:auto" onchange="saveProvision()">
+        <span>Zero-touch client logins — when someone signs in with an M365 account whose domain matches an onboarded client, auto-create a <b>read-only</b> portal login for them (never staff/admin; free email domains excluded).</span>
+      </label>
+      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveSSO()">Save</button>
+        <button class="btn sm ghost" onclick="checkSSO()">🔎 Check my SSO setup</button>
+        <span class="muted" id="set-sso-msg" style="font-size:12px"></span></div>
+      <div id="set-sso-diag" style="margin-top:10px"></div>
+    </div>
+
+    <div class="card" data-pref="identity" data-terms="identity branding white label logo" style="margin-bottom:16px">
       <h3 style="margin-top:0">🎨 Branding / White-label</h3>
       <p class="muted" style="margin:4px 0 10px">Make the portal yours — name, logo, colors, contact &amp; the “Powered by” line apply everywhere: login, dashboard, client portal, and quote-signing pages. Turn off “Powered by” to resell it fully as your own.</p>
       <div id="br-preview" style="display:flex;align-items:center;gap:11px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;margin-bottom:12px;background:#0c1430">
@@ -1740,7 +1866,7 @@
         <span class="muted" id="br-msg" style="font-size:12px"></span></div>
     </div>
 
-    <div class="card" style="margin-bottom:16px">
+    <div class="card" data-pref="identity" data-terms="identity public status page" style="margin-bottom:16px">
       <h3 style="margin-top:0">📣 Public Status Page <span class="pill" id="sp-pill">off</span></h3>
       <p class="muted" style="margin:4px 0 10px">A branded, shareable uptime &amp; incident page for your clients — like Statuspage, but native and white-labelled. Turn it on, then post incidents so clients can follow along at <a id="sp-link" href="/status" target="_blank">/status</a>.</p>
       <div class="grid2">
@@ -1765,7 +1891,47 @@
       <div id="sp-incidents" style="margin-top:12px"></div>
     </div>
 
-    <div class="card" style="margin-bottom:16px">
+    <div class="card" data-pref="contact" data-terms="contact microsoft 365 m365 mailbox outlook email" style="margin-bottom:16px">
+      <h3>📬 Microsoft 365 Mailbox <span class="pill" id="set-mb-pill">not configured</span></h3>
+      <p class="muted" style="margin:4px 0 10px">App-only Graph access (Mail.Read / Mail.Send, admin-consented). Used by the Mailbox tab.</p>
+      <div class="grid2">
+        <label>Tenant ID<input id="set-mb-tenant" placeholder="tenant GUID"></label>
+        <label>Application (client) ID<input id="set-mb-client" placeholder="app/client GUID"></label>
+        <label>Client secret<input id="set-mb-secret" type="password" placeholder="(unchanged)"></label>
+        <label>Default mailbox<input id="set-mb-mailbox" placeholder="help@bvtech.org"></label>
+      </div>
+      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveMailboxCfg()">Save</button>
+        <button class="btn sm ghost" onclick="testMailboxCfg()">Test connection</button>
+        <span class="muted" id="set-mb-msg" style="font-size:12px"></span></div>
+    </div>
+
+    <div class="card" data-pref="contact" data-terms="contact dialpad dialer calling" style="margin-bottom:16px">
+      <h3>📞 Dialpad Auto-Dialer <span class="pill" id="set-dp-pill">not configured</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Click-to-call: rings your Dialpad device, then dials the number.</p>
+      <div class="grid2">
+        <label>API key<input id="set-dp-key" type="password" placeholder="(unchanged)"></label>
+        <label>Dialpad user ID<input id="set-dp-user" placeholder="user id to ring"></label>
+        <label>Caller ID number<input id="set-dp-caller" placeholder="+1..."></label>
+      </div>
+      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveDialpad()">Save</button>
+        <input id="set-dp-test" placeholder="+1... test number" style="min-width:150px">
+        <button class="btn sm ghost" onclick="dialpadCall(document.getElementById('set-dp-test').value)">Test call</button>
+        <span class="muted" id="set-dp-msg" style="font-size:12px"></span></div>
+    </div>
+
+    <div class="card" data-pref="contact" data-terms="contact suppression do not contact unsubscribe" style="margin-bottom:16px">
+      <h3 style="margin-top:0">📭 Email Suppression <span class="muted" style="font-size:12px">— do-not-contact list</span> <span class="pill" id="supp-count">0</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Anyone here is <b>never emailed again</b> by any outreach. People add themselves via the unsubscribe link on every email (or at <a href="https://bvtech.org/unsubscribe" target="_blank" rel="noopener">bvtech.org/unsubscribe</a>); you can also add someone who asked to stop, or remove one to re-opt-in.</p>
+      <div class="flex" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <div style="flex:1;min-width:180px"><label>Add an email to suppress</label>
+          <input id="supp-email" placeholder="person@example.com" onkeydown="if(event.key==='Enter')addSuppression()"></div>
+        <button class="btn sm" onclick="addSuppression()">🚫 Suppress</button>
+        <span class="muted" id="supp-msg" style="font-size:12px"></span>
+      </div>
+      <div id="supp-list" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card" data-pref="contact" data-terms="contact weekly digest state practice" style="margin-bottom:16px">
       <h3 style="margin-top:0">🗓️ Weekly "State of the Practice" digest <span class="pill" id="wd-pill">on</span></h3>
       <p class="muted" style="margin:4px 0 10px">One email every week that opens with your practice grade and the week's headline numbers, then everything that needs attention. Sent automatically — no cron to set up. No-op-safe until email (SMTP/M365) is configured.</p>
       <div class="grid2">
@@ -1786,97 +1952,36 @@
       <pre id="wd-preview" class="hidden" style="white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px;font-size:12px;max-height:320px;overflow:auto"></pre>
     </div>
 
-    <div class="card" style="margin-bottom:16px">
-      <h3>🔐 Single Sign-On (login with Microsoft / Google) <span class="pill" id="set-sso-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Turn on "Sign in with Microsoft/Google" on the Pulse login page. Add the redirect URI below to your Microsoft (Entra) and/or Google OAuth app. <b>Microsoft can reuse your M365 mailbox app</b> — just add the redirect URI + delegated <code>openid email profile User.Read</code> permissions to it. In the Entra app, set <b>Supported account types → "Accounts in any organizational directory"</b> so you and every client's M365 org can sign in.</p>
-      <div class="grid2">
-        <label>Microsoft client ID <span class="muted" style="font-weight:normal">(blank = reuse mailbox app)</span><input id="set-sso-msid" placeholder="(unchanged / reuse mailbox)"></label>
-        <label>Microsoft client secret<input id="set-sso-mssecret" type="password" placeholder="(unchanged / reuse mailbox)"></label>
-        <label>Microsoft tenant <span class="muted" style="font-weight:normal">(blank = organizations · work/school accounts)</span><input id="set-sso-mstenant" placeholder="organizations"></label>
-        <label>Google client ID<input id="set-sso-gid" placeholder="...apps.googleusercontent.com"></label>
-        <label>Google client secret<input id="set-sso-gsecret" type="password" placeholder="(unchanged)"></label>
-      </div>
-      <div style="margin-top:10px">
-        <label>Redirect URIs — paste these into your OAuth app(s)</label>
-        <input id="set-sso-ms-redirect" readonly onclick="this.select()" style="font-family:monospace;font-size:12px">
-        <input id="set-sso-g-redirect" readonly onclick="this.select()" style="font-family:monospace;font-size:12px;margin-top:6px">
-      </div>
-      <label style="display:flex;align-items:center;gap:8px;font-weight:normal;margin-top:12px">
-        <input type="checkbox" id="set-sso-provision" style="width:auto" onchange="saveProvision()">
-        <span>Zero-touch client logins — when someone signs in with an M365 account whose domain matches an onboarded client, auto-create a <b>read-only</b> portal login for them (never staff/admin; free email domains excluded).</span>
-      </label>
-      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveSSO()">Save</button>
-        <button class="btn sm ghost" onclick="checkSSO()">🔎 Check my SSO setup</button>
-        <span class="muted" id="set-sso-msg" style="font-size:12px"></span></div>
-      <div id="set-sso-diag" style="margin-top:10px"></div>
+    <div class="card" data-pref="publish" data-terms="publish hubspot" style="margin-bottom:16px">
+      <h3>🟠 HubSpot <span class="pill" id="set-hs-pill">not configured</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Sync CRM contacts to HubSpot. Private-app token with crm.objects.contacts read/write.</p>
+      <div class="grid2"><label>Private-app token<input id="set-hs-token" type="password" placeholder="(unchanged)"></label></div>
+      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveHubspot()">Save</button>
+        <button class="btn sm ghost" onclick="testHubspot()">Test connection</button>
+        <span class="muted" id="set-hs-msg" style="font-size:12px"></span></div>
     </div>
 
-    <div class="card" style="margin-bottom:16px">
-      <h3>📬 Microsoft 365 Mailbox <span class="pill" id="set-mb-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">App-only Graph access (Mail.Read / Mail.Send, admin-consented). Used by the Mailbox tab.</p>
+    <div class="card" data-pref="publish" data-terms="publish google business profile listing" style="margin-bottom:16px">
+      <h3>📍 Google Business Profile <span class="pill" id="set-gbp-pill">not configured</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Publish updates to your Google listing. 1) paste your OAuth Client ID + secret &amp; Save · 2) <b>Connect</b> in the Connections card above · 3) click <b>Load my locations</b> and pick yours — no ID typing.</p>
       <div class="grid2">
-        <label>Tenant ID<input id="set-mb-tenant" placeholder="tenant GUID"></label>
-        <label>Application (client) ID<input id="set-mb-client" placeholder="app/client GUID"></label>
-        <label>Client secret<input id="set-mb-secret" type="password" placeholder="(unchanged)"></label>
-        <label>Default mailbox<input id="set-mb-mailbox" placeholder="help@bvtech.org"></label>
+        <label>Client ID<input id="set-gbp-cid" placeholder="(unchanged)"></label>
+        <label>Client secret<input id="set-gbp-secret" type="password" placeholder="(unchanged)"></label>
+        <label>Refresh token (auto-filled by Connect)<input id="set-gbp-refresh" type="password" placeholder="(set via Connect)"></label>
+        <label>&nbsp;<button class="btn sm ghost" style="width:100%" onclick="loadGbpLocations()">📍 Load my locations</button></label>
+        <label style="grid-column:1/-1">Pick your location
+          <select id="set-gbp-picker" onchange="pickGbpLocation()" style="width:100%;background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:9px;color:var(--ink)">
+            <option value="">— click "Load my locations" after connecting —</option></select></label>
+        <label>Account name<input id="set-gbp-acct" placeholder="accounts/123"></label>
+        <label>Location name<input id="set-gbp-loc" placeholder="locations/456"></label>
       </div>
-      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveMailboxCfg()">Save</button>
-        <button class="btn sm ghost" onclick="testMailboxCfg()">Test connection</button>
-        <span class="muted" id="set-mb-msg" style="font-size:12px"></span></div>
+      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveGbp()">Save</button>
+        <input id="set-gbp-text" placeholder="post an update now…" style="flex:1;min-width:140px">
+        <input id="set-gbp-img" placeholder="image URL (optional)" style="flex:1;min-width:140px">
+        <button class="btn sm ghost" onclick="postGbp()">Post now</button>
+        <span class="muted" id="set-gbp-msg" style="font-size:12px"></span></div>
     </div>
-
-    <div class="card" style="margin-bottom:16px">
-      <h3>💼 LinkedIn Auto-Publisher <span class="pill" id="set-li-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Paste a LinkedIn <b>access token</b> and you're live — your profile ID is detected automatically, and Pulse posts a BVTech SEO/GEO/AEO update once a day. No Connect redirect needed. Get a token at <b>LinkedIn Developer Portal → your app → Auth → OAuth 2.0 tools</b>, generated with the <b>openid</b>, <b>profile</b> and <b>w_member_social</b> scopes. Member tokens last ~60 days; when it lapses, just paste a fresh one here.</p>
-      <div class="grid2">
-        <label>Access token<input id="set-li-token" type="password" placeholder="paste your LinkedIn access token"></label>
-        <label>Person URN <span class="muted" style="font-weight:normal">(auto-detected — leave blank)</span><input id="set-li-urn" placeholder="auto-detected from your token"></label>
-      </div>
-      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveLinkedIn()">Save</button>
-        <span class="muted" id="set-li-msg" style="font-size:12px"></span></div>
-      <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line,#232c52)">
-        <label style="display:block;font-weight:600">🏢 Post to a company page <span class="muted" style="font-weight:normal">(instead of your personal profile)</span></label>
-        <p class="muted" style="margin:4px 0 8px">To post as <b>BVTech LLC</b>, your token also needs the <b>w_organization_social</b> scope and you must be a page admin. Click <b>Detect my pages</b>, or paste the numeric id from your page's admin URL (<code>linkedin.com/company/&lt;id&gt;/admin</code>). Leave blank to keep posting to your profile.</p>
-        <div class="flex" style="gap:6px"><input id="set-li-org" placeholder="company page id / urn:li:organization:… (blank = personal)" style="flex:1">
-          <button class="btn sm ghost" onclick="detectOrgs()">Detect my pages</button>
-          <button class="btn sm" onclick="saveLinkedIn()">Save</button></div>
-        <div id="set-li-orgs" style="margin-top:6px"></div>
-        <span class="muted" id="set-li-target" style="font-size:12px"></span>
-      </div>
-      <div style="margin-top:10px">
-        <textarea id="set-li-text" placeholder="Write a post to publish now…" rows="3" style="width:100%"></textarea>
-        <div class="flex" style="margin-top:6px"><input id="set-li-link" placeholder="optional article URL" style="flex:1">
-          <button class="btn sm" onclick="postLinkedIn()">Post to LinkedIn now</button></div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:16px">
-      <h3>📞 Dialpad Auto-Dialer <span class="pill" id="set-dp-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Click-to-call: rings your Dialpad device, then dials the number.</p>
-      <div class="grid2">
-        <label>API key<input id="set-dp-key" type="password" placeholder="(unchanged)"></label>
-        <label>Dialpad user ID<input id="set-dp-user" placeholder="user id to ring"></label>
-        <label>Caller ID number<input id="set-dp-caller" placeholder="+1..."></label>
-      </div>
-      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveDialpad()">Save</button>
-        <input id="set-dp-test" placeholder="+1... test number" style="min-width:150px">
-        <button class="btn sm ghost" onclick="dialpadCall(document.getElementById('set-dp-test').value)">Test call</button>
-        <span class="muted" id="set-dp-msg" style="font-size:12px"></span></div>
-    </div>
-
-    <div class="card" style="margin-bottom:16px">
-      <h3>🖥️ Tactical RMM connector <span class="pill" id="set-rmm-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Optional — bridge a legacy Tactical RMM instance into Pulse (for migration). Pulse's own agents are your native RMM.</p>
-      <div class="grid2">
-        <label>RMM API base URL<input id="set-rmm-url" placeholder="https://api.rmm.yourmsp.com"></label>
-        <label>API key<input id="set-rmm-key" type="password" placeholder="(unchanged)"></label>
-      </div>
-      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveRmmCfg()">Save</button>
-        <button class="btn sm ghost" onclick="testRmmCfg()">Test connection</button>
-        <span class="muted" id="set-rmm-msg" style="font-size:12px"></span></div>
-    </div>
-
-    <div class="card" style="margin-bottom:16px">
+    <div class="card" data-pref="billing" data-terms="billing stripe payments" style="margin-bottom:16px">
       <h3>💳 Stripe Payments <span class="pill" id="set-sp-pill">not configured</span></h3>
       <p class="muted" style="margin:4px 0 10px">Let clients pay invoices online; paid invoices auto-reconcile via webhook. From your Stripe dashboard: a secret key + the webhook signing secret.</p>
       <div class="grid2">
@@ -1888,7 +1993,7 @@
         <span class="muted" id="set-sp-msg" style="font-size:12px"></span></div>
     </div>
 
-    <div class="card" style="margin-bottom:16px">
+    <div class="card" data-pref="billing" data-terms="billing payment methods" style="margin-bottom:16px">
       <h3>💰 Payment Methods <span class="pill" id="set-pm-pill">none live</span></h3>
       <p class="muted" style="margin:4px 0 10px">Offer clients every way to pay on each invoice. Fill in only the rails you use — each one goes live the moment its fields are set, with the invoice amount &amp; number pre-filled into the pay link.</p>
       <div class="grid2">
@@ -1926,7 +2031,7 @@
         <span class="muted" id="set-pm-msg" style="font-size:12px"></span></div>
     </div>
 
-    <div class="card" style="margin-bottom:16px">
+    <div class="card" data-pref="billing" data-terms="billing quickbooks online" style="margin-bottom:16px">
       <h3>💵 QuickBooks Online <span class="pill" id="set-qb-pill">not configured</span></h3>
       <p class="muted" style="margin:4px 0 10px">Push Pulse invoices into QuickBooks. From your Intuit app: client id/secret, realm (company) id, and a refresh token.</p>
       <div class="grid2">
@@ -1941,48 +2046,6 @@
         <span class="muted" id="set-qb-msg" style="font-size:12px"></span></div>
     </div>
 
-    <div class="card" style="margin-bottom:16px">
-      <h3>🔗 One-click Connect <span class="pill">tokens self-refresh</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Authorize once and the token stays fresh automatically. <b>If a provider says "redirect_uri does not match"</b>, copy the exact URL under that provider below and register it in the provider's app console (each tile tells you exactly where) — then hit Connect again.</p>
-      <div id="oc-grid" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px"></div>
-      <div style="margin-top:10px">
-        <label>LinkedIn app (enables LinkedIn Connect) — client id / secret</label>
-        <div class="grid2"><input id="set-li-cid" placeholder="LinkedIn client ID"><input id="set-li-csecret" type="password" placeholder="LinkedIn client secret"></div>
-        <input id="oc-li-redirect" readonly onclick="this.select()" style="font-family:monospace;font-size:11px;margin-top:6px">
-        <div class="flex" style="margin-top:6px"><button class="btn sm" onclick="saveLinkedInApp()">Save LinkedIn app</button>
-          <span class="muted" id="oc-msg" style="font-size:12px"></span></div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom:16px">
-      <h3>🟠 HubSpot <span class="pill" id="set-hs-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Sync CRM contacts to HubSpot. Private-app token with crm.objects.contacts read/write.</p>
-      <div class="grid2"><label>Private-app token<input id="set-hs-token" type="password" placeholder="(unchanged)"></label></div>
-      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveHubspot()">Save</button>
-        <button class="btn sm ghost" onclick="testHubspot()">Test connection</button>
-        <span class="muted" id="set-hs-msg" style="font-size:12px"></span></div>
-    </div>
-
-    <div class="card" style="margin-bottom:16px">
-      <h3>📍 Google Business Profile <span class="pill" id="set-gbp-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Publish updates to your Google listing. 1) paste your OAuth Client ID + secret &amp; Save · 2) <b>Connect</b> in the Connections card above · 3) click <b>Load my locations</b> and pick yours — no ID typing.</p>
-      <div class="grid2">
-        <label>Client ID<input id="set-gbp-cid" placeholder="(unchanged)"></label>
-        <label>Client secret<input id="set-gbp-secret" type="password" placeholder="(unchanged)"></label>
-        <label>Refresh token (auto-filled by Connect)<input id="set-gbp-refresh" type="password" placeholder="(set via Connect)"></label>
-        <label>&nbsp;<button class="btn sm ghost" style="width:100%" onclick="loadGbpLocations()">📍 Load my locations</button></label>
-        <label style="grid-column:1/-1">Pick your location
-          <select id="set-gbp-picker" onchange="pickGbpLocation()" style="width:100%;background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:9px;color:var(--ink)">
-            <option value="">— click "Load my locations" after connecting —</option></select></label>
-        <label>Account name<input id="set-gbp-acct" placeholder="accounts/123"></label>
-        <label>Location name<input id="set-gbp-loc" placeholder="locations/456"></label>
-      </div>
-      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveGbp()">Save</button>
-        <input id="set-gbp-text" placeholder="post an update now…" style="flex:1;min-width:140px">
-        <input id="set-gbp-img" placeholder="image URL (optional)" style="flex:1;min-width:140px">
-        <button class="btn sm ghost" onclick="postGbp()">Post now</button>
-        <span class="muted" id="set-gbp-msg" style="font-size:12px"></span></div>
-    </div>
   </section>
 
   <section id="autopilot" class="hidden">
@@ -2161,10 +2224,10 @@ async function _refreshSession(){
 }
 async function _req(p,opts){
   let r; try{ r=await fetch(p,opts); }catch(e){ return null; }
-  if(r.status===401 && !p.startsWith('/api/auth/')){
+  if(r.status===401 && (!p.startsWith('/api/auth/')||p==='/api/auth/me')){
     const ok=await _refreshSession();
     if(ok){ try{ r=await fetch(p,opts); }catch(e){ return null; } }
-    else { location.href='/'; return null; }
+    else { if(p!=='/api/auth/me')location.href='/';else if(typeof prefSessionExpired!=='undefined')prefSessionExpired=true; return null; }
   }
   return r;
 }
@@ -2268,7 +2331,7 @@ function tab(name){
   if(name==='library'){loadLibrary();}
   if(name==='automation'){loadAutopilot();}
   if(name==='security'){loadTraining();initBrowserGuard();}
-  if(name==='settings'){ if(!_tabLoaded.settings){_tabLoaded.settings=true;loadSettings();loadSuppression();} else {loadConnCenter();loadSuppression();} }
+  if(name==='settings'){ prefView('all');if(!_tabLoaded.settings){_tabLoaded.settings=true;loadSettings();loadSuppression();} else {prefRefresh();loadSuppression();} }
   if(name==='outreach'){ loadOutbound(); }
 }
 function badge(v,good,warn){if(v==null)return '<span class="badge">—</span>';
@@ -4396,11 +4459,11 @@ async function delProject(){if(!CURPROJ||!confirm('Delete this project and all i
 let _gsTimer=null, gsRevision=0, gsSelection=0;
 const gsInput=document.getElementById('gsearch');
 const gsBox=document.getElementById('gsearch-results');
-gsInput.setAttribute('aria-label','Search clients, devices, tickets and records');
+gsInput.setAttribute('aria-label','Search sections, clients, devices, tickets and records');
 gsInput.setAttribute('aria-controls','gsearch-results');
 gsInput.setAttribute('aria-expanded','false');
 gsBox.setAttribute('role','group');
-gsBox.setAttribute('aria-label','Matching records');
+gsBox.setAttribute('aria-label','Matching sections and records');
 function gsStatus(message){
   const item=document.createElement('div');
   item.setAttribute('role','status');
@@ -4408,15 +4471,50 @@ function gsStatus(message){
   item.textContent=message;
   gsBox.replaceChildren(item);
 }
+function gsButton(type,label,sub,rev,run){
+  const b=document.createElement('button');
+  b.type='button';
+  b.className='gs-item';
+  b.style.cssText='display:block;text-align:left;width:100%;background:transparent;color:inherit;font:inherit;border:none;padding:10px;border-radius:8px;cursor:pointer;overflow-wrap:anywhere';
+  b.innerHTML='<span class="pill">'+esc(type)+'</span> <b>'+esc(label)+'</b><div class="muted" style="font-size:12px;margin-top:4px">'+esc(sub||'')+'</div>';
+  b.addEventListener('click',()=>{if(rev===gsRevision)run()});
+  return b;
+}
+function gsSections(query,rev){
+  const needle=query.toLowerCase().replace(/\s+/g,' '), parts=needle.split(' ');
+  const matches=[];
+  function add(key,label,terms,sub,run){
+    const title=label.toLowerCase(), tokens=(title+' '+key+' '+terms).toLowerCase();
+    if(!parts.every(t=>tokens.includes(t)))return;
+    const rank=title===needle?0:key===needle||title.replace(/ /g,'')===parts.join('')?1:title.startsWith(needle)?2:title.includes(needle)?3:4;
+    matches.push({rank,button:gsButton('Section',label,sub,rev,()=>{
+      closeSearch();gsInput.value='';gsSelection++;
+      run();
+    })});
+  }
+  const seen=new Set();
+  for(const link of document.querySelectorAll('.nav a[data-tab]')){
+    const t=link.dataset.tab;
+    if(!CMDK_NAV.includes(t)||seen.has(t))continue;
+    seen.add(t);
+    add(t,CMDK_LABEL[t],link.dataset.keywords||'','Open dashboard section',()=>tab(t));
+  }
+  if(seen.has('settings')&&typeof prefOpen==='function')
+    add('linkedin','LinkedIn','settings connections reconnect linked in oauth','Settings · LinkedIn connection',()=>prefOpen('linkedin'));
+  return matches.sort((a,b)=>a.rank-b.rank).map(m=>m.button);
+}
 function globalSearch(q){
   closeSearch();
   const query=q.trim();
   if(query.length<2)return;
-  const rev=gsRevision;
+  const rev=gsRevision, sections=gsSections(query,rev);
   gsInput.setAttribute('aria-expanded','true');
   gsBox.classList.remove('hidden');
-  gsStatus('Searching…');
+  gsBox.scrollTop=0;
+  if(sections.length)gsBox.replaceChildren(...sections);
+  else gsStatus('Searching…');
   _gsTimer=setTimeout(async()=>{
+    if(rev!==gsRevision)return;
     try{
       const r=await fetch('/api/search?q='+encodeURIComponent(query));
       if(!r.ok)throw Error('service');
@@ -4424,19 +4522,22 @@ function globalSearch(q){
       if(rev!==gsRevision)return;
       if(!Array.isArray(data.results))throw Error('result');
       const items=data.results.filter(x=>x&&CMDK_NAV.includes(x.tab));
-      if(!items.length){gsStatus('No results. Try a shorter search.');return;}
+      if(!items.length){if(!sections.length)gsStatus('No results. Try a shorter search.');return;}
       const fragment=document.createDocumentFragment();
-      for(const x of items){
-        const b=document.createElement('button');
-        b.type='button';
-        b.className='gs-item';
-        b.style.cssText='display:block;text-align:left;width:100%;background:transparent;color:inherit;font:inherit;border:none;padding:10px;border-radius:8px;cursor:pointer;overflow-wrap:anywhere';
-        b.innerHTML='<span class="pill">'+esc(x.type)+'</span> <b>'+esc(x.label)+'</b><div class="muted" style="font-size:12px;margin-top:4px">'+esc(x.sub)+'</div>';
-        b.addEventListener('click',()=>gsJump(x.tab,x.type,x.id,x.sub));
-        fragment.appendChild(b);
-      }
-      gsBox.replaceChildren(fragment);
-    }catch{if(rev===gsRevision)gsStatus('Search unavailable. Try again shortly.');}
+      for(const x of items)
+        fragment.appendChild(gsButton(x.type,x.label,x.sub,rev,()=>gsJump(x.tab,x.type,x.id,x.sub)));
+      // Appending keeps an already focused section in place.
+      if(sections.length)gsBox.appendChild(fragment);
+      else gsBox.replaceChildren(fragment);
+    }catch{
+      if(rev!==gsRevision)return;
+      if(!sections.length){gsStatus('Search unavailable. Try again shortly.');return;}
+      const item=document.createElement('div');
+      item.setAttribute('role','status');
+      item.style.padding='8px 10px';
+      item.textContent='Record search unavailable. You can still open sections.';
+      gsBox.appendChild(item);
+    }
   },180);
 }
 function closeSearch(){
@@ -5020,11 +5121,21 @@ async function saveSSO(){
   else msg.textContent=j.detail||'Save failed';
 }
 async function loadOneClick(){
-  const r=await api('/api/oauth/connections'); if(!r)return;
+  const rev=++prefSeq;
+  const r=await api('/api/oauth/connections');
+  if(rev!==prefSeq)return;
+  prefOauth=r?.connections?.find?.(x=>x.key==='linkedin')||null;prefStatus();
+  if(!Array.isArray(r?.connections)){prefBy('oc-grid').textContent='Authorization status unavailable. Refresh status to retry.';return}
   document.getElementById('oc-grid').innerHTML=(r.connections||[]).map(cn=>{
-    const btn=cn.connected?`<span class="badge ok">● connected</span>`
-      :(cn.app_configured?`<button class="btn sm" onclick="location.href='${cn.connect_url}'">Connect →</button>`
-        :`<span class="muted" style="font-size:11px">add app creds first</span>`);
+    const known=['linkedin','google_gbp','google_gbp_personal','microsoft','google','quickbooks'];
+    if(!known.includes(cn.key))return '';
+    let btn=cn.connected?'<span class="badge ok">Authorization saved</span>':'';
+    if(cn.key==='linkedin'){
+      btn+='<button class="btn sm ghost" onclick="prefJump(\'pref-head\')">LinkedIn options ↑</button>';
+    } else if(!cn.connected&&cn.app_configured) {
+      btn+='<a class="btn sm" href="/api/oauth/'+cn.key+'/connect">Connect →</a>';
+    }
+    if(!cn.app_configured)btn+='<span class="muted"> App setup required</span>';
     const rid='ocr-'+cn.key;
     return `<div class="card"><div style="font-weight:600;font-size:13px">${esc(cn.name)}</div>
       ${cn.account?`<div class="muted" style="font-size:11px">${esc(cn.account)}</div>`:''}
@@ -5038,7 +5149,7 @@ async function loadOneClick(){
       ${cn.console_hint?`<div class="muted" style="font-size:10px;margin-top:4px">📍 ${esc(cn.console_hint)}</div>`:''}
     </div>`;}).join('');
   const li=(r.connections||[]).find(x=>x.key==='linkedin');
-  if(li)document.getElementById('oc-li-redirect').value=li.redirect_uri||li.connect_url.replace('/connect','/callback');
+  if(li)prefBy('oc-li-redirect').value=li.redirect_uri||'';
 }
 async function copyRedirect(id,btn){
   const el=document.getElementById(id); el.select();
@@ -5047,9 +5158,11 @@ async function copyRedirect(id,btn){
   const old=btn.textContent; btn.textContent='✓'; setTimeout(()=>btn.textContent=old,1200);
 }
 async function saveLinkedInApp(){
+  if(prefUser!=='owner')return;
+  if(!val('set-li-cid')&&!val('set-li-csecret')){prefBy('oc-msg').textContent='Enter a changed app setting first.';return}
   const msg=document.getElementById('oc-msg'); msg.textContent='saving…';
   const r=await put('/api/publishers/linkedin',{li_client_id:val('set-li-cid'),li_client_secret:val('set-li-csecret')});
-  if(r.ok){msg.textContent='Saved ✓ — click Connect above';document.getElementById('set-li-csecret').value='';loadOneClick();}
+  if(r.ok){msg.textContent='Saved. Review LinkedIn authorization above.';prefBy('set-li-csecret').value='';prefRefresh();}
   else msg.textContent='Save failed';
 }
 async function saveHubspot(){
@@ -6697,7 +6810,13 @@ async function removeSuppression(email){
 
 // ---- 🔌 Connection Center (v1.22) ----
 async function loadConnCenter(){
-  const d=await api('/api/setup/connections'); if(!d)return;
+  const rev=++prefHealthSeq;
+  const d=await api('/api/setup/connections');
+  if(rev!==prefHealthSeq)return;
+  prefHealth=d?.items?.find?.(x=>x.key==='pub_linkedin')||null;prefStatus();
+  if(!d||!Array.isArray(d.items)){prefBy('cc-score').textContent='Unavailable';
+    if(!prefBy('cc-grid').querySelector('input'))prefBy('cc-grid').textContent='Could not load connection details. Use Refresh status above to retry.';return}
+  if(prefBy('cc-grid').querySelector('[data-inprogress]')){prefBy('cc-score').textContent='Unsaved edits retained';return}
   document.getElementById('cc-score').textContent=`${d.connected}/${d.total} connected`;
   document.getElementById('cc-bar').style.width=(d.score_pct||0)+'%';
   const gl=document.getElementById('cc-golive');
@@ -6864,7 +6983,7 @@ async function testAiKey(btn){
   btn.disabled=false;btn.textContent=old;
 }
 async function loadSettings(){
-  loadConnCenter();
+  prefRefresh();
   const mb=await api('/api/mailbox/settings');
   if(mb){setPill('set-mb-pill',mb.configured);
     document.getElementById('set-mb-tenant').value=fv(mb.fields,'tenant_id');
@@ -6872,7 +6991,14 @@ async function loadSettings(){
     document.getElementById('set-mb-mailbox').value=mb.mailbox||'';}
   const pub=await api('/api/publishers/settings');
   if(pub){setPill('set-li-pill',pub.linkedin&&pub.linkedin.configured);
-    if(pub.linkedin)document.getElementById('set-li-urn').value=fv(pub.linkedin.fields,'person_urn');
+    if(pub.linkedin){
+      const li=pub.linkedin.fields;
+      for(const [id,key] of [['set-li-urn','person_urn'],['set-li-org','org_urn']]){
+        const el=prefBy(id);
+        if(!el.dataset.inprogress&&!el.value)el.value=fv(li,key);
+      }
+      prefBy('set-li-pill').textContent=pub.linkedin.configured?'Manual credentials saved':'Optional manual setup';
+    }
     }
   const dp=await api('/api/comms/dialpad/settings');
   if(dp){setPill('set-dp-pill',dp.configured);
@@ -6900,7 +7026,6 @@ async function loadSettings(){
     document.getElementById('set-gbp-acct').value=fv(gb.fields,'account_name');
     document.getElementById('set-gbp-loc').value=fv(gb.fields,'location_name');}
   await loadSSO();
-  await loadOneClick();
 }
 async function saveMailboxCfg(){
   const msg=document.getElementById('set-mb-msg'); msg.textContent='saving…';
@@ -6915,17 +7040,28 @@ async function testMailboxCfg(){
   const r=await post('/api/mailbox/test'); const j=await r.json().catch(()=>({}));
   msg.textContent=r.ok?`Connected ✓ (${j.folders} folders in ${j.mailbox})`:(j.detail||'Test failed');
 }
-async function saveLinkedIn(){
-  const msg=document.getElementById('set-li-msg'); msg.textContent='saving…'; msg.style.color='';
-  const body={access_token:val('set-li-token'),person_urn:val('set-li-urn')};
-  const orgEl=document.getElementById('set-li-org'); if(orgEl) body.org_urn=orgEl.value.trim();
+async function saveLinkedIn(targetOnly=false){
+  if(prefUser!=='owner')return;
+  const msg=prefBy('set-li-msg');msg.style.color='';
+  const body={};
+  if(targetOnly){
+    const org=val('set-li-org');
+    if(org&&!/^(?:urn:li:organization:)?[0-9]+$/.test(org)){msg.textContent='Enter a numeric company page ID or its organization URN.';return}
+    if(!confirm(org?'Use this company page for LinkedIn posts?':'Use your personal profile for LinkedIn posts?'))return;
+    body.org_urn=org;
+  }else{
+    if(val('set-li-token'))body.access_token=val('set-li-token');
+    if(val('set-li-urn'))body.person_urn=val('set-li-urn');
+    if(!Object.keys(body).length){msg.textContent='Enter the changed field first.';return}
+  }
+  msg.textContent='Saving…';
   const r=await put('/api/publishers/linkedin',body);
   const j=await r.json().catch(()=>({}));
   if(r.ok){
     setPill('set-li-pill',j.configured);
-    document.getElementById('set-li-token').value='';
+    if(!targetOnly)prefBy('set-li-token').value='';prefRefresh();
     const tgt=document.getElementById('set-li-target'); if(tgt) tgt.textContent=j.configured?('Posting to: '+(j.target||'personal profile')):'';
-    if(j.configured){ msg.textContent='✓ Connected ('+(j.target||'personal profile')+') — daily posting will resume.'+(j.note?' '+j.note:''); msg.style.color='var(--ok,#2ecc71)'; }
+    if(j.configured){ msg.textContent='Saved ('+(j.target||'personal profile')+'). Check authorization above.'+(j.note?' '+j.note:''); msg.style.color='var(--ok,#2ecc71)'; }
     else { msg.textContent=j.note||'Saved, but not fully configured yet.'; msg.style.color='var(--warn,#f0b429)'; }
   } else { msg.textContent=j.detail||j.note||'Save failed'; msg.style.color='var(--warn,#f0b429)'; }
 }
@@ -6936,10 +7072,10 @@ async function detectOrgs(){
   if(!r.ok){ box.innerHTML='<span class="muted" style="font-size:12px">'+esc(j.detail||'detect failed')+'</span>'; return; }
   const orgs=j.orgs||[];
   if(!orgs.length){ box.innerHTML='<span class="muted" style="font-size:12px">'+esc(j.note||'no pages found')+'</span>'; return; }
-  box.innerHTML='<span class="muted" style="font-size:12px">Click a page to post as it:</span><br>'+
+  box.innerHTML='<span class="muted" style="font-size:12px">Select a page, then save the destination.</span><br>'+
     orgs.map(o=>`<button class="btn sm ghost" style="margin:3px 5px 0 0" onclick="pickOrg('${esc(o.urn)}')">${esc(o.name)}</button>`).join('');
 }
-function pickOrg(urn){ const f=document.getElementById('set-li-org'); if(f) f.value=urn; saveLinkedIn(); }
+function pickOrg(urn){ const f=document.getElementById('set-li-org'); if(f){ f.value=urn;f.dataset.inprogress="1";f.focus();prefBy("set-li-msg").textContent="Review the company page and choose Save destination."; } }
 async function postLinkedIn(){
   const msg=document.getElementById('set-li-msg'); msg.textContent='posting…';
   const r=await post('/api/publishers/linkedin/post',{text:val('set-li-text'),url:val('set-li-link')});
@@ -6963,9 +7099,106 @@ async function dialpadCall(number){
 }
 function val(id){return (document.getElementById(id).value||'').trim();}
 
+let prefSessionExpired=false;
+// Remember only a short-lived preference to reopen the settings panel.
+const prefBy=id=>document.getElementById(id);
+let prefUser='',prefOauth=null,prefHealth=null,prefSeq=0,prefHealthSeq=0,prefGroup='all';
+const prefQuery=new URLSearchParams(location.search);
+const prefLink='/dashboard?tab=settings&panel=linkedin';
+const prefTarget=prefQuery.get('tab')==='integrations'?'/dashboard?tab=integrations':prefQuery.get('tab')==='settings'?(prefQuery.get('panel')==='linkedin'?prefLink:'/dashboard?tab=settings'):'';
+function prefIntent(write){
+  try{
+    const k='bv.openLinkedInUntil',now=Date.now();
+    if(write){sessionStorage.setItem(k,String(now+600000));return false}
+    const until=Number(sessionStorage.getItem(k));sessionStorage.removeItem(k);
+    return until>now&&until<=now+600000;
+  }catch{return false}
+}
+function prefView(group,keep=false){
+  const input=prefBy('pref-find');
+  if(!keep)input.value='';
+  const parts=input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  prefGroup=group;
+  let shown=0;
+  for(const card of document.querySelectorAll('#settings > [data-pref]')){
+    const yes=parts.length?parts.every(t=>card.dataset.terms.includes(t)):group==='all'||card.dataset.pref.split(' ').includes(group);
+    card.hidden=!yes;
+    if(yes)shown++;
+  }
+  prefBy('pref-li').hidden=parts.length?!parts.every(t=>'linkedin oauth publishing connection authorization'.includes(t)):!['all','connections','linkedin','publish'].includes(group);
+  for(const btn of document.querySelectorAll('#pref-nav [data-group]'))btn.setAttribute('aria-pressed',String(!parts.length&&btn.dataset.group===group));
+  prefBy('pref-count').textContent=shown?shown+' of 16 settings panels':'No match. Try Microsoft, billing or LinkedIn.';
+}
+function prefOpen(group){
+  if(prefBy('settings').classList.contains('hidden'))tab('settings');
+  prefView(group);
+  const top=prefBy('pref-head');top.focus({preventScroll:true});
+  if(group==='linkedin'||top.getBoundingClientRect().top<90)top.scrollIntoView({block:'start'});
+}
+function prefInit(me){
+  prefUser=me.role;
+  const resume=prefIntent(false);
+  if(!['owner','tech'].includes(me.role))return;
+  for(const el of document.querySelectorAll('#settings [data-owner-edit]'))el.disabled=me.role!=='owner';
+  prefBy('pref-owner').hidden=me.role==='owner';
+  if(prefTarget==='/dashboard?tab=integrations'){requestAnimationFrame(()=>tab('integrations'));return}
+  if(prefTarget||resume||prefQuery.get('oauth_provider')==='linkedin'){
+    const li=prefTarget===prefLink||resume||prefQuery.get('oauth_provider')==='linkedin';
+    requestAnimationFrame(()=>prefOpen(li?'linkedin':'all'));
+  }
+}
+function prefStatus(){
+  const li=prefOauth,it=prefHealth,a=prefBy('pref-connect');
+  const setup=prefBy('pref-setup'),note=prefBy('pref-status'),desc=prefBy('pref-hint');
+  const paused=it?.status_label==='Reconnect needed';
+  a.hidden=true;a.removeAttribute('href');setup.hidden=true;
+  if(!['owner','tech'].includes(prefUser)){note.textContent='Staff access required';desc.textContent='Sign in as an owner or technician.';return}
+  if(!li){note.textContent='Status unavailable';desc.textContent='Refresh the connection status or try again later.';return}
+  if(!li.app_configured){
+    note.textContent='App setup required';desc.textContent='An owner needs to configure the LinkedIn app before authorization.';
+    setup.hidden=false;return;
+  }
+  const saved=!!li.connected;
+  a.hidden=false;a.href='/api/oauth/linkedin/connect';a.textContent=(saved||paused?'Reconnect':'Connect')+' LinkedIn';
+  note.textContent=paused?'Reconnect needed':saved?'Authorization on file':'App ready';
+  desc.textContent=paused?'LinkedIn needs a new approval. Choose the account used for publishing.':
+    saved?'A saved authorization can expire. Reconnect here if LinkedIn asks for approval again.':
+    'Approve your account on LinkedIn to link your profile. Existing manual settings are separate.';
+}
+function prefRefresh(){
+  prefBy('pref-status').textContent='Checking…';
+  return Promise.allSettled([loadOneClick(),loadConnCenter()]);
+}
+function prefJump(id){
+  prefView('linkedin');
+  const el=prefBy(id);el.scrollIntoView({block:'center'});el.focus({preventScroll:true});
+}
+prefBy('pref-find').addEventListener('input',()=>prefView(prefGroup,true));
+for(const b of document.querySelectorAll('#pref-nav [data-group]'))b.addEventListener('click',()=>prefView(b.dataset.group));
+prefBy('pref-connect').addEventListener('click',e=>{
+  if(!['owner','tech'].includes(prefUser)||!prefOauth?.app_configured){e.preventDefault();return}
+  if(document.querySelector('#settings [data-inprogress]')&&!confirm('Leave Settings for LinkedIn? Unsaved fields will be discarded.')){e.preventDefault();return}
+  prefIntent(true);
+});
+prefBy('settings').addEventListener('input',e=>{if(e.target.matches('input:not([type="search"]),textarea,select'))e.target.dataset.inprogress='1'});
+prefView(prefGroup);
+
+
 async function load(){
-  const me=await api('/api/auth/me'); if(!me)return;
+  const me=await api('/api/auth/me');
+  if(!me){
+    if(typeof prefTarget==='string'&&prefTarget&&prefSessionExpired){
+      if(prefTarget===prefLink)prefIntent(true);
+      location.replace('/login?as=staff&next='+encodeURIComponent(prefTarget));
+    }else{
+      const who=document.getElementById('who');
+      who.textContent='Session unavailable. Sign in again.';
+      if(typeof prefBy==='function'){const link=document.createElement('a');link.href='/login?as=staff';link.textContent='Sign in';who.replaceChildren(link)}
+    }
+    return
+  }
   document.getElementById('who').textContent=`${me.email} · ${me.role}`;
+  if(typeof prefInit==="function")prefInit(me);
   // A failed one-click Connect bounces back here with ?oauth_error=…
   const _qp=new URLSearchParams(location.search);
   if(_qp.get('oauth_error')){
