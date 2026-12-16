@@ -49,7 +49,7 @@ const control=document.getElementById('rd-control'),mode=document.getElementById
 function syncMode(){
   control.disabled=ended||!viewLive||document.hidden||!inputCh||inputCh.readyState!=='open';
   if(control.disabled)control.checked=false;
-  mode.textContent=ended?'Local session closed.':control.checked?'Control is on. Uncheck Enable control to return to view only.':'View only. Get permission before enabling control. Switching tabs turns control off.';
+  mode.textContent=ended?'Local session closed.':control.checked?'Control is on. Press Escape in the viewer or uncheck Enable control to return to view only.':'View only. Get permission before enabling control. Switching tabs turns control off.';
 }
 function pauseControl(){control.checked=false;syncMode()}
 control.addEventListener('change',syncMode);
@@ -125,18 +125,23 @@ function connect(){
 }
 
 // ---- input forwarding (mouse + keyboard) over the agent's data channel ----
+// Keep keyboard navigation and emergency exit local in every mode.
+function keepLocal(e){
+  if(e.key==='Escape'){pauseControl();return true}
+  return e.key==='Tab'||ended||!viewLive||document.hidden||control.disabled||!control.checked;
+}
 function sendInput(o){ if(!ended&&viewLive&&!document.hidden&&!control.disabled&&inputCh&&inputCh.readyState==='open'&&document.getElementById('rd-control').checked) inputCh.send(JSON.stringify(o)); }
 function relPos(e){ const r=VIDEO.getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height}; }
-VIDEO.addEventListener('mousemove', e=>{ const p=relPos(e); sendInput({t:'move',x:p.x,y:p.y}); });
-VIDEO.addEventListener('mousedown', e=>{ const p=relPos(e); sendInput({t:'down',x:p.x,y:p.y,b:e.button}); });
-VIDEO.addEventListener('mouseup',   e=>{ const p=relPos(e); sendInput({t:'up',x:p.x,y:p.y,b:e.button}); e.preventDefault(); });
-VIDEO.addEventListener('contextmenu', e=>e.preventDefault());
-VIDEO.addEventListener('wheel', e=>{ sendInput({t:'scroll',dy:e.deltaY}); e.preventDefault(); }, {passive:false});
-VIDEO.addEventListener('keydown', e=>{ sendInput({t:'key',key:e.key,code:e.code,down:true}); e.preventDefault(); });
-VIDEO.addEventListener('keyup',   e=>{ sendInput({t:'key',key:e.key,code:e.code,down:false}); e.preventDefault(); });
+VIDEO.addEventListener('mousemove', e=>{ if(keepLocal(e))return; const p=relPos(e); sendInput({t:'move',x:p.x,y:p.y}); });
+VIDEO.addEventListener('mousedown', e=>{ if(keepLocal(e))return; const p=relPos(e); sendInput({t:'down',x:p.x,y:p.y,b:e.button}); });
+VIDEO.addEventListener('mouseup',   e=>{ if(keepLocal(e))return; const p=relPos(e); sendInput({t:'up',x:p.x,y:p.y,b:e.button}); e.preventDefault(); });
+VIDEO.addEventListener('contextmenu', e=>{if(!keepLocal(e))e.preventDefault()});
+VIDEO.addEventListener('wheel', e=>{ if(keepLocal(e))return; sendInput({t:'scroll',dy:e.deltaY}); e.preventDefault(); }, {passive:false});
+VIDEO.addEventListener('keydown', e=>{ if(keepLocal(e))return; sendInput({t:'key',key:e.key,code:e.code,down:true}); e.preventDefault(); });
+VIDEO.addEventListener('keyup',   e=>{ if(keepLocal(e))return; sendInput({t:'key',key:e.key,code:e.code,down:false}); e.preventDefault(); });
 
 async function rdFull(){
-  if(!STAGE.requestFullscreen){mode.textContent='Fullscreen is unavailable here.';return}
+  if(!STAGE.requestFullscreen){pauseControl();mode.textContent='Fullscreen unavailable. Control is off.';return}
   try{await STAGE.requestFullscreen()}catch{pauseControl();mode.textContent='Fullscreen unavailable. Control is off.'}
 }
 async function rdEnd(){
