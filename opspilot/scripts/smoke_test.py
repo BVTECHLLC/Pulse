@@ -8648,7 +8648,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.183.0"
+    assert _gs101().APP_VERSION == "1.184.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9099,7 +9099,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.183.0"
+    assert _gs101().APP_VERSION == "1.184.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9135,7 +9135,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.183.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.184.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9155,7 +9155,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.183.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.184.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9482,7 +9482,179 @@ def main():
         "threat-map static source is missing its self-canonical"
     print("v1.183: threat-map static source carries its self-canonical")
 
-    print("\n=== OpsPilot v1.183.0 SMOKE TEST PASSED ===")
+    # ==== v1.184: LinkedIn — a dead Connect token must never shadow a fresh paste.
+    # Live bug: the only Connect token expired Sept 30 (no refresh token), the
+    # operator pasted a fresh token, but delivery kept using the dead Connect
+    # token -> 401 -> pause -> paste -> unpause -> 401... "it never stays".
+    from app.core.db import SessionLocal as _SL184
+    from app.models import (OAuthToken as _OT184, IntegrationConnection as _IC184,
+                            SocialPost as _SP184)
+    from app.services import (autopost as _ap184, publishers as _pub184, crypto as _cy184,
+                              secure_config as _sc184, content_autopilot as _ca184,
+                              story_arc as _sa184)
+    from datetime import datetime as _d184, timezone as _z184, timedelta as _td184, date as _date184
+    _s184 = _SL184()
+    _orig_post184 = _pub184.post_linkedin
+    try:
+        _now184 = _d184.now(_z184.utc)
+        _s184.query(_OT184).filter(_OT184.provider == "linkedin").delete(synchronize_session=False)
+        _s184.query(_IC184).filter(_IC184.provider.in_(["pub_linkedin", "content_autopilot"])) \
+            .delete(synchronize_session=False)
+        _s184.commit()
+        # dead Connect token (expired, no refresh) + a fresh pasted token
+        _s184.add(_OT184(provider="linkedin", access_token_enc=_cy184.encrypt("DEAD-CONNECT"),
+                         refresh_token_enc=None, expires_at=_now184 - _td184(days=77)))
+        _s184.commit()
+        _sc184.upsert_platform(_s184, "pub_linkedin", "LinkedIn Publisher", "Marketing",
+                               {"access_token": "FRESH-PASTE", "person_urn": "urn:li:person:ME184"})
+        _c184 = _ap184.linkedin_token_candidates(_s184)
+        assert [c["source"] for c in _c184] == ["pasted", "connect"], _c184
+        assert _ap184.best_linkedin_token(_s184) == "FRESH-PASTE"
+        _st184 = _ap184.linkedin_connection_status(_s184)
+        assert _st184["connected"] and not _st184["expired"] and _st184["source"] == "pasted", _st184
+        # delivery uses the fresh paste
+        _used184 = []
+        def _fake_post184(token, author, text, url=""):
+            _used184.append(token)
+            if token == "DEAD-CONNECT":
+                raise _pub184.PublishError("LinkedIn auth failed (HTTP 401) — expired", status=401)
+            return "urn:li:share:184"
+        _pub184.post_linkedin = _fake_post184
+        assert _ap184._linkedin_poster(_s184)("hello", "") == "urn:li:share:184"
+        assert _used184 == ["FRESH-PASTE"], _used184
+        # 401 FAILOVER: even if the dead token ranks first, the poster falls through
+        # to the next token instead of pausing the channel.
+        _used184.clear()
+        _sc184.upsert_platform(_s184, "pub_linkedin", "LinkedIn Publisher", "Marketing",
+                               {"access_token_saved_at": (_now184 - _td184(days=200)).isoformat()})
+        _s184.query(_OT184).filter(_OT184.provider == "linkedin").delete(synchronize_session=False)
+        _s184.add(_OT184(provider="linkedin", access_token_enc=_cy184.encrypt("DEAD-CONNECT"),
+                         refresh_token_enc=None, expires_at=_now184 + _td184(days=5)))  # "live" but revoked
+        _s184.commit()
+        assert _ap184.linkedin_token_candidates(_s184)[0]["source"] == "connect"
+        assert _ap184._linkedin_poster(_s184)("hello", "") == "urn:li:share:184"
+        assert _used184 == ["DEAD-CONNECT", "FRESH-PASTE"], _used184
+        # 403 = PERMISSION: pauses with the real reason, never "token expired / reconnect".
+        def _forbid184(token, author, text, url=""):
+            raise _pub184.PublishError("LinkedIn refused permission (HTTP 403) — this is a permission "
+                                       "problem, not an expired login. LinkedIn says: Not enough "
+                                       "permissions to access: ugcPosts.CREATE", status=403)
+        _p184 = _SP184(body="v1.184 permission test", channels=["linkedin"], status="queued")
+        _s184.add(_p184); _s184.commit(); _s184.refresh(_p184)
+        _r184 = _ap184.publish_one(_s184, _p184, posters={"linkedin": _forbid184})
+        _why184 = (_ap184.get_reauth(_s184, "linkedin") or {}).get("reason", "")
+        assert "PERMISSION" in _why184 and "Not enough permissions" in _why184, _why184
+        assert "expired" not in _why184.lower(), _why184
+        _s184.refresh(_p184)
+        assert _p184.status == "queued" and not (_p184.attempts or 0), "403 must not burn attempts"
+        _ap184.clear_reauth(_s184, "linkedin")
+        # the doctor must never say READY while LinkedIn is paused
+        _ap184.set_reauth(_s184, "linkedin", "paused for the doctor test")
+        _doc184 = c.get("/api/autopost/doctor").json()
+        assert "PAUSED" in _doc184["verdict"] and "READY" not in _doc184["verdict"], _doc184["verdict"]
+        assert _doc184["linkedin"]["tokens"], _doc184["linkedin"]
+        _ap184.clear_reauth(_s184, "linkedin")
+        # the Connect page must not call an expired Connect token "connected"
+        _s184.query(_OT184).filter(_OT184.provider == "linkedin").delete(synchronize_session=False)
+        _s184.add(_OT184(provider="linkedin", access_token_enc=_cy184.encrypt("DEAD-CONNECT"),
+                         refresh_token_enc=None, expires_at=_now184 - _td184(days=1)))
+        _s184.commit()
+        _li184 = next(x for x in c.get("/api/oauth/connections").json()["connections"]
+                      if x["key"] == "linkedin")
+        assert _li184["connected"] is False and _li184["expired"] is True, _li184
+        # pasting a token stamps its save time (so ranking knows it's fresh)
+        assert c.put("/api/publishers/linkedin",
+                     json={"access_token": "PASTE-2", "person_urn": "urn:li:person:ME184"}).status_code == 200
+        _cfg184 = _sc184.get_platform(_s184, "pub_linkedin")
+        _s184.refresh(_cfg184)
+        assert _cfg184.config.get("access_token_saved_at"), _cfg184.config
+        assert _ap184.best_linkedin_token(_s184) == "PASTE-2"
+        print("v1.184: LinkedIn token pick — fresh paste beats a dead Connect token, 401 fails "
+              "over to the next token, 403 pauses with the real permission reason, doctor + "
+              "Connect page report the truth OK")
+
+        # ==== v1.184 WEEKLY STORY ARC: Mon-Thu free value building one story, Fri pitch.
+        _cal184 = _sa184.calendar(_sa184.PLAN_START, 33)
+        assert len(_cal184) == 23, len(_cal184)            # 4 + 4 (holiday weeks) + 5 + 5 + 5
+        assert _cal184[0]["date"] == "2026-12-21" and _cal184[0]["role"] == "story"
+        assert _cal184[0]["campaign"] == "fake_favor" and _cal184[0]["part"] == 1
+        _days184 = {p["date"] for p in _cal184}
+        assert "2026-12-25" not in _days184 and "2027-01-01" not in _days184, "no post on holidays"
+        assert "2026-12-26" not in _days184, "no weekend posts"
+        _dec24 = next(p for p in _cal184 if p["date"] == "2026-12-24")
+        assert _dec24["role"] == "offer" and _dec24["part"] == _dec24["total"] == 4, _dec24
+        for p in _cal184:
+            d = _date184.fromisoformat(p["date"])
+            if d.weekday() == 4:
+                assert p["role"] == "offer", p                # Friday is always the pitch
+            assert p["text"].count("Part ") == 1 and p["link"].startswith("https://bvtech.org/"), p
+            assert "el campo" not in p["text"].lower()
+            assert len(p["text"]) + len(p["link"]) < 2900, (p["date"], len(p["text"]))
+            if p["role"] != "offer":
+                assert p["next_line"].startswith("Tomorrow: "), p
+            else:
+                assert p["next_line"].startswith("Next week: "), p
+        # every campaign: 5 roles, unique Friday offer link, owner voice (no student talk)
+        for _k, _cmp in _sa184.CAMPAIGNS.items():
+            assert set(_cmp["days"]) == set(_sa184.ROLES), _k
+            for _r, _dd in _cmp["days"].items():
+                assert "student" not in _dd["body"].lower() and "4.0" not in _dd["body"], (_k, _r)
+        # a holiday Monday still opens the week with Part 1 (the story)
+        _sa184.HOLIDAYS.add(_date184(2027, 2, 1))
+        try:
+            _wk184 = _sa184.week_schedule(_date184(2027, 2, 1))
+            assert [r for _, r in _wk184] == ["story", "lesson", "tool", "offer"], _wk184
+        finally:
+            _sa184.HOLIDAYS.discard(_date184(2027, 2, 1))
+        # repeats are freshened by AI but fall back to the approved copy
+        _rep184 = next(i for i in range(40) if _sa184.campaign_cycle(i) > 0)
+        assert _sa184.campaign_key_for_week(_rep184) in _sa184.CAMPAIGNS
+        # the drip uses the story arc by default: weekday -> queues the day's part
+        _sc184.upsert_platform(_s184, "pub_linkedin", "LinkedIn Publisher", "Marketing",
+                               {"access_token": "PASTE-2", "person_urn": "urn:li:person:ME184"})
+        _s184.query(_SP184).filter(_SP184.status == "queued").delete(synchronize_session=False)
+        _s184.commit()
+        assert _ca184.get_config(_s184)["linkedin_mode"] == "story_arc"
+        _mon184 = _d184(2027, 1, 4, 16, 0, tzinfo=_z184.utc)          # Mon 10:00 CT
+        _ok184, _det184 = _ca184._run_linkedin(_s184, _mon184)
+        assert _ok184 and "story-arc" in _det184 and "part 1/5" in _det184, _det184
+        _q184 = [r for r in _s184.query(_SP184).filter(_SP184.status == "queued").all()
+                 if "linkedin" in (r.channels or [])]
+        assert len(_q184) == 1 and "Part 1 of 5" in _q184[0].body, [r.body[:80] for r in _q184]
+        assert _q184[0].link == "https://bvtech.org/academy/glossary/ransomware/", _q184[0].link
+        # Saturday: no post, and the queued draft is held to Monday's slot
+        _sat184 = _d184(2027, 1, 9, 16, 0, tzinfo=_z184.utc)
+        _ok184b, _det184b = _ca184._run_linkedin(_s184, _sat184)
+        assert _ok184b and "no LinkedIn post today" in _det184b, _det184b
+        _s184.refresh(_q184[0])
+        _sf184 = _q184[0].scheduled_for
+        _sf184 = _sf184 if _sf184.tzinfo else _sf184.replace(tzinfo=_z184.utc)
+        assert _sf184.date() == _date184(2027, 1, 11), _sf184
+        # the old daily-tip mode is still one switch away
+        assert c.put("/api/content-autopilot/settings",
+                     json={"linkedin_mode": "daily_themes"}).status_code == 200
+        _ok184c, _det184c = _ca184._run_linkedin(_s184, _mon184)
+        assert _ok184c and "story-arc" not in _det184c, _det184c
+        assert c.put("/api/content-autopilot/settings",
+                     json={"linkedin_mode": "nope"}).status_code == 400
+        assert c.put("/api/content-autopilot/settings",
+                     json={"linkedin_mode": "story_arc"}).status_code == 200
+        # preview endpoint lists the plan word for word
+        _pv184 = c.get("/api/content-autopilot/story-arc").json()
+        assert _pv184["plan_start"] == "2026-12-21" and len(_pv184["posts"]) == 20, len(_pv184["posts"])
+        print("v1.184: weekly story arc — Mon-Thu free value builds one story, Friday pitch, "
+              "holiday weeks pitch Thursday, weekends rest (queue held), preview endpoint, "
+              "daily-tip mode still selectable OK")
+    finally:
+        _pub184.post_linkedin = _orig_post184
+        _s184.query(_OT184).filter(_OT184.provider == "linkedin").delete(synchronize_session=False)
+        _s184.query(_IC184).filter(_IC184.provider.in_(["pub_linkedin", "content_autopilot"])) \
+            .delete(synchronize_session=False)
+        _s184.query(_SP184).filter(_SP184.status == "queued").delete(synchronize_session=False)
+        _s184.commit()
+        _s184.close()
+
+    print("\n=== OpsPilot v1.184.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()

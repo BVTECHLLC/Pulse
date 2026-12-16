@@ -113,9 +113,26 @@ def save_linkedin(body: LinkedInIn, request: Request, db: Session = Depends(get_
                 org_note = ("Couldn't read a company-page id from that — paste the numeric id "
                             "from your page's admin URL (linkedin.com/company/<id>/admin) or "
                             "the full urn:li:organization:<id>.")
+    new_token = payload.get("access_token")
+    if new_token:
+        # v1.184: stamp the paste so token ranking knows how fresh it is (LinkedIn
+        # tokens live 60 days) — a fresh paste now beats a dead Connect token.
+        from datetime import datetime as _dt, timezone as _tz
+        payload["access_token_saved_at"] = _dt.now(_tz.utc).isoformat()
     conn = secure_config.upsert_platform(db, LINKEDIN, "LinkedIn Publisher", "Marketing", payload)
     _ap.clear_reauth(db, LINKEDIN)   # fresh creds lift the delivery pause
     cfg = conn.config or {}
+    if new_token and not payload.get("person_urn"):
+        # v1.184: a NEW token may belong to a different LinkedIn member than the
+        # stored URN (e.g. pasted from another login). Re-read the author from
+        # THIS token so token + author always match; keep the old URN if
+        # LinkedIn won't say (narrow token).
+        try:
+            _ap._derive_linkedin_urn(db, str(new_token))
+        except Exception:  # noqa: BLE001
+            pass
+        conn = secure_config.get_platform(db, LINKEDIN)
+        cfg = (conn.config if conn else None) or {}
     # v1.178 ONE-PASTE CONNECT: a member token cannot post without the author URN,
     # which the operator has no way to look up. Derive it from the token itself
     # (LinkedIn userinfo) and store it — so pasting JUST the access token is enough
@@ -155,14 +172,8 @@ def detect_linkedin_orgs(db: Session = Depends(get_db),
                          user: User = Depends(require_roles(Role.OWNER))):
     """List the LinkedIn company pages this member administers, so the operator can
     pick one to post to. Best-effort: needs the token's r_organization_admin scope."""
-    from ...services import autopost as _ap, oauth as _oauth
-    conn = secure_config.get_platform(db, LINKEDIN)
-    cfg = (conn.config if conn else None) or {}
-    try:
-        token = _oauth.get_valid_token(db, "linkedin")
-    except Exception:  # noqa: BLE001
-        token = None
-    token = token or secure_config.get_secret(cfg, "access_token")
+    from ...services import autopost as _ap
+    token = _ap.best_linkedin_token(db)   # v1.184: never a dead Connect token over a fresh paste
     if not token:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             "Paste your LinkedIn access token and Save first, then detect pages.")
@@ -183,20 +194,19 @@ def post_linkedin(body: LinkedInPostIn, request: Request, db: Session = Depends(
                   user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     if not body.text.strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Post text is required.")
-    conn = secure_config.get_platform(db, LINKEDIN)
-    cfg = (conn.config if conn else None) or {}
-    # Prefer a one-click OAuth-connected token (kept fresh automatically); fall
-    # back to a manually-pasted token. The person URN is auto-filled on connect.
-    from ...services import oauth as _oauth
-    token = _oauth.get_valid_token(db, "linkedin") or secure_config.get_secret(cfg, "access_token")
-    urn = secure_config.get_secret(cfg, "person_urn") or cfg.get("person_urn")
-    if not (token and urn):
+    # v1.184: the SAME poster the daily drip uses — best token first with 401
+    # failover, and the company page when one is set — so "Post now" and the
+    # autopilot can never disagree about which token/author works.
+    from ...services import autopost as _ap
+    poster = _ap._linkedin_poster(db)
+    if poster is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            "LinkedIn not configured — connect with OAuth or add a token & URN in Settings.")
+                            "LinkedIn not configured — click Connect LinkedIn (or paste a token) in Settings.")
     try:
-        post_id = publishers.post_linkedin(str(token), str(urn), body.text, body.url or "")
+        post_id = str(poster(body.text, body.url or ""))
     except publishers.PublishError as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e))
+    _ap.clear_reauth(db, LINKEDIN)   # a real post proves the connection works
     audit.record(db, action="publisher.linkedin.post", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="linkedin", target_id=post_id,
                  ip=_ip(request), detail=body.text[:120])
