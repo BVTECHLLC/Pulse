@@ -622,6 +622,7 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str]) -> S
     """Oldest queued, schedule-ready post that targets at least one due channel.
     Skips a post whose only channel isn't due yet (so a Google-only post never
     stalls the daily LinkedIn drip, and vice-versa)."""
+    from .content_autopilot import stale_story_draft
     want = {c for c in channels if c in CHANNELS}
     rows = (db.query(SocialPost).filter(SocialPost.status == "queued")
             .order_by(SocialPost.created_at.asc()).all())
@@ -631,6 +632,9 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str]) -> S
             continue
         pch = {c for c in (p.channels or ["linkedin"]) if c in CHANNELS} or {"linkedin"}
         if pch & want:
+            # v1.184: yesterday's story-arc part waits for today's rewrite.
+            if "linkedin" in pch and stale_story_draft(db, p, now):
+                continue
             return p
     return None
 
@@ -827,6 +831,9 @@ def maybe_refill(db: Session, now: datetime | None = None) -> list[dict]:
     cfg = get_config(db)
     if not cfg["auto_generate"]:
         return []
+    channels = refill_channels(db, cfg)
+    if not channels:
+        return []
     queued = db.query(SocialPost).filter(SocialPost.status == "queued").count()
     if queued >= cfg["min_queue"]:
         return []
@@ -835,7 +842,18 @@ def maybe_refill(db: Session, now: datetime | None = None) -> list[dict]:
     # transparently falls back to the on-brand template engine when it isn't.
     return generate_and_queue(db, need, city=cfg["city"], keywords=cfg["keywords"],
                               cta_url=cfg["cta_url"], image_url=cfg["image_url"],
-                              channels=cfg["gen_channels"], voice=cfg["voice"], use_ai=True)
+                              channels=channels, voice=cfg["voice"], use_ai=True)
+
+
+def refill_channels(db: Session, cfg: dict | None = None) -> list[str]:
+    """Channels the auto-refill may write for. v1.184: while the weekly story arc
+    owns LinkedIn, generic refill drafts stay off LinkedIn so the feed is the plan
+    and nothing else."""
+    from .content_autopilot import story_arc_owns_linkedin
+    chans = list((cfg or get_config(db))["gen_channels"])
+    if story_arc_owns_linkedin(db):
+        chans = [c for c in chans if c != "linkedin"]
+    return chans
 
 
 def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | None = None) -> list[dict]:

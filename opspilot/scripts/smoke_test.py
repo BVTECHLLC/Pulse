@@ -1003,12 +1003,19 @@ def main():
             assert "bvtech.org/contact" in draft["body"]   # CTA woven in (SEO)
             # Save a brand profile + turn on auto-refill; the tick tops the queue up.
             c.put("/api/autopost/settings", json={"auto_generate":True,"min_queue":8,
-                  "city":"Sugar Land, TX","keywords":["cybersecurity"],"gen_channels":["linkedin"]})
+                  "city":"Sugar Land, TX","keywords":["cybersecurity"],
+                  "gen_channels":["linkedin","google_business"]})
             stt=c.get("/api/autopost/settings").json()
             assert stt["auto_generate"] is True and stt["city"]=="Sugar Land, TX" and stt["min_queue"]==8, stt
+            _pre_refill=max([x["id"] for x in c.get("/api/autopost").json()] or [0])
             c.post("/api/automation/run-checks")   # auto-refill tops the queue up to min_queue
             _after=len([x for x in c.get("/api/autopost").json() if x["status"]=="queued"])
             assert _after>=8, ("queue not refilled to min_queue", _after)
+            # v1.184: while the weekly story arc owns LinkedIn (the default), refill
+            # drafts stay off LinkedIn so they can't jump ahead of the day's part.
+            _refilled=[x for x in c.get("/api/autopost").json() if x["id"]>_pre_refill]
+            assert _refilled and all("linkedin" not in (x["channels"] or []) for x in _refilled), \
+                [x["channels"] for x in _refilled]
             # RBAC: clients can't generate.
             assert ca_c.post("/api/autopost/generate", json={"count":2}).status_code==403
             # v0.99: multi-metro targeting — with NO city set, drafts rotate the default
@@ -2185,7 +2192,10 @@ def main():
             # Enable + run: all four channels post, each customized per channel.
             # (news shares bvtech's repo and is exercised on its own below; keep it
             # off here so this legacy four-channel assertion stays exact.)
-            _cap20.save_config(_c20, enabled=True, channels={"news": False})
+            # (v1.184: the default LinkedIn mode is now the weekly story arc, which
+            # rests before its start date; this legacy test covers the daily-tip mode.)
+            _cap20.save_config(_c20, enabled=True, channels={"news": False},
+                               linkedin_mode="daily_themes")
             out20 = _cap20.run_daily(_c20, now20)
             assert set(out20["results"]) == {"bvtech", "jp", "linkedin", "gbp"}, out20
             assert all(v["ok"] for v in out20["results"].values()), out20
@@ -9635,11 +9645,39 @@ def main():
         _sf184 = _q184[0].scheduled_for
         _sf184 = _sf184 if _sf184.tzinfo else _sf184.replace(tzinfo=_z184.utc)
         assert _sf184.date() == _date184(2027, 1, 11), _sf184
+        # ...and the hold ends AFTER LinkedIn's own drip slot, so delivery (which runs
+        # every tick, auto-poster first) can't send Friday's text before Monday's rewrite
+        _slot184 = (_ca184.get_config(_s184)["hour_utc"] * 60
+                    + _ca184.CHANNEL_MINUTE_OFFSET["linkedin"] + 30)
+        assert _sf184.hour * 60 + _sf184.minute == _slot184, _sf184
+        # a part left over from an earlier day (channel was paused) never posts out of
+        # order: it waits for today's run to rewrite it with today's part
+        _q184[0].scheduled_for = _d184(2027, 1, 5, 16, 0, tzinfo=_z184.utc)    # Tue's part 2
+        _s184.commit()
+        _wed184 = _d184(2027, 1, 6, 15, 0, tzinfo=_z184.utc)                   # Wed 9:00 CT
+        assert _ap184._next_due_for_channels(_s184, _wed184, ["linkedin"]) is None
+        _ok184s, _det184s = _ca184._run_linkedin(_s184, _wed184 + _td184(hours=1))
+        assert _ok184s and "part 3/5" in _det184s, _det184s
+        _nd184 = _ap184._next_due_for_channels(_s184, _wed184 + _td184(hours=1), ["linkedin"])
+        assert _nd184 is not None and "Part 3 of 5" in _nd184.body, _nd184
+        # before the plan's first Monday LinkedIn rests (no off-plan tips) and the
+        # queued draft waits for Part 1's slot
+        _ok184p, _det184p = _ca184._run_linkedin(_s184, _d184(2026, 12, 17, 16, 0, tzinfo=_z184.utc))
+        assert _ok184p and "rests until Part 1" in _det184p, _det184p
+        _s184.refresh(_q184[0])
+        _sfp184 = _q184[0].scheduled_for
+        _sfp184 = _sfp184 if _sfp184.tzinfo else _sfp184.replace(tzinfo=_z184.utc)
+        assert _sfp184.date() == _sa184.PLAN_START, _sfp184
+        # the auto-poster's refill stays off LinkedIn while the story arc owns it
+        assert _ap184.refill_channels(
+            _s184, {"gen_channels": ["linkedin", "google_business"]}) == ["google_business"]
         # the old daily-tip mode is still one switch away
         assert c.put("/api/content-autopilot/settings",
                      json={"linkedin_mode": "daily_themes"}).status_code == 200
         _ok184c, _det184c = _ca184._run_linkedin(_s184, _mon184)
         assert _ok184c and "story-arc" not in _det184c, _det184c
+        assert _ap184.refill_channels(
+            _s184, {"gen_channels": ["linkedin", "google_business"]}) == ["linkedin", "google_business"]
         assert c.put("/api/content-autopilot/settings",
                      json={"linkedin_mode": "nope"}).status_code == 400
         assert c.put("/api/content-autopilot/settings",
