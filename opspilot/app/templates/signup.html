@@ -6,8 +6,10 @@
 <meta name="description" content="Request access to BVTech OpsPilot — managed IT, cybersecurity, monitoring and support for businesses across Sugar Land, Houston, Austin and San Antonio.">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/pulse.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
-<body>
+<body class="bv-ui bv-signup">
+<nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
 <div class="login-shell">
   <div class="login-card">
     <a class="lockup" href="/">
@@ -18,16 +20,16 @@
     <p class="sub">Tell us a bit about you and we'll reach out.</p>
 
     <div id="form" data-bv-protect>
-      <label>Full name</label>
+      <label for="name">Full name</label>
       <input id="name" placeholder="Jane Smith">
-      <label>Work email</label>
+      <label for="email">Work email</label>
       <input id="email" type="email" placeholder="you@company.com">
-      <label>Company</label>
+      <label for="company">Company</label>
       <input id="company" placeholder="Company name">
-      <label>What do you need help with?</label>
+      <label for="message">What do you need help with?</label>
       <textarea id="message" rows="3" style="width:100%;background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--ink)" placeholder="A short note (optional)"></textarea>
-      <div class="err" id="err"></div>
-      <button class="btn" style="width:100%;margin-top:16px" onclick="submitSignup()">Request access</button>
+      <div class="err" id="err" role="alert"></div>
+      <button class="btn" style="width:100%;margin-top:16px" id="bv-submit" onclick="submitSignup()">Request access</button>
     </div>
     <div id="done" class="hidden" style="text-align:center;padding:14px 0">
       <div style="font-size:40px">✅</div>
@@ -41,6 +43,17 @@
 </div>
 <script>
 async function submitSignup(){
+  const submit=document.getElementById('bv-submit'),note=document.getElementById('err');
+  if(submit.disabled)return;
+  const ea=document.getElementById('email');
+  if(!ea.value.trim()||!ea.checkValidity()){note.textContent='Enter a valid email address.';ea.focus();return;}
+  const pwd=document.getElementById('password');
+  if(pwd&&!pwd.value){note.textContent='Enter your password.';pwd.focus();return;}
+  submit.disabled=true;submit.setAttribute("aria-busy","true");
+  try{await bvSubmitOnce()}catch{note.textContent='Could not confirm the request. Check your connection before trying again.'}
+  finally{submit.disabled=false;submit.removeAttribute('aria-busy')}
+}
+async function bvSubmitOnce(){
   const err=document.getElementById('err');err.textContent='';
   const name=document.getElementById('name').value.trim();
   const email=document.getElementById('email').value.trim();
@@ -53,7 +66,7 @@ async function submitSignup(){
   else{const d=await r.json().catch(()=>({detail:'Error'}));
     err.textContent=(r.status===429?'Too many requests — wait a minute.':(d.detail||'Something went wrong.'));}
 }
-document.addEventListener('keydown',e=>{if(e.key==='Enter')submitSignup();});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.matches('input:not([type=checkbox])')&&e.target.closest('.login-card')&&!e.target.closest('.hidden')){e.preventDefault();submitSignup();}});
 </script>
 <script src="/human.js?v={{ version }}" defer></script>
 </body>

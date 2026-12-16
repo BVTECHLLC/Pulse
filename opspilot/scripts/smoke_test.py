@@ -5663,6 +5663,16 @@ def main():
         # reveal returns the plaintext (staff only) and is audited
         rv = c.post(f"/api/docs/{pw_id}/reveal").json()
         assert rv["secret"] == "S3cr3t!pw" and rv["username"] == "admin"
+        # The release must preserve an existing encrypted credential across edits.
+        assert "no-store" in c.post(f"/api/docs/{pw_id}/reveal").headers["cache-control"]
+        vi = c.patch(f"/api/docs/{pw_id}", json={"title": "Firewall A",
+                     "expected_updated_at": d0["updated_at"]})
+        assert vi.status_code == 200 and "secret" not in vi.json()
+        assert c.patch(f"/api/docs/{pw_id}", json={"title": "stale",
+                       "expected_updated_at": "prior-revision"}).status_code == 409
+        assert c.get(f"/api/docs/{pw_id}").json()["title"] == "Firewall A"
+        assert c.post(f"/api/docs/{pw_id}/reveal").json()["secret"] == rv["secret"]
+        assert ca_c.get(f"/api/docs/{pw_id}").status_code == 403
         # an article is visible to the client's own users; a password is NOT
         c.post("/api/docs", json={"client_id": cid, "kind": "article", "title": "Onboarding", "content": "hi"})
         cu_docs = ca_c.get("/api/docs").json()["documents"]
@@ -8648,7 +8658,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.183.0"
+    assert _gs101().APP_VERSION == "1.184.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -8750,6 +8760,20 @@ def main():
         _J102._fetch_file = lambda cfg, p: _repo102.get(p)
         _J102._HTTP = _http102
         _CF102.purge_urls = lambda *a, **k: {"ok": True}
+        # A separately deployed website must never be rolled back by a Portal release.
+        from app.services import threat_feed as _safe_feed
+        _snapshot_before = _safe_feed.snapshot
+        try:
+            _repo102["blog/index.html"] = _chrome.replace("<nav>", '<nav id="bva-nav">')
+            _safe_feed.snapshot = lambda db: {"events": []}
+            _protected = _D102.publish(None)
+            assert _protected["ok"] and set(_sent102) == {"cyber-range/threat-feed.json"}
+        finally:
+            _safe_feed.snapshot = _snapshot_before
+            _repo102["blog/index.html"] = _chrome
+            _sent102.clear()
+            _acts102.clear()
+            _commits102.update(n=0, timeouts=[])
         _rp = _D102.publish(None)
         assert _rp["ok"] and len(_rp["pages"]) == 25, _rp   # sign-pdf is hand-built (not generated); images-to-pdf + pdf-to-images remain
         assert "explore/index.html" in _sent102 and "academy/lightning-labs/index.html" in _sent102
@@ -9099,7 +9123,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.183.0"
+    assert _gs101().APP_VERSION == "1.184.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9135,7 +9159,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.183.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.184.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9155,7 +9179,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.183.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.184.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9482,7 +9506,7 @@ def main():
         "threat-map static source is missing its self-canonical"
     print("v1.183: threat-map static source carries its self-canonical")
 
-    print("\n=== OpsPilot v1.183.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.184.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()
