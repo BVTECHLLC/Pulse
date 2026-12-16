@@ -184,12 +184,12 @@
   </a>
   <div style="display:flex;align-items:center;gap:12px">
     <div style="position:relative">
-      <input id="gsearch" aria-label="Search records" placeholder="Search everything…  (press /)" autocomplete="off"
+      <input id="gsearch" aria-label="Search records" placeholder="Search…  ( / )" autocomplete="off"
         oninput="globalSearch(this.value)" onkeydown="if(event.key==='Escape')closeSearch()"
         style="width:260px;background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--ink);font-size:13px">
       <div id="gsearch-results" class="hidden" style="position:absolute;right:0;top:42px;width:380px;max-height:60vh;overflow:auto;background:#0c1430;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.5);z-index:50;padding:6px"></div>
     </div>
-    <span class="pill" id="notif-pill" onclick="tab('automation')" style="cursor:pointer">🔔 <span id="notif-count">0</span></span>
+    <button type="button" class="pill" title="Open notifications" id="notif-pill" onclick="tab('automation')" style="cursor:pointer">🔔 <span id="notif-count">0</span></button>
     <span class="pill" id="who">…</span>
     <span class="pill">v{{ version }}</span>
     <button class="btn ghost" onclick="logout()">Sign out</button>
