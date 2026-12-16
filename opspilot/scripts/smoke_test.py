@@ -9564,11 +9564,16 @@ def main():
         assert _li184["connected"] is False and _li184["expired"] is True, _li184
         # pasting a token stamps its save time (so ranking knows it's fresh)
         assert c.put("/api/publishers/linkedin",
-                     json={"access_token": "PASTE-2", "person_urn": "urn:li:person:ME184"}).status_code == 200
+                     json={"access_token": "AQSECOND184TOKEN", "person_urn": "urn:li:person:ME184"}).status_code == 200
         _cfg184 = _sc184.get_platform(_s184, "pub_linkedin")
         _s184.refresh(_cfg184)
-        assert _cfg184.config.get("access_token_saved_at"), _cfg184.config
-        assert _ap184.best_linkedin_token(_s184) == "PASTE-2"
+        _stamp184 = _d184.fromisoformat(_cfg184.config.get("access_token_saved_at"))
+        assert _now184 - _stamp184 < _td184(minutes=5), _cfg184.config   # NEW stamp, not the old one
+        assert _ap184.best_linkedin_token(_s184) == "AQSECOND184TOKEN"
+        # an .env-style placeholder ("paste-your-token-here") is never stored as a token
+        assert c.put("/api/publishers/linkedin",
+                     json={"access_token": "paste-your-token-here"}).status_code in (200, 400)
+        assert _ap184.best_linkedin_token(_s184) == "AQSECOND184TOKEN"
         print("v1.184: LinkedIn token pick — fresh paste beats a dead Connect token, 401 fails "
               "over to the next token, 403 pauses with the real permission reason, doctor + "
               "Connect page report the truth OK")
@@ -9611,7 +9616,7 @@ def main():
         assert _sa184.campaign_key_for_week(_rep184) in _sa184.CAMPAIGNS
         # the drip uses the story arc by default: weekday -> queues the day's part
         _sc184.upsert_platform(_s184, "pub_linkedin", "LinkedIn Publisher", "Marketing",
-                               {"access_token": "PASTE-2", "person_urn": "urn:li:person:ME184"})
+                               {"access_token": "AQSECOND184TOKEN", "person_urn": "urn:li:person:ME184"})
         _s184.query(_SP184).filter(_SP184.status == "queued").delete(synchronize_session=False)
         _s184.commit()
         assert _ca184.get_config(_s184)["linkedin_mode"] == "story_arc"
