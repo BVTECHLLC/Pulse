@@ -9577,9 +9577,13 @@ def main():
                      json={"access_token": "AQSECOND184TOKEN", "person_urn": "urn:li:person:ME184"}).status_code == 200
         _cfg184 = _sc184.get_platform(_s184, "pub_linkedin")
         _s184.refresh(_cfg184)
-        _stamp184 = _d184.fromisoformat(_cfg184.config.get("access_token_saved_at"))
+        # (the vault encrypts any key containing "token", so read it back decrypted)
+        _stamp184 = _d184.fromisoformat(_sc184.get_secret(_cfg184.config, "access_token_saved_at"))
         assert _now184 - _stamp184 < _td184(minutes=5), _cfg184.config   # NEW stamp, not the old one
         assert _ap184.best_linkedin_token(_s184) == "AQSECOND184TOKEN"
+        # ...and the ranking reads that encrypted stamp: a fresh paste shows ~60 days left
+        _st184b = _ap184.linkedin_connection_status(_s184)
+        assert _st184b["source"] == "pasted" and _st184b["days_left"] in (59, 60), _st184b
         # an .env-style placeholder ("paste-your-token-here") is never stored as a token
         assert c.put("/api/publishers/linkedin",
                      json={"access_token": "paste-your-token-here"}).status_code in (200, 400)

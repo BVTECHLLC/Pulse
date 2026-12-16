@@ -251,7 +251,10 @@ def linkedin_token_candidates(db: Session, now: datetime | None = None) -> list[
     if pasted and not any(c["token"] == pasted for c in out):
         saved = None
         try:
-            saved = _aware(datetime.fromisoformat(str(cfg.get("access_token_saved_at"))))
+            # The vault encrypts any key containing "token", this stamp included,
+            # so read it through get_secret (plain values pass straight through).
+            saved = _aware(datetime.fromisoformat(
+                str(secure_config.get_secret(cfg, "access_token_saved_at"))))
         except Exception:  # noqa: BLE001 — pre-v1.184 paste: age unknown
             saved = None
         exp = saved + timedelta(days=LINKEDIN_TOKEN_DAYS) if saved else None
