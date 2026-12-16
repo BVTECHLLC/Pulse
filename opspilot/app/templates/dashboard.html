@@ -6980,11 +6980,11 @@ async function load(){
         <button class="btn sm ghost" style="margin-left:10px" onclick="this.parentElement.remove()">Dismiss</button></div>`);
     history.replaceState(null,'',location.pathname);
   }
-  const deviceListAvailable=Array.isArray(devices);
   const _arr=x=>Array.isArray(x)?x:[];
   let [clients,devices,licenses,audit]=await Promise.all([
     api('/api/clients'),api('/api/devices'),api('/api/licenses'),api('/api/audit?limit=100')
   ]);
+  const deviceListAvailable=Array.isArray(devices);
   // Never let one failing/500 endpoint white-screen the whole dashboard.
   clients=_arr(clients); devices=_arr(devices); licenses=_arr(licenses); audit=_arr(audit);
   clients.forEach(c=>CLIENTS[c.id]=c.name);
