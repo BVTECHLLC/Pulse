@@ -590,6 +590,25 @@ def publish(db: Session) -> dict:
         chrome = ops["fetch"]("blog/index.html")
         if not chrome:
             return {"ok": False, "error": "no chrome page (blog/index.html)"}
+        # BVTech's current public release owns its pages, nav and Worker bundle.
+        # Replaying the old generator here would undo the independent site release.
+        # Keep feeding the live map. The separate scheduled article publisher is
+        # unaffected. Older installations still use the full generator below.
+        if 'id="bva-nav"' in chrome or "/assets/css/sections-v1.css" in chrome:
+            from . import threat_feed
+            import json as _feed_json
+            feed_path = "cyber-range/threat-feed.json"
+            snapshot = _feed_json.dumps(threat_feed.snapshot(db), separators=(",", ":"))
+            written = 0
+            previous = ops["fetch"](feed_path)
+            if previous != snapshot:
+                _commit(cfg, {feed_path: snapshot}, "Refresh the public threat map snapshot",
+                        existing={feed_path} if previous is not None else set())
+                written = 1
+                cloudflare.purge_urls(db, "bvtech", [SITE + "/" + feed_path])
+            return {"ok": True, "pages": [], "nav_pages": 0, "worker": "site-managed",
+                    "sitemap": {"skipped": True}, "files": written,
+                    "detail": "Public pages are managed in the website repository."}
         files: dict = {}
         # 1) worker modules (+ the re-exported worker entry from tools_page)
         from . import tools_page

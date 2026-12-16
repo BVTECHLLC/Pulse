@@ -7,7 +7,7 @@ client's own users may read non-secret docs for their client.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -45,6 +45,8 @@ def list_docs(client_id: int | None = Query(None), kind: str | None = Query(None
         if client_id:
             query = query.filter(Document.client_id == client_id)
     else:
+        if user.role not in (Role.CLIENT_ADMIN, Role.CLIENT_VIEWER) or user.client_id is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Client workspace required")
         # Client users: only their own client, and never the secret (password) kinds.
         query = query.filter(Document.client_id == user.client_id,
                              ~Document.kind.in_(list(_SECRET_KINDS)))
@@ -97,6 +99,8 @@ def get_doc(doc_id: int, db: Session = Depends(get_db), user: User = Depends(cur
     if not d:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found")
     if not is_staff(user):
+        if user.role not in (Role.CLIENT_ADMIN, Role.CLIENT_VIEWER) or user.client_id is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "Client workspace required")
         assert_client_access(user, d.client_id)
         if d.kind in _SECRET_KINDS:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Not permitted")
@@ -104,7 +108,7 @@ def get_doc(doc_id: int, db: Session = Depends(get_db), user: User = Depends(cur
 
 
 @router.post("/{doc_id}/reveal")
-def reveal_secret(doc_id: int, request: Request, db: Session = Depends(get_db),
+def reveal_secret(doc_id: int, request: Request, response: Response, db: Session = Depends(get_db),
                   user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     """Return the decrypted credential — staff-only and AUDITED (who saw what)."""
     d = db.get(Document, doc_id)
@@ -112,7 +116,12 @@ def reveal_secret(doc_id: int, request: Request, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found")
     if not d.secret_enc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "This item has no stored secret")
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
     secret = crypto.decrypt(d.secret_enc)
+    if secret is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "This saved secret could not be opened. Check key recovery before editing.")
     audit.record(db, action="doc.reveal", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="document", target_id=str(d.id),
                  client_id=d.client_id, ip=_ip(request), detail=f"revealed {d.title}")
@@ -120,6 +129,7 @@ def reveal_secret(doc_id: int, request: Request, db: Session = Depends(get_db),
 
 
 class DocUpdate(BaseModel):
+    expected_updated_at: str | None = None
     title: str | None = None
     content: str | None = None
     username: str | None = None
@@ -131,10 +141,13 @@ class DocUpdate(BaseModel):
 @router.patch("/{doc_id}")
 def update_doc(doc_id: int, body: DocUpdate, request: Request, db: Session = Depends(get_db),
                user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
-    d = db.get(Document, doc_id)
+    d = db.query(Document).filter(Document.id == doc_id).with_for_update().first()
     if not d:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Document not found")
     data = body.model_dump(exclude_unset=True)
+    expected = data.pop("expected_updated_at", None)
+    if expected is not None and (not d.updated_at or d.updated_at.isoformat() != expected):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This document changed. Refresh before saving.")
     if "secret" in data:
         secret = data.pop("secret")
         d.secret_enc = crypto.encrypt(secret) if secret else None

@@ -6,8 +6,10 @@
 <meta name="description" content="Create a free BVTech Cyber Academy account and start hacking and defending in 50+ hands-on labs.">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/pulse.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
-<body>
+<body class="bv-ui bv-join">
+<nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
 <div class="login-shell">
   <div class="login-card" data-bv-protect>
     <a class="lockup" href="/">
@@ -17,14 +19,15 @@
     <h1>Create your free account</h1>
     <p class="sub">50+ hands-on labs · lessons · live leaderboard</p>
 
-    <label>Name <span style="color:var(--muted);font-weight:400">(or a handle)</span></label>
+    <label for="name">Name <span style="color:var(--muted);font-weight:400">(or a handle)</span></label>
     <input id="name" type="text" autocomplete="nickname" placeholder="Ada, or h4x0r_ada">
-    <label>Email</label>
+    <label for="email">Email</label>
     <input id="email" type="email" autocomplete="username" placeholder="you@anywhere.com">
-    <label>Password <span style="color:var(--muted);font-weight:400">(8+ characters)</span></label>
+    <label for="password">Password <span style="color:var(--muted);font-weight:400">(8+ characters)</span></label>
     <input id="password" type="password" autocomplete="new-password" placeholder="••••••••">
-    <div class="err" id="err"></div>
-    <button class="btn" style="width:100%;margin-top:18px" onclick="doJoin()">Create account &amp; start</button>
+    <button class="bv-pass" type="button" aria-controls="password" aria-pressed="false" id="bv-pass">Show password</button>
+    <div class="err" id="err" role="alert"></div>
+    <button class="btn" style="width:100%;margin-top:18px" id="bv-submit" onclick="doJoin()">Create account &amp; start</button>
 
     <div id="sso" class="hidden" style="margin-top:14px">
       <div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:6px 0">
@@ -39,6 +42,13 @@
   </div>
 </div>
 <script>
+(function(){
+ const btn=document.getElementById('bv-pass'),field=document.getElementById('password');
+ const set=on=>{field.type=on?'text':'password';btn.textContent=on?'Hide password':'Show password';btn.setAttribute('aria-pressed',String(on))};
+ btn.addEventListener('click',()=>set(field.type==='password'));
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)set(false)});
+ window.addEventListener('pagehide',()=>set(false));
+})();
 fetch('/api/oauth/providers').then(r=>r.ok?r.json():{providers:[]}).then(j=>{
   if(!j.sso_allowed||!(j.providers||[]).length)return;
   document.getElementById('sso').classList.remove('hidden');
@@ -46,6 +56,17 @@ fetch('/api/oauth/providers').then(r=>r.ok?r.json():{providers:[]}).then(j=>{
     `<a class="btn ghost" style="width:100%;text-align:center;text-decoration:none" href="/api/oauth/${p.key}/login?join=1">Continue with ${p.name}</a>`).join('');
 }).catch(()=>{});
 async function doJoin(){
+  const submit=document.getElementById('bv-submit'),note=document.getElementById('err');
+  if(submit.disabled)return;
+  const ea=document.getElementById('email');
+  if(!ea.value.trim()||!ea.checkValidity()){note.textContent='Enter a valid email address.';ea.focus();return;}
+  const pwd=document.getElementById('password');
+  if(pwd&&!pwd.value){note.textContent='Enter your password.';pwd.focus();return;}
+  submit.disabled=true;submit.setAttribute("aria-busy","true");
+  try{await bvSubmitOnce()}catch{note.textContent='Could not confirm the request. Check your connection before trying again.'}
+  finally{submit.disabled=false;submit.removeAttribute('aria-busy')}
+}
+async function bvSubmitOnce(){
   const err=document.getElementById('err');err.textContent='';
   const body={
     full_name:document.getElementById('name').value.trim()||null,
@@ -58,7 +79,7 @@ async function doJoin(){
   const d=await r.json().catch(()=>({detail:'Error'}));
   err.textContent=(d.detail&&(typeof d.detail==='string'?d.detail:'Please check your details.'))||'Could not create the account.';
 }
-document.addEventListener('keydown',e=>{if(e.key==='Enter')doJoin();});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.matches('input:not([type=checkbox])')&&e.target.closest('.login-card')&&!e.target.closest('.hidden')){e.preventDefault();doJoin();}});
 </script>
 <script src="/static/js/brand.js?v={{ version }}"></script>
 <script src="/human.js?v={{ version }}" defer></script>

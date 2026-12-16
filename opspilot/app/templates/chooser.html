@@ -132,8 +132,10 @@
     .door .go{text-decoration:underline}
   }
 </style>
+<link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
-<body>
+<body class="bv-ui bv-chooser">
+<nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
 <div class="bg" aria-hidden="true"></div><div class="grid-ov" aria-hidden="true"></div>
 
 <main class="choose-shell">
@@ -142,13 +144,9 @@
       <img src="/static/img/mark.svg" alt="" width="39" height="39">
       <span class="wm"><b>BVTech</b> OpsPilot<span>MSP COMMAND CENTER · CYBER ACADEMY</span></span>
     </a>
-    <h1>One platform.<br><span>Choose your workspace.</span></h1>
-    <p>Secure managed IT, a live client portal, and a free hands-on Cyber Academy — all under one roof.</p>
-    <div class="pillrow">
-      <span>🔒 <b>MFA</b> &amp; encrypted</span>
-      <span>⚡ Real-time</span>
-      <span>🛡️ Built in <b>Texas</b></span>
-    </div>
+    <h1>Choose your <span>workspace.</span></h1>
+    <p>Sign in for support, training or your team’s daily work.</p>
+    
   </div>
 
   <nav class="workspace-picker" aria-label="Choose a workspace">
@@ -161,7 +159,7 @@
           <span class="tag">For our clients</span>
           <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5.1-2.8 8.8-8 11-5.2-2.2-8-5.9-8-11V5z M8.5 11.5l2.5 2.5 4.5-5"/></svg></div>
           <h2 id="client-title">Client Portal</h2>
-          <p>Everything about your service, in one clear place.</p>
+          <p>Get support, check devices and review your account.</p>
           <ul class="feats">
             <li>Your live security grade</li>
             <li>Devices &amp; health</li>
@@ -178,12 +176,12 @@
           <span class="tag">Open to everyone · Free</span>
           <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-3.2-2-6.8-2-10-1v14c3.2-1 6.8-1 10 1 3.2-2 6.8-2 10-1V5c-3.2-1-6.8-1-10 1v14"/></svg></div>
           <h2 id="academy-title">Cyber Academy</h2>
-          <p>Learn to hack &amp; defend — real skills, zero cost.</p>
+          <p>Practice IT and security skills at your own pace.</p>
           <ul class="feats">
-            <li>50+ hands-on labs &amp; a live range</li>
+            <li>Hands-on labs &amp; a live range</li>
             <li>Lessons, quizzes &amp; a Code Dojo</li>
-            <li>Live leaderboard &amp; real certificates</li>
-            <li>Free forever — join in seconds</li>
+            <li>Leaderboard &amp; course certificates</li>
+            <li>Free student registration</li>
           </ul>
           <span class="go" id="academy-action">Sign in or join free →</span>
         </div>
@@ -195,7 +193,7 @@
           <span class="tag">Internal</span>
           <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg></div>
           <h2 id="team-title">BVTech Team</h2>
-          <p>The staff command center that runs the whole MSP.</p>
+          <p>Manage tickets, devices and client documentation.</p>
           <ul class="feats">
             <li>Clients, devices &amp; assets</li>
             <li>Tickets, SLAs &amp; automation</li>
@@ -212,12 +210,12 @@
           <span class="tag">For partners &amp; helpers</span>
           <div class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M4 21v-1a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v1z"/></svg></div>
           <h2 id="partner-title">Partner / Helper</h2>
-          <p>A read-only, scoped view for contractors &amp; referral partners.</p>
+          <p>Read updates from your assigned contacts.</p>
           <ul class="feats">
             <li>See only the leads you're assigned</li>
             <li>Emails to &amp; from those contacts</li>
-            <li>Read-only — can't change a thing</li>
-            <li>Transparent &amp; fully audited</li>
+            <li>Read-only workspace</li>
+            <li>Separate from client systems</li>
           </ul>
           <span class="go" id="partner-action">Sign in →</span>
         </div>
@@ -226,9 +224,7 @@
   </nav>
 
   <div class="choose-foot">
-    <div class="trust">
-      <span>🔐 Encrypted at rest</span><span>✅ MFA-protected</span><span>📋 Audited access</span>
-    </div>
+    
     <div style="margin-bottom:6px">New to the Academy? <a href="/join">Create a free account →</a></div>
     <div>BVTech LLC · Managed IT &amp; Cybersecurity · <a href="mailto:help@bvtech.org">help@bvtech.org</a> · v{{ version }}</div>
   </div>
