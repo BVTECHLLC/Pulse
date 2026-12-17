@@ -14,7 +14,8 @@
 #cozyStats{top:18px;left:18px;background:#0c2134eb;border:1px solid #d0f4e97a;border-radius:13px;padding:12px 16px;color:#e2f1ee;font-size:14px;box-shadow:0 5px 25px #102b3740;gap:14px}
 #cozyStats strong{font-size:23px;max-width:13ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff1cc}
 #shells{color:#ffe2a3;border-left:1px solid #a0cbae75;padding-left:12px}
-.island #character,.island #task #sealrow,.island #attack,.island #heal,.island #power,.island #spell,.island #hotbar .talent,.island #keys{display:none}
+.island #task #sealrow{display:none!important}
+.island #character,.island #attack,.island #heal,.island #power,.island #spell,.island #hotbar .talent,.island #keys{display:none}
 .island #task{top:84px;max-width:365px;background:#091d2dee;border-color:#c5e6c264;border-left-color:#ffdc91;padding:10px 39px 11px 12px;min-height:88px;line-height:1.28}
 .island #task svg{color:#8de1c7}
 .island #task strong{color:#ffe2a3}
@@ -59,12 +60,19 @@ body:not(.island) #party{top:254px}
  .island #task svg,.island #party,.island #bearing{display:none!important}
  #farmTravel,#targetTools{left:9px;top:151px;gap:4px;max-width:calc(100% - 15px)}
  #farmTravel button,#targetTools button{min-height:34px;font-size:12px;padding:4px 8px}
- .island #hotbar{bottom:11px;gap:4px;width:auto}
+ .island #hotbar{bottom:11px;gap:4px;width:auto;display:flex}
  .island #hotbar button,.island #hotbar #guide,.island #hotbar #pack{min-width:clamp(44px,13vw,60px);height:51px;font-size:11px;padding:3px}
  .island #hotbar svg{width:20px;height:20px}
  .island #hotbar #jumpBtn,.island #hotbar #wave{display:none}
  .island #hint{font-size:12px;bottom:95px;padding:6px 9px}
  #intro .arrival{display:none}
+}
+@media(max-width:595px) and (min-height:561px){
+ .island #hotbar{left:50%;right:auto;transform:translateX(-50%);width:min(97%,385px);justify-content:center}
+ .island #hotbar button,.island #hotbar #guide,.island #hotbar #pack{flex:1;width:auto;max-width:none}
+ .island #stick{bottom:92px;left:10px}
+ .playing.island #tools{bottom:99px}
+ .island #hint{bottom:206px}
 }
 @media(max-width:480px){
  #customize button{font-size:13px}
@@ -82,3 +90,60 @@ body:not(.island) #party{top:254px}
 }
 @media(max-height:390px){.island #hotbar #fieldSkills{display:none}}
 
+
+/* Keep the attack controls below objectives even when their titles wrap. */
+#fieldStatus{display:contents}
+body:not(.island) #fieldStatus{
+ position:absolute;left:18px;top:18px;display:flex;flex-direction:column;
+ align-items:flex-start;gap:9px;max-width:calc(100% - 28px)
+}
+body:not(.island) #fieldStatus :is(#character,#task,#targetTools,#party){position:static;transform:none}
+body:not(.island) #fieldStatus #task{position:relative;inset:auto}
+body:not(.island) #fieldStatus :is(#boss,#bearing){position:fixed}
+#targetTools button{white-space:nowrap}
+#targetTools button:disabled{cursor:default;filter:none;opacity:.7}
+#targetTools #autoStrike[aria-pressed=false]{color:#f3dfcf;border-color:#dfba97}
+@media(max-width:1140px){
+ #fieldStatus #stats{width:167px}
+ #fieldStatus #character{padding:7px 11px;gap:10px}
+ #fieldStatus #task{min-width:0}
+}
+@media(max-width:960px){
+ #fieldStatus #wallet{display:none}
+}
+@media(max-width:765px),(max-height:560px){
+ body:not(.island) #fieldStatus{left:9px;top:9px;gap:6px}
+ #fieldStatus #stats{width:142px}
+ #fieldStatus #character{padding:5px 9px;gap:9px}
+ body:not(.island) #fieldStatus #task{max-width:min(265px,calc(100vw - 136px));padding:5px 8px}
+ #targetTools{max-width:100%;gap:4px}
+ #targetTools button{font-size:12px;padding:4px 8px}
+}
+@media(max-width:765px) and (min-height:561px){
+ body:not(.island) #fieldStatus :is(#boss,#bearing){position:relative;left:auto;top:auto;transform:none}
+ #fieldStatus #boss{width:100%;max-width:295px;text-align:left}
+ #fieldStatus #boss strong{font-size:18px}
+ #fieldStatus #party{display:none}
+}
+@media(max-width:600px) and (min-height:561px){
+ body:not(.island) #fieldStatus #targetTools{margin-top:2px}
+ #fieldStatus #task svg{display:none}
+}
+@media(max-height:560px){
+ #fieldStatus #jobBadge{width:33px;height:33px}
+ #fieldStatus #level{width:17px;height:17px;font-size:10px}
+ #fieldStatus #statusRow{display:none}
+ #fieldStatus #name{font-size:15px}
+ body:not(.island) #fieldStatus #task{max-width:215px}
+ #fieldStatus #sealrow,#fieldStatus #task svg{display:none!important}
+ #fieldStatus #task strong{font-size:15px}
+ #fieldStatus #task #objective{font-size:11px}
+ #fieldStatus #boss{left:56%;max-width:35vw;min-width:0}
+ #fieldStatus #boss strong{font-size:17px}
+ #fieldStatus #boss #warning{font-size:11px}
+}
+@media(max-width:355px){
+ #fieldStatus #stats{width:121px}
+ #fieldStatus #character{padding:5px 7px}
+ #targetTools button{font-size:11px;padding:4px 6px}
+}

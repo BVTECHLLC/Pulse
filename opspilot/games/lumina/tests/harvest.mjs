@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {expedition} from './expedition-fixture.mjs'
 import {route} from '../vale/navigation.js'
 import {islands,islandPoints,villagers,beds} from '../vale/archipelago.js'
-import {farmGoal,createFarm,farmCrops} from '../vale/hearth.js'
+import {farmGoal,createFarm,farmCrops,farmActions} from '../vale/hearth.js'
 import {cycleTarget,autoTarget} from '../vale/targeting.js'
 import {builder} from '../vale/geometry.js'
 import {harbor} from '../vale/harbor.js'
@@ -99,6 +99,67 @@ test('only a valid dock and destination can move a farm between islands',t=>{
  act('home')
  assert.equal(p.data().zone,'harbor')
  assert.deepEqual(p.data().farm,createFarm())
+})
+
+test('walk-to markers, ferries and menu options lead a new traveler through all ten chapters',t=>{
+ const {p,tick,act,restart}=explore(t)
+ const point=id=>islandPoints.find(q=>q.id===id)
+ // Travel as the client does, updating direction from each 100 ms snapshot.
+ function follow(goal){
+   const steps=route(p.data(),goal)
+   assert.ok(steps,'No path to '+goal.id)
+   for(let n=0;n<180;n++){
+     const {x,y}=p.data()
+     const near=q=>Math.hypot(q.x-x,q.y-y)
+     if(near(goal)<=goal.range-.12){
+       p.steer(0,0,false)
+       tick(2)
+       return
+     }
+     while(steps.length&&near(steps[0])<.39)steps.shift()
+     assert.ok(steps.length,'Stopped short of '+goal.id)
+     const next=steps[0],dist=near(next),scale=Math.max(dist,1)
+     p.steer((next.x-x)/scale,(next.y-y)/scale,dist>3)
+     tick(2)
+   }
+   assert.fail('Stuck on route to '+goal.id)
+ }
+ function visit(id){
+   const here=p.data().zone,goal=point(id)
+   if(goal.zone!==here){
+     const port=point('dock_'+here)
+     follow(port)
+     act('sail',port.id,goal.zone)
+     tick(20)
+     assert.equal(p.data().zone,goal.zone)
+   }
+   follow(goal)
+ }
+ function step(action,item){
+   const farm=p.data().farm
+   const {id,detail}=farmGoal(farm)
+   visit(id)
+   const choice=farmActions(farm,id).find(c=>!c.disabled&&c.action===action&&(item===undefined||c.item===item))
+   assert.ok(choice,detail+' · '+action)
+   act(action,id,choice.item)
+   assert.notDeepEqual(p.data().farm,farm,detail)
+ }
+ step('story')
+ step('till');step('sow','turnip');step('water');step('rest');step('harvest')
+ step('story');step('cast');step('story')
+ step('gather');step('gather');step('story')
+ step('gather');step('story')
+ step('gather');step('gather');step('story')
+ step('sow','carrot');step('water');step('rest');step('water');step('rest');step('harvest')
+ step('story');step('gather');step('gather');step('craft','jam');step('story')
+ step('talk');step('rest');step('talk');step('story');step('story')
+ // Turning off the pier toward the fishing spot used to stick at the waterline.
+ visit('orchard')
+ visit('pond')
+ restart([p])
+ assert.equal(p.data().farm.chapter,10)
+ assert.equal(p.data().farm.weapon,'beam')
+ assert.equal(p.data().kills,0)
 })
 
 test('level, equipment, keys, drops and the expedition position survive a visit home',t=>{

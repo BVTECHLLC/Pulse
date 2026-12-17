@@ -27,7 +27,11 @@ function bundle(path){
  return 'const lib_'+id+'=(()=>{\n'+js+'\nreturn {'+names.join(',')+'}\n})();'+(id==='solo_entry'?'\nconst {startLocal}=lib_solo_entry;':'')
 }
 const js="(()=>{'use strict';\n"+modules.map(bundle).join('\n')+'\n})();'
-if(/\b(fetch|WebSocket|XMLHttpRequest|localStorage|indexedDB)\b/.test(js))throw Error('Network or storage present in solo file')
+// Solo may retain one accessibility preference. Game state and credentials
+// must never be written by the offline simulator.
+const checked=js.replaceAll("localStorage.getItem('lumina.autoStrike')","null")
+ .replaceAll("localStorage.setItem('lumina.autoStrike',enabled?'on':'off')","undefined")
+if(/\b(fetch|WebSocket|XMLHttpRequest|localStorage|sessionStorage|indexedDB)\b/.test(checked))throw Error('Network or storage present in solo file')
 new Script(js)
 const styles=['style.css','journal.css','dawn.css','almanac.css','honeybell.css'].map(text).join('\n').replace(/url\(\.\/(fonts\/[\w.-]+\.ttf)\)/g,(_,s)=>'url('+media(s,'font/ttf')+')')
 const csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
@@ -40,6 +44,6 @@ const page=text('index.html')
  .replace('</head>',()=>'<style>'+styles+'</style></head>')
  .replace('<script type="module" src="./game.js"></script>',()=>'<script>'+js+'\n</script><pre hidden>'+licenses.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</pre>')
  .replace('BVTech Arcade</title>','Solo</title>')
-const out=resolve(process.argv[2]||'Lumina_Dawnfall.html')
+const out=resolve(process.argv[2]||'Lumina_Honeybell.html')
 write(out,page,{flag:'wx'})
 console.log('Built standalone playable HTML, '+Buffer.byteLength(page)+' bytes.')

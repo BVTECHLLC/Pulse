@@ -150,12 +150,8 @@
  <div id="tags"></div>
  <div id="cozyStats" hidden><strong id="farmer"></strong><span id="calendar"></span><span id="shells"></span></div>
  <div id="farmTravel" hidden><button id="walkTo" title="Follow your current objective">Follow trail</button><button id="dockWalk">Ferry</button><button id="wildWalk">Wilds &amp; caves</button></div>
- <div id="targetTools" hidden>
-  <button id="autoStrike" aria-pressed="true" title="Toggle automatic attacks against monsters (T)">Auto-attack on</button>
-  <button id="cycleFoe" title="Tab for next target, Shift + Tab for previous">Next foe</button>
-  <button id="recall" title="Return to your farm after combat">Home</button>
- </div>
  <div id="crossing" hidden role="status"><span>Under sail</span><strong id="sailTo"></strong></div><output id="perf" hidden></output>
+ <div id="fieldStatus">
  <aside id="character">
   <button id="jobBadge" data-panel="class" title="Class and abilities (L)" aria-label="Class and abilities"><svg><use id="badgeIcon" href="#sig-arc"/></svg><span id="level">1</span></button>
   <div id="stats"><strong id="name"></strong><span id="life"></span>
@@ -163,14 +159,20 @@
   <div id="statusRow"><span id="jobName"></span><span id="stance"></span></div></div>
   <div id="wallet" title="Lumen Shards"><svg><use href="#crystal"/></svg><span id="gold">0</span></div>
  </aside>
- <div id="party" aria-label="Nearby allies"></div>
  <button id="task" data-panel="quest"><svg><use href="#journal"/></svg><span><strong id="taskTitle">The Heart of Lumina</strong><span id="objective"></span><span id="sealrow"><i></i><i></i><i></i><i></i></span></span><kbd>J</kbd></button>
+ <div id="targetTools" hidden>
+  <button id="autoStrike" aria-keyshortcuts="T" aria-pressed="true" title="Toggle automatic attacks against monsters (T)">Auto-attack on</button>
+  <button id="cycleFoe" aria-keyshortcuts="Tab Shift+Tab" title="Tab for next target, Shift + Tab for previous">Next foe · Tab</button>
+  <button id="recall" title="Return to your farm after combat">Home</button>
+ </div>
+ <div id="boss" hidden><span id="lockLabel" hidden>Target locked</span><strong id="foe"></strong><div class="bar"><i id="bhp"></i></div><span id="warning"></span><i id="telegraph"></i></div>
  <div id="bearing" hidden><span id="arrow">◆</span><span id="direction"></span></div>
+ <div id="party" aria-label="Nearby allies"></div>
+ </div>
  <button id="duel" data-action="pvp" hidden>V · Join duel</button>
  <div id="place"><span id="safety"></span><strong id="area"></strong></div>
  <div id="mapArea"><button id="map" data-panel="map" aria-label="World map" title="Map and waypoints (M)"><canvas width="320" height="320" id="radar"></canvas><span id="mapKey">M</span></button>
  <div id="online"></div></div>
- <div id="boss" hidden><span id="lockLabel" hidden>Target locked</span><strong id="foe"></strong><div class="bar"><i id="bhp"></i></div><span id="warning"></span><i id="telegraph"></i></div>
  <div id="notice" role="status"></div>
  <div id="hint"></div>
  <div id="stick"><i></i></div>

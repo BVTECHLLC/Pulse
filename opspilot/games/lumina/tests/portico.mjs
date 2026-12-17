@@ -9,7 +9,7 @@ import {runInNewContext} from 'node:vm'
 const file=name=>readFileSync(process.env.LUMINA_TEST_VALE
     ?resolve(process.env.LUMINA_TEST_VALE,name):new URL('../vale/'+name,import.meta.url),'utf8')
 const html=file('index.html'), game=file('game.js')
-const portico=file('portico.js').replace('export function createPortico','function createPortico')
+const portico=file('portico.js').replace(/^export /gm,'')
 const part=(a,b)=>game.slice(game.indexOf(a),game.indexOf(b,game.indexOf(a)))
 const source=[
  portico,
@@ -199,4 +199,107 @@ test('duplicate submit suppressed and late responses ignored on page exit',async
  await attempt
  assert.equal(s.requests.length,2)
  s.check()
+})
+
+// Run the real WebSocket retry and same-origin refresh logic under synthetic
+// expiry, revocation and account-switch responses. No ambient browser cookies.
+function reconnect({responses=[],active=true,portal=true,protocol='https:'}={}){
+ const paths=[],sockets=[],timeouts=new Map(),exits=[]
+ let timer=0
+ const base=new URL(protocol+'//lumina.test'+main)
+ const context={
+  location:base,base,URL,AbortController,portal,epoch:1,retry:0,wsURL:'wss://lumina.test'+main+'ws',
+  world:active?{self:{id:7}}:null,performance,socket:null,received:0,
+  resetKeys(){},show(){},text(){},leave(message){exits.push(message)},
+  setTimeout(fn,delay){timeouts.set(++timer,{fn,delay});return timer},
+  clearTimeout(id){timeouts.delete(id)},
+  WebSocket:class {constructor(){sockets.push(this)}},
+  fetch:async(route,options)=>{
+    const path=new URL(route,base).pathname
+    paths.push({path,options})
+    const [status,payload]=await responses.shift()
+    return {status,ok:status===200,json:async()=>payload}
+  }
+ }
+ const network=[portico,part('async function api(','function locking('),part('function connect(','/* @end */'),'connect(epoch)']
+ runInNewContext(network.join('\n'),context)
+ return {
+   context,exits,sockets,paths,
+   close:()=>sockets.at(-1).onclose({code:1006}),
+   retry(){
+     const pending=[...timeouts.values()]
+     assert.equal(pending.length,1)
+     assert(pending[0].delay<10000)
+     timeouts.clear()
+     pending[0].fn()
+   }
+ }
+}
+const expired=[200,{player:null,portal:true}],session=id=>[200,{player:{id},portal:true}]
+const me=main+'api/me',refresh='/api/auth/refresh'
+test('an expired active Portal session refreshes once and rechecks the same traveler',async()=>{
+ const s=reconnect({responses:[expired,[200,{ok:true}],session(7),expired]})
+ await s.close()
+ assert.deepEqual(s.paths.map(x=>x.path),[me,refresh,me])
+ const options=s.paths[1].options
+ assert.equal(options.method,'POST')
+ assert.equal(options.body,undefined)
+ assert.equal(options.mode,'same-origin')
+ assert.equal(options.credentials,'same-origin')
+ assert.equal(options.cache,'no-store')
+ assert.equal(options.redirect,'error')
+ assert.deepEqual(s.exits,[])
+ s.retry()
+ assert.equal(s.sockets.length,2)
+ await s.close()
+ assert.deepEqual(s.paths.map(x=>x.path),[me,refresh,me,me])
+ assert.equal(s.exits.length,1,'No second rotation without a successful join')
+})
+test('signed-out, local and insecure contexts never rotate credentials',async()=>{
+ for(const opts of [{portal:false},{protocol:'http:'},{active:false}]){
+   const s=reconnect({...opts,responses:[expired]})
+   await s.close()
+   assert.deepEqual(s.paths.map(x=>x.path),[me])
+   assert.equal(s.exits.length,1)
+ }
+})
+test('a revoked session, a missing game cookie or an account switch requires a new sign-in',async()=>{
+ for(const responses of [
+   [expired,[401,{}]],
+   [expired,[200,{ok:false}]],
+   [expired,[200,{ok:true}],expired],
+   [expired,[200,{ok:true}],session(9)],
+   [session(9)]
+ ]){
+   const s=reconnect({responses})
+   await s.close()
+   assert.equal(s.exits.length,1)
+   assert.equal(s.sockets.length,1)
+ }
+ const swapped=reconnect({responses:[session(7)]})
+ await swapped.close()
+ swapped.retry()
+ swapped.sockets[1].onmessage({data:JSON.stringify({type:'welcome',player:{id:9}})})
+ assert.equal(swapped.exits.length,1,'account changed between recheck and websocket upgrade')
+})
+test('leaving the game during refresh never reconnects the previous traveler',async()=>{
+ let release
+ const hold=new Promise(resolve=>release=resolve)
+ const s=reconnect({responses:[expired,hold]})
+ const pending=s.close()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.deepEqual(s.paths.map(x=>x.path),[me,refresh])
+ s.context.epoch++
+ release([200,{ok:true}])
+ await pending
+ assert.deepEqual(s.paths.map(x=>x.path),[me,refresh])
+ assert.equal(s.sockets.length,1)
+ assert.deepEqual(s.exits,[])
+})
+
+test('a new game tab displaces the previous controller without a reconnect race',()=>{
+ const s=reconnect()
+ s.sockets[0].onmessage({data:JSON.stringify({type:'replaced'})})
+ assert.deepEqual(s.exits,['Your character entered on another screen.'])
+ assert.deepEqual(s.paths,[])
 })

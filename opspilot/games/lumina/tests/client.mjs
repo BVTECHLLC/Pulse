@@ -14,7 +14,7 @@ import {village} from '../vale/village.js'
 import {actor,npc} from '../vale/actors.js'
 import {beast} from '../vale/beasts.js'
 
-test('standalone build is playable without remote scripts, credentials, network or durable storage',()=>{
+test('standalone build permits only the auto-attack preference and no network or sign-in',()=>{
  const dest=join(mkdtempSync(join(tmpdir(),'vesper-file-')),'Play.html')
  const build=()=>execFileSync(process.execPath,['ops/build-solo.mjs',dest],{cwd:new URL('..',import.meta.url),stdio:'pipe'})
  build()
@@ -28,7 +28,11 @@ test('standalone build is playable without remote scripts, credentials, network 
  assert.match(doc,/function route\(/)
  assert.match(doc,/classTab/)
  assert.match(doc,/Bastion/)
- assert.doesNotMatch(doc,/<link rel="stylesheet"|<form|<script[^>]+src=|<input[^>]+type="password"|\bfetch\(|\bWebSocket\b|\blocalStorage\b|\bindexedDB\b|\/api\/register/)
+ const prefRead="localStorage.getItem('lumina.autoStrike')"
+ const prefWrite="localStorage.setItem('lumina.autoStrike',enabled?'on':'off')"
+ for(const op of [prefRead,prefWrite])assert.ok(doc.includes(op),op)
+ const withoutPrefs=doc.replace(prefRead,'').replace(prefWrite,'')
+ assert.doesNotMatch(withoutPrefs,/<link rel="stylesheet"|<form|<script[^>]+src=|<input[^>]+type="password"|\bfetch\(|\bWebSocket\b|\b(?:localStorage|sessionStorage)\b|\bindexedDB\b|\/api\/register/)
  assert.throws(build,/EEXIST/,'An existing file must never be replaced')
  assert.equal(readFileSync(dest,'utf8'),doc)
 })

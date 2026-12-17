@@ -8,11 +8,11 @@ Choose **Go to Mira** and accept **The spare key**. Follow the golden diamond or
 
 Use **WASD** or click to walk. Hold **Shift** to sprint. Drag to orbit and scroll to zoom. **E** interacts nearby. **J** opens your journal, **M** the island map, **K** skills, **I** your pack and **H** your guide. A map pin on another island leads you to a ferry. Pick a destination and confirm the crossing.
 
-**Wilds & caves** resumes your optional expedition. **Tab** and **Shift + Tab** cycle targets. **T** toggles automatic basic attacks against monsters in range. This defaults to on and is remembered in the online browser. Duels always use manual attacks. **Home** returns you to your farm outside the duel court after five seconds out of combat. Adventure gear, classes and the earlier storyline remain available. Your farm, crops and friendships are personal even when you can see other players nearby.
+**Wilds & caves** resumes your optional expedition. **Tab** and **Shift + Tab** cycle targets. **T** toggles automatic basic attacks against monsters in range. This defaults to on and is remembered by the browser when local storage is available. Duels always use manual attacks. **Home** returns you to your farm outside the duel court after five seconds out of combat. Adventure gear, classes and the earlier storyline remain available. Your farm, crops and friendships are personal even when you can see other players nearby.
 
 ## Start playing locally
 
-On Node 24, run `npm run test:lumina`. Use `npm run solo -- Lumina_Honeybell.html` with a new output filename to create a WebGL 2 game for one browser tab. This version uses no accounts or network. Closing or reloading discards the session.
+On Node 24, run `npm run test:lumina`. Use `npm run solo -- Lumina_Honeybell.html` with a new output filename to create a WebGL 2 game for one browser tab. This version uses no accounts or network. Closing or reloading discards the solo character and world. Only the auto-attack preference is saved.
 
 The online game keeps the existing v5 database schema. Mission data holds each farm and its island location. The SQL fallback is Dawnwell, so a server rollback can still read characters. Back up the game volume before deploying.
 

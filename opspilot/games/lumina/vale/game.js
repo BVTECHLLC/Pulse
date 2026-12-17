@@ -1,10 +1,10 @@
 import {islands,buildings,ports} from './archipelago.js'
 import {farmGoal,farmSeason,farmWeather} from './hearth.js'
 import {createAlmanac} from './almanac.js'
-import {cycleTarget,autoTarget} from './targeting.js'
+import {cycleTarget,autoTarget,nearbyFoes,targetOrder,readAutoStrike,saveAutoStrike} from './targeting.js'
 import {CLASSES} from './classes.js'
 import {creator,dress,combatUI} from './interface.js'
-import {route} from './navigation.js'
+import {route,motionChange} from './navigation.js'
 import {GATES,GUARDIANS,HEROES,NODES,POWERS,ZONES,arenaSafe,nextGate,passGate,questGoal} from './luminaConfig.js'
 import {walkable,heightAt,huts,groves} from './atlas.js'
 import {points,nearest} from './points.js'
@@ -18,7 +18,7 @@ const show=(id,on)=>el(id).hidden=!on
 const text=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s}
 const screen=el('view')
 /* @network */
-import {createPortico} from './portico.js'
+import {createPortico,refreshPortico} from './portico.js'
 const base=new URL('./',location.href)
 const wsURL=new URL('ws',base)
 if(!offline)wsURL.protocol=location.protocol==='https:'?'wss:':'ws:'
@@ -163,7 +163,7 @@ el('full').onclick=async()=>{try{if(document.fullscreenElement)await document.ex
 /* @network */
 async function api(route,data){
  const res=await fetch(new URL('api/'+route,base),{
-   cache:'no-store',credentials:'same-origin',
+   cache:'no-store',credentials:'same-origin',mode:'same-origin',redirect:'error',
    ...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
  })
  const result=await res.json()
@@ -221,7 +221,7 @@ function join(){
  locking(true)
  socket?.close();retry=0;connect(serial)
 }
-function connect(serial){
+function connect(serial,refreshed=false){
  if(serial!==epoch)return
  const ws=socket=new WebSocket(wsURL)
  let welcomed=false
@@ -229,8 +229,10 @@ function connect(serial){
  ws.onmessage=event=>{
    if(ws!==socket)return
    const msg=JSON.parse(event.data)
+   if(msg.type==='replaced')return leave('Your character entered on another screen.')
    if(msg.type==='welcome'){
-     welcomed=true;clearTimeout(timeout)
+     if(world&&msg.player?.id!==world.self.id)return leave('Your signed-in traveler changed. Sign in again.')
+     refreshed=false;welcomed=true;clearTimeout(timeout)
      show('connection',false);retry=0;received=performance.now()
      text('message','')
      if(!world){renderer.reset();cue('start')}
@@ -251,9 +253,17 @@ function connect(serial){
    if(e.code===1008)return leave('Input limit reached. Sign in to continue.')
    if(!welcomed||retry>1){
      try{
-       const who=await api('me')
+       let who=await api('me')
        if(serial!==epoch)return
+       if(!who.player&&who.portal===true&&portal&&world&&!refreshed){
+         refreshed=true
+         const renewed=await refreshPortico()
+         if(serial!==epoch)return
+         if(renewed)who=await api('me')
+         if(serial!==epoch)return
+       }
        if(!who.player)return leave('Sign in to continue.')
+       if(world&&who.player.id!==world.self.id)return leave('Your signed-in traveler changed. Sign in again.')
      }catch{}
    }
    if(serial!==epoch)return
@@ -261,7 +271,7 @@ function connect(serial){
    if(!world&&retry>3)return leave('The realm is busy or offline. Sign in again shortly.')
    if(!world)text('message','Waiting for the island ferry…')
    else show('connection',true)
-   setTimeout(()=>connect(serial),Math.min(8000,450*2**Math.min(retry,5))+Math.random()*200)
+   setTimeout(()=>connect(serial,refreshed),Math.min(8000,450*2**Math.min(retry,5))+Math.random()*200)
  }
 }
 
@@ -269,13 +279,10 @@ function connect(serial){
 /* @end */
 let queued=null,actionTime=-Infinity,lockedId=null,journey=null,mouseRun=false,holdStrike=false
 let nextStop=0,lastMouse=0
-function enemiesInRange(radius=28){
- const p=world.self
- return (p.zone==='arena'?p.pvp&&!p.safe?world.players.filter(q=>q.id!==p.id&&q.pvp&&!arenaSafe(q.x,q.y)):[]:world.enemies.filter(e=>e.alive&&e.hp>0&&!GUARDIANS.some(g=>g.id===e.id&&g.tier>p.keys+1)))
-   .filter(q=>near(q.x,q.y)<radius).sort((a,b)=>near(a.x,a.y)-near(b.x,b.y))
-}
+let cycleIds=[]
+function enemiesInRange(){return nearbyFoes(world)}
 function tabSelect(reverse){
- const list=enemiesInRange(28)
+ const list=targetOrder(enemiesInRange(),cycleIds,lockedId)
  lockedId=cycleTarget(list,lockedId,reverse)
  if(!list.length)notice('No enemies nearby.')
  updateHUD()
@@ -283,19 +290,14 @@ function tabSelect(reverse){
 let focus=null, pin=null, localRealm, seq=0, aim={dx:0,dy:0,sprint:false}, lastFrame=0, sentAt=0, lastDir='', qualityIndex=0
 const journal=createJournal({send,closeKeys:resetKeys,offline,islandMap:()=>openPanel('map'),waypoint:p=>{pin=p;updateHUD()},logout})
 const farming=()=>!!world&&Object.hasOwn(islands,world.self.zone)
-let farmPin=null, voyage=null, autoStrike=true, started=false, farmMark=''
-/* @network */
-try{autoStrike=localStorage.getItem('lumina.autoStrike')!=='off'}catch{}
-/* @end */
+let farmPin=null, voyage=null, autoStrike=readAutoStrike(), started=false, farmMark=''
 function autoLabel(){
  el('autoStrike').setAttribute('aria-pressed',String(autoStrike))
  text('autoStrike','Auto-attack '+(autoStrike?'on':'off')+' · T')
 }
 function toggleAuto(){
  autoStrike=!autoStrike;autoLabel()
- /* @network */
- try{localStorage.setItem('lumina.autoStrike',autoStrike?'on':'off')}catch{}
- /* @end */
+ saveAutoStrike(autoStrike)
  notice(autoStrike?'Auto-attack on · Monsters in reach':'Auto-attack off · Hold F to attack')
 }
 autoLabel()
@@ -362,8 +364,8 @@ function accept(msg){
    cue('bell')
    notice('A lantern moth has joined you!','quest')
  }
- const warp=!world||world.self.zone!==p.zone||!focus||Math.hypot(p.x-focus.x,p.y-focus.y)>3.2
- if(warp){
+ const change=motionChange(world?.self,p,focus)
+ if(change==='warp'){
    if(world&&pin&&pin.zone!==p.zone&&pin.to===p.zone)pin=null
    if(world&&world.self.zone!==p.zone){
      almanac.close();journal.close();cancelVoyage()
@@ -376,6 +378,8 @@ function accept(msg){
      renderer.reset()
      if(world)resetKeys()
    }
+ }else if(change==='catchup'){
+   focus={x:p.x,y:p.y,ex:0,ey:0}
  }else{
    // Reconcile the local presentation to acknowledged authoritative movement.
    // A short lead compensates for the snapshot interval, never sent to the server.
@@ -441,6 +445,8 @@ function perform(action,chosen=lockedId){
  const idx=['skillA','skillB','ultimate'].indexOf(action)
  const targeted=action==='attack'||action==='spell'||(action==='power'&&world.self.power==='flare')||CLASSES[world.self.job].skills[idx]?.offensive
  if(targeted&&chosen!==null)msg.target=chosen
+ // Skills share the realm’s basic-attack cooldown. Avoid sending a rejected follow-up.
+ if(idx>=0||action==='spell'||action==='power'&&world.self.power==='flare')lastCast=actionTime
  send(msg)
 }
 function resetKeys(){
@@ -484,7 +490,8 @@ function steer(force=false){
        journey=null
      }else{
        const to=j.steps[0],dist=near(to.x,to.y)
-       sprint=dist>3;const n=Math.max(dist,1)
+       // Decelerate for the final metre to handle a delayed steering interval.
+       sprint=dist>3;const n=Math.max(dist,1.5)
        dx=(to.x-p.x)/n;dy=(to.y-p.y)/n
      }
    }
@@ -495,9 +502,10 @@ function steer(force=false){
    sentAt=now;lastDir=dir;send({type:'input',...aim,seq:++seq})
  }
  moving=!!(dx||dy)
- if(active.has('KeyF')||holdStrike&&!world.self.safe)perform('attack')
- else if(autoStrike&&!journey&&!world.self.safe&&world.self.zone!=='arena'&&
-    !lost&&document.hasFocus()&&now-received<1000&&now-actionTime>140&&now-lastCast>525){
+ if((active.has('KeyF')||holdStrike)&&!world.self.safe)perform('attack')
+ else if(autoStrike&&!journey&&!farming()&&!world.self.safe&&world.self.zone!=='arena'&&
+    !lost&&document.hasFocus()&&!document.activeElement?.closest('input,textarea,select,[contenteditable],dialog')&&
+    now-received<1000&&now-actionTime>140&&now-lastCast>525){
    const id=autoTarget(world.self,enemiesInRange(),lockedId,CLASSES[world.self.job].range)
    if(id!==null)perform('attack',id)
  }
@@ -536,19 +544,23 @@ el('quality').onclick=()=>{
 window.addEventListener('blur',resetKeys)
 document.addEventListener('visibilitychange',resetKeys)
 addEventListener('keydown',e=>{
- if(e.ctrlKey||e.altKey||e.metaKey)return
+ if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return
  if(e.code==='F3'&&world){e.preventDefault();if(!e.repeat)show('perf',el('perf').hidden);return}
  if(e.code==='Escape'&&!world&&!joining&&status==='auth'){el('back').click();return}
  if(!world&&offline&&e.code==='Enter'&&e.target===document.body){el('play').click();return}
  if(!world)return
- if(voyage||almanac.active()||e.target.closest?.('input,textarea,select,[contenteditable="true"]'))return
+ if(voyage||almanac.active()||e.target.closest?.('input,textarea,select,[contenteditable],[role="textbox"]'))return
  if(pages[e.code]&&!e.repeat){e.preventDefault();openPanel(pages[e.code]);return}
  if(journal.active){
    if(e.code==='Escape'){e.preventDefault();journal.close()}
    return
  }
  if(e.code==='KeyT'&&!farming()&&world.self.zone!=='arena'){if(!e.repeat)toggleAuto();return}
- if(e.code==='Tab'&&!farming()&&enemiesInRange().length){e.preventDefault();if(!e.repeat)tabSelect(e.shiftKey);return}
+ if(e.code==='Tab'&&!farming()&&!el('cycleFoe').disabled){
+   e.preventDefault()
+   if(!e.repeat)tabSelect(e.shiftKey)
+   return
+ }
  if(e.code==='Escape'&&(lockedId!==null||journey||holdStrike)){lockedId=null;journey=null;holdStrike=false;steer(true);updateHUD();return}
  if(moveKeys.includes(e.code)||casts[e.code])e.preventDefault()
  if(e.repeat)return
@@ -736,7 +748,11 @@ function updateHUD(){
  const threat=available.find(e=>e.windupAt&&near(e.x,e.y)<=e.range)
  const locked=lockedId===null?null:available.find(e=>e.id===lockedId)
  if(!locked&&lockedId!==null){lockedId=null;holdStrike=false}
- const enemy=locked||(!p.safe&&(threat||available.find(e=>near(e.x,e.y)<(e.boss||inCourt?12:8))))
+ el('cycleFoe').disabled=!available.length
+ cycleIds=locked?targetOrder(available,cycleIds,lockedId).map(q=>q.id):[]
+ if(locked)text('lockLabel','Locked · '+(cycleIds.indexOf(lockedId)+1)+' / '+cycleIds.length)
+ const automatic=autoStrike&&!inCourt&&!journey?autoTarget(p,available,lockedId,CLASSES[p.job].range):null
+ const enemy=locked||(!p.safe&&(available.find(q=>q.id===automatic)||threat||available.find(e=>near(e.x,e.y)<(e.boss||inCourt?12:8))))
  show('lockLabel',!!locked)
  show('boss',!!enemy);show('place',!enemy)
  show('bearing',!enemy&&!inCourt&&dist>3.5)
@@ -749,7 +765,7 @@ function updateHUD(){
    text('foe',enemy.name)
    bar('bhp',enemy.hp/enemy.maxHp)
    const range=CLASSES[p.job].range
-   const label=risk?'Dodge out of the ring!':p.safe?'In sanctuary':d>7?'Move closer':d>range?'Burst in range':autoStrike&&!inCourt?'Auto-attack':'Hold F to cast'
+   const label=risk?'Dodge out of the ring!':p.safe?'In sanctuary':d>7?'Move closer':d>range?'Burst in range':automatic!==null?'Auto-attack':'Hold F to cast'
    text('warning',label+'  ·  '+enemy.hp+' HP  ·  '+Math.ceil(d)+' m')
    el('telegraph').style.width=risk?Math.min(100,Math.max(0,100*(1-(threat.windupAt-world.serverTime)/1500)))+'%':'0%'
    el('boss').classList.toggle('danger',!!risk)
@@ -826,6 +842,16 @@ function drawRadar(p){
    dot(e.x,e.y,e.boss?1.63:1.08,'#382428');dot(e.x,e.y,e.boss?1.19:.73,'#ff8364')
  }
  for(const q of world.players)if(q.id!==p.id)dot(q.x,q.y,1,'#58ffe0')
+ if(lockedId!==null){
+   const q=(p.zone==='arena'?world.players:world.enemies).find(o=>o.id===lockedId)
+   if(q){
+     // The gold ring stays on the rim when the target is beyond radar range.
+     const k=Math.min(1,17.6/Math.max(.01,near(q.x,q.y)))
+     c.beginPath();c.arc(p.x+(q.x-p.x)*k,p.y+(q.y-p.y)*k,1.88,0,Math.PI*2)
+     c.lineWidth=.72;c.strokeStyle='#382428';c.stroke()
+     c.lineWidth=.39;c.strokeStyle='#ffe684';c.stroke()
+   }
+ }
  c.restore()
  c.save();c.strokeStyle='#f7e39d99';c.lineWidth=.14
  for(let i=0;i<64;i++){c.beginPath();c.moveTo(0,20.45);c.lineTo(0,i%4?19.91:19.2);c.stroke();c.rotate(Math.PI/32)}

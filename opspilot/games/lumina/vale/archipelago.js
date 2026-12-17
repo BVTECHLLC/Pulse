@@ -23,7 +23,8 @@ export const trailheads=[
  {id:'retreat',zone:'field',x:-5,y:10,name:'Honeybell Harbor',kind:'retreat',range:2.4,verb:'Return home'}
 ]
 export const islandPoints=[...villagers,...beds,...ports,...harvestSites,...trailheads]
-export function islandWalk(x,y,zone){
+export function islandWalk(x,y,zone,margin=0){
  const [l,t,r,b]=islands[zone].bounds
- return x>=l&&x<=r&&y>=t&&y<=b&&(y<=21||Math.abs(x)<=1.65)&&!buildings[zone].some(([a,c,r])=>Math.hypot(x-a,y-c)<r)
+ return x>=l&&x<=r&&y>=t&&y<=b&&(y<=21-margin||Math.abs(x)<=1.65-margin)&&
+   !buildings[zone].some(([a,c,r])=>(x-a)**2+(y-c)**2<(r+margin)**2)
 }

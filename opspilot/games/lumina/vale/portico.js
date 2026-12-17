@@ -1,5 +1,24 @@
 // Online only. The browser talks directly to OpsPilot on the same origin.
 // Lumina receives a fresh empty POST after sign-in, never a Portal credential.
+const gameLink=()=>location.protocol==='https:'&&location.pathname==='/arcade/lumina/'
+
+// Only a previously joined, disconnected player may need a cookie refresh.
+// The Portal alone rotates its HttpOnly refresh cookie. The realm must then
+// confirm the original player again before this tab continues the session.
+export async function refreshPortico(){
+ if(!gameLink())return false
+ const request=new AbortController()
+ const timer=setTimeout(()=>request.abort(),10000)
+ try{
+   const response=await fetch('/api/auth/refresh',{
+     method:'POST',mode:'same-origin',credentials:'same-origin',
+     redirect:'error',cache:'no-store',signal:request.signal
+   })
+   return response.ok&&(await response.json())?.ok===true
+ }catch{return false}
+ finally{clearTimeout(timer)}
+}
+
 export function createPortico(page,retry){
  const el=id=>document.getElementById(id)
  const form=el('portico'), name=el('bvEmail'), password=el('bvPassword'), otp=el('bvCode')
@@ -46,6 +65,7 @@ export function createPortico(page,retry){
    say('')
  }
  function error(message,target){
+   busy(false)
    say(message)
    target.focus()
    el('message').scrollIntoView({block:'nearest'})
@@ -64,6 +84,7 @@ export function createPortico(page,retry){
  form.addEventListener('keydown',e=>{
    if(e.key==='Escape'&&!pending){e.preventDefault();close()}
  })
+ password.addEventListener('input',()=>{if(otp.required)otp.value=''})
  name.addEventListener('input',()=>{
    if(otp.required){clearFactors();busy(false);say('')}
  })
@@ -72,7 +93,7 @@ export function createPortico(page,retry){
 
  form.onsubmit=async event=>{
    event.preventDefault()
-   if(form.hidden||pending||!form.reportValidity())return
+   if(form.hidden||pending||!gameLink()||!form.reportValidity())return
    const request=pending=new AbortController()
    const timer=setTimeout(()=>request.abort(),18000)
    busy(true)
@@ -112,7 +133,7 @@ export function createPortico(page,retry){
    }
  }
  return function open(){
-   if(location.protocol!=='https:'||location.pathname!=='/arcade/lumina/'){
+   if(!gameLink()){
      say('Open Lumina on the secure BVTech site to sign in.')
      return
    }

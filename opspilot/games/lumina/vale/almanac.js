@@ -400,8 +400,8 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
      if(legacy)for(const [id,label] of [['quest','Adventure journal'],['pack','Combat pack'],['class','Hero class']])
        links.append(button(label,()=>{close();legacy(id)},'book','am-pin'))
      if(logout)links.append(button(offline?'Restart solo':'Sign out',()=>{
-       if(offline&&!confirm('Restart this solo game? Your current progress will be lost.'))return
-       close();logout()
+       if(!offline)close()
+       logout()
      },'close','am-pin'))
      body.append(group('Traveler options'),links)
    }
