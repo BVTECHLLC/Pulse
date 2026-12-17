@@ -42,54 +42,51 @@
 
   <!-- success / already state -->
   <div id="done" class="{% if not already %}hidden{% endif %}">
-    <div class="big-ok">✅</div>
+    <div class="big-ok" aria-hidden="true">✓</div>
     <h1>You're unsubscribed</h1>
-    <p><span id="done-addr">{{ email }}</span> has been removed. You won't receive any more outreach emails from BVTech.</p>
+    <p><span id="done-addr">{{ email }}</span> has been removed from BVTech outreach. Service and account notices are unaffected.</p>
     <p style="font-size:13px">Changed your mind, or need help? Email <a href="mailto:help@bvtech.org">help@bvtech.org</a>.</p>
   </div>
 
   <!-- form state -->
-  <div id="form" class="{% if already %}hidden{% endif %}">
+  <form id="form" class="{% if already %}hidden{% endif %}">
     <h1>Unsubscribe</h1>
-    <p>Confirm the address below and we'll stop sending you outreach emails — right away, for good.</p>
-    {% if email %}<div class="addr">{{ email }}</div>{% endif %}
-    <input id="email" type="email" placeholder="you@example.com" value="{{ email }}" autocomplete="email">
-    <button class="btn" id="go" onclick="unsub()">Unsubscribe me</button>
-    <div class="err" id="err"></div>
-  </div>
+    <p>Enter the address that received our email. This stops all BVTech outreach. Your service and account notices stay on.</p>
+    <label for="email" style="display:block;text-align:left;margin-bottom:6px">Email address</label>
+    <input id="email" type="email" required maxlength="254" placeholder="you@example.com" value="{{ email }}" autocomplete="email">
+    <button class="btn" id="go" type="submit">Unsubscribe me</button>
+    <div class="err" id="err" role="alert"></div>
+  </form>
 
   <div class="foot">
     BVTech LLC · Managed IT &amp; Cybersecurity · Texas<br>
-    <a href="https://bvtech.org">bvtech.org</a>
+    <a href="mailto:help@bvtech.org?subject=Unsubscribe">Request by email</a> · <a href="tel:+12105383669">(210) 538-3669</a>
   </div>
 </div>
 
 <script>
-var TOKEN = {{ token|tojson }};
-async function unsub(){
-  var btn=document.getElementById('go'), err=document.getElementById('err');
-  var email=(document.getElementById('email').value||'').trim();
-  err.textContent='';
-  if(!TOKEN && !email){ err.textContent='Please enter your email address.'; return; }
-  btn.disabled=true; var t=btn.textContent; btn.textContent='Unsubscribing…';
+if(location.search)history.replaceState(null,'',location.pathname);
+document.getElementById('form').addEventListener('submit',async function(event){
+  event.preventDefault();
+  const btn=document.getElementById('go'), error=document.getElementById('err');
+  const email=document.getElementById('email').value.trim();
+  if(btn.disabled || !email)return;
+  btn.disabled=true;btn.textContent='Saving…';error.textContent='';
+  const controller=new AbortController(), deadline=setTimeout(()=>controller.abort(),12000);
   try{
-    var r=await fetch('/api/public-tools/unsubscribe',{method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({token:TOKEN||null, email:email||null})});
-    var j=await r.json();
-    if(j && j.ok){
-      document.getElementById('done-addr').textContent=j.email||email;
-      document.getElementById('form').classList.add('hidden');
-      document.getElementById('done').classList.remove('hidden');
-    } else {
-      err.textContent=(j && (j.error||j.detail))||'Something went wrong — email help@bvtech.org and we’ll remove you.';
-      btn.disabled=false; btn.textContent=t;
-    }
-  }catch(e){
-    err.textContent='Network error — email help@bvtech.org and we’ll remove you.';
-    btn.disabled=false; btn.textContent=t;
-  }
-}
+    const r=await fetch('/api/public-tools/unsubscribe',{method:'POST',credentials:'omit',
+      redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+    if(!r.ok || (await r.json()).ok!==true) throw Error();
+    document.getElementById('done-addr').textContent=email;
+    event.target.classList.add('hidden');
+    const done=document.getElementById('done');
+    done.classList.remove('hidden');done.tabIndex=-1;done.focus();
+  }catch{
+    error.textContent='We couldn’t confirm your request. Retry or contact us using the links below.';
+    btn.disabled=false;btn.textContent='Unsubscribe me';
+  }finally{clearTimeout(deadline)}
+});
 </script>
 </body>
 </html>
