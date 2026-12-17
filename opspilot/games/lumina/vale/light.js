@@ -19,6 +19,11 @@ void main(){
    p.x+=.81*sin(time*.32+p.z*.4+p.y);
    p.y+=.38*cos(time*.78+p.z);
  }
+ if(mat==17||mat==18){
+   float tip=gl_VertexID%3==2?(mat==17?.261:.052):0.;
+   p.y=mod(p.y-tip-time*(mat==17?9.8:1.62),9.)+tip;
+   p.x+=mat==17?p.y*.093:.43*sin(time*.84+p.z*.67);
+ }
  if(mat==4){
    p.x+=sin(time*.51+p.y*1.37)*.59;
    p.y+=.4*sin(time+p.z*1.4);
@@ -34,7 +39,8 @@ precision highp float; precision highp int;
 precision highp sampler2DShadow;
 in vec3 world,n,col,sc,local;
 uniform vec3 tintFx,sourceA,sourceB,hueA,hueB,ambientTint;
-uniform float stage;
+uniform float island;
+uniform vec3 climate;
 uniform float time,lit,cave,detail;
 uniform int mat;
 uniform vec3 eye,sun,focus;
@@ -57,6 +63,7 @@ vec3 shoulder(vec3 c){
 void main(){
  vec3 view=world-eye;
  float dist=length(view);vec3 v=view/dist;
+ if(mat>=17){if(dist<1.7)discard;color=vec4(col,1.);return;}
  if(mat==16){
    // Broad penumbra with a darker core at the foot of each actor.
    float r=dot(local.xz,local.xz);
@@ -70,7 +77,7 @@ void main(){
  if((mat==0||mat==8||mat==9) && focus.y> -50.){
    vec3 axis=focus-eye;
    float along=dot(view,axis)/max(dot(axis,axis),.01);
-   if(along<(mat==9?.83:.982) && (world.y>focus.y-1.24||dist<1.7)){
+   if(along<(mat==9?.83:.982) && (world.y>focus.y-(island>.5?.78:1.24)||dist<1.7)){
      float r=length(view-axis*max(along,0.));
      float fade=mat==8?smoothstep(.51,.89,r):smoothstep(1.08,1.52,r);
      if(noise(gl_FragCoord.xy)>=fade)discard;
@@ -94,11 +101,64 @@ void main(){
  }
  vec3 da=world-sourceA,db=world-sourceB;
  vec3 lightPool=(hueA*max(0.,1.-dot(da,da)*.075)+hueB*max(0.,1.-dot(db,db)*.075))*(.165+.022*sin(time*1.61));
- if(stage>.5 && mat!=5){
-   vec3 c=col*vec3(.42,.59,.91)*(.72+max(0.,n.y)*.8)+lightPool;
-   if(any(greaterThan(col,vec3(1.))))c=col;
-   c=mix(c,vec3(.20,.24,.53),smoothstep(5.,34.,dist)*.87);
-   color=vec4(c,1.);return;
+ if(island>.5){
+   // A warm, broad key over a cooler skylight. The same film response
+   // applies in the orchard, at the dock and on the character turntable.
+   if(mat==7){color=vec4(col,1.);return;}
+   vec3 N=normalize(n);
+   vec3 key=normalize(vec3(.42,.65,-.68));
+   float lam=max(0.,dot(key,N)),sky=.5+.5*N.y;
+   float glow=max(0.,dot(v,sun)),rim=pow(1.-min(1.,abs(dot(v,N))),3.);
+   float overcast=smoothstep(.3,1.8,climate.y);
+   float light=shadow(.00057+(1.-lam)*.00092);
+   if(detail>.1 && mat!=5 && mat!=8 && all(lessThan(abs(sc-.5),vec3(.498)))){
+     light*=.2+.8*texture(movingShade,sc-vec3(0.,0.,.00091+(1.-lam)*.0011));
+   }
+   float dapple=.5+.5*sin(dot(world.xz,vec2(.35,-.12))+.085*time)*cos(world.z*.28+.073*time);
+   vec3 pigment=col;
+   if(mat<2){
+     float leaf=smoothstep(.013,.14,col.g-max(col.r*.94,col.b*1.13));
+     if(climate.x==1.)pigment+=vec3(.05,.014,-.023)*leaf;
+     if(climate.x==2.)pigment=mix(col,vec3(.86,.44,.23)*(.61+col.g*.72)+vec3(.17,.14,.025)*dapple,leaf*.86);
+     if(climate.x==3.)pigment=mix(col,vec3(.83,.887,.964),smoothstep(.41,.88,N.y)*(.4+.52*leaf));
+     if(detail>.1){
+       vec2 p=world.xz+vec2(.61,1.31)*world.y;
+       float fleck=sin(7.53*p.x+2.9*p.y+1.32*sin(p.y*7.1))*cos(11.2*p.y-3.31*p.x);
+       float wash=.027*fleck+.018*sin(3.1*p.x-2.6*p.y+.84*cos(p.x*2.8));
+       pigment+=vec3(1.,.9,.55)*wash*(1.-smoothstep(8.,24.,dist));
+     }
+   }
+   vec3 fill=mix(vec3(.42,.282,.39),vec3(.535,.649,.816),sky);
+   fill+=vec3(.049,.022,.015)*max(0.,-N.y);
+   float diffuse=(smoothstep(.0,.22,lam)*.19+lam*.81)*light*(.84+.22*dapple);
+   vec3 c=pigment*(fill+vec3(.92,.694,.39)*diffuse*(1.-.52*overcast));
+   c+=vec3(.016,.014,.028)+vec3(.064,.053,.031)*rim*(.32+light*.68);
+   if(mat==5||mat==8){
+     vec3 warm=vec3(1.,.656,.24)*(1.-.53*overcast);
+     vec3 bounce=mix(vec3(.581,.51,.645),vec3(1.,.99,1.063),sky);
+     float glint=smoothstep(.43,.93,dot(N,key));
+     float front=max(0.,dot(N,normalize(vec3(-.43,.54,.94))));
+     c=pigment*(bounce+vec3(.245,.194,.131)*front+warm*glint*.48);
+     c+=warm*(rim*.46+.09*glint)+vec3(.034,.022,.046);
+   }else if(mat==1)c+=vec3(.094,.099,.013)*(.56+.44*light);
+   if(any(greaterThan(col,vec3(1.))))c=col*(1.+.085*climate.z);
+   if(mat==4)c*=.68;
+   c+=lightPool;
+   // Aerial perspective, a thin veil over the low ground, and a warm
+   // forward scattering lobe that stays fixed in world space as we turn.
+   float strength=pow(glow,8.);
+   float mist=climate.y==1.?1.:0.;
+   float haze=1.-exp(-max(0.,dist-7.)*(.018+.013*overcast+.034*mist+.006*exp(-max(0.,world.y)*.4)));
+   vec3 air=mix(vec3(.437,.691,.807),vec3(1.,.824,.675),strength*.93);
+   air=mix(air,vec3(.647,.755,.844),overcast*.74);
+   c=mix(c,air,haze);
+   float ray=sin(dot(v,vec3(46.,-7.,16.))+.06*time)+.59*sin(dot(v,vec3(81.,18.,21.))+.084*time);
+   c+=vec3(1.,.675,.25)*(.038*strength+.23*pow(glow,48.)+.034*strength*max(0.,ray))*smoothstep(4.,25.,dist)*(1.-overcast);
+   c=mix(c,c*vec3(.853,.913,.983)+vec3(.034,.041,.056),overcast);
+   float grain=(noise(gl_FragCoord.xy)-.5)*.009;
+   vec3 hot=max(c-.78,vec3(0.));
+   color=vec4(min(c,vec3(.78))+hot/(1.+hot*2.65)+grain,1.);
+   return;
  }
  // The smallest budget skips procedural surface noise and extra shadow taps.
  if(detail<.1 && cave<.5){
@@ -137,7 +197,6 @@ void main(){
    // A cool overhead bounce, gold edge and violet undersides define the silhouette.
    c*=mix(vec3(.79,.77,.87),vec3(1.09,1.08,1.11),sky);
    c+=vec3(.23,.159,.078)*edge+vec3(.019,.012,.038);
-   if(stage>.5)c+=.057*col+.075*max(0.,n.y)+vec3(.04,.014,.079)*edge;
  }
  if(mat==1)c+=.058*vec3(.68,.87,.18);
  if(mat==7){color=vec4(col,1.);return;}
@@ -196,7 +255,8 @@ export const sky=`#version 300 es
 precision highp float; precision highp int;
 in vec2 uv;
 uniform vec3 look,right,up,sun;
-uniform float stage;
+uniform float island;
+uniform vec3 climate;
 uniform float cave;
 uniform float time;
 out vec4 color;
@@ -204,15 +264,24 @@ out vec4 color;
 void main(){
  vec3 d=normalize(look+right*(uv.x*2.-1.)+up*(uv.y*2.-1.));
  float v=max(d.y,.0), l=length(d-sun);
- if(stage>.5){
-   vec2 p=uv*vec2(1.5,1.);
-   float band=fbm(p*2.6+time*.018);
-   vec3 c=mix(vec3(.15,.093,.37),vec3(.015,.044,.137),uv.y);
-   c+=vec3(.24,.07,.46)*smoothstep(.31,.78,band);
-   float a=.34+.095*sin(p.x*5.+time*.15)+.08*band;
-   c+=vec3(.037,.68,.92)*exp(-abs(uv.y-a)*6.)*(.27+.83*band);
-   float star=hash(floor(p*340.));
-   if(star>.997)c+=.91*(.72+.28*sin(2.*time+star*41000.));
+ if(island>.5){
+   float cloudCover=smoothstep(.1,1.9,climate.y);
+   vec3 c=mix(vec3(1.,.826,.694),vec3(.283,.722,.871),smoothstep(.0,.343,v));
+   c=mix(c,vec3(.035,.255,.656),smoothstep(.26,.91,v));
+   // Two shearing banks at different heights, with a warm silver lining
+   // from the sun-facing edge and cool soft undersides.
+   vec2 p=d.xz/(.157+v)*1.354+vec2(.022*time,2.03);
+   float billow=fbm(p+fbm(2.1*p+.006*time)*.31);
+   float density=billow+.185*fbm(2.93*p-.012*time)+.12*cloudCover;
+   float cloud=smoothstep(.546,.592,density)*smoothstep(.017,.172,v);
+   vec3 shade=mix(vec3(1.,.964,.883),vec3(.713,.798,.92),smoothstep(.565,.764,density));
+   shade+=vec3(.16,.068,.027)*exp(-abs(density-.572)*34.);
+   c=mix(c,shade,cloud*.90);
+   float cirrus=fbm(p*vec2(1.71,4.77)+.012*time);
+   c+=vec3(.091,.063,.041)*smoothstep(.54,.83,cirrus);
+   c+=vec3(1.,.66,.313)*(.45*exp(-3.16*l)+.69*exp(-14.*l));
+   c+=vec3(1.,1.,.81)*(1.-smoothstep(.044,.049,l));
+   c=mix(c,vec3(.675,.775,.863)*(.641+.54*billow),.83*cloudCover);
    color=vec4(c,1.);return;
  }
  if(cave>.5){color=vec4(.067,.067,.145,1.);return;}
@@ -238,7 +307,8 @@ uniform vec3 eye,sun;
 uniform float time;
 uniform vec2 size;
 uniform sampler2D reflection;
-uniform float reflectMix;
+uniform float reflectMix,island;
+uniform vec3 climate;
 out vec4 color;
 `+skyFunctions+`
 void main(){
@@ -251,6 +321,24 @@ void main(){
  vec3 sky=texture(reflection,clamp(uv+offset*vec2(.018,.076),.001,.999)).rgb;
  sky=mix(vec3(.43,.74,.895),sky,reflectMix);
  float fres=pow(1.-abs(dir.y),3.);
+ if(island>.5){
+   float crosswave=noise(p.yx*vec2(.77,2.3)+vec2(-.45,.09)*time);
+   float band=smoothstep(.14,.868,.32*n+.38*ridge+.30*crosswave);
+   float overcast=smoothstep(0.,1.8,climate.y);
+   float distance=length(world-eye);
+   vec3 lagoon=mix(vec3(.012,.367,.549),vec3(.086,.812,.749),band);
+   lagoon=mix(lagoon,vec3(.045,.284,.511),smoothstep(11.,42.,distance));
+   vec3 water=mix(lagoon,sky,.164+.61*fres);
+   vec2 v=normalize(dir.xz+vec2(.00001));
+   float beam=pow(max(0.,dot(v,normalize(sun.xz))),18.);
+   float shine=smoothstep(.77,.938,n)*smoothstep(.5,.91,ridge);
+   water+=vec3(1.,.797,.469)*beam*(.11+1.76*shine)*(1.-overcast);
+   water+=vec3(.61,.963,1.)*smoothstep(.869,.982,.819*n+.181*crosswave)*.693;
+   water=mix(water,vec3(.645,.813,.877),smoothstep(28.,91.,distance)*.852);
+   vec3 horizon=mix(vec3(1.,.826,.694),vec3(.642,.741,.837),overcast);
+   water=mix(water*(1.-.159*overcast),horizon,smoothstep(84.,171.,distance));
+   color=vec4(water,1.);return;
+ }
  vec3 c=mix(vec3(.014,.35,.432),vec3(.055,.79,.726),smoothstep(.2,.8,n)*.46);
  c=mix(c,sky,.28+fres*.59);
  float align=dot(dir.xz/max(.001,length(dir.xz)),normalize(sun.xz));
@@ -265,7 +353,7 @@ export const finish=`#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D picture;
 uniform highp sampler2D distanceMap;
-uniform float ambient;
+uniform float ambient,portrait,island;
 in vec2 uv;
 out vec4 color;
 // Approximate contact occlusion. Paired taps cancel smooth depth gradients,
@@ -297,6 +385,22 @@ void main(){
      c*=1.-vec3(.064,.057,.047)*occ*(1.-smoothstep(19.,30.,z));
    }
  }
+ if(portrait>0.){
+   // Lens focus is locked on the character. The button panel and all
+   // text are on a separate, always sharp HTML layer.
+   float z=rangeAt(uv);
+   float blur=smoothstep(.152,.82,abs(1.-portrait/max(.1,z)));
+   if(blur>.015){
+     vec3 soft=c*2.;
+     vec2 o=texel*clamp(.0028/texel.y,1.7,4.)*blur;
+     for(int i=0;i<12;i++){
+       float theta=float(i)*2.399963;
+       vec2 delta=vec2(cos(theta),sin(theta))*o*sqrt((float(i)+.5)/12.);
+       soft+=texture(picture,uv+delta).rgb;
+     }
+     c=mix(c,soft/14.,.87);
+   }
+ }
  vec3 glow=vec3(0.);
  for(int i=0;i<5;i++){
    float a=float(i)*2.39996;
@@ -304,9 +408,9 @@ void main(){
    vec3 p=texture(picture,uv+o).rgb;
    glow+=p*smoothstep(.72,.96,dot(p,vec3(.35,.53,.12)));
  }
- c+=.018*glow;
+ c+=(island>.5?.023:.018)*glow;
  c=1.032*(c-.5)+.5;
  c=mix(vec3(dot(c,vec3(.27,.61,.12))),c,1.078);
- c*=1.-.255*dot(uv-.5,uv-.5);
+ c*=1.-(island>.5?.184:.255)*dot(uv-.5,uv-.5);
  color=vec4(c,1.);
 }`

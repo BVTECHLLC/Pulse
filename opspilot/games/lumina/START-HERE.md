@@ -1,10 +1,20 @@
-# Realm of Lumina • Dawnfall
+# Realm of Lumina • Honeybell Harbor
 
-**Class expansion for the existing Realm of Lumina** for the BVTech Arcade. This private build keeps the existing Node, WebSocket, SQLite and WebGL 2 game. Light the bell at Dawnwell, then carry four Guardian Keystones to the heart of the mountain.
+[Play on BVTech](https://portal.bvtech.org/arcade/lumina/). Choose a traveler, then sign in with BVTech email and password. Enter your authenticator code if prompted. Single sign-on uses a separate Portal tab. Return to Lumina and choose **I’ve signed in**. Signing out of the game leaves your Portal session intact.
 
-## Start playing
+## Your first morning
 
-**Solo** — Open the separate `Lumina_Dawnfall.html` file (also included in the Solo folder) in a desktop browser with hardware acceleration and WebGL 2. Choose a class and use the Appearance tab to select a hero and colors, enter a name and choose **Enter Lumina**. The four appearances work with all four classes. Hover over a class skill or click it for details. This is a session-only practice realm. Refreshing or closing the file ends the run. Its simulator cannot send data to an online account. Trading with Pip, crafting and combat work locally. Player listings require a server.
+Choose **Go to Mira** and accept **The spare key**. Follow the golden diamond or use **Walk there**. Till a garden plot, sow a pearl turnip and water it. Rest with Mira, pick the crop and visit Pipkin. Ship spare produce at the crate. Only resting advances your garden calendar. Each season lasts seven days.
+
+Use **WASD** or click to walk. Hold **Shift** to sprint. Drag to orbit and scroll to zoom. **E** interacts nearby. **J** opens your journal, **M** the island map, **K** skills, **I** your pack and **H** your guide. A map pin on another island leads you to a ferry. Pick a destination and confirm the crossing.
+
+**Wilds & caves** resumes your optional expedition. **Tab** and **Shift + Tab** cycle targets. **T** toggles automatic basic attacks against monsters in range. This defaults to on and is remembered in the online browser. Duels always use manual attacks. **Home** returns you to your farm outside the duel court after five seconds out of combat. Adventure gear, classes and the earlier storyline remain available. Your farm, crops and friendships are personal even when you can see other players nearby.
+
+## Start playing locally
+
+On Node 24, run `npm run test:lumina`. Use `npm run solo -- Lumina_Honeybell.html` with a new output filename to create a WebGL 2 game for one browser tab. This version uses no accounts or network. Closing or reloading discards the session.
+
+The online game keeps the existing v5 database schema. Mission data holds each farm and its island location. The SQL fallback is Dawnwell, so a server rollback can still read characters. Back up the game volume before deploying.
 
 **Shared, persistent characters** — Extract the whole ZIP into a new, writable folder. Use Node.js 24 on the server. Players need only a browser. Double-click **PLAY-LUMINA.cmd** on Windows or start from that folder in PowerShell, macOS or Linux.
 
@@ -19,7 +29,7 @@ If your PowerShell profile blocks npm scripts, use `node .\realm\server.mjs`. Th
 
 ## Pick a class
 
-Each account still owns one persistent character. On first login, choose **Class** and **Appearance**, then create your character. Returning players can preview their level, class, health, looks, quest and last location before resuming. Use **L** or the class emblem in town to try a new role or hero appearance. Changing class clears combo points and charge. Health cannot increase from switching and the cooldown clocks carry over. Wait five seconds after a fight or change. Hair, skin and cloak colors are set at creation. A returning pre-class hero starts as an Arcanist.
+Each account still owns one persistent character. On first login, choose **Traveler** and **Expedition class**, then create your character. Returning players can preview their level, class, health, looks, quest and last location before resuming. Use **L** or the class emblem in town to try a new role or hero appearance. Changing class clears combo points and charge. Health cannot increase from switching and the cooldown clocks carry over. Wait five seconds after a fight or change. Hair, skin and cloak colors are set at creation. A returning pre-class hero starts as an Arcanist.
 
 | Class | Job in the group | 4 | 5 | 6 at full charge |
 | --- | --- | --- | --- | --- |

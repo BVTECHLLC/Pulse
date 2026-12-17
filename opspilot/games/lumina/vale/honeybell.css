@@ -1,0 +1,84 @@
+/* Honeybell Harbor · retain Lumina's starlight palette and legible controls. */
+#scrim{background:linear-gradient(135deg,#001d398a,transparent 31%),linear-gradient(270deg,#080d2575,transparent 51%),linear-gradient(0deg,#06152e7d,transparent 23%)}
+#wordmark{filter:drop-shadow(0 2px 6px #001c2d96)}
+#wordmark small{color:#dcfbff}
+#intro{background:linear-gradient(155deg,#113047f5,#0c1a32f5 55%,#151c37f0);border-color:#c0eddd80;box-shadow:0 25px 60px #0514235e,inset 0 1px #fff2,0 0 0 4px #091D3090}
+#intro h2{letter-spacing:-.028em}
+#intro .arrival{font-size:clamp(14px,1.1vw,17px);line-height:1.38;color:#d3e5ee;max-width:38ch;margin:0 0 16px}
+#intro .primary{background:linear-gradient(112deg,#0c756e,#166b92 55%,#4d51ae);border-color:#97ecdac2;color:#fffdf5}
+#intro .primary:hover{filter:brightness(1.15)}
+#customize{flex-direction:row-reverse}
+#customize button{white-space:nowrap}
+#turntable{background:linear-gradient(90deg,#0d2538c9,#0a1a30ef,#0d2538c9);border:1px solid #b5e4df50}
+#cozyStats,#farmTravel,#targetTools{position:absolute;display:flex;gap:6px;align-items:center}
+#cozyStats{top:18px;left:18px;background:#0c2134eb;border:1px solid #d0f4e97a;border-radius:13px;padding:12px 16px;color:#e2f1ee;font-size:14px;box-shadow:0 5px 25px #102b3740;gap:14px}
+#cozyStats strong{font-size:23px;max-width:13ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff1cc}
+#shells{color:#ffe2a3;border-left:1px solid #a0cbae75;padding-left:12px}
+.island #character,.island #task #sealrow,.island #attack,.island #heal,.island #power,.island #spell,.island #hotbar .talent,.island #keys{display:none}
+.island #task{top:84px;max-width:365px;background:#091d2dee;border-color:#c5e6c264;border-left-color:#ffdc91;padding:10px 39px 11px 12px;min-height:88px;line-height:1.28}
+.island #task svg{color:#8de1c7}
+.island #task strong{color:#ffe2a3}
+.island #task #objective{margin-top:3px;line-height:1.2;text-wrap:pretty}
+.island #party{top:240px}
+#farmTravel{top:191px;left:18px;max-width:420px;flex-wrap:wrap}
+#targetTools{top:204px;left:18px}
+body:not(.island) #party{top:254px}
+#farmTravel button,#targetTools button{min-height:36px;border-radius:10px;background:#0b1e36eb;color:#e1faff;border:1px solid #9abec59c;box-shadow:0 4px 14px #08122233;font:14px Jost,sans-serif;padding:6px 12px}
+#farmTravel #walkTo,#targetTools #autoStrike[aria-pressed=true]{background:#0b514df5;color:#d2ffed;border-color:#8de1c7}
+#farmTravel button:hover,#targetTools button:hover{filter:brightness(1.26)}
+.island #hotbar{background:#091a2f9e;padding:7px;border:1px solid #cbebde6b;border-radius:17px}
+.island #hotbar button{background:linear-gradient(#17394ee8,#0b1d32fa);border-color:#99d8d1b3;height:62px;min-width:68px}
+.island #hotbar #interact{background:linear-gradient(#176a61,#124748);border-color:#a1f8d5}
+.island #hotbar svg{color:#ffdf9c}
+.island #hotbar #interact.hot{box-shadow:0 0 12px #c2ffdb82,inset 0 0 12px #e7db9260}
+.island #hint{bottom:126px}
+.island #online,.island #place,.island #bearing,.island #hint:not(:empty){background:#081f32e0;border-color:#b8e5ce63}
+#crossing{position:absolute;inset:0;display:grid;align-content:end;justify-content:center;justify-items:center;padding-bottom:10vh;background:linear-gradient(#0b1625a6,transparent 15% 62%,#07192ae3);font-size:13px;text-transform:uppercase;letter-spacing:.24em;text-shadow:0 2px 6px #0c172b;color:#feedb5;z-index:3;pointer-events:auto}
+#crossing strong{font-size:clamp(32px,4.8vw,67px);text-transform:none;letter-spacing:normal;color:#fff8da}
+.sailing #hud>:not(#crossing),.sailing #tools{visibility:hidden}
+@media (max-height:780px),(max-width:950px){
+ #intro .arrival{font-size:14px;margin:0 0 8px}
+ #customize button{padding-inline:4px;font-size:14px}
+ #cozyStats{padding:9px 11px;gap:9px}
+ #cozyStats strong{font-size:20px}
+ .island #task{top:70px;min-height:78px;transform:none}
+ #farmTravel{top:160px}
+ #targetTools{top:183px}
+}
+@media (max-width:970px){
+ .island #place{display:none}
+ .island #bearing{top:20px}
+}
+@media (max-width:760px),(max-height:520px){
+ #cozyStats{left:9px;top:9px;max-width:calc(100% - 114px);flex-wrap:wrap;gap:4px 8px;padding:7px 10px;font-size:12px}
+ #cozyStats strong{font-size:17px;max-width:9ch}
+ #shells{padding-left:5px}
+ .island #task{top:68px;left:9px;width:min(71vw,327px);min-width:0;max-width:none;padding:8px 9px;min-height:70px;transform:none}
+ .island #task strong{font-size:16px}
+ .island #task #objective{font-size:12px}
+ .island #task svg,.island #party,.island #bearing{display:none!important}
+ #farmTravel,#targetTools{left:9px;top:151px;gap:4px;max-width:calc(100% - 15px)}
+ #farmTravel button,#targetTools button{min-height:34px;font-size:12px;padding:4px 8px}
+ .island #hotbar{bottom:11px;gap:4px;width:auto}
+ .island #hotbar button,.island #hotbar #guide,.island #hotbar #pack{min-width:clamp(44px,13vw,60px);height:51px;font-size:11px;padding:3px}
+ .island #hotbar svg{width:20px;height:20px}
+ .island #hotbar #jumpBtn,.island #hotbar #wave{display:none}
+ .island #hint{font-size:12px;bottom:95px;padding:6px 9px}
+ #intro .arrival{display:none}
+}
+@media(max-width:480px){
+ #customize button{font-size:13px}
+ .island #hint{bottom:203px}
+ .island #notice:not(:empty){bottom:242px}
+}
+@media(max-height:520px){
+ #farmTravel,#targetTools{top:124px}
+ #farmTravel button,#targetTools button{min-height:30px}
+ .island #task{top:52px;padding:5px 8px;min-height:55px}
+ .island #task #objective{font-size:11px}
+ .island #hint{bottom:86px}
+ .island #notice:not(:empty){bottom:121px}
+ .island #hotbar{width:auto}
+}
+@media(max-height:390px){.island #hotbar #fieldSkills{display:none}}
+

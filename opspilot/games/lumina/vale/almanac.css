@@ -1,0 +1,169 @@
+/* Honeybell • native modal focus and scroll, all color and layout scoped */
+dialog.am{
+ --am-gold:#ffdda1;--am-mint:#9fe6cf;--am-ink:#eaf6fc;--am-soft:#b8d0de;
+ --am-rule:#a0c4df39;--am-pad:clamp(15px,3.3vw,30px);
+ margin:auto;padding:0;width:min(830px,95vw);max-width:100vw;
+ height:min(775px,92vh);height:min(775px,92dvh);max-height:96dvh;
+ border:1px solid #d6c7a883;border-radius:19px;overflow:hidden;
+ box-shadow:inset 0 0 0 3px #112336,0 0 0 3px #0b1a2bbe,0 22px 95px #030b19b3;
+ background:radial-gradient(ellipse at 0 -18%,#285058aa,transparent 55%),
+   radial-gradient(ellipse at 100% 9%,#51477555,transparent 44%),
+   linear-gradient(142deg,#0d2334fa,#0d172bf9 70%,#14203bfa);
+ font:16px/1.34 Jost,sans-serif;color:var(--am-ink)
+}
+.am::backdrop{background:#05172892;backdrop-filter:blur(4px)}
+.am[open]{display:flex;flex-direction:column}
+.am.am-visit{width:min(700px,95vw);height:auto;max-height:89vh;max-height:89dvh}
+.am :is(h2,h3,p,b){margin:0;padding:0}
+.am button{font:inherit;text-align:left;gap:7px;line-height:1.23;min-height:42px;min-width:0;color:inherit;padding:0}
+.am button:is(:hover,:active):enabled{color:white;background-color:#48778669;border-color:#c8f8f693;filter:none}
+.am button:focus-visible,.am summary:focus-visible{outline:2px solid var(--am-gold);outline-offset:2px}
+.am button:disabled{opacity:1;color:#beccdb;background:#101e2b;border-color:#70849b31;cursor:default}
+.am button:disabled .am-note{color:#9eafc0}
+.am button:disabled .am-medal{opacity:.59;filter:grayscale(1)}
+.am svg{width:21px;height:21px}
+.am-head,.am-day,.am-purse,.am-label,.am-tools,.am-row,.am-card,.am-section,.am-hearts,.am-intro{display:flex;gap:10px;align-items:center}
+.am-head{flex:none;position:relative;justify-content:space-between;padding:18px var(--am-pad) 14px;border-bottom:1px solid var(--am-rule)}
+.am-head>div{flex:1;min-width:0}
+.am-day,.am-label,.am-section{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--am-mint);gap:7px}
+.am-day svg{color:var(--am-gold);width:17px;height:17px}
+.am h2{font:700 clamp(30px,4.7vw,40px)/1.12 Cormorant,Georgia,serif;color:#fff7df;letter-spacing:-.022em;outline:none}
+.am-purse{flex:none;border-radius:20px;padding:5px 12px;gap:7px;color:var(--am-gold);background:#14253e;border:1px solid #f0c27e54;font-variant-numeric:tabular-nums}
+.am-purse svg{fill:#d997621f}
+.am-dismiss{width:42px;border-radius:50%;border:1px solid var(--am-rule);flex:none}
+.am-pages,.am-islands{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.am-pages{padding:8px var(--am-pad);background:#0a1d2b59;border-bottom:1px solid var(--am-rule)}
+.am-pages button,.am-islands button{padding:8px 4px;border-radius:8px;color:var(--am-soft);border:1px solid transparent;background:#1e334755;font-size:15px}
+.am-pages button[aria-pressed=true],.am-islands button[aria-pressed=true]{background:#7ce6d21a;color:var(--tone,var(--am-mint));border-color:currentColor}
+.am-body{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;
+ padding:20px var(--am-pad) 24px;scroll-padding:10px;scrollbar-color:#89abc288 transparent;scrollbar-width:thin}
+.am-message:empty{display:none}
+.am-message{padding:12px var(--am-pad);border-top:1px solid #efd19759;background:#182f43;color:#fff1cb;text-align:center}
+.am-hero{border:1px solid #f6dd9661;border-radius:14px;padding:20px;
+ background:radial-gradient(ellipse at 8% 100%,#387c8259,transparent 60%),linear-gradient(125deg,#103339d9,#233051da)}
+.am-hero>.am-label,.am-section{color:var(--am-gold)}
+.am-hero>.am-label::before,.am-section::before{content:'';display:block;flex:none;width:6px;height:6px;background:currentColor;box-shadow:0 0 9px #ffe5b976;transform:rotate(45deg);margin-inline:1px 4px}
+.am-hero strong{display:block;font:700 clamp(26px,4.2vw,33px)/1.1 Cormorant,serif;color:#fff6db;margin:6px 0}
+.am-meter{display:flex;gap:4px;margin-top:16px}
+.am-meter i{height:4px;border-radius:5px;background:#99bdd542;flex:1}
+.am-meter .am-done{background:var(--am-mint)}
+.am-meter .am-now{background:var(--am-gold);box-shadow:0 0 10px #f5cc7866}
+.am h3.am-section{margin:23px 0 9px;font-weight:400;font-size:13px}
+.am h3.am-section:first-child{margin-top:0}
+.am-section::after{content:'';height:1px;flex:1;background:linear-gradient(90deg,#c9dbe34d,transparent)}
+.am-tools{margin-top:13px;justify-content:space-between;flex-wrap:wrap}
+.am-copy{display:block;min-width:0;overflow-wrap:anywhere;text-align:left;flex:1}
+.am-copy b{font-weight:500;display:block;line-height:1.2;color:#fffaed}
+.am-note{display:block;color:var(--am-soft);font-size:14px;line-height:1.36}
+.am-copy>.am-note{margin-top:4px}
+.am-body>.am-copy,.am-history .am-copy{margin-block:13px}
+.am-row{padding-block:11px;border-bottom:1px solid var(--am-rule)}
+.am-row:last-child{border-bottom:none;padding-bottom:0}
+.am-row>button,.am-pin,.am-go{flex:none;min-height:40px;padding:9px 12px!important;font-size:14px!important;white-space:nowrap;border:1px solid var(--am-rule);border-radius:9px}
+.am button.am-pin{color:var(--am-soft)}
+.am button.am-go{background:#3c8e8642;border-color:#8fdcc574;color:#b1ffe5}
+.am-body>button+button{margin:9px 0 0 9px}
+.am-row>button svg,.am-go svg,.am-pin svg{width:17px;height:17px}
+.am-history{border-top:1px solid var(--am-rule);margin-top:12px}
+.am-history summary{color:var(--am-gold);padding:11px 0;cursor:pointer}
+.am-medal,.am-number{display:grid;place-items:center;flex:none;border-radius:50%;width:40px;height:40px;background:radial-gradient(#29546557,#0a1b2e);border:1px solid #95deca56;color:var(--tone,var(--am-mint))}
+.am-medal svg{width:22px;height:22px}
+.am-number{width:27px;height:27px;color:var(--am-gold);border-color:#ffe2a566;font-size:14px}
+.am-grid,.am-stack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.am-stack{grid-template-columns:minmax(0,1fr)}
+.am .am-card{display:flex;padding:14px;gap:12px;justify-content:flex-start;border:1px solid var(--am-rule);border-radius:11px;
+ background:linear-gradient(125deg,#28617638,#2a365d36);min-width:0}
+.am .am-card>svg{width:16px;color:var(--am-mint)}
+.am-qty{color:var(--am-gold);font-size:15px}
+.am-card progress{display:block;width:100%;height:6px;border:0;border-radius:6px;overflow:hidden;background:#061724;margin-top:7px;accent-color:var(--am-mint)}
+.am-card progress::-webkit-progress-bar{background:#061724}
+.am-card progress::-webkit-progress-value{background:linear-gradient(90deg,#64aec4,var(--am-mint))}
+.am-card progress::-moz-progress-bar{background:var(--am-mint)}
+.am-hearts{margin-top:6px;color:#95a7bd;gap:4px}
+.am-hearts svg{width:16px;height:16px}
+.am-hearts .am-full{fill:#ee819b;color:#ffbdb7}
+.am-intro{gap:16px;margin-bottom:18px}
+.am-intro .am-medal{width:54px;height:54px;color:var(--am-gold);border-color:#e3c4868c;background:radial-gradient(#3b6168,#0f2034);box-shadow:0 0 0 3px #0e2436,0 0 0 4px #efd99d36}
+.am-intro .am-medal svg{width:29px;height:29px}
+.am-intro .am-label{flex-wrap:wrap;gap:6px 15px}
+.am-intro .am-hearts{margin-top:0}
+.am p.am-quote{color:#fff7dc;font-size:17px;line-height:1.43;margin-block:4px 12px}
+.am-intro p.am-quote{margin-bottom:0}
+.am button.am-choice{padding:14px 12px}
+.am button.am-story{border-color:#f6dd96a6;background-color:#91784b33}
+.am-story .am-medal{color:var(--am-gold)}
+.am button.am-ferry{width:100%;margin-top:9px;min-height:74px}
+.am-ferry .am-copy b{font:bold 23px/1.13 Cormorant,serif;color:var(--tone)}
+.am-islands{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:9px}
+.am-islands button{border-color:var(--am-rule);text-align:center}
+.am-islands svg{color:var(--tone)}
+.am-itinerary{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1fr);gap:18px}
+.am-coast{align-self:start;position:sticky;top:0;margin-top:9px}
+.am svg.am-chart{width:100%;height:auto;max-height:39vh;display:block;
+ background:radial-gradient(ellipse at 20% 30%,#236679,#133a50 70%);border:1px solid #58afb888;border-radius:12px}
+.am-coast .am-label{margin:10px 0 5px}
+.am-legend .am-row{gap:7px}
+.am-legend .am-row button{padding-inline:9px!important}
+.am-legend .am-row button svg{display:none}
+@media(max-width:760px){
+ .am-itinerary{grid-template-columns:1fr;gap:4px}
+ .am-coast{position:static;display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;align-items:end}
+ .am svg.am-chart{grid-row:span 2;max-height:180px}
+ .am-coast .am-label{margin:0}
+ .am-coast .am-note{align-self:start}
+ .am-islands{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .am-islands button{font-size:14px}
+ .am-islands svg{width:16px}
+ .am-pages button{flex-direction:column;font-size:13px;gap:3px}
+ .am-grid{grid-template-columns:minmax(0,1fr)}
+ .am-row>.am-medal{display:none}
+ .am-row>button svg{display:none}
+ .am-row{gap:7px}
+ .am-hero{padding:15px}
+ .am-hero .am-row{flex-wrap:wrap}
+ .am-hero .am-row .am-copy{flex-basis:100%}
+ .am-row>.am-copy{font-size:15px}
+ .am-body>.am-row:has(.am-note){display:grid;grid-template-columns:1fr auto auto}
+ .am-card .am-medal{width:36px;height:36px}
+ .am-card .am-medal svg{width:19px;height:19px}
+ .am-intro .am-medal{display:none}
+ .am-head{padding-block:14px}
+ .am-body{padding-block:14px}
+ .am-day,.am-label,.am h3.am-section{font-size:11px;letter-spacing:.055em}
+ .am .am-pin,.am .am-go{padding-inline:9px!important}
+ .am-purse{font-size:14px;padding-inline:8px}
+ .am svg{flex-shrink:0}
+ .am-intro{margin-bottom:12px}
+}
+@media(max-width:540px){
+ .am-body>.am-row:has(.am-note){grid-template-columns:auto 1fr;justify-items:start}
+ .am-body>.am-row>.am-copy{grid-column:1/-1;width:100%}
+ .am .am-body>button{margin:8px 0 0;width:100%}
+ .am-head,.am-pages{gap:5px}
+ .am-day{flex-wrap:wrap;gap:4px}
+ .am-day svg{display:none}
+ .am h2{font-size:26px}
+ .am .am-islands button{font-size:13px}
+ .am-islands button svg{display:none}
+ .am-tools{gap:6px}
+ .am-note{font-size:14px}
+ .am-head .am-purse{font-size:13px;padding-inline:6px}
+ .am-legend .am-number{height:22px;width:22px;font-size:12px}
+ .am-legend .am-row{gap:5px}
+ .am-legend .am-row button{font-size:13px!important;padding-inline:6px!important}
+ .am svg.am-chart{max-height:155px}
+}
+@media(max-height:460px){
+ .am.am-visit{max-height:96dvh}
+ .am-head{padding-block:6px}
+ .am h2{font-size:24px}
+ .am-pages{padding-block:4px}
+ .am-pages button{flex-direction:row;min-height:36px}
+ .am-pages svg{display:none}
+ .am-body{padding-block:10px}
+ .am-message{font-size:14px;padding-block:7px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .am[open]{animation:am-rise .19s ease-out}
+ @keyframes am-rise{from{opacity:.45;transform:translateY(10px)}}
+}

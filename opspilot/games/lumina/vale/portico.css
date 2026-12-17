@@ -1,0 +1,20 @@
+/* Keep sign-in inside Lumina's existing responsive character card. */
+#portico{clear:both}
+#portico .bv-note{margin:0 0 14px;font-size:14px;line-height:1.45;color:var(--cream)}
+#intro #portico input{min-height:43px;user-select:text;-webkit-user-select:text}
+#portico .bv-password{position:relative}
+#intro #portico #bvPassword{padding-right:70px}
+#portico #bvReveal{position:absolute;right:2px;top:0;bottom:0;width:62px;color:#abebff;font-size:14px}
+#portico #bvCode{font-variant-numeric:tabular-nums;letter-spacing:.3em}
+#portico #bvOther{margin-top:14px;border-top:1px solid var(--stroke);padding-top:7px}
+#portico #bvOther a,#portico #bvBack,#portico #bvCheck{display:flex;gap:6px;align-items:center;justify-content:center;width:100%;text-align:center;font-size:14px;color:#a6e4ff;min-height:38px;margin:0}
+#portico #bvOther a{text-underline-offset:3px}
+#portico #bvOther a:focus-visible{outline:2px solid var(--cream);outline-offset:1px}
+#portico #bvReturn{border:1px solid var(--stroke);padding:11px 10px 0;border-radius:9px;font-size:13px;text-align:center;margin:5px auto}
+#portico #bvCheck{font-weight:700}
+#portico #bvBack{color:var(--cream)}
+@media(max-width:760px){
+ body.identity #intro{max-height:calc(100dvh - 64px);bottom:max(8px,env(safe-area-inset-bottom))}
+ body.identity #turntable{visibility:hidden}
+ #portico .bv-note{font-size:13px;margin:5px 0 10px}
+}
