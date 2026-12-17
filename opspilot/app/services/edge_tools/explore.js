@@ -179,7 +179,7 @@ async function img(request) {
   const u = new URL(request.url).searchParams.get("u") || "";
   if (!IMG_HOSTS.some((h) => u.startsWith(h)) || u.includes(".."))
     return new Response("not allowed", { status: 403 });
-  const r = await fetch(u, { cf: { cacheTtl: 86400, cacheEverything: true },
+  const r = await fetch(u, { redirect: "error", cf: { cacheTtl: 86400, cacheEverything: true },
                              signal: AbortSignal.timeout(8000) });
   const type = r.headers.get("content-type") || "";
   if (!r.ok || !type.startsWith("image/")) return new Response("unavailable", { status: 502 });
