@@ -27,13 +27,34 @@ class SettingsIn(BaseModel):
     enabled: bool | None = None
     hour_utc: int | None = None
     channels: dict[str, bool] | None = None
+    linkedin_mode: str | None = None     # "story_arc" (default) | "daily_themes"
 
 
 @router.put("/settings")
 def put_settings(body: SettingsIn, db: Session = Depends(get_db),
                  user: User = Depends(require_roles(Role.OWNER))):
+    if body.linkedin_mode is not None and body.linkedin_mode not in content_autopilot.LINKEDIN_MODES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                            f"linkedin_mode must be one of {', '.join(content_autopilot.LINKEDIN_MODES)}")
     return content_autopilot.save_config(db, enabled=body.enabled,
-                                         hour_utc=body.hour_utc, channels=body.channels)
+                                         hour_utc=body.hour_utc, channels=body.channels,
+                                         linkedin_mode=body.linkedin_mode)
+
+
+@router.get("/story-arc")
+def story_arc_preview(start: str | None = None, days: int = 30,
+                      user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
+    """v1.185: preview the weekly story-arc LinkedIn calendar — every post, word
+    for word, with its campaign, part and link. Defaults to the 30-day plan."""
+    from datetime import date as _date
+    from ...services import story_arc
+    try:
+        d0 = _date.fromisoformat(start) if start else story_arc.PLAN_START
+    except ValueError:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "start must be YYYY-MM-DD")
+    days = max(1, min(int(days), 120))
+    return {"start": d0.isoformat(), "days": days, "plan_start": story_arc.PLAN_START.isoformat(),
+            "posts": story_arc.calendar(d0, days)}
 
 
 class JpIn(BaseModel):

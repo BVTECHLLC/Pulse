@@ -279,13 +279,23 @@ def get_config(db: Session) -> dict:
                      for c in CHANNELS},
         "last": cfg.get("last") or {},         # {channel: ISO date of last SUCCESS}
         "last_error": cfg.get("last_error") or {},
+        # v1.185 LinkedIn style: "story_arc" (Mon-Thu free value building one
+        # story, Friday pitch — the default) or "daily_themes" (the old v1.84
+        # one-tip-a-day rotation).
+        "linkedin_mode": (cfg.get("linkedin_mode") if cfg.get("linkedin_mode") in LINKEDIN_MODES
+                          else "story_arc"),
     }
 
 
+LINKEDIN_MODES = ("story_arc", "daily_themes")
+
+
 def save_config(db: Session, *, enabled: bool | None = None, hour_utc: int | None = None,
-                channels: dict | None = None) -> dict:
+                channels: dict | None = None, linkedin_mode: str | None = None) -> dict:
     conn = secure_config.get_platform(db, PROVIDER)
     raw = dict((conn.config if conn else None) or {})
+    if linkedin_mode is not None and linkedin_mode in LINKEDIN_MODES:
+        raw["linkedin_mode"] = linkedin_mode
     if enabled is not None:
         raw["enabled"] = bool(enabled)
     if hour_utc is not None:
@@ -855,10 +865,14 @@ def _run_txplants(db: Session, now: datetime) -> tuple[bool, str]:
     return True, (out.get("url") or post["title"]) + (f" | {note}" if note else "")
 
 
-def _enqueue_social(db: Session, body: str, channel: str, link: str = "") -> SocialPost:
+def _enqueue_social(db: Session, body: str, channel: str, link: str = "",
+                    now: datetime | None = None) -> SocialPost:
     # v1.40 FLOOD GUARD: ONE queued draft per channel — a newer draft REPLACES
     # the queued one instead of stacking. Smashing 'Post to all now' while a
     # channel is paused can never build a backlog that floods it on reconnect.
+    # (v1.185: `now` stamps the draft with the day it was written for; the
+    # story arc's stale-draft check compares that date.)
+    when = now or datetime.now(timezone.utc)
     queued = [r for r in db.query(SocialPost).filter(SocialPost.status == "queued").all()
               if channel in (r.channels or [])]
     keep = queued[0] if queued else None
@@ -868,13 +882,13 @@ def _enqueue_social(db: Session, body: str, channel: str, link: str = "") -> Soc
     if keep is not None:
         keep.body = body[:2800]
         keep.link = link or "https://bvtech.org"
-        keep.scheduled_for = datetime.now(timezone.utc)
+        keep.scheduled_for = when
         keep.result = "draft refreshed (flood guard keeps one queued post per channel)"
         db.commit()
         return keep
     post = SocialPost(body=body[:2800], link=link or "https://bvtech.org",
                       channels=[channel], status="queued",
-                      scheduled_for=datetime.now(timezone.utc))
+                      scheduled_for=when)
     db.add(post)
     db.commit()
     return post
@@ -937,6 +951,28 @@ def _run_linkedin(db: Session, now: datetime) -> tuple[bool, str]:
     has_oauth = (db.query(OAuthToken).filter(OAuthToken.provider == "linkedin").count() > 0)
     if not (secure_config.get_secret(cfg, "access_token") or has_oauth):
         return False, "LinkedIn not connected (Settings → One-click Connect)"
+    # v1.185 WEEKLY STORY ARC (default): Mon-Thu give away real value that builds
+    # one story, Friday is the pitch. Weekends/holidays post nothing, and any
+    # still-queued LinkedIn draft is held until the next posting day so a
+    # Friday pitch can't slip out on a Saturday.
+    if get_config(db).get("linkedin_mode") == "story_arc":
+        from . import story_arc
+        today = biz_now(now).date()
+        if today < story_arc.PLAN_START:
+            # The plan opens with Part 1 on its first Monday. Until then LinkedIn
+            # rests (no off-plan daily tips) and any queued draft waits for that slot.
+            _hold_linkedin_queue(db, story_arc.PLAN_START)
+            return True, (f"story arc starts {story_arc.PLAN_START:%a %b %d}: LinkedIn rests "
+                          "until Part 1")
+        sp = story_arc.todays_post(today)
+        if sp is None:
+            _hold_linkedin_queue(db, story_arc.next_posting_day(today))
+            return True, "story arc: no LinkedIn post today (weekend/holiday)"
+        _enqueue_social(db, sp["text"].strip(), "linkedin", link=sp["link"], now=now)
+        detail = (f"queued story-arc '{sp['title']}' part {sp['part']}/{sp['total']} "
+                  f"({sp['role']}: {sp['link']})")
+        warn = _linkedin_expiry_warning(db, now)
+        return True, (warn or detail)
     metro = _METROS[(now.toordinal() + 1) % len(_METROS)]
     # v1.84: rotate through the editorial themes (cyber tips, the free Academy, our
     # tools, and the switch-to-BVTech pitch) so the feed is varied and always links
@@ -954,10 +990,16 @@ def _run_linkedin(db: Session, now: datetime) -> tuple[bool, str]:
     except ai.AIError:
         text = _linkedin_deterministic(theme, metro)   # themed zero-token floor
     _enqueue_social(db, text.strip(), "linkedin")
-    # v1.171 NEVER-SILENT: "queued" is not "posted". If the member connection is
-    # expired (LinkedIn: 60 days, no refresh token) say so loudly once a day,
-    # and warn a week ahead — this channel read OK daily while nothing had
-    # posted since Aug 1.
+    warn = _linkedin_expiry_warning(db, now)
+    return True, (warn or f"queued to LinkedIn ({theme['key']}: {theme['link']})")
+
+
+def _linkedin_expiry_warning(db: Session, now: datetime) -> str | None:
+    """v1.171 NEVER-SILENT: "queued" is not "posted". If the member connection is
+    expired (LinkedIn: 60 days, no refresh token) say so loudly once a day, and
+    warn a week ahead — this channel read OK daily while nothing had posted since
+    Aug 1. Returns the run detail to report when the post can NOT go out, else
+    None. (v1.185: judged on the best token held — Connect OR pasted.)"""
     try:
         from . import autopost as _ap
         st = _ap.linkedin_connection_status(db, now)
@@ -976,11 +1018,52 @@ def _run_linkedin(db: Session, now: datetime) -> tuple[bool, str]:
                                 severity="warning", message=msg[:1000]))
             db.commit()
             if st["expired"]:
-                return True, ("queued — but NOT delivered: LinkedIn connection expired; "
-                              "click Connect LinkedIn")
+                return ("queued — but NOT delivered: LinkedIn connection expired; "
+                        "click Connect LinkedIn")
     except Exception:  # noqa: BLE001 — the warning must never break the run
         db.rollback()
-    return True, f"queued to LinkedIn ({theme['key']}: {theme['link']})"
+    return None
+
+
+def story_arc_owns_linkedin(db: Session) -> bool:
+    """v1.185: True while the weekly story arc drives LinkedIn (the default mode)."""
+    return get_config(db).get("linkedin_mode") == "story_arc"
+
+
+def stale_story_draft(db: Session, post: SocialPost, now: datetime) -> bool:
+    """v1.185: a story-arc LinkedIn draft only posts on the day it was written for.
+    One left over from an earlier day (the channel was paused, say) is yesterday's
+    part, so it waits for today's run to rewrite it instead of posting out of order."""
+    if "linkedin" not in (post.channels or ["linkedin"]) or post.scheduled_for is None:
+        return False
+    sf = post.scheduled_for if post.scheduled_for.tzinfo else \
+        post.scheduled_for.replace(tzinfo=timezone.utc)
+    if biz_now(sf).date() >= biz_now(now).date():
+        return False
+    return story_arc_owns_linkedin(db)
+
+
+def _hold_linkedin_queue(db: Session, until_day) -> int:
+    """v1.185: on a story-arc rest day (weekend/holiday), push any still-queued
+    LinkedIn draft to the next posting day's slot, so e.g. a Friday pitch that
+    couldn't go out (channel paused) never posts on a Saturday. The next posting
+    day's run then refreshes that draft with the right part of the story.
+
+    The hold ends 30 minutes AFTER LinkedIn's own drip slot: delivery runs on
+    every heartbeat tick (and the auto-poster delivers before the drip), so a
+    hold that ended at the top of the hour would let the old text out before
+    the day's run rewrites it."""
+    from datetime import time as _time, timedelta as _td
+    cfg = get_config(db)
+    slot = (datetime.combine(until_day, _time(hour=cfg["hour_utc"]), tzinfo=timezone.utc)
+            + _td(minutes=CHANNEL_MINUTE_OFFSET.get("linkedin", 0) + 30))
+    rows = [r for r in db.query(SocialPost).filter(SocialPost.status == "queued").all()
+            if "linkedin" in (r.channels or [])]
+    for r in rows:
+        r.scheduled_for = slot
+    if rows:
+        db.commit()
+    return len(rows)
 
 
 def _run_gbp(db: Session, now: datetime) -> tuple[bool, str]:

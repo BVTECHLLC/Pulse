@@ -266,8 +266,17 @@ def connections(request: Request, db: Session = Depends(get_db),
                        ("google", "Google (SSO)")):
         tok = (db.query(OAuthToken).filter(OAuthToken.provider == key)
                .order_by(OAuthToken.id.desc()).first())
+        # v1.185: an EXPIRED token with no refresh token is not "connected" —
+        # LinkedIn read 'connected' for months on a login that died Sept 30.
+        exp = tok.expires_at if tok else None
+        if exp is not None and exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        expired = bool(tok and exp is not None and exp <= datetime.now(timezone.utc)
+                       and not tok.refresh_token_enc)
         out.append({"key": key, "name": label, "app_configured": key in avail,
-                    "connected": bool(tok),
+                    "connected": bool(tok) and not expired,
+                    "expired": expired,
+                    "expires_at": exp.isoformat() if exp else None,
                     "account": tok.account_email if tok else None,
                     "connect_url": f"{base}/api/oauth/{key}/connect",
                     "redirect_uri": f"{base}/api/oauth/{key}/callback",
@@ -357,6 +366,18 @@ def callback(provider: str, request: Request, response: Response,
              db: Session = Depends(get_db)):
     if error:
         safe = "".join(ch for ch in error if ch.isalnum() or ch in "_-")[:60]
+        # v1.185: a failed integration CONNECT (LinkedIn/Google/...) goes back to
+        # the dashboard, which shows the reason + the fix. It used to land on the
+        # sign-in page, so a refused LinkedIn connect looked like a login failure.
+        st_row = db.get(OAuthState, state) if state else None
+        if st_row is not None and st_row.provider == provider and st_row.purpose == "connect":
+            try:
+                audit.record(db, action="oauth.connect_failed", ip=_ip(request), success=False,
+                             detail=f"provider={provider} error={safe}")
+            except Exception:  # noqa: BLE001
+                pass
+            return RedirectResponse(f"/dashboard?oauth_error={safe}&oauth_provider={provider}",
+                                    status_code=302)
         return RedirectResponse(f"/login?oauth_error={safe}&oauth_provider={provider}", status_code=302)
     oauth.sync_vault_providers(db)   # ensure the provider config is present
     oauth.sync_connect_providers(db)
@@ -380,6 +401,20 @@ def callback(provider: str, request: Request, response: Response,
                          success=False, detail=f"provider={provider} {str(e)[:400]}")
         except Exception:  # noqa: BLE001
             pass
+        if purpose == "connect":   # v1.185: back to the dashboard with the REAL reason
+            # e.g. invalid_client = the saved Client Secret doesn't match the app.
+            # The tile reads this audit row too, so it names the fix until a
+            # Connect succeeds.
+            code_ = "".join(ch for ch in str(getattr(e, "error", "") or "")
+                            if ch.isalnum() or ch in "_-")[:60] or "exchange_failed"
+            try:
+                audit.record(db, action="oauth.connect_failed", ip=_ip(request), success=False,
+                             detail=f"provider={provider} error={code_}: "
+                                    f"{str(getattr(e, 'description', '') or '')[:200]}")
+            except Exception:  # noqa: BLE001
+                pass
+            return RedirectResponse(f"/dashboard?oauth_error={code_}&oauth_provider={provider}",
+                                    status_code=302)
         return RedirectResponse("/login?oauth_error=exchange_failed", status_code=302)
     access = tok.get("access_token")
     # For SSO we only need identity (the id_token), which is present even when no
@@ -531,7 +566,12 @@ def callback(provider: str, request: Request, response: Response,
         pass
     audit.record(db, action="oauth.connected", actor_user_id=uid, actor_email=email,
                  target_type="oauth_token", ip=_ip(request), detail=f"provider={provider}")
-    return RedirectResponse((next_url or "/dashboard"), status_code=302)
+    dest = next_url or "/dashboard"
+    if provider == "linkedin" and dest == "/dashboard":
+        # v1.185: say it worked. A silent bounce to the dashboard left no way to
+        # tell a good Connect from a failed one.
+        dest = "/dashboard?oauth_connected=linkedin"
+    return RedirectResponse(dest, status_code=302)
 
 
 def _store_token(db: Session, provider: str, tok: dict, *, user_id: int | None,

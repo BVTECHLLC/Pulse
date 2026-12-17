@@ -96,9 +96,25 @@ def doctor(post: int = 0, db: Session = Depends(get_db),
                  ("client_id", "client_secret", "refresh_token", "account_name", "location_name")}
     q = db.query(SocialPost).all()
     paused = {ch: bool(autopost.get_reauth(db, ch)) for ch in autopost.CHANNELS}
-    li_ready = ready.get("linkedin")
-    gb_ready = ready.get("google_business")
-    if li_ready and gb_ready:
+    # v1.185: "ready" means a poster can be BUILT; a paused channel still can't
+    # post. The verdict used to read "LinkedIn is READY and posts daily" while
+    # LinkedIn had been paused (and silent) for months.
+    li_ready = ready.get("linkedin") and not paused.get("linkedin")
+    gb_ready = ready.get("google_business") and not paused.get("google_business")
+    li_status = autopost.linkedin_connection_status(db)
+    li_tokens = [{"source": c["source"],
+                  "issued": c["issued_at"].date().isoformat() if c["issued_at"] else "unknown",
+                  "expires": c["expires_at"].date().isoformat() if c["expires_at"] else "unknown",
+                  "expired": c["expired"]}
+                 for c in autopost.linkedin_token_candidates(db)]
+    if paused.get("linkedin"):
+        verdict = ("LinkedIn is PAUSED and NOT posting — "
+                   + str((autopost.get_reauth(db, "linkedin") or {}).get("reason", "needs re-connect"))[:400])
+    elif li_status.get("expired"):
+        verdict = ("LinkedIn's login EXPIRED " + str(li_status.get("expires_at") or "")[:10]
+                   + " — click 'Connect LinkedIn' (Settings -> Connection Center) and approve. "
+                   "LinkedIn requires this every 60 days.")
+    elif li_ready and gb_ready:
         verdict = "All connected — LinkedIn + Google are ready. Add ?post=1 to this URL to fire one now."
     elif li_ready and not gb_ready:
         miss = [k for k, v in gb_fields.items() if not v]
@@ -127,7 +143,9 @@ def doctor(post: int = 0, db: Session = Depends(get_db),
                  "gbp_channel": cc["channels"].get("gbp"),
                  "last_linkedin_run": cc["last"].get("linkedin"), "last_gbp_run": cc["last"].get("gbp")},
         "ready": ready, "paused": paused,
-        "linkedin": {"token": li_tok, "person_urn": li_urn},
+        "linkedin": {"token": li_tok, "person_urn": li_urn,
+                     "days_left": li_status.get("days_left"),
+                     "using": li_status.get("source"), "tokens": li_tokens},
         "google_business": gb_fields,
         "queue": dict(Counter(p.status for p in q)),
         "last_delivered": {

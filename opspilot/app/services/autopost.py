@@ -97,6 +97,25 @@ def save_config(db: Session, **fields) -> dict:
 CHANNELS = ("linkedin", "google_business", "google_business_personal")
 
 
+def check_linkedin_token(access_token: str) -> int | None:
+    """v1.185: ask LinkedIn whether a member token is alive BEFORE trusting it.
+    Returns the HTTP status of the OpenID userinfo call: 200 alive, 401 expired
+    or revoked, 403 alive but without the openid/profile scopes. None means
+    LinkedIn couldn't be reached, which is unknown and never treated as dead."""
+    import urllib.error as _ue
+    from urllib import request as _rq
+    req = _rq.Request("https://api.linkedin.com/v2/userinfo",
+                      headers={"Authorization": f"Bearer {access_token}",
+                               "Accept": "application/json"})
+    try:
+        with _rq.urlopen(req, timeout=10) as resp:
+            return int(getattr(resp, "status", 200) or 200)
+    except _ue.HTTPError as he:
+        return int(he.code)
+    except Exception:  # noqa: BLE001 — network trouble is "unknown", not "dead"
+        return None
+
+
 def _derive_linkedin_urn(db: Session, access_token: str) -> str | None:
     """Fetch the author's Person URN from LinkedIn's OpenID userinfo using a live
     token, and persist it to the pub_linkedin vault. Returns the urn or None.
@@ -209,25 +228,106 @@ def _usable(v) -> str | None:
     return clean_value(v)
 
 
+LINKEDIN_TOKEN_DAYS = 60   # LinkedIn member tokens (Connect OR the token tool) live 60 days
+
+
+def linkedin_token_candidates(db: Session, now: datetime | None = None) -> list[dict]:
+    """v1.185: EVERY LinkedIn member token we hold, best first.
+
+    The bug this fixes: delivery always preferred the newest one-click-Connect
+    token — even after it EXPIRED (LinkedIn gives non-partner apps no refresh
+    token, and get_valid_token hands back the dead token "best effort"). So a
+    freshly PASTED token was never used: every post 401'd on the dead Connect
+    token, the channel paused, the operator pasted again, the pause lifted, the
+    next tick used the dead token again... "the LinkedIn hook never stays."
+
+    Order: unexpired before expired; then the most recently issued first. A
+    pasted token with no saved-at stamp (saved before v1.185) has an unknown
+    age, so it ranks after a live Connect token but ahead of an expired one.
+    No network calls — safe on the hot readiness path.
+    Each: {token, source: connect|pasted, issued_at, expires_at, expired, has_refresh}."""
+    now = now or datetime.now(timezone.utc)
+    from ..models import OAuthToken
+    from . import crypto
+    out: list[dict] = []
+    row = (db.query(OAuthToken).filter(OAuthToken.provider == "linkedin")
+           .order_by(OAuthToken.id.desc()).first())
+    if row:
+        tok = None
+        try:
+            tok = crypto.decrypt(row.access_token_enc)
+        except Exception:  # noqa: BLE001 — undecryptable row = no usable token
+            tok = None
+        if tok:
+            exp = _aware(row.expires_at)
+            has_refresh = bool(row.refresh_token_enc)
+            out.append({"token": tok, "source": "connect", "issued_at": _aware(row.created_at),
+                        "expires_at": exp, "has_refresh": has_refresh,
+                        "expired": bool(exp is not None and exp <= now)})
+    conn = secure_config.get_platform(db, "pub_linkedin")
+    cfg = (conn.config if conn else None) or {}
+    pasted = _usable(secure_config.get_secret(cfg, "access_token"))
+    if pasted and not any(c["token"] == pasted for c in out):
+        saved = None
+        try:
+            # The vault encrypts any key containing "token", this stamp included,
+            # so read it through get_secret (plain values pass straight through).
+            saved = _aware(datetime.fromisoformat(
+                str(secure_config.get_secret(cfg, "access_token_saved_at"))))
+        except Exception:  # noqa: BLE001 — pre-v1.185 paste: age unknown
+            saved = None
+        exp = saved + timedelta(days=LINKEDIN_TOKEN_DAYS) if saved else None
+        out.append({"token": pasted, "source": "pasted", "issued_at": saved,
+                    "expires_at": exp, "has_refresh": False,
+                    "expired": bool(exp is not None and exp <= now)})
+
+    def _rank(c: dict):
+        dead = c["expired"] and not c["has_refresh"]
+        issued = c["issued_at"].timestamp() if c["issued_at"] else 0.0
+        return (dead, -issued)
+    out.sort(key=_rank)
+    return out
+
+
+def best_linkedin_token(db: Session) -> str | None:
+    """The token delivery should try first (refreshing a Connect token that
+    has a refresh token). None when LinkedIn has no token at all."""
+    cands = linkedin_token_candidates(db)
+    if not cands:
+        return None
+    top = cands[0]
+    if top["source"] == "connect" and top["expired"] and top["has_refresh"]:
+        from . import oauth as _oauth
+        try:
+            return _oauth.get_valid_token(db, "linkedin") or top["token"]
+        except Exception:  # noqa: BLE001
+            return top["token"]
+    return top["token"]
+
+
 def linkedin_connection_status(db: Session, now: datetime | None = None) -> dict:
     """v1.171: is LinkedIn able to post RIGHT NOW? LinkedIn member tokens last 60
     days and (for non-partner apps) come with NO refresh token, so the only fix
     for an expired one is one click on Connect. Before this, the daily runner
     happily queued a post every day against a token that died Sept 30, and the
-    daily receipt read 'LinkedIn OK' — nothing had actually posted since Aug 1."""
+    daily receipt read 'LinkedIn OK' — nothing had actually posted since Aug 1.
+
+    v1.185: judged on the BEST token we hold (Connect or pasted), not only the
+    Connect row — a fresh paste no longer reads 'expired' because an old
+    Connect token died."""
     now = now or datetime.now(timezone.utc)
-    from ..models import OAuthToken
-    row = (db.query(OAuthToken).filter(OAuthToken.provider == "linkedin")
-           .order_by(OAuthToken.id.desc()).first())
-    if not row:
-        return {"connected": False, "expired": False, "expires_at": None, "days_left": None}
-    exp = _aware(row.expires_at)
+    cands = linkedin_token_candidates(db, now)
+    if not cands:
+        return {"connected": False, "expired": False, "expires_at": None,
+                "days_left": None, "source": None}
+    best = cands[0]
+    exp = best["expires_at"]
     days = None if exp is None else int((exp - now).total_seconds() // 86400)
-    has_refresh = bool(row.refresh_token_enc)
-    expired = bool(exp is not None and exp <= now and not has_refresh)
+    has_refresh = bool(best["has_refresh"])
+    expired = bool(best["expired"] and not has_refresh)
     return {"connected": True, "expired": expired,
             "expires_at": exp.isoformat() if exp else None,
-            "days_left": days, "has_refresh": has_refresh}
+            "days_left": days, "has_refresh": has_refresh, "source": best["source"]}
 
 
 def _linkedin_poster(db: Session):
@@ -236,15 +336,19 @@ def _linkedin_poster(db: Session):
     manually-pasted token — previously delivery ONLY used the manual token, so a
     stale paste kept failing 401 even when a fresh OAuth connection existed.
     (LinkedIn image upload isn't wired yet, so the image arg is accepted+ignored.)"""
-    from . import oauth as _oauth, publishers
+    from . import publishers
     conn = secure_config.get_platform(db, "pub_linkedin")
     cfg = (conn.config if conn else None) or {}
-    oauth_token = None
-    try:
-        oauth_token = _oauth.get_valid_token(db, "linkedin")
-    except Exception:  # noqa: BLE001 — refresh hiccup: fall back to manual token
-        oauth_token = None
-    token = oauth_token or secure_config.get_secret(cfg, "access_token")
+    # v1.185: every token we hold, best first (a dead Connect token no longer
+    # shadows a fresh paste). The first is refreshed when it can be.
+    cands = linkedin_token_candidates(db)
+    tokens: list[str] = []
+    first = best_linkedin_token(db) if cands else None
+    for t in [first] + [c["token"] for c in cands]:
+        if t and t not in tokens:
+            tokens.append(t)
+    oauth_token = next((c["token"] for c in cands if c["source"] == "connect"
+                        and not (c["expired"] and not c["has_refresh"])), None)
     urn = secure_config.get_secret(cfg, "person_urn") or cfg.get("person_urn")
     # v1.171: a MALFORMED urn (e.g. one carrying a pasted ' # comment') used to
     # count as "present", so the self-heal below never re-derived it and every
@@ -266,9 +370,24 @@ def _linkedin_poster(db: Session):
     # org set, posts go to the member's own profile exactly as before.
     org = _clean_urn(secure_config.get_secret(cfg, "org_urn") or cfg.get("org_urn"))
     author = org or urn
-    if not (token and author):
+    if not (tokens and author):
         return None
-    return lambda text, url, image=None: publishers.post_linkedin(str(token), str(author), text, url or "")
+
+    def _post(text, url, image=None):
+        # v1.185 FAILOVER: if LinkedIn says a token is dead (401), try the next
+        # one we hold before pausing the channel — so one stale token can never
+        # block a good one again. Any other error is raised as-is.
+        last_err = None
+        for i, tok in enumerate(tokens):
+            try:
+                return publishers.post_linkedin(str(tok), str(author), text, url or "")
+            except publishers.PublishError as e:
+                last_err = e
+                if getattr(e, "status", None) == 401 and i + 1 < len(tokens):
+                    continue
+                raise
+        raise last_err or publishers.PublishError("LinkedIn: no usable token.")
+    return _post
 
 
 def _gbp_poster_from(db: Session, vault_key: str):
@@ -365,6 +484,17 @@ def _is_auth_error(msg: str) -> bool:
     return any(h in low for h in _AUTH_HINTS)
 
 
+_PERMISSION_HINTS = ("http 403", "refused permission")
+
+
+def _is_permission_error(msg: str) -> bool:
+    """v1.185: a 403 means 'not allowed' (scope/product/page admin), which no
+    amount of re-connecting fixes. It still pauses the channel (no retry storm,
+    no attempts burned) but with the REAL reason instead of 'token expired'."""
+    low = str(msg or "").lower()
+    return any(h in low for h in _PERMISSION_HINTS)
+
+
 def _reauth_message(channel: str, raw: str) -> str:
     low = str(raw or "").lower()
     if channel in ("google_business", "google_business_personal"):
@@ -378,9 +508,18 @@ def _reauth_message(channel: str, raw: str) -> str:
                      "Set it to 'In production' in Google Cloud -> OAuth consent screen.)")
         return base
     if channel == "linkedin":
-        return ("LinkedIn needs a one-click re-connect: Settings -> One-click Connect -> "
-                "LinkedIn. Your posts are safe in the queue and send automatically after "
-                "you reconnect.")
+        said = ""
+        if "linkedin says:" in low:
+            said = " (LinkedIn said: " + str(raw)[low.index("linkedin says:") + 14:].strip()[:180] + ")"
+        if _is_permission_error(raw):
+            return ("LinkedIn refused the post for a PERMISSION reason - reconnecting won't fix "
+                    "this one." + said + " If a company page is set (Settings -> LinkedIn -> "
+                    "'Post to a company page'), clear it to post to your profile - page posting "
+                    "needs LinkedIn's Community Management approval. Otherwise check your LinkedIn "
+                    "app has the 'Share on LinkedIn' product. Posts stay queued and send once fixed.")
+        return ("LinkedIn's login expired (LinkedIn logins last 60 days)" + said + ". Fix: "
+                "Settings -> Connection Center -> LinkedIn -> 'Connect LinkedIn' and approve. "
+                "Your posts are safe in the queue and send automatically after you reconnect.")
     return f"{channel} needs re-authorization; posts stay queued until reconnected."
 
 
@@ -505,6 +644,7 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str]) -> S
     """Oldest queued, schedule-ready post that targets at least one due channel.
     Skips a post whose only channel isn't due yet (so a Google-only post never
     stalls the daily LinkedIn drip, and vice-versa)."""
+    from .content_autopilot import stale_story_draft
     want = {c for c in channels if c in CHANNELS}
     rows = (db.query(SocialPost).filter(SocialPost.status == "queued")
             .order_by(SocialPost.created_at.asc()).all())
@@ -514,6 +654,9 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str]) -> S
             continue
         pch = {c for c in (p.channels or ["linkedin"]) if c in CHANNELS} or {"linkedin"}
         if pch & want:
+            # v1.185: yesterday's story-arc part waits for today's rewrite.
+            if "linkedin" in pch and stale_story_draft(db, p, now):
+                continue
             return p
     return None
 
@@ -633,7 +776,7 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
             clear_reauth(db, _REAUTH_PROVIDER.get(ch, ""))   # success proves auth is good
         except Exception as e:  # noqa: BLE001 — record + surface, never crash the tick
             msg = str(e)
-            if _is_auth_error(msg):
+            if _is_auth_error(msg) or _is_permission_error(msg):
                 # First detection (breaker was clear at loop start): pause the
                 # channel + tell the operator once. No any_err -> the post goes
                 # back to 'queued' untouched instead of burning an attempt.
@@ -710,6 +853,9 @@ def maybe_refill(db: Session, now: datetime | None = None) -> list[dict]:
     cfg = get_config(db)
     if not cfg["auto_generate"]:
         return []
+    channels = refill_channels(db, cfg)
+    if not channels:
+        return []
     queued = db.query(SocialPost).filter(SocialPost.status == "queued").count()
     if queued >= cfg["min_queue"]:
         return []
@@ -718,7 +864,18 @@ def maybe_refill(db: Session, now: datetime | None = None) -> list[dict]:
     # transparently falls back to the on-brand template engine when it isn't.
     return generate_and_queue(db, need, city=cfg["city"], keywords=cfg["keywords"],
                               cta_url=cfg["cta_url"], image_url=cfg["image_url"],
-                              channels=cfg["gen_channels"], voice=cfg["voice"], use_ai=True)
+                              channels=channels, voice=cfg["voice"], use_ai=True)
+
+
+def refill_channels(db: Session, cfg: dict | None = None) -> list[str]:
+    """Channels the auto-refill may write for. v1.185: while the weekly story arc
+    owns LinkedIn, generic refill drafts stay off LinkedIn so the feed is the plan
+    and nothing else."""
+    from .content_autopilot import story_arc_owns_linkedin
+    chans = list((cfg or get_config(db))["gen_channels"])
+    if story_arc_owns_linkedin(db):
+        chans = [c for c in chans if c != "linkedin"]
+    return chans
 
 
 def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | None = None) -> list[dict]:

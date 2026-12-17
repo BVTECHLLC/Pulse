@@ -19,7 +19,24 @@ _MAX_LEN = 2900  # LinkedIn hard limit 3000; leave headroom for the URL
 
 
 class PublishError(Exception):
-    pass
+    """A publish failed. `status` carries the HTTP code when the platform
+    answered (401 = token dead, 403 = permission), so callers can tell an
+    expired login from a scope/permission problem."""
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+def _li_error_detail(raw: str) -> str:
+    """LinkedIn's own one-line reason from an error body (JSON 'message' when
+    present), trimmed — so the operator sees WHY, not just a status code."""
+    try:
+        msg = (json.loads(raw or "{}") or {}).get("message")
+        if msg:
+            return str(msg)[:220]
+    except Exception:  # noqa: BLE001
+        pass
+    return (raw or "").strip()[:220]
 
 
 def _normalize_urn(urn: str) -> str:
@@ -60,10 +77,18 @@ def post_linkedin(token: str, person_urn: str, text: str, url: str = "") -> str:
         with request.urlopen(req, timeout=30) as r:
             return r.headers.get("x-restli-id") or "(posted)"
     except error.HTTPError as e:
-        detail = e.read().decode(errors="replace")[:300]
-        if e.code in (401, 403):
-            raise PublishError(f"LinkedIn auth failed (HTTP {e.code}) — the token is "
-                               f"likely expired. Re-authorize and update it in Settings.")
-        raise PublishError(f"LinkedIn HTTP {e.code}: {detail}")
+        detail = _li_error_detail(e.read().decode(errors="replace")[:600])
+        if e.code == 401:
+            raise PublishError("LinkedIn auth failed (HTTP 401) — the token is likely expired "
+                               f"or revoked. LinkedIn says: {detail or 'no detail'}", status=401)
+        if e.code == 403:
+            # v1.185: a 403 is a PERMISSION refusal (missing scope / product, or
+            # posting as a page you can't post for) — NOT an expired login. It used
+            # to be reported as "token expired", so the operator reconnected over
+            # and over and it never helped.
+            raise PublishError("LinkedIn refused permission (HTTP 403) — this is a permission "
+                               f"problem, not an expired login. LinkedIn says: {detail or 'no detail'}",
+                               status=403)
+        raise PublishError(f"LinkedIn HTTP {e.code}: {detail}", status=e.code)
     except Exception as e:  # noqa: BLE001
         raise PublishError(f"LinkedIn request failed: {e}")
