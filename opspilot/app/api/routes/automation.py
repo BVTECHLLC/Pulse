@@ -158,7 +158,11 @@ def run_checks(db: Session = Depends(get_db),
     scheduler (see /autopilot below) — this endpoint remains for staff
     "run now" and for any external cron that still points here."""
     from ...services import heartbeat
-    result = heartbeat.run_all(db)
+    from ...services.scheduler_guard import exclusive
+    with exclusive(db) as acquired:
+        if not acquired:
+            raise HTTPException(409, "Maintenance already in progress")
+        result = heartbeat.run_all(db)
     audit.record(db, action="automation.run_checks", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="automation", ip=None,
                  detail=f"offline_opened={result['offline']['offline_opened']} "
@@ -183,6 +187,10 @@ def autopilot_tick(request: Request, db: Session = Depends(get_db),
                    user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     from ...services import scheduler
     result = scheduler.tick(db, source="manual")
+    if result.get("reason") == "busy":
+        raise HTTPException(409, "Maintenance already in progress")
+    if "error" in result:
+        raise HTTPException(503, "Maintenance failed")
     audit.record(db, action="automation.autopilot_tick", actor_user_id=user.id,
                  actor_email=user.email, actor_role=user.role.value,
                  target_type="automation", ip=_ip(request), detail="manual tick")

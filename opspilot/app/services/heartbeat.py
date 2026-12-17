@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..models import SupportTicket, TicketStatus
 from . import monitoring, sla
+from .scheduler_guard import checkpoint
 
 
 def run_all(db: Session, now: datetime | None = None) -> dict:
@@ -94,6 +95,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
             sla_fired += 1
 
     # 3) Due time-based automation rules (v0.53).
+    checkpoint(db, "rules")
     scheduled = automation_svc.run_scheduled(db, now)
 
     # 4) Recurring billing (v0.58).
@@ -121,6 +123,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         pass
 
     # 7) Auto-posting (v0.70).
+    checkpoint(db, "publishing")
     from . import autopost
     posts = []
     try:
@@ -145,6 +148,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         pass
 
     # 10) Connector health watchdog (v0.52.2) — at most hourly.
+    checkpoint(db, "integrations")
     from . import integration_health
     health = None
     try:
@@ -223,6 +227,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     # 13.5) Website auto-blogger (v1.4) — Claude writes + publishes a bvtech.org
     #        article on its cadence; off by default, guarded, never silent.
     from . import blog_autopilot
+    checkpoint(db, "content")
     blog = {"published": False}
     try:
         blog = blog_autopilot.maybe_publish(db, now)
@@ -254,6 +259,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     #         indexing), keep robots.txt open to answer-engine crawlers, and
     #         refresh llms.txt (the GEO summary AI engines read first). No-ops
     #         cleanly while a site is disconnected; never breaks the tick.
+    checkpoint(db, "site")
     seo = {"ran": False}
     try:
         import re as _re_seo
@@ -352,6 +358,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     #         PULSE_OUTBOUND=test|live on the box; TEST emails the day's plan to
     #         the shop's own inbox and never touches a lead. Daily counters and
     #         stamps make the 2-minute tick harmless.
+    checkpoint(db, "mail")
     from . import outbound as outbound_eng
     outb = {"ran": False}
     try:
@@ -388,6 +395,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
 
     # 13) Academy AI question refresh (v1.3) — monthly, only when Claude is
     #     connected; cheap month-key check otherwise.
+    checkpoint(db, "academy")
     academy_ai = {"refreshed": False}
     try:
         academy_ai = academy.ai_refresh(db, now)
