@@ -3,6 +3,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {islands} from '../vale/archipelago.js';
 import {CLASSES} from '../vale/classes.js';
 
 const identityPart = s => typeof s==='string' && /^[\x20-\x7e]{1,255}$/.test(s);
@@ -191,13 +192,34 @@ function initializeStore(db,lock) {
       p.drops=JSON.parse(p.drops);
       p.nodes=JSON.parse(p.nodes);
       p.tasks=JSON.parse(p.tasks);
+      const {homestead}=p.tasks;
+      if (homestead?.v===1) {
+        delete p.tasks.homestead;
+        p.farm=homestead.farm;
+        p.trail=homestead.trail;
+        const loc=homestead.at;
+        if (loc && Object.hasOwn(islands,loc.zone) && Number.isFinite(loc.x) && Number.isFinite(loc.y)) {
+          p.zone=loc.zone; p.x=loc.x; p.y=loc.y;
+        }
+      }
       return p;
     },
     save(p) {
-      sql.save.run(p.x,p.y,p.zone,p.hp,p.level,p.xp,p.gold,p.quest,p.scale,p.ore,p.fish,p.pearl,
+      // Keep v5 SQL coordinates readable by the previous release and its backup tool.
+      // The new position, farm and prior quest progress commit in this same row.
+      const island=Object.hasOwn(islands,p.zone);
+      if (island) {
+        const [l,t,r,b]=islands[p.zone].bounds;
+        if (!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<l||p.x>r||p.y<t||p.y>b)
+          throw Error('Invalid island position');
+      }
+      if (!p.tasks||typeof p.tasks!=='object'||Array.isArray(p.tasks)) throw Error('Invalid missions');
+      const at=island?{zone:p.zone,x:p.x,y:p.y}:undefined;
+      const tasks=island||p.farm?{...p.tasks,homestead:{v:1,farm:p.farm,trail:p.trail,at}}:p.tasks;
+      sql.save.run(island?0:p.x,island?14:p.y,island?'field':p.zone,p.hp,p.level,p.xp,p.gold,p.quest,p.scale,p.ore,p.fish,p.pearl,
         p.mining,p.fishing,p.mineAt,p.fishAt,p.attackedAt,p.spellAt,p.healAt,p.kills,p.drake,p.golem,
         p.essence,p.shard,p.potion,p.gear,p.crafting,p.contract,
-        p.keys,+p.prime,p.power,p.powerAt,JSON.stringify(p.drops),JSON.stringify(p.nodes),JSON.stringify(p.tasks),
+        p.keys,+p.prime,p.power,p.powerAt,JSON.stringify(p.drops),JSON.stringify(p.nodes),JSON.stringify(tasks),
         p.hero,p.job,p.skillAAt,p.skillBAt,p.ultimateAt,p.hurtAt,p.charge,
         Date.now(),p.id);
     },

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {route} from '../vale/navigation.js'
+import {route,motionChange} from '../vale/navigation.js'
 import {walkable,region} from '../vale/atlas.js'
 import {passGate,ZONES,CAMPS} from '../vale/luminaConfig.js'
 import {points} from '../vale/points.js'
@@ -46,4 +46,20 @@ test('camps support multi-target spell rotations and award every defeated creatu
  restart([p])
  assert.equal(p.data().kills,3)
  assert.equal(p.data().charge,52)
+})
+
+test('lagging camera can catch up without dropping the active route, inputs or target',()=>{
+ const spawn={zone:'harbor',x:-2,y:3}
+ let previous=spawn,focus=spawn,corrections=0
+ for(let i=1;i<=20;i++){
+   const next={...spawn,x:spawn.x+.85*i}
+   const change=motionChange(previous,next,focus)
+   assert.notEqual(change,'warp')
+   if(change==='catchup'){focus=next;corrections++}
+   previous=next
+ }
+ assert.ok(corrections>0)
+ assert.equal(motionChange(previous,{...previous,zone:'field'},focus),'warp')
+ assert.equal(motionChange(previous,spawn,focus),'warp')
+ assert.equal(motionChange(null,spawn,null),'warp')
 })

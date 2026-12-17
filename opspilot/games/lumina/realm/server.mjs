@@ -136,6 +136,13 @@ function signedIn(res,token,id) {
   setCookie(res,token);
   json(res,200,{ok:true,player:{id,name,hero,hair,skin,palette,job,level,zone,region,hp,maxHp,keys,prime}});
 }
+// The Portal proxy can normalize an upstream close code. Tell the old
+// controller to stop reconnecting before a new screen takes over.
+function replaceController(previous) {
+  if (!previous) return;
+  if (portal) previous.send({type:'replaced'});
+  previous.close(4001);
+}
 function enterPortal(req,res,body) {
   const subject = portal.subject(req,store);
   if (!subject) return json(res,401,{portal:true,error:'Sign in to the BVTech portal. The trusted gateway must confirm your session.'});
@@ -155,7 +162,7 @@ function enterPortal(req,res,body) {
   }
   const token = crypto.randomBytes(32).toString('hex');
   store.issue(tokenHash(token),id,Date.now()+lifetime*1000,mode);
-  realm.controller(id)?.close(4001);
+  replaceController(realm.controller(id));
   signedIn(res,token,id);
 }
 async function authorize(req,res,route) {
@@ -207,7 +214,7 @@ async function authorize(req,res,route) {
     return uid;
   });
   if (!id) return fail(res,409,'That name is already taken.');
-  realm.controller(id)?.close(4001);
+  replaceController(realm.controller(id));
   signedIn(res,token,id);
 }
 const mime = new Map(Object.entries({
@@ -326,7 +333,7 @@ server.on('upgrade',(req,socket,head) => {
   const id = current.player_id;
   const old = realm.controller(id);
   if (!old && realm.size() >= 16) return reject(socket,'503 Service Unavailable');
-  old?.close(4001);
+  replaceController(old);
   let lease;
   const wire = openSocket(req,socket,(msg,now) => realm.message(id,wire,msg,now),() => {
     clearTimeout(lease);

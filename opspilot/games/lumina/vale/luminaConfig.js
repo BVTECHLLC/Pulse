@@ -1,13 +1,15 @@
 // Realm of Lumina • authoritative definitions shared with the renderer.
 // Display colors are sRGB. Positions are (east, south), times in milliseconds.
+import {islands} from './archipelago.js'
 export const TITLE='Realm of Lumina'
 export const HEROES=[
- {name:'Sunwarden',symbol:'sun',detail:'A keeper of the dawn with a winged diadem.'},
+ {name:'Sunwarden',symbol:'sun',detail:'An early riser with a flower tucked into a golden sunhat.'},
  {name:'Moonweaver',symbol:'moon',detail:'A pilgrim who reads paths in the stars.'},
  {name:'Wildheart',symbol:'leaf',detail:'A fox-eared wanderer from the greenwood.'},
- {name:'Starling',symbol:'gem',detail:'A crystal-winged envoy of the high sky.'}
+ {name:'Starling',symbol:'gem',detail:'A stargazer who wears the night sky in their hair.'}
 ]
 export const ZONES={
+ ...islands,
  field:{name:'Dawnwell Vale',required:0,bounds:[-11,-78,67,52],color:'#5ee6ff'},
  mine:{name:'Gilded Deep',required:1,bounds:[-12,-42,12,12],color:'#62ffbd'},
  caldera:{name:'Ember Crucible',required:2,bounds:[-12,-42,12,12],color:'#ff6744'},
@@ -83,6 +85,7 @@ export const MISSIONS=[
 export const PRIME={id:'prime',reward:250,xp:300,name:'Prime Lumina Crystal',zone:'heart',x:0,y:-29,range:3,verb:'Claim the Prime Lumina Crystal',color:'#ffd85c'}
 export function arenaSafe(x,y){return Math.hypot(x,y)>=9}
 export function sanctuary(p){
+ if(Object.hasOwn(islands,p.zone))return true
  if(p.zone==='arena')return !p.pvp||arenaSafe(p.x,p.y)
  if(p.zone==='field')return (p.x<=18&&p.y>=0&&p.y<=21)||Math.hypot(p.x-49,p.y-2)<=8
  return p.zone==='heart'||(p.zone==='coast'&&Math.hypot(p.x,p.y-7)<=13)

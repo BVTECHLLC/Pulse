@@ -1,5 +1,5 @@
 import * as extras from './realms.js'
-import {createRadiance,stage} from './radiance.js'
+import {createRadiance} from './radiance.js'
 import {ZONES,passGate} from './luminaConfig.js'
 import {CLASSES} from './classes.js'
 import {builder,C,translate,matLook,matPerspective,mul,normalize,cross,sub,model,random,ring} from './geometry.js'
@@ -7,14 +7,19 @@ import {beast} from './beasts.js'
 import {points} from './points.js'
 import {heightAt,walkable} from './atlas.js'
 import {mineLandscape} from './land.js'
-import {actor,stag,npc} from './actors.js'
+import {actor,stag,npc,islandResident,gardenBed,nestHen} from './actors.js'
+import {islands,villagers,beds,trailheads} from './archipelago.js'
+import {farmCrops,farmSeason,farmWeather} from './hearth.js'
+import {harbor} from './harbor.js'
+import {islandBatches,islandDetails,tideCutter,voyage} from './isles.js'
 import {village} from './village.js'
 import {landscape} from './land.js'
 import * as src from './light.js'
 const {cos,sin,max,min,atan2,hypot}=Math, PI=Math.PI
 const scale=(a,k)=>a.map(v=>v*k)
 const unit=translate(0,0,0)
-const sun=normalize([.245,.293,-1])
+const sun=normalize([.245,.293,-1]),morning=normalize([.49,.176,-1])
+const releaseMesh=(gl,m)=>{gl.deleteBuffer(m.buffer);gl.deleteVertexArray(m.vao)}
 const sunCam=mul(new Float32Array([1/34,0,0,0,0,1/34,0,0,0,0,-1/75,0,0,0,-1,1]),matLook(scale(normalize([.42,.65,-.68]),75),[0,0,0]))
 const mirror=new Float32Array([1,0,0,0,0,-1,0,0,0,0,1,0,0,-.36,0,1])
 
@@ -35,13 +40,13 @@ export function createRenderer(canvas){
    for(const name of keys.split(' '))out[name]=gl.getUniformLocation(p,name)
    return out
  }
- const lit=program(src.vert,src.fragment,'vp model light mat time eye sun shade movingShade lit detail cave focus stage tintFx sourceA sourceB hueA hueB ambientTint')
+ const lit=program(src.vert,src.fragment,'vp model light mat time eye sun shade movingShade lit detail cave focus island climate tintFx sourceA sourceB hueA hueB ambientTint')
  const depth=program(`#version 300 es
  layout(location=0) in vec3 pos; uniform mat4 vp; void main(){ gl_Position=vp*vec4(pos,1.); }`,
  `#version 300 es
  precision highp float;void main(){}`,'vp')
- const air=program(src.flatVert,src.sky,'time look right up sun cave stage')
- const water=program(src.vert,src.water,'vp model mat time reflection sun eye size reflectMix')
+ const air=program(src.flatVert,src.sky,'time look right up sun cave island climate')
+ const water=program(src.vert,src.water,'vp model mat time reflection sun eye size reflectMix island climate')
  const reuse=program(src.flatVert,`#version 300 es
  precision highp float;
  uniform sampler2D picture;
@@ -52,7 +57,7 @@ export function createRenderer(canvas){
    color=texture(picture,uv);
    gl_FragDepth=min(.999999,texture(distanceMap,uv).r);
  }`,'picture distanceMap')
- const post=program(src.flatVert,src.finish,'picture distanceMap ambient')
+ const post=program(src.flatVert,src.finish,'picture distanceMap ambient island portrait')
  const mat=(where,m)=>gl.uniformMatrix4fv(where,false,m)
  const val=(where,v)=>gl.uniform3fv(where,v)
  const texture=(n,t)=>{gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,t)}
@@ -107,36 +112,59 @@ export function createRenderer(canvas){
    return {vao,size:b.data.length/9,buffer}
  }
  let world=[]
- const add=(make,x=0,z=0,radius=0,type='world')=>world.push({...mesh(make),x,z,radius,type})
+ const add=(make,x=0,z=0,radius=0,type='world',height=0)=>world.push({...mesh(make),x,z,radius,type,height})
  const zones=new Map(),fx=createRadiance(mesh)
- // Issue Dawnwell's procedural mesh uploads a few at a time during creation.
- // The live zone is swapped only when the entire map is ready to draw.
- const town=[],queue=[]
- let cursor=0
- function warmTown(deadline=Infinity){
-   if(zones.has('field'))return
-   if(!queue.length){
-     const enqueue=(make,x=0,z=0,radius=0,type='world')=>queue.push({make,x,z,radius,type})
-     landscape(enqueue);village(enqueue)
-   }
-   do{
-     const {make,x,z,radius,type}=queue[cursor++]
-     town.push({...mesh(make),x,z,radius,type})
-   }while(cursor<queue.length&&performance.now()<deadline)
-   if(cursor===queue.length){zones.set('field',town);queue.length=0}
- }
  function populate(zone){
-   if(zone==='field')warmTown()
+   if(world===zones.get(zone))return
    if(!zones.has(zone)){
      world=[]
-     if(zone==='stage')stage(add)
+     if(islands[zone]){
+       islandBatches(add,zone)
+       harbor(add,zone)
+     }else if(zone==='field'){landscape(add);village(add)}
      else if(zone==='mine')mineLandscape(add)
      else extras.extraLandscape(zone,add)
      zones.set(zone,world)
    }
+   // Bound GPU memory during repeated sailings and expeditions. The large
+   // field is retained separately once discovered.
    world=zones.get(zone)
+   zones.delete(zone);zones.set(zone,world)
+   if(zones.size>3){
+     const obsolete=Array.from(zones.keys()).find(k=>k!=='field')
+     for(const m of zones.get(obsolete))releaseMesh(gl,m)
+     zones.delete(obsolete)
+   }
  }
- const lake=mesh(b=>b.quad([-110,-.18,80],[110,-.18,80],[110,-.18,-80],[-110,-.18,-80],'#ffffff',[0,1,0]))
+ const orchard=new Map(),cutters=new Map()
+ const chicken=mesh(nestHen)
+ const precipitation=[false,true].map(snow=>mesh(b=>{
+   const r=random(201)
+   for(let i=0;i<575;i++){
+     const x=r()*28-14,y=r()*9,z=r()*28-14,w=snow?.026:.012
+     b.tri([x-w,y,z],[x+w,y,z],[x+(snow?0:.027),y+(snow?.052:.261),z-.012],snow?'#fffefa':'#aedef6',[0,1,0])
+   }
+ }))
+ const retreat=mesh(b=>{
+   b.box(0,0,0,.124,1.6,.124,'#59384a')
+   b.box(0,.83,0,1.04,.39,.19,'#c27954')
+   b.box(0,.866,0,1.08,.321,.202,'#1e5055')
+   for(const k of [-1,1]){
+     const a=[-.25,1.086,.11*k],u=[.173,1.086,.11*k],tip=[.368,1.02,.11*k]
+     b.quad(a,u,[.173,.951,.11*k],[-.25,.951,.11*k],'#ffdc8e',[0,.5,k])
+     b.tri([.12,.896,.11*k],[.12,1.149,.11*k],tip,'#ffd887',[0,.5,k])
+   }
+   b.sphere(0,1.589,0,.125,[1.4,1.3,.7],5,8)
+ })
+ const wake=mesh(()=>{})
+ const animate=(m,make)=>{
+   const b=builder();make(b)
+   m.size=b.data.length/9
+   if(!m.size)return
+   gl.bindBuffer(gl.ARRAY_BUFFER,m.buffer)
+   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(b.data),gl.STREAM_DRAW)
+ }
+ const lake=mesh(b=>b.quad([-280,-.18,280],[280,-.18,280],[280,-.18,-280],[-280,-.18,-280],'#ffffff',[0,1,0]))
  const pollen=mesh(b=>{
    const r=random(81)
    for(let i=0;i<260;i++){
@@ -210,14 +238,15 @@ export function createRenderer(canvas){
  // Poses are shared across players and reused across frames. Evict only
  // objects that aren't referenced by the current render pass.
  const actors=new Map()
- function figure(id,pose,phase,look={},far=false){
+ function figure(id,pose,phase,look={},far=false,rural=false){
    const count=far?(pose==='idle'?1:3):pose==='walk'?12:pose==='idle'?5:8
-   const idx=Math.floor(phase*count)%count,key=[id,pose,idx,look.hero,look.hair,look.skin,look.job,count].join('.')
+   const idx=Math.floor(phase*count)%count,key=[id,pose,idx,look.hero,look.hair,look.skin,look.job,count,rural].join('.')
    let m=actors.get(key)
    if(!m){
      const phi=idx*2*PI/count
      m=mesh(b=>{
-       if(typeof id==='number')actor(b,id,phi,pose,false,look.hero,look.skin,look.hair,look.job)
+       if(typeof id==='number')actor(b,id,phi,pose,false,look.hero,look.skin,look.hair,look.job,rural)
+       else if(rural)islandResident(b,id,phi)
        else if(id==='orra')actor(b,4,phi,pose,true)
        else if(['shop','craft','bounty','sage','scout','tide'].includes(id))npc(b,id==='craft'?'forge':id,phi)
        else if(id==='stag')stag(b,phi,pose==='windup')
@@ -225,7 +254,7 @@ export function createRenderer(canvas){
      })
    }else actors.delete(key)
    m.used=frameCount;actors.set(key,m)
-   if(actors.size>128){
+   if(actors.size>86){
      const [first,old]=actors.entries().next().value
      if(old.used!==frameCount){gl.deleteBuffer(old.buffer);gl.deleteVertexArray(old.vao);actors.delete(first)}
    }
@@ -235,18 +264,25 @@ export function createRenderer(canvas){
  const sunlight=target(2048,2048,true), movingLight=target(1024,1024,true)
  const lakeview=target(480,272)
  let cache, cacheKey, still=0, previous
- let lockLift=0,manualPitch=false
+ let lockLift=0,manualPitch=false,follow=null
  let warm=0,warmed='',pickRay=null
- let view=unit,cam=[0,0,0],angle=0,pitch=.24,distance=6.4,scene,last=0,frameCount=0
+ let view=unit,cam=[0,0,0],angle=0,pitch=.58,distance=10.4,scene,last=0,frameCount=0
  const visual=new Map(),critters=new Map()
  let width=0,height=0,budget=1,slow=0,quality='auto',cachedZone='',sx=0,sz=0,light
  function render(snapshot,t,look={},goal=null,lockedId=null,waypoint=null){
    const dt=min(.15,max(0,t-last));last=t
-   const splash=!snapshot,me=snapshot?.self,zone=splash?'stage':me.zone,cave=['mine','caldera','astral','heart'].includes(zone)
-   const waterZone=zone==='field'||zone==='coast'
+   const splash=!snapshot,me=snapshot?.self,zone=splash?'harbor':me.zone,cave=['mine','caldera','astral','heart'].includes(zone)
+   const island=!!islands[zone],waterZone=island||zone==='field'||zone==='coast'
+   const farm=me?.farm,weather=island&&farm?farmWeather(farm):'Sunny'
+   const climate=[island&&farm?['Spring','Summer','Autumn','Winter'].indexOf(farmSeason(farm)):0,
+     ['Sunny','Mist','Rain','Snow'].indexOf(weather),farm?.chapter>=10?1:0]
+   const keylight=island?morning:sun
+   const sailing=island?min(1,max(0,snapshot?.sailing||0)):0
+   const [bx,by,bz,bearing]=island?voyage(zone,t,sailing):[0,0,0,0]
+   const deck=model(bx,by,bz,bearing)
    populate(zone)
    const switchZone=zone!==cachedZone
-   if(switchZone){visual.clear();critters.clear();lockLift=0}
+   if(switchZone){visual.clear();critters.clear();lockLift=0;follow=null}
    if(quality==='auto'&&frameCount>3&&dt){
      if(dt>.075&&slow>=4){budget=.6;slow=0}
      slow=dt>.029?min(20,slow+2):max(-160,slow-(dt<.019?1:0))
@@ -254,43 +290,53 @@ export function createRenderer(canvas){
      if(slow<=-160){budget=min(1,budget+.07);slow=0}
    }
    const high=quality==='ultra',low=quality==='eco'||budget<.78
-   const limit=high?3750000:quality==='eco'?394000:1650000
-   const factor=min(high?2:1.25,globalThis.devicePixelRatio||1,Math.sqrt(limit/(canvas.clientWidth*canvas.clientHeight)))*(splash?1:budget)
+   const limit=high?3750000:quality==='eco'?530000:1900000
+   const factor=min(high?2:1.25,globalThis.devicePixelRatio||1,Math.sqrt(limit/(canvas.clientWidth*canvas.clientHeight)))*(splash?max(.82,budget):budget)
    width=max(2,Math.round(canvas.clientWidth*factor));height=max(2,Math.round(canvas.clientHeight*factor))
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
-   const finish=high||(!low&&budget>.91)
+   const finish=high||(splash&&quality!=='eco')||(!low&&budget>.91)
    if(scene&&(!finish||scene.w!==width||scene.h!==height)){scene.release();scene=null}
    if(finish&&!scene)scene=target(width,height,false,true)
-   const hero=me||{x:0,y:0},aspect=width/height
-   const ground=(x,y)=>splash?0:heightAt(x,y,zone)
+   const hero=me||{x:0,y:27.92},aspect=width/height
+   const ground=(x,y)=>island?0:heightAt(x,y,zone)
    const hh=ground(hero.x,hero.y)
-   let aim,fov=splash?.82:.98
+   let aim,fov=splash?.785:island?.855:.94
    if(splash){
-     const compact=canvas.clientWidth<=760
-     cam=[0,1.85,compact?9.3:Math.max(5.4,5.33/aspect)]
-     aim=[0,1.23,0]
+     // Track across the jetty at daybreak. The projection leaves room
+     // for character selection without moving the horizon behind the UI.
+     const compact=canvas.clientWidth<=760,az=-.269+.055*sin(.19*t)
+     const r=compact?8.12:max(4.85,4.88/aspect)
+     cam=[hero.x+sin(az)*r,1.33+.045*cos(.32*t),hero.y+cos(az)*r]
+     aim=[hero.x,1.087,hero.y]
+   }else if(sailing){
+     const az=.79+.66*sailing+bearing*.5,r=max(11.2,8.74/aspect)
+     cam=[bx+r*sin(az),3.55+1.68*sin(PI*sailing),bz+r*cos(az)]
+     aim=[bx+.52*sin(bearing),1.54,bz+.52*cos(bearing)]
+     follow=null
    }else{
-     // Lift the view gently to show telegraphs when a target is chosen.
-     // Once the player sets pitch by hand, preserve it until camera reset.
+     if(!follow||hypot(hero.x-follow.x,hero.y-follow.y)>3)follow={x:hero.x,y:hero.y}
+     const alpha=1-Math.exp(-dt*14)
+     follow.x+=alpha*(hero.x-follow.x);follow.y+=alpha*(hero.y-follow.y)
+     if(hypot(hero.x-follow.x,hero.y-follow.y)<.002){follow.x=hero.x;follow.y=hero.y}
      const raised=!manualPitch&&lockedId!=null&&distance>4
      const lift=raised ? 1 : 0
      lockLift=lift+(lockLift-lift)*Math.exp(-dt*9)
      if(Math.abs(lift-lockLift)<.001)lockLift=lift
-     const elevation=pitch+(manualPitch?0:.19*lockLift),range=distance+.96*lockLift
-     const focusHeight=hh+1.43+.715*lockLift,h=range*cos(elevation)
-     cam=[hero.x+sin(angle)*h,focusHeight-.01+range*sin(elevation),hero.y+cos(angle)*h]
+     const elevation=pitch+(manualPitch?0:.115*lockLift),range=distance+.96*lockLift
+     const focusHeight=hh+1.14+.69*lockLift,h=range*cos(elevation)
+     cam=[follow.x+sin(angle)*h,focusHeight+range*sin(elevation),follow.y+cos(angle)*h]
      cam[1]=max(cam[1],ground(cam[0],cam[2])+.65)
-     aim=[hero.x,focusHeight,hero.y]
+     aim=[follow.x,focusHeight,follow.y]
    }
    const forward=normalize(sub(aim,cam)),right=normalize(cross(forward,[0,1,0])),up=cross(right,forward)
    const half=Math.tan(fov/2)
    const proj=matPerspective(fov,aspect,.09,195)
    if(splash){
-     if(canvas.clientWidth<=760)proj[9]=-.44
-     else {proj[8]=.4;proj[9]=-.04}
+     if(canvas.clientWidth<=760)proj[9]=-.475
+     else {proj[8]=max(.331,min(.503,465/canvas.clientWidth));proj[9]=.143}
    }
    view=mul(proj,matLook(cam,aim))
-   pickRay=splash?null:{forward,right,up,half,aspect,zone,keys:me.keys}
+   pickRay=splash||sailing?null:{forward,right,up,half,aspect,zone,keys:me.keys}
    function visible(x,y,r,reach){
      const dx=x-cam[0],dz=y-cam[2],along=dx*forward[0]+dz*forward[2]
      return dx*dx+dz*dz<(reach+r)**2 && along> -r-3 &&
@@ -321,15 +367,48 @@ export function createRenderer(canvas){
      q.step+=hypot(dx*k,dz*k)*.44
      const phase=p.state==='walk'?q.step%1:p.state==='attack'?min(.99,(t-q.cast)*3):p.state==='wave'?t*1.65%1:t*.3%1
      const jump=p.jumpAt?sin(PI*min(1,max(0,(now-p.jumpAt)/700)))*1.21:0
-     const a=model(q.x,ground(q.x,q.y)+.035+jump,q.y,q.angle,1.075)
-     poses.push({q,p,shadow:.87-jump*.14,lock:lockedId===p.id&&p.pvp&&!local ? .91 : 0,m:figure(p.palette,p.state,phase,p,!local&&(low||hypot(p.x-hero.x,p.y-hero.y)>10||snapshot.players.length>5)),a})
+     const aboard=local&&sailing
+     const a=aboard?mul(deck,model(0,.327,1.55,.38,.82)):model(q.x,ground(q.x,q.y)+.057+jump,q.y,q.angle,.836)
+     poses.push({q,p,shadow:aboard?0:.66-jump*.14,lock:lockedId===p.id&&p.pvp&&!local ? .91 : 0,
+       m:figure(p.palette,p.state,phase,p,!local&&(low||hypot(p.x-hero.x,p.y-hero.y)>10||snapshot.players.length>5),island),a})
    }
    for(const id of visual.keys())if(!seen.has(id))visual.delete(id)
-   if(splash)poses.push({shadow:1.02,m:figure(look.palette||0,'idle',t*.31%1,look),a:model(0,.04,0,(look.yaw||0)+.12*sin(t*.58),1.09)})
+   if(splash)poses.push({shadow:.92,m:figure(look.palette||0,'idle',t*.31%1,look,false,true),
+     a:model(hero.x,.033,hero.y,(look.yaw||0)-.24+.09*sin(t*.58),.91)})
+   const fixed=[],moving=[]
+   if(island){
+     if(!cutters.has(zone))cutters.set(zone,mesh(b=>tideCutter(b,zone)))
+     moving.push({m:cutters.get(zone),a:deck})
+     animate(wake,b=>islandDetails(b,zone,t,sailing))
+     if(wake.size)moving.push({m:wake,a:unit})
+     if(!splash&&!sailing)for(const {id,x,y,zone:place} of villagers){
+       if(place!==zone||!visible(x,y,1.64,27))continue
+       const yaw=hypot(hero.x-x,hero.y-y)<5?atan2(hero.x-x,hero.y-y):.105*sin(x+t*.45)
+       poses.push({shadow:.63,m:figure(id,'idle',((t*.287+x)%1+1)%1,{},low||hypot(x-hero.x,y-hero.y)>10,true),a:model(x,.052,y,yaw,id==='pipkin'?.712:.803)})
+     }
+     if(zone==='harbor'&&farm&&!sailing){
+       for(const [i,{x,y}] of beds.entries()){
+         const state=farm.plots?.[i]
+         if(!state||!visible(x,y,1.5,35))continue
+         const signature=[state.tilled,state.water,state.crop,state.age].join('/')
+         let tile=orchard.get(i)
+         if(tile?.signature!==signature){
+           if(tile)releaseMesh(gl,tile.m)
+           tile={signature,m:mesh(b=>gardenBed(b,state,farmCrops[state.crop])),a:translate(x,0,y)}
+           orchard.set(i,tile)
+         }
+         fixed.push(tile)
+       }
+       if(farm.bag?.hen)poses.push({m:chicken,a:model(-16.7+sin(t*.64),.036+.043*Math.abs(sin(t*5)),-2+1.52*cos(t*.64),atan2(.64*cos(.64*t),-.973*sin(.64*t))),shadow:.31})
+     }
+   }else if(zone==='field'){
+     const {x,y}=trailheads.find(h=>h.id==='retreat')
+     fixed.push({m:retreat,a:model(x,ground(x,y),y,-.61)})
+   }
    if(!splash)for(const {id,x,y,zone:place} of points){
      if(zone!==place||!['orra','bounty','shop','craft','tide','scout','sage'].includes(id)||!visible(x,y,1.6,29))continue
      const yaw=id==='orra'?.33:x>0?-1.15:1.21
-     poses.push({shadow:.8,m:figure(id,'idle',t*.32%1),a:model(x,ground(x,y)+.03,y,yaw,1.055)})
+     poses.push({shadow:.8,m:figure(id,'idle',t*.32%1),a:model(x,ground(x,y)+.03,y,yaw,.867)})
    }
    for(const e of enemies){
      if(!e.alive||!visible(e.x,e.y,e.boss?5:2,e.boss?51:28))continue
@@ -348,23 +427,29 @@ export function createRenderer(canvas){
      sx=hero.x;sz=hero.y;cachedZone=zone
      light=mul(sunCam,translate(-sx,-hh,-sz))
      bind(sunlight);gl.useProgram(depth.p);mat(depth.vp,light)
-     for(const m of world)if(!['far','grass','pads'].includes(m.type)&&hypot(m.x-sx,m.z-sz)<55+m.radius)draw(m)
+     for(const m of world)if(!['far','grass','pads','windmill'].includes(m.type)&&hypot(m.x-sx,m.z-sz)<55+m.radius)draw(m)
    }
-   if(!low&&!splash){
+   for(const m of world)if(m.type==='windmill'&&!blocked({type:'roof',radius:3,x:m.x,z:m.z-2.687})&&visible(m.x,m.z,m.radius,67)){
+     const a=translate(m.x,m.height,m.z),r=-t*.43
+     a[0]=cos(r);a[1]=sin(r);a[4]=-a[1];a[5]=a[0]
+     moving.push({m,a})
+   }
+   if(!low||(splash&&quality!=='eco')){
      bind(movingLight);gl.useProgram(depth.p)
-     for(const {m,a} of poses){mat(depth.vp,mul(light,a));draw(m)}
+     for(const {m,a} of [...poses,...fixed,...moving]){mat(depth.vp,mul(light,a));draw(m)}
    }
    function blocked(m){
-     if(!m.radius||splash||!['world','roof'].includes(m.type))return false
+     if(!m.radius||splash||sailing||!['world','roof'].includes(m.type))return false
      const dx=cam[0]-hero.x,dz=cam[2]-hero.y
      const f=((m.x-hero.x)*dx+(m.z-hero.y)*dz)/(dx*dx+dz*dz)
      return f>0&&f<1.35&&hypot(hero.x+min(1,f)*dx-m.x,hero.y+min(1,f)*dz-m.z)<m.radius+.38
    }
-   const reflectWater=waterZone&&high&&hero.x<5
+   const reflectWater=waterZone&&(high||((splash||sailing)&&quality!=='eco'))&&
+     (island?(sailing||hero.y>=5||Math.abs(hero.x)>islands[zone].bounds[2]-17||hero.y<islands[zone].bounds[1]+17):hero.x<5)
    const [[sourceA,hueA],[sourceB,hueB]]=fx.lightSources(zone,hero.x,hero.y,ground,now,me)
    // When standing still on a tight GPU budget, reuse both the colors and
    // depth of the terrain. Creatures, effects, water and the HUD still animate.
-   const key=low&&!splash?[zone,width,height,hero.x.toFixed(3),hero.y.toFixed(3),angle,pitch,lockLift,distance,snapshot.bell,sourceA,sourceB].join('/'):''
+   const key=low&&!splash&&!sailing?[zone,width,height,follow.x.toFixed(3),follow.y.toFixed(3),angle,pitch,lockLift,distance,snapshot.bell,sourceA,sourceB,climate].join('/'):''
    still=key&&key===previous?still+1:0;previous=key
    const stationary=still>=2
    if(cache&&(!low||cache.w!==width||cache.h!==height)){cache.release();cache=null;cacheKey=''}
@@ -373,8 +458,8 @@ export function createRenderer(canvas){
    if(!stationary)cacheKey=''
    let visibleWorld
    if(!stationary||baking){
-     visibleWorld=world.filter(m=>m.type==='far'||(!blocked(m)&&visible(m.x,m.z,m.radius||6,
-       m.type==='grass'?(low?11:high?32:16):(low?34:high?77:splash?62:43))))
+     visibleWorld=world.filter(m=>m.type==='far'||(m.type!=='windmill'&&!blocked(m)&&visible(m.x,m.z,m.radius||6,
+       m.type==='grass'?(low?18:high?37:24):(splash?74:low?39:high?77:50))))
      const depthKey=m=>m.type==='far'?1e6:(m.x-cam[0])**2+(m.z-cam[2])**2
      visibleWorld.sort((a,b)=>depthKey(a)-depthKey(b))
    }
@@ -384,16 +469,17 @@ export function createRenderer(canvas){
      function backdrop(){
      gl.useProgram(air.p)
      const flip=v=>reflect?[v[0],-v[1],v[2]]:v
-     val(air.look,flip(forward));val(air.right,flip(scale(right,half*aspect)));val(air.up,flip(scale(up,half)))
-     gl.uniform1f(air.stage,+splash);gl.uniform1f(air.cave,+cave);gl.uniform1f(air.time,t);val(air.sun,sun);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3)
+     const center=forward.map((v,i)=>v+proj[8]*right[i]*half*aspect+proj[9]*up[i]*half)
+     val(air.look,flip(center));val(air.right,flip(scale(right,half*aspect)));val(air.up,flip(scale(up,half)))
+     val(air.climate,climate);gl.uniform1f(air.island,+island);gl.uniform1f(air.cave,+cave);gl.uniform1f(air.time,t);val(air.sun,keylight);gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3)
      }
      gl.enable(gl.DEPTH_TEST);gl.useProgram(lit.p)
      mat(lit.vp,reflect?mul(view,mirror):view);mat(lit.light,light)
-     val(lit.eye,reflect?[cam[0],-cam[1]-.36,cam[2]]:cam);val(lit.sun,sun);val(lit.focus,splash||reflect?[0,-100,0]:[hero.x,hh+1.38,hero.y]);gl.uniform1f(lit.time,t)
-     gl.uniform1f(lit.stage,+splash)
+     val(lit.eye,reflect?[cam[0],-cam[1]-.36,cam[2]]:cam);val(lit.sun,keylight);val(lit.focus,splash||reflect||sailing?[0,-100,0]:[hero.x,hh+1.01,hero.y]);gl.uniform1f(lit.time,t)
+     val(lit.climate,climate);gl.uniform1f(lit.island,+island)
      val(lit.sourceA,sourceA);val(lit.sourceB,sourceB);val(lit.hueA,hueA);val(lit.hueB,hueB)
      val(lit.ambientTint,C(ZONES[zone]?.color||'#796fff'))
-     gl.uniform1f(lit.lit,snapshot?.bell?1:0);gl.uniform1f(lit.detail,low?0:high?1:.5);gl.uniform1f(lit.cave,+cave)
+     gl.uniform1f(lit.lit,snapshot?.bell?1:0);gl.uniform1f(lit.detail,low&&(!splash||quality==='eco')?0:high?1:.5);gl.uniform1f(lit.cave,+cave)
      texture(1,sunlight.tex);gl.uniform1i(lit.shade,1)
      texture(2,movingLight.tex);gl.uniform1i(lit.movingShade,2)
      function show(mesh,m=unit,material=0){mat(lit.model,m);gl.uniform1i(lit.mat,material);draw(mesh)}
@@ -408,6 +494,8 @@ export function createRenderer(canvas){
        gl.uniform1i(reuse.picture,0);gl.uniform1i(reuse.distanceMap,3);gl.drawArrays(gl.TRIANGLES,0,3)
        gl.useProgram(lit.p)
      }
+     for(const {m,a} of fixed)show(m,a,2)
+     for(const {m,a} of moving)show(m,a,2)
      if(waterZone){
        show(flock,translate((t*.93%47)-33,11+sin(t*.4),-17),4)
        if(snapshot?.bell&&zone==='field')show(aura,translate(-5,14.6,-6))
@@ -418,7 +506,7 @@ export function createRenderer(canvas){
      gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
      for(const {a,shadow,lock} of poses){
        const x=a[12],z=a[14],height=ground(x,z)
-       if(!lock&&hypot(x-hero.x,z-hero.y)>24)continue
+       if(!shadow||!lock&&hypot(x-hero.x,z-hero.y)>24)continue
        const slopeX=ground(x+.5,z)-ground(x-.5,z),slopeZ=ground(x,z+.5)-ground(x,z-.5)
        const plane=(s,yaw,offset)=>{
          const m=model(x,height+offset,z,yaw,s)
@@ -426,7 +514,7 @@ export function createRenderer(canvas){
          m[9]=m[8]*slopeX+m[10]*slopeZ
          return m
        }
-       show(contact,plane(shadow,0,.029),16)
+       show(contact,plane(shadow,0,island?.087:.029),16)
        if(lock)show(lockHalo,plane(lock*(1+.032*sin(t*4)),t*.32,.083),7)
      }
      gl.disable(gl.BLEND);gl.depthMask(true)
@@ -438,7 +526,10 @@ export function createRenderer(canvas){
        show(destination,mark,7)
        show(beacon,model(x,h+.4+.065*sin(t*5.5),y,t*2.65),7)
      }
-     show(pollen,translate(Math.round(hero.x/16)*16,hh,Math.round(hero.y/16)*16),6)
+     if(weather==='Rain'||weather==='Snow'){
+       const snow=weather==='Snow'
+       show(precipitation[+snow],translate(Math.round(hero.x/10)*10,hh,Math.round(hero.y/10)*10),snow?18:17)
+     }else show(pollen,translate(Math.round(hero.x/16)*16,hh,Math.round(hero.y/16)*16),6)
      for(const e of enemies)if(e.alive&&e.windupAt){
        const k=min(1,max(.04,1-(e.windupAt-now)/1500)),h=ground(e.x,e.y)
        show(halo,model(e.x,h+.14,e.y,0,e.range/4.41),7)
@@ -446,13 +537,13 @@ export function createRenderer(canvas){
      }
      for(const {q,m,a,p} of poses){
        show(m,a,p?.id===me?.id||splash?5:8)
-       if(!q)continue
+       if(!q||sailing)continue
        if(p.companion){
-         const orb=model(q.x+.93*cos(t*1.6),a[13]+1.61+.19*sin(t*3.2),q.y+.91*sin(t*1.6),-t*1.6)
+         const orb=model(q.x+.93*cos(t*1.6),a[13]+1.34+.19*sin(t*3.2),q.y+.91*sin(t*1.6),-t*1.6)
          orb[0]*=.73+.26*sin(t*23);orb[2]*=.73+.26*sin(t*23)
          show(mothWings[p.companion-1],orb,5)
        }
-       if(p.gear)show(glitter,model(q.x-.34*sin(q.angle),a[13]+1.18,q.y-.34*cos(q.angle),t,.84+p.gear*.23),7)
+       if(p.gear&&!island)show(glitter,model(q.x-.34*sin(q.angle),a[13]+1.18,q.y-.34*cos(q.angle),t,.84+p.gear*.23),7)
        if(q.state==='attack'&&q.target&&!(p.castFx?.slot>=0&&now-p.castFx.at<350)){
          for(let i=0;i<5;i++){
            const f=min(1,max(0,(t-q.cast)*3.55-i*.051))
@@ -479,7 +570,7 @@ export function createRenderer(canvas){
      }
      if(waterZone){
        gl.useProgram(water.p);mat(water.vp,view);mat(water.model,unit)
-       gl.uniform1i(water.mat,0);val(water.sun,sun);val(water.eye,cam)
+       gl.uniform1i(water.mat,0);val(water.sun,keylight);val(water.eye,cam);gl.uniform1f(water.island,+island);val(water.climate,climate)
        gl.uniform1f(water.time,t);gl.uniform2f(water.size,width,height);gl.uniform1f(water.reflectMix,+reflectWater)
        texture(0,lakeview.tex);gl.uniform1i(water.reflection,0);draw(lake)
      }
@@ -489,26 +580,25 @@ export function createRenderer(canvas){
        if(mode){gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,mode===1?gl.ONE_MINUS_SRC_ALPHA:gl.ONE)}
        else {gl.disable(gl.BLEND);gl.depthMask(true)}
      }
-     fx.render({show,blend,look,tint:c=>val(lit.tintFx,c),ground,t,now,me,players:snapshot?.players||[],zone,low,visible,cam,goal,right,up})
+     if(!splash&&!sailing)fx.render({show,blend,tint:c=>val(lit.tintFx,c),ground,t,now,me,players:snapshot?.players||[],zone,low,visible,cam,goal,right,up})
    }
-   if(reflectWater&&(switchZone||frameCount%(splash?7:3)===0))pass(true)
+   if(reflectWater&&(switchZone||sailing||frameCount%(splash?7:3)===0))pass(true)
    pass(false);frameCount++
-   if(splash&&frameCount>1)warmTown(performance.now()+3)
    // Upload a single pose per idle frame. The preview can prime the same
    // appearance before entering the world, without delaying the first frame.
-   const skin=me||look,signature=[skin.palette,skin.job,skin.skin,skin.hair,skin.hero].join('.')
+   const skin=me||look,signature=[skin.palette,skin.job,skin.skin,skin.hair,skin.hero,island].join('.')
    if(warmed!==signature){warm=0;warmed=signature}
-   if((splash||me.state==='idle')&&warm<25&&frameCount%2===0){
+   if((splash||me.state==='idle')&&warm<(island?17:25)&&frameCount%2===0){
      const pose=warm<5?'idle':warm<17?'walk':'attack'
      const phase=warm<5?warm/5:warm<17?(warm-5)/12:(warm-17)/8
-     figure(skin.palette||0,pose,phase+.001,skin)
+     figure(skin.palette||0,pose,phase+.001,skin,false,island)
      warm++
    }
    if(scene){
      bind(null);gl.disable(gl.DEPTH_TEST)
      gl.useProgram(post.p);gl.bindVertexArray(null);texture(0,scene.tex)
      texture(3,scene.zbuf)
-     gl.uniform1i(post.distanceMap,3);gl.uniform1f(post.ambient,high?1:0)
+     gl.uniform1i(post.distanceMap,3);gl.uniform1f(post.ambient,high||splash?1:0);gl.uniform1f(post.island,+island);gl.uniform1f(post.portrait,splash?hypot(...sub(cam,aim)):0)
      gl.uniform1i(post.picture,0);gl.drawArrays(gl.TRIANGLES,0,3)
    }
  }
@@ -547,10 +637,10 @@ export function createRenderer(canvas){
    orbit(dx,dy){
      angle-=dx*.006
      if(dy){
-       pitch=min(1.23,max(.07,pitch+(manualPitch?0:.19*lockLift)+dy*.005))
+       pitch=min(1.23,max(.07,pitch+(manualPitch?0:.115*lockLift)+dy*.005))
        manualPitch=true
      }
    },
-   zoom(by){distance=min(13,max(3.15,distance+by))},
-   reset(){angle=0;pitch=.24;distance=6.4;manualPitch=false;lockLift=0}}
+   zoom(by){distance=min(17,max(3.15,distance+by))},
+   reset(){angle=0;pitch=.58;distance=10.4;manualPitch=false;lockLift=0;follow=null}}
 }

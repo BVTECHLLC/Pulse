@@ -1,6 +1,7 @@
 // Shared coordinates in metres. North is negative y (rendered as Z).
 // The server checks movement here. This module has no DOM or network dependencies.
 import {ZONES,sanctuary,spawns,NODES,CAMPS} from './luminaConfig.js'
+import {islands,islandWalk} from './archipelago.js'
 const {min,max,abs,sin,cos,hypot,PI}=Math
 const clamp=t=>max(0,min(1,t))
 function ease(a,b,x){
@@ -139,6 +140,7 @@ export function walkable(x,y,zone='field'){
   if(!Number.isFinite(x)||!Number.isFinite(y))return false
   const rect=ZONES[zone]?.bounds
   if(!rect||x<rect[0]||x>rect[2]||y<rect[1]||y>rect[3])return false
+  if(Object.hasOwn(islands,zone))return islandWalk(x,y,zone)
   if(zone==='arena')return true
   if(zone==='coast')return !intersects(coastBins.get(cell(x,y))||[],x,y)
   if(zone!=='field')return !intersects(minePosts,x,y)

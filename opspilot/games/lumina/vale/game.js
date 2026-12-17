@@ -1,6 +1,10 @@
+import {islands,buildings,ports} from './archipelago.js'
+import {farmGoal,farmSeason,farmWeather} from './hearth.js'
+import {createAlmanac} from './almanac.js'
+import {cycleTarget,autoTarget,nearbyFoes,targetOrder,readAutoStrike,saveAutoStrike} from './targeting.js'
 import {CLASSES} from './classes.js'
 import {creator,dress,combatUI} from './interface.js'
-import {route} from './navigation.js'
+import {route,motionChange} from './navigation.js'
 import {GATES,GUARDIANS,HEROES,NODES,POWERS,ZONES,arenaSafe,nextGate,passGate,questGoal} from './luminaConfig.js'
 import {walkable,heightAt,huts,groves} from './atlas.js'
 import {points,nearest} from './points.js'
@@ -14,6 +18,7 @@ const show=(id,on)=>el(id).hidden=!on
 const text=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s}
 const screen=el('view')
 /* @network */
+import {createPortico,refreshPortico} from './portico.js'
 const base=new URL('./',location.href)
 const wsURL=new URL('ws',base)
 if(!offline)wsURL.protocol=location.protocol==='https:'?'wss:':'ws:'
@@ -47,6 +52,7 @@ function choices(id,values){
  })
  group.children[id==='heroes'?avatar.hero:avatar[id]].click()
 }
+el('styleTab').click()
 choices('heroes',HEROES)
 choices('skin',['#ffd6b1','#e79d76','#ad6549','#6f3c32'])
 choices('hair',['#ffc754','#492b41','#dfeaff','#da4169','#2dc1ae'])
@@ -102,23 +108,35 @@ function auth(signup){
  el('age').required=signup
  el('password').autocomplete=signup?'new-password':'current-password'
  el('password').value=''
- text('enter',signup?'Enter Dawnwell':'Sign in')
+ text('enter',signup?'Enter Honeybell':'Sign in')
  text('swap',signup?'I already have a character':'Create a new character')
  text('message','');el('username').focus()
 }
-async function enterPortal(){
+const openPortico=createPortico(page,()=>enterPortal(true))
+function accessError(error,rechecked=false){
+ locking(false)
+ if(!portal||!error.portalChallenge){text('message',error.message);return}
+ if(rechecked){
+   text('message','Lumina could not confirm your BVTech session. Check that cookies are allowed and try again.')
+   return
+ }
+ openPortico()
+}
+async function enterPortal(rechecked=false){
  if(joining)return
  locking(true)
  try{
    const result=await api('portal',{})
    if(result.needsCharacter){locking(false);auth(true);return}
    chooseSaved(result.player)
- }catch(e){locking(false);text('message',e.message)}
+ }catch(e){accessError(e,rechecked)}
 }
 function usePortal(){
  portal=true
- el('begin').querySelector('span').textContent='Continue with BVTech'
+ el('begin').querySelector('span').textContent='Sign in to Lumina'
  for(const id of ['swap','signin'])show(id,false)
+ text('signout','Sign out of Lumina')
+ el('username').autocomplete='off'
  el('password').required=false
  el('password').disabled=true
  el('password').closest('label').hidden=true
@@ -145,11 +163,15 @@ el('full').onclick=async()=>{try{if(document.fullscreenElement)await document.ex
 /* @network */
 async function api(route,data){
  const res=await fetch(new URL('api/'+route,base),{
-   cache:'no-store',credentials:'same-origin',
+   cache:'no-store',credentials:'same-origin',mode:'same-origin',redirect:'error',
    ...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
  })
  const result=await res.json()
- if(!res.ok)throw Error(result.error||'The realm did not respond.')
+ if(!res.ok){
+   const error=Error(result.error||'The realm did not respond.')
+   error.portalChallenge=route==='portal'&&res.status===401&&result.portal===true
+   throw error
+ }
  return result
 }
 function locking(on){
@@ -169,12 +191,12 @@ el('gate').onsubmit=async ev=>{
    el('password').value=''
    if(register)join()
    else chooseSaved(result.player)
- }catch(e){locking(false);text('message',e.message)}
+ }catch(e){accessError(e)}
 }
 function leave(msg=''){
  epoch++;locking(false)
  const previous=socket;socket=null;previous?.close()
- world=null;focus=null;pin=null;retry=0;page('landing')
+ started=false;farmMark='';world=null;focus=null;pin=null;farmPin=null;retry=0;almanac.close();cancelVoyage();page('landing')
  for(const [k,v] of Object.entries({heroes:0,skin:1,hair:0,palette:1}))el(k).children[v].click()
  selectClass(0)
  resetKeys();text('message',msg);show('connection',false)
@@ -188,7 +210,7 @@ async function logout(){
    return
  }
 /* @network */
- try{await api('logout',{});leave('Signed out.')}
+ try{await api('logout',{});leave(portal?'Signed out of Lumina. Your BVTech account may still be signed in.':'Signed out.')}
  catch{journal.close();notice('Sign-out failed. Reconnect and try again.')}
 /* @end */
 
@@ -199,7 +221,7 @@ function join(){
  locking(true)
  socket?.close();retry=0;connect(serial)
 }
-function connect(serial){
+function connect(serial,refreshed=false){
  if(serial!==epoch)return
  const ws=socket=new WebSocket(wsURL)
  let welcomed=false
@@ -207,8 +229,10 @@ function connect(serial){
  ws.onmessage=event=>{
    if(ws!==socket)return
    const msg=JSON.parse(event.data)
+   if(msg.type==='replaced')return leave('Your character entered on another screen.')
    if(msg.type==='welcome'){
-     welcomed=true;clearTimeout(timeout)
+     if(world&&msg.player?.id!==world.self.id)return leave('Your signed-in traveler changed. Sign in again.')
+     refreshed=false;welcomed=true;clearTimeout(timeout)
      show('connection',false);retry=0;received=performance.now()
      text('message','')
      if(!world){renderer.reset();cue('start')}
@@ -229,17 +253,25 @@ function connect(serial){
    if(e.code===1008)return leave('Input limit reached. Sign in to continue.')
    if(!welcomed||retry>1){
      try{
-       const who=await api('me')
+       let who=await api('me')
        if(serial!==epoch)return
+       if(!who.player&&who.portal===true&&portal&&world&&!refreshed){
+         refreshed=true
+         const renewed=await refreshPortico()
+         if(serial!==epoch)return
+         if(renewed)who=await api('me')
+         if(serial!==epoch)return
+       }
        if(!who.player)return leave('Sign in to continue.')
+       if(world&&who.player.id!==world.self.id)return leave('Your signed-in traveler changed. Sign in again.')
      }catch{}
    }
    if(serial!==epoch)return
    retry++
    if(!world&&retry>3)return leave('The realm is busy or offline. Sign in again shortly.')
-   if(!world)text('message','Waiting for Dawnwell…')
+   if(!world)text('message','Waiting for the island ferry…')
    else show('connection',true)
-   setTimeout(()=>connect(serial),Math.min(8000,450*2**Math.min(retry,5))+Math.random()*200)
+   setTimeout(()=>connect(serial,refreshed),Math.min(8000,450*2**Math.min(retry,5))+Math.random()*200)
  }
 }
 
@@ -247,21 +279,83 @@ function connect(serial){
 /* @end */
 let queued=null,actionTime=-Infinity,lockedId=null,journey=null,mouseRun=false,holdStrike=false
 let nextStop=0,lastMouse=0
-function enemiesInRange(radius=28){
- const p=world.self
- return (p.zone==='arena'?p.pvp&&!p.safe?world.players.filter(q=>q.id!==p.id&&q.pvp&&!arenaSafe(q.x,q.y)):[]:world.enemies.filter(e=>e.alive))
-   .filter(q=>near(q.x,q.y)<radius).sort((a,b)=>near(a.x,a.y)-near(b.x,b.y))
-}
+let cycleIds=[]
+function enemiesInRange(){return nearbyFoes(world)}
 function tabSelect(reverse){
- const list=enemiesInRange(21),i=list.findIndex(q=>q.id===lockedId)
- lockedId=list.length?list[i<0?0:(i+(reverse?-1:1)+list.length)%list.length].id:null
+ const list=targetOrder(enemiesInRange(),cycleIds,lockedId)
+ lockedId=cycleTarget(list,lockedId,reverse)
  if(!list.length)notice('No enemies nearby.')
  updateHUD()
 }
 let focus=null, pin=null, localRealm, seq=0, aim={dx:0,dy:0,sprint:false}, lastFrame=0, sentAt=0, lastDir='', qualityIndex=0
-const journal=createJournal({send,closeKeys:resetKeys,offline,waypoint:p=>{pin=p;updateHUD()},logout})
+const journal=createJournal({send,closeKeys:resetKeys,offline,islandMap:()=>openPanel('map'),waypoint:p=>{pin=p;updateHUD()},logout})
+const farming=()=>!!world&&Object.hasOwn(islands,world.self.zone)
+let farmPin=null, voyage=null, autoStrike=readAutoStrike(), started=false, farmMark=''
+function autoLabel(){
+ el('autoStrike').setAttribute('aria-pressed',String(autoStrike))
+ text('autoStrike','Auto-attack '+(autoStrike?'on':'off')+' · T')
+}
+function toggleAuto(){
+ autoStrike=!autoStrike;autoLabel()
+ saveAutoStrike(autoStrike)
+ notice(autoStrike?'Auto-attack on · Monsters in reach':'Auto-attack off · Hold F to attack')
+}
+autoLabel()
+el('autoStrike').onclick=toggleAuto
+el('cycleFoe').onclick=()=>tabSelect(false)
+el('recall').onclick=()=>{resetKeys();send({type:'farm',action:'home'})}
+
+function cancelVoyage(){
+ clearTimeout(voyage?.timer);voyage=null;show('crossing',false)
+ document.body.classList.remove('sailing')
+}
+function farmSend(id,action,item=''){
+ if(!world||voyage)return
+ const msg={type:'farm',action,point:id,item}
+ if(action==='sail'&&Object.hasOwn(islands,item)&&farming()&&world.self.zone!==item){
+   resetKeys();almanac.close();cue('start')
+   text('sailTo',islands[item].name);show('crossing',true)
+   document.body.classList.add('sailing')
+   const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?100:3050
+   voyage={start:performance.now(),duration,timer:setTimeout(()=>{
+     cancelVoyage();send(msg)
+   },duration)}
+ }else{
+   if(action==='expedition'||action==='retreat')almanac.close()
+   send(msg)
+ }
+}
+function onward(id){
+ const spot=point(id),zone=world.self.zone
+ return spot?.zone===zone?spot:ports.find(port=>port.zone===zone)
+}
+function go(id){
+ if(!farming())return
+ almanac.close()
+ farmPin=id;updateHUD()
+ approach(onward(id))
+}
+const almanac=createAlmanac({
+ offline,logout,legacy:name=>journal.open(name),send:farmSend,toast:notice,go,
+ track:id=>{farmPin=id;updateHUD()}
+})
+el('walkTo').onclick=()=>{if(farming()&&target)approach(target)}
+el('dockWalk').onclick=()=>go('dock_'+world.self.zone)
+el('wildWalk').onclick=()=>go('expedition')
+function visit(q){
+ resetKeys();cue('open')
+ if(q.kind==='retreat'&&!world.self.farm){farmSend(q.id,'home');return}
+ if(q.id===farmPin){farmPin=null;updateHUD()}
+ almanac.open(q)
+}
 function accept(msg){
  const p=msg.self
+ if(!started){
+   started=true
+   // Keep the first expedition position for returning accounts.
+   // Solo returns its transport after the first synchronous snapshot.
+   if(!p.farm&&!p.pvp)queueMicrotask(()=>{if(world?.self.id===p.id)send({type:'farm',action:'home'})})
+ }
  if(p.castFx?.slot>=0&&world?.self.castFx?.at!==p.castFx.at&&msg.serverTime-p.castFx.at<450)cue('class',p.job,p.castFx.slot)
  if(world&&p.charge===100&&p.ultimateAt<=msg.serverTime&&(world.self.charge<100||world.self.ultimateAt>world.serverTime))cue('ready',p.job)
  if(world&&world.self.job!==p.job)cue('choose',p.job)
@@ -270,9 +364,13 @@ function accept(msg){
    cue('bell')
    notice('A lantern moth has joined you!','quest')
  }
- const warp=!world||world.self.zone!==p.zone||!focus||Math.hypot(p.x-focus.x,p.y-focus.y)>3.2
- if(warp){
+ const change=motionChange(world?.self,p,focus)
+ if(change==='warp'){
    if(world&&pin&&pin.zone!==p.zone&&pin.to===p.zone)pin=null
+   if(world&&world.self.zone!==p.zone){
+     almanac.close();journal.close();cancelVoyage()
+     if(!islands[p.zone]||!islands[world.self.zone])farmPin=null
+   }
    lockedId=null;journey=null
    focus={x:p.x,y:p.y,ex:0,ey:0}
    // Keep the camera and held movement on a server-approved dash.
@@ -280,6 +378,8 @@ function accept(msg){
      renderer.reset()
      if(world)resetKeys()
    }
+ }else if(change==='catchup'){
+   focus={x:p.x,y:p.y,ex:0,ey:0}
  }else{
    // Reconcile the local presentation to acknowledged authoritative movement.
    // A short lead compensates for the snapshot interval, never sent to the server.
@@ -290,12 +390,19 @@ function accept(msg){
  received=performance.now();world=msg
  if(status!=='playing'){if(!offline)locking(false);page('playing')}
  if(p.state==='walk')cue('step')
+ if(p.farm){
+   const mark=p.zone+JSON.stringify(p.farm)
+   if(mark!==farmMark){farmMark=mark;almanac.refresh(p.farm,p.zone)}
+ }
  journal.update(msg);updateHUD()
 }
 function eventFromRealm(msg){
  if(msg.type==='open'){journal.open(msg.page);cue('open')}
  if(msg.type==='toast'){
-   if(msg.kind==='hit')cue('hit')
+   if(almanac.active()){
+     almanac.inform(msg.msg)
+     if(msg.kind==='harvest')cue('loot')
+   }else if(msg.kind==='hit')cue('hit')
    else notice(msg.msg,msg.kind)
    if(['mine','fish','loot'].includes(msg.kind))renderer.reward(msg.kind,performance.now()/1000)
  }
@@ -310,7 +417,16 @@ function send(data){
 
 }
 function perform(action,chosen=lockedId){
- if(journal.active||!world)return
+ if(journal.active||almanac.active()||voyage||!world)return
+ if(action==='interact'){
+   const q=nearest(world.self)
+   if(q?.kind){visit(q);return}
+   if(farming()){
+     if(target)approach(target)
+     return
+   }
+ }
+ if(farming()&&!['jump','wave'].includes(action))return
  if(action==='interact'||action==='attack')journey=null
  const left=100-(performance.now()-actionTime)
  if(action==='attack'&&(left>0||queued))return
@@ -329,6 +445,8 @@ function perform(action,chosen=lockedId){
  const idx=['skillA','skillB','ultimate'].indexOf(action)
  const targeted=action==='attack'||action==='spell'||(action==='power'&&world.self.power==='flare')||CLASSES[world.self.job].skills[idx]?.offensive
  if(targeted&&chosen!==null)msg.target=chosen
+ // Skills share the realm’s basic-attack cooldown. Avoid sending a rejected follow-up.
+ if(idx>=0||action==='spell'||action==='power'&&world.self.power==='flare')lastCast=actionTime
  send(msg)
 }
 function resetKeys(){
@@ -341,7 +459,7 @@ function resetKeys(){
  moving=false;lastDir='';aim={dx:0,dy:0,sprint:false}
 }
 function steer(force=false){
- if(!world||journal.active||document.hidden)return
+ if(!world||journal.active||almanac.active()||voyage||document.hidden)return
  const key=(a,b)=>+(active.has(a)||active.has(b))
  const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stick.x
  const y=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stick.y-(mouseRun?1:0)
@@ -351,17 +469,29 @@ function steer(force=false){
  if(x||y)journey=null
  if(journey){
    const p=world.self,j=journey
+   if(j.goal.kind&&near(j.goal.x,j.goal.y)<=j.goal.range-.12){
+     visit(j.goal);return
+   }
    if(j.goal.id&&nearest(p)?.id===j.goal.id&&near(j.goal.x,j.goal.y)<=j.goal.range-.18){
      journey=null;perform('interact')
    }else{
      while(j.steps.length&&near(j.steps[0].x,j.steps[0].y)<.39)j.steps.shift()
-     if(!j.steps.length||performance.now()>nextStop){
+     const next=j.steps[0]
+     if(next){
+       const remaining=near(next.x,next.y)
+       if(j.last!==next||remaining<j.best-.14){
+         j.last=next;j.best=remaining;nextStop=performance.now()+6000
+       }
+     }
+     if(!next||performance.now()>nextStop){
+       if(j.goal.kind&&near(j.goal.x,j.goal.y)<=j.goal.range){visit(j.goal);return}
        if(j.goal.id&&nearest(p)?.id===j.goal.id)perform('interact')
        else if(j.steps.length)notice('Path blocked. Choose a closer spot.')
        journey=null
      }else{
        const to=j.steps[0],dist=near(to.x,to.y)
-       sprint=dist>3;const n=Math.max(dist,1)
+       // Decelerate for the final metre to handle a delayed steering interval.
+       sprint=dist>3;const n=Math.max(dist,1.5)
        dx=(to.x-p.x)/n;dy=(to.y-p.y)/n
      }
    }
@@ -372,7 +502,13 @@ function steer(force=false){
    sentAt=now;lastDir=dir;send({type:'input',...aim,seq:++seq})
  }
  moving=!!(dx||dy)
- if(active.has('KeyF')||holdStrike&&!world.self.safe)perform('attack')
+ if((active.has('KeyF')||holdStrike)&&!world.self.safe)perform('attack')
+ else if(autoStrike&&!journey&&!farming()&&!world.self.safe&&world.self.zone!=='arena'&&
+    !lost&&document.hasFocus()&&!document.activeElement?.closest('input,textarea,select,[contenteditable],dialog')&&
+    now-received<1000&&now-actionTime>140&&now-lastCast>525){
+   const id=autoTarget(world.self,enemiesInRange(),lockedId,CLASSES[world.self.job].range)
+   if(id!==null)perform('attack',id)
+ }
 }
 setInterval(()=>{
  if(!offline&&world&&socket?.readyState===1&&performance.now()-received>6000)socket.close()
@@ -387,12 +523,18 @@ function predict(ms){
  if(walkable(focus.x,y,p.zone)&&passGate(focus.x,y,p.zone,p.keys))focus.y=y
  focus.ex*=1-k;focus.ey*=1-k
  const self={...p,x:focus.x,y:focus.y,heading:moving?Math.atan2(aim.dx,aim.dy):null,state:moving&&p.state==='idle'?'walk':p.state}
- return {...world,self,players:world.players.map(q=>q.id===p.id?self:q),serverTime:world.serverTime+Math.max(0,Math.min(ms-received,300))}
+ return {...world,sailing:voyage?Math.min(1,.01+(ms-voyage.start)/voyage.duration):0,self,players:world.players.map(q=>q.id===p.id?self:q),serverTime:world.serverTime+Math.max(0,Math.min(ms-received,300))}
 }
 const pages={KeyL:'class',KeyJ:'quest',KeyH:'help',KeyM:'map',KeyI:'pack',KeyC:'craft',KeyB:'market',KeyK:'skills'}
 const casts={Digit4:'skillA',Digit5:'skillB',Digit6:'ultimate',Numpad4:'skillA',Numpad5:'skillB',Numpad6:'ultimate',Digit3:'power',Numpad3:'power',KeyV:'pvp',KeyE:'interact',KeyQ:'wave',Space:'jump',Digit1:'spell',Digit2:'heal',Numpad1:'spell',Numpad2:'heal'}
 const moveKeys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyF','ShiftLeft','ShiftRight']
-function openPanel(name){cue('open');journal.open(name)}
+function openPanel(name){
+ if(voyage)return
+ cue('open')
+ if(farming()&&['quest','map','skills','pack','help'].includes(name)){
+   journal.close();resetKeys();almanac.journal(name)
+ }else journal.open(name)
+}
 for(const b of document.querySelectorAll('[data-panel]'))b.onclick=()=>openPanel(b.dataset.panel)
 for(const b of document.querySelectorAll('[data-action]'))b.onclick=()=>perform(b.dataset.action)
 el('quality').onclick=()=>{
@@ -402,17 +544,23 @@ el('quality').onclick=()=>{
 window.addEventListener('blur',resetKeys)
 document.addEventListener('visibilitychange',resetKeys)
 addEventListener('keydown',e=>{
- if(e.ctrlKey||e.altKey||e.metaKey)return
+ if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return
  if(e.code==='F3'&&world){e.preventDefault();if(!e.repeat)show('perf',el('perf').hidden);return}
  if(e.code==='Escape'&&!world&&!joining&&status==='auth'){el('back').click();return}
  if(!world&&offline&&e.code==='Enter'&&e.target===document.body){el('play').click();return}
  if(!world)return
+ if(voyage||almanac.active()||e.target.closest?.('input,textarea,select,[contenteditable],[role="textbox"]'))return
  if(pages[e.code]&&!e.repeat){e.preventDefault();openPanel(pages[e.code]);return}
  if(journal.active){
    if(e.code==='Escape'){e.preventDefault();journal.close()}
    return
  }
- if(e.code==='Tab'){e.preventDefault();if(!e.repeat)tabSelect(e.shiftKey);return}
+ if(e.code==='KeyT'&&!farming()&&world.self.zone!=='arena'){if(!e.repeat)toggleAuto();return}
+ if(e.code==='Tab'&&!farming()&&!el('cycleFoe').disabled){
+   e.preventDefault()
+   if(!e.repeat)tabSelect(e.shiftKey)
+   return
+ }
  if(e.code==='Escape'&&(lockedId!==null||journey||holdStrike)){lockedId=null;journey=null;holdStrike=false;steer(true);updateHUD();return}
  if(moveKeys.includes(e.code)||casts[e.code])e.preventDefault()
  if(e.repeat)return
@@ -425,7 +573,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>{if(active.delete(e.code))steer(true)})
 // Hit testing selects an entity ID. Only the realm decides who can be hit,
 // how far a cast reaches, and whether a nearby interaction is valid.
-const isPerson=q=>['shop','craft','orra','bounty','scout','sage','tide'].includes(q.id)
+const isPerson=q=>q.kind==='friend'||['shop','craft','orra','bounty','scout','sage','tide'].includes(q.id)
 function pointerHit(x,y,interactions){
  const zone=world.self.zone
  let best=null,score=Infinity
@@ -465,7 +613,7 @@ function pointClick(e){
    return
  }
  if(point){approach(point);return}
- if(e.button===2){
+ if(e.button===2||farming()){
    const ground=renderer.groundPick(x,y)
    if(ground)approach(ground)
    else notice('Pick a walkable spot on the ground.')
@@ -482,11 +630,11 @@ function chord(e){
 screen.onmousedown=chord
 screen.onmouseup=chord
 screen.onpointerdown=e=>{
- if(journal.active||!e.isPrimary)return
+ if(journal.active||almanac.active()||voyage||!e.isPrimary)return
  orbiting={id:e.pointerId,x:e.clientX,y:e.clientY,span:0,button:e.button}
  screen.setPointerCapture(e.pointerId)
  const press=orbiting
- if(world&&e.button===0&&e.pointerType==='mouse'){
+ if(world&&!farming()&&e.button===0&&e.pointerType==='mouse'){
    setTimeout(()=>{
      if(press!==orbiting||journal.active||press.span>=6||!world)return
      const q=pointerHit(press.x,press.y,false)
@@ -545,9 +693,29 @@ function updateHUD(){
  bar('hp',p.hp/p.maxHp);bar('xp',p.xp/p.xpNeeded)
  text('gold',p.gold);text('area',p.region)
  const inCourt=p.zone==='arena',duel=inCourt&&p.pvp
- text('safety',inCourt?(p.safe?'Safe court':'Duel active'):p.safe?'Sanctuary':['field','coast'].includes(p.zone)?'Wilderness':'Dungeon')
+ if(!farming())text('safety',inCourt?(p.safe?'Safe court':'Duel active'):p.safe?'Sanctuary':['field','coast'].includes(p.zone)?'Wilderness':'Dungeon')
  el('safety').classList.toggle('wild',!p.safe)
  text('online',offline?'Solo · session only':world.players.length+' in zone')
+ const cozy=farming()
+ document.body.classList.toggle('island',cozy)
+ for(const id of ['cozyStats','farmTravel','fieldBook','fieldSkills'])show(id,cozy)
+ show('targetTools',!cozy&&!inCourt)
+ if(cozy&&p.farm){
+   const f=p.farm,job=farmGoal(f)
+   text('farmer',p.name)
+   text('calendar',farmSeason(f)+' · Day '+f.day+' · '+farmWeather(f))
+   text('shells',f.coins+' shells')
+   text('safety','Peaceful island')
+   const destination=point(farmPin||job.id)||point('mira')
+   target=onward(destination.id)
+   const sailing=destination.zone!==p.zone
+   text('taskTitle',farmPin?'Pinned · '+destination.name:job.title)
+   text('objective',sailing?'Ferry to '+islands[destination.zone].name:farmPin?destination.verb:job.detail)
+   text('walkTo',near(target.x,target.y)<=target.range?'Interact':'Go to '+target.name)
+   text('dockWalk','Ferry')
+   show('wildWalk',p.zone==='harbor')
+   show('dockWalk',target.kind!=='ferry')
+ }else{
  const goal=questGoal(p)
  if(pin?.mainStory)pin=p.prime?null:{...goal,mainStory:true}
  else if(pin&&pin.zone===p.zone&&near(pin.x,pin.y)<1.35)pin=null
@@ -564,6 +732,8 @@ function updateHUD(){
  let tip=target.id==='orra'?'Speak to Orra':target.at?'Collect '+target.name:target.tier?'Defeat '+target.name:qname
  if(turningIn)tip='Return the scale to Orra'
  text('objective',tip+'  ·  '+Math.ceil(dist)+' m')
+ }
+ const dist=near(target.x,target.y)
  for(let i=0;i<4;i++){
    const node=el('sealrow').children[i],col=GUARDIANS[i].color
    if(node.dataset.done!==String(i<p.keys)){
@@ -578,12 +748,16 @@ function updateHUD(){
  const threat=available.find(e=>e.windupAt&&near(e.x,e.y)<=e.range)
  const locked=lockedId===null?null:available.find(e=>e.id===lockedId)
  if(!locked&&lockedId!==null){lockedId=null;holdStrike=false}
- const enemy=locked||(!p.safe&&(threat||available.find(e=>near(e.x,e.y)<(e.boss||inCourt?12:8))))
+ el('cycleFoe').disabled=!available.length
+ cycleIds=locked?targetOrder(available,cycleIds,lockedId).map(q=>q.id):[]
+ if(locked)text('lockLabel','Locked · '+(cycleIds.indexOf(lockedId)+1)+' / '+cycleIds.length)
+ const automatic=autoStrike&&!inCourt&&!journey?autoTarget(p,available,lockedId,CLASSES[p.job].range):null
+ const enemy=locked||(!p.safe&&(available.find(q=>q.id===automatic)||threat||available.find(e=>near(e.x,e.y)<(e.boss||inCourt?12:8))))
  show('lockLabel',!!locked)
  show('boss',!!enemy);show('place',!enemy)
  show('bearing',!enemy&&!inCourt&&dist>3.5)
  text('direction',target.name+' · '+Math.ceil(dist)+' m')
- el('arrow').textContent='↑'
+ text('arrow','↑')
  el('arrow').style.transform='rotate('+(Math.atan2(target.x-p.x,p.y-target.y)+renderer.yaw)+'rad)'
  let hint=''
  if(enemy){
@@ -591,7 +765,7 @@ function updateHUD(){
    text('foe',enemy.name)
    bar('bhp',enemy.hp/enemy.maxHp)
    const range=CLASSES[p.job].range
-   const label=risk?'Dodge out of the ring!':p.safe?'In sanctuary':d>7?'Move closer':d>range?'Burst in range':'Hold F to cast'
+   const label=risk?'Dodge out of the ring!':p.safe?'In sanctuary':d>7?'Move closer':d>range?'Burst in range':automatic!==null?'Auto-attack':'Hold F to cast'
    text('warning',label+'  ·  '+enemy.hp+' HP  ·  '+Math.ceil(d)+' m')
    el('telegraph').style.width=risk?Math.min(100,Math.max(0,100*(1-(threat.windupAt-world.serverTime)/1500)))+'%':'0%'
    el('boss').classList.toggle('danger',!!risk)
@@ -602,7 +776,8 @@ function updateHUD(){
    const seconds=Math.ceil((ready-world.serverTime)/1000)
    hint=(touch?'Action   ·   ':'E   ·   ')+closest.verb+(seconds>0?' in '+seconds+'s':'')
    if(closest.required>p.keys)hint='Sealed by Ancient Light — Requires '+GUARDIANS[closest.required-1].key
- }else if(inCourt)hint=offline?'PvP is available in the online realm':!duel?'Opt in with V at the outer rim':p.safe?'Enter the inner circle to duel':'Dueling · Return to the rim for safety'
+ }else if(cozy)hint=journey?'Following the trail · Move to stop':touch?'Tap to walk · Tap a neighbor to talk':'Click to walk   ·   E to follow your goal   ·   M for map'
+ else if(inCourt)hint=offline?'PvP is available in the online realm':!duel?'Opt in with V at the outer rim':p.safe?'Enter the inner circle to duel':'Dueling · Return to the rim for safety'
  else if(!pin&&p.quest===0&&p.safe&&p.zone==='field'&&dist<8&&target.id==='orra'){
    hint=touch?'Walk to Orra · Tap Action':'Right-click Orra   ·   or walk with WASD and press E'
  }else if(!enemy&&target.at&&dist<10)hint='Step into the beam to claim your Keystone'
@@ -629,7 +804,22 @@ function drawRadar(p){
  const dot=(x,y,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,2*Math.PI);c.fill()}
  c.fillStyle=field?'#344f43':'#2f2946';c.fillRect(-22,-22,44,44)
  c.save();c.translate(-p.x,-p.y)
- if(field){
+ if(farming()){
+   const [left,top,right]=islands[p.zone].bounds
+   c.fillStyle='#195c70';c.fillRect(-80,-80,160,160)
+   c.fillStyle=p.zone==='mist'?'#415465':p.zone==='bloom'?'#668659':'#507954'
+   c.fillRect(left,top,right-left,21-top)
+   c.fillStyle='#b0996a';c.fillRect(-1.6,top,3.2,29-top);c.fillRect(left,.2,right-left,1.6)
+   for(const [x,y,r] of buildings[p.zone]){
+     dot(x,y,r,'#303736');dot(x,y,r*.82,'#cd8c63')
+   }
+   if(target){
+     c.strokeStyle='#ffe695';c.lineWidth=.3;c.setLineDash([.65,.55])
+     c.beginPath();c.moveTo(p.x,p.y)
+     for(const s of journey?.steps||[])c.lineTo(s.x,s.y)
+     c.lineTo(journey?.goal.x??target.x,journey?.goal.y??target.y);c.stroke();c.setLineDash([])
+   }
+ }else if(field){
    c.fillStyle='#446b55';c.fillRect(-11,0,29,21)
    c.fillStyle='#205467';c.fillRect(-42,-100,31,180);c.fillRect(-11,-34,30,10)
    c.fillStyle='#ae9661';c.fillRect(-1,-76,2,128);c.fillRect(-11,1,64,2)
@@ -643,12 +833,25 @@ function drawRadar(p){
  else if(p.zone==='coast'){c.fillStyle='#2b6172';c.fillRect(-11,-78,78,130);dot(0,7,13,'#328776')}
  else{c.fillStyle='#564869';c.fillRect(-12,-42,24,54)}
  for(const o of points)if(o.zone===p.zone){
+   if(o.kind==='garden'){dot(o.x,o.y,.67,'#d59859');continue}
+   if(o.kind==='ferry'){dot(o.x,o.y,1.6,'#6ceafa');continue}
+   if(o.kind==='expedition'){dot(o.x,o.y,1.5,'#ffc393');continue}
    dot(o.x,o.y,1.15,'#16252b');dot(o.x,o.y,.75,o.to?'#b894ff':o.id==='fish'||o.id.startsWith('vein')?'#74dbff':'#ffeda0')
  }
  for(const e of world.enemies)if(e.alive){
    dot(e.x,e.y,e.boss?1.63:1.08,'#382428');dot(e.x,e.y,e.boss?1.19:.73,'#ff8364')
  }
  for(const q of world.players)if(q.id!==p.id)dot(q.x,q.y,1,'#58ffe0')
+ if(lockedId!==null){
+   const q=(p.zone==='arena'?world.players:world.enemies).find(o=>o.id===lockedId)
+   if(q){
+     // The gold ring stays on the rim when the target is beyond radar range.
+     const k=Math.min(1,17.6/Math.max(.01,near(q.x,q.y)))
+     c.beginPath();c.arc(p.x+(q.x-p.x)*k,p.y+(q.y-p.y)*k,1.88,0,Math.PI*2)
+     c.lineWidth=.72;c.strokeStyle='#382428';c.stroke()
+     c.lineWidth=.39;c.strokeStyle='#ffe684';c.stroke()
+   }
+ }
  c.restore()
  c.save();c.strokeStyle='#f7e39d99';c.lineWidth=.14
  for(let i=0;i<64;i++){c.beginPath();c.moveTo(0,20.45);c.lineTo(0,i%4?19.91:19.2);c.stroke();c.rotate(Math.PI/32)}
@@ -685,7 +888,8 @@ function drawLabels(){
      tag(q.id,q.x,heightAt(q.x,q.y,q.zone)+3.46,q.y,'Sealed by Ancient Light — Requires '+GUARDIANS[q.required-1].key,true);continue
    }
    const tracked=target&&q.x===target.x&&q.y===target.y
-   tag(q.id,q.x,heightAt(q.x,q.y,q.zone)+(q.to?3.42:['orra','craft','shop','bounty','tide','scout','sage'].includes(q.id)?2.69:1.87),q.y,(tracked?'◆  ':'')+q.name,tracked)
+   if(q.kind==='garden'&&!tracked&&q!==nearest(p))continue
+   tag(q.id,q.x,heightAt(q.x,q.y,q.zone)+(q.kind==='garden'?.95:q.kind==='friend'?2:q.to?3.42:['orra','craft','shop','bounty','tide','scout','sage'].includes(q.id)?2.69:1.87),q.y,(tracked?'◆  ':'')+q.name,tracked)
  }
  for(const d of p.drops)if(d.zone===p.zone&&d.tier&&near(d.x,d.y)<20)tag('key'+d.id,d.x,heightAt(d.x,d.y,d.zone)+2.23,d.y,'◆  '+GUARDIANS[d.tier-1].key,true)
  for(const q of world.players)if(q.id!==p.id&&near(q.x,q.y)<25)tag(q.id,q.x,heightAt(q.x,q.y,q.zone)+2.47,q.y,(q.pvp?'⚔  ':'')+q.name)

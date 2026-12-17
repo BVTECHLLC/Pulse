@@ -3,6 +3,8 @@ import {walkable,region} from '../vale/atlas.js';
 import {nearest} from '../vale/points.js';
 import {types,spawns,GATES,NODES,GUARDIANS,POWERS,MISSIONS,PRIME,ZONES,sanctuary,passGate,arenaSafe} from '../vale/luminaConfig.js';
 import {CLASSES} from '../vale/classes.js';
+import {islands,islandPoints} from '../vale/archipelago.js';
+import {createFarm,farmAct,farmBonus} from '../vale/hearth.js';
 import {economy} from './economy.mjs';
 
 // The fixed simulation step is independent of client input frequency.
@@ -11,7 +13,7 @@ const near = (p,x,y,r) => Math.hypot(p.x-x,p.y-y) <= r;
 const role = p => CLASSES[p.job??0];
 const maxHp = p => role(p).hp + (p.level - 1) * 8;
 const classAt = p => Math.max(p.attackedAt||0,p.hurtAt||0) + 5000;
-const canClass = (p,now) => ['field','coast'].includes(p.zone) && sanctuary(p) && classAt(p)<=now;
+const canClass = (p,now) => (Object.hasOwn(islands,p.zone)||['field','coast'].includes(p.zone)) && sanctuary(p) && classAt(p)<=now;
 const slotKeys = ['skillA','skillB','ultimate'];
 const comboNow = (p,now) => p.comboUntil>now?p.combo:0;
 const chargeKey = p => p.zone==='arena'?'duelCharge':'charge';
@@ -61,7 +63,7 @@ function publicView(p,now) {
 function privateView(p,now) {
   const {gold,xp,quest,scale,ore,fish,pearl,mining,fishing,mineAt,fishAt,
     essence=0,shard=0,potion=3,kills=0,drake=0,golem=0,crafting=0,contract=-1,spellAt=0,healAt=0} = p;
-  return {...publicView(p,now),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
+  return {...publicView(p,now),...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
     charge:chargeNow(p),combo:comboNow(p,now),classAt:classAt(p),canClass:canClass(p,now),
     skillAAt:p.skillAAt||0,skillBAt:p.skillBAt||0,ultimateAt:p.ultimateAt||0,
     keys:p.keys??0,prime:p.prime??0,powerAt:p.powerAt||0,
@@ -256,6 +258,47 @@ export function createRealm(store) {
     snapshot(now,p);
     const name=region(p.x,p.y,p.zone);
     tell(p,name+(p.zone==='arena'?' · Press V at the safe rim to opt in. Both players must enter the ring.':''),'quest');
+  }
+  function embark(p,now,zone,tx,ty) {
+    travel(p,{to:zone,tx,ty,required:0},now);
+  }
+  function homestead(p,msg,now) {
+    if (now<p.doorAt || now<(p.farmAt||0)) return;
+    p.farmAt=now+100;
+    const {action,point,item=''}=msg;
+    if (action==='home') {
+      if (Object.hasOwn(islands,p.zone)) return;
+      if ((p.zone==='arena'&&(p.farm||p.pvp))||classAt(p)>now) return tell(p,'Leave the court or wait five seconds after combat.');
+      if (!p.farm) p.farm=createFarm();
+      // Store the previous position so a returning player can resume the expedition.
+      p.trail={zone:p.zone,x:p.x,y:p.y};
+      return embark(p,now,'harbor',-5,1);
+    }
+    if (!p.farm || typeof action!=='string' || typeof item!=='string' || item.length>64) return;
+    const spot=islandPoints.find(s=>s.id===point&&s.zone===p.zone);
+    if (!spot||!near(p,spot.x,spot.y,spot.range)) return tell(p,'Come a little closer.');
+    if (action==='sail' && spot.kind==='ferry' && Object.hasOwn(islands,item)&&item!==p.zone)
+      return embark(p,now,item,0,24);
+    if (action==='expedition' && spot.kind==='expedition') {
+      const t=p.trail;
+      if (t && Object.hasOwn(ZONES,t.zone) && !Object.hasOwn(islands,t.zone) && t.zone!=='arena' &&
+          p.keys>=ZONES[t.zone].required && canStand({...p,zone:t.zone},t.x,t.y)) return embark(p,now,t.zone,t.x,t.y);
+      return embark(p,now,'field',0,14);
+    }
+    if (action==='retreat'&&spot.kind==='retreat') {
+      p.trail=null;
+      return embark(p,now,'harbor',18,2);
+    }
+    if (!Object.hasOwn(islands,p.zone)||!['garden','friend','gather'].includes(spot.kind)) return;
+    const next=structuredClone(p.farm);
+    const result=farmAct(next,point,action,item);
+    if (result.ok) {
+      save({...p,farm:next});
+      p.farm=next;
+      p.dirty=false;
+      snapshot(now,p);
+    }
+    tell(p,result.msg,result.ok?'harvest':'info');
   }
   function harvest(p,node,now) {
     const left=(p.nodes[node.id]||0)-now;
@@ -527,7 +570,7 @@ export function createRealm(store) {
     const basic=action==='attack';
     let n=duel
       ? (skill?.duel ?? flare?.duelDamage ?? (basic?(p.job===2?16:13):25))
-      : (skill?.damage ?? flare?.damage ?? (basic?role(p).attack:42)) + Math.min(7,p.level-1) + 4*p.gear;
+      : (skill?.damage ?? flare?.damage ?? (basic?role(p).attack:42)) + Math.min(7,p.level-1) + 4*p.gear + (p.farm&&basic?farmBonus(p.farm):0);
     if (skill?.finisher) {
       const fraction=duel?q.hp/maxHp(q):q.record.hp/q.maxHp;
       n+=comboNow(p,now)*(duel?4:12);
@@ -691,6 +734,8 @@ export function createRealm(store) {
         const len=Math.hypot(dx,dy);
         p.faceX=dx/len; p.faceY=dy/len;
       }
+    } else if (msg.type === 'farm') {
+      homestead(p,msg,now);
     } else if (msg.type === 'economy') {
       const result = economy(store,online,p,msg,now);
       if (result?.msg) tell(p,result.msg,result.kind);

@@ -126,32 +126,6 @@ function scaled(x,h,z,angle,r,y){
  a[5]=y
  return a
 }
-export function stage(add){
- add(b=>{
-   b.cone(0,-1,0,1.33,.78,'#252441',48,1.92)
-   b.cone(0,-.22,0,1.92,.081,'#ba8647',48,1.92)
-   b.cone(0,-.14,0,1.88,.14,'#273452',48,1.86)
-   b.disc(0,0,0,1.86,'#22314d',48)
-   for(const r of [1.13,1.18,1.67,1.72,1.85])ring(b,0,.01,0,r,.013,r>1.7?[.2,1.22,1.64]:[1.15,.78,.38],80)
-   for(let j=0;j<24;j++){
-     const k=j*T/24,x=cos(k)*1.48,z=sin(k)*1.48
-     b.cone(x,.01,z,.083,.024,[.77,1.31,1.52],4,.006)
-   }
-   for(const side of [-1,1])for(let i=0;i<5;i++){
-     const x=side*(3.5+i*3.6),z=-5.4-i*.35,h=6+cos(i)*1.8
-     b.cone(x,-5,z,1,h+3,'#242742',8,.73)
-     for(let k=0;k<4;k++)b.cone(x,h-2+k*.14,z,.94-k*.03,.13,k===1?[1.19,.82,.46]:'#363654',8,.94-k*.03)
-     b.cone(x,h-1.43,z,.71,2.9,'#253053',8,.02)
-     for(let k=0;k<3;k++)b.box(x+(k-1)*.29,-3,z+.76,.045,2.93+h*.43,.04,[.35,1.09,1.38])
-   }
-   const r=random(4612)
-   for(let i=0;i<72;i++){
-     const x=r()*88-44,z=-14-r()*33,v=r()**2*10+2
-     b.cone(x,-13,z,1+r()*6,8+v,'#241f49',5,.01)
-     if(i%4===0)b.cone(x,v*.2,z,.03,1.9,'#443670',6,1.2)
-   }
- },0,0,0,'far')
-}
 export function createRadiance(mesh){
  const book=spellBook(mesh)
  const group=mesh(cluster)
@@ -193,7 +167,6 @@ export function createRadiance(mesh){
    for(const node of NODES)if(node.zone===zone&&!(p?.nodes?.[node.id]>now))sources.push([node.x,node.y,ice])
    if(zone==='field')for(const [x,z,,c] of decor)sources.push([x,z,c])
    if(zone==='heart')sources.push([PRIME.x,PRIME.y,gold])
-   if(zone==='stage')sources.push([-1.85,0,ice],[1.85,0,violet])
    for(const g of GATES)if(g.zone===zone)sources.push([g.x,g.y,ZONES[g.to].color])
    let a,b,da=169,db=169
    for(const s of sources){
@@ -342,108 +315,95 @@ export function createRadiance(mesh){
      item(motes,model(x,base+.1,z,t*.19,s),c,10)
    }
    if(zone!==oldZone){oldZone=zone;hits.clear();trails.clear()}
-   if(zone==='stage'){
-     unveiled.clear();previousKeys=-1
-     const accent=CLASSES[look?.job||0].color
-     for(const k of [-1,1]){
-       gemGroup(k*1.87,-.81,1.1,k===1?accent:ice,-.51)
-       gemGroup(k*3.3,-2.65,2.24,k===1?ice:accent,-1.73)
-       item(motes,model(k*2,-.6,-2,t*.06,1.33),accent,10)
+   if(!me)return
+   if(zone==='field')for(const d of decor)gemGroup(...d)
+   for(const m of NODES)if(m.zone===zone){
+     if(!(me.nodes?.[m.id]>now))gemGroup(m.x,m.y,.66+(m.x%2)*.05,ice)
+     else if(visible(m.x,m.y,1,22))item(group,model(m.x,ground(m.x,m.y),m.y,0,.16),'#526882')
+   }
+   if(zone==='heart'){
+     const {x,y}=PRIME
+     item(relic,model(x,2.13+.19*sin(t*2),y,t*.68,3.1),gold)
+     item(halo,tilt(x,2.28,y,1.56,t*.19),ice);bloom(x,2.46,y,3.9,gold)
+     item(motes,model(x,0,y,t*.09,2.6),gold,10)
+   }
+   for(const g of GATES)if(g.zone===zone){
+     const locked=me.keys<g.required,h=ground(g.x,g.y),v=ZONES[g.to].color
+     const col=locked?GUARDIANS[g.required-1].color:v
+     const yaw=['enter','ferry'].includes(g.id)?-PI*.5:0
+     const disk=model(g.x,h+1.48,g.y,yaw)
+     const a=tilt(g.x,h+1.48,g.y,1.12,t*.17)
+     if(yaw)for(let i of [0,4,8]){a[i+2]=a[i];a[i]=0}
+     if(!visible(g.x,g.y,3,45))continue
+     const ax=cam[0]-me.x,az=cam[2]-me.y
+     const f=((g.x-me.x)*ax+(g.y-me.y)*az)/(ax*ax+az*az)
+     if(f>.045&&f<1.48&&hypot(g.x-me.x-ax*f,g.y-me.y-az*f)<1.95)continue
+     item(halo,a,col);item(wave,model(g.x,h+.045,g.y,0,1.48),col)
+     for(const side of [-1,1]){
+       item(group,model(g.x+1.46*side*cos(yaw),h,g.y-1.46*side*sin(yaw),side,1.09),col)
      }
-     item(halo,tilt(0,1.48,-.86,1.105,t*.06),gold)
-     item(halo,tilt(0,1.48,-.89,1.24,-t*.04),accent)
-     light(book.stars,model(0,.02,0,t*.21,1.63),accent,.75)
-     bloom(0,1.44,-1,2.32,accent)
-   }else{
-     if(zone==='field')for(const d of decor)gemGroup(...d)
-     for(const m of NODES)if(m.zone===zone){
-       if(!(me.nodes?.[m.id]>now))gemGroup(m.x,m.y,.66+(m.x%2)*.05,ice)
-       else if(visible(m.x,m.y,1,22))item(group,model(m.x,ground(m.x,m.y),m.y,0,.16),'#526882')
-     }
-     if(zone==='heart'){
-       const {x,y}=PRIME
-       item(relic,model(x,2.13+.19*sin(t*2),y,t*.68,3.1),gold)
-       item(halo,tilt(x,2.28,y,1.56,t*.19),ice);bloom(x,2.46,y,3.9,gold)
-       item(motes,model(x,0,y,t*.09,2.6),gold,10)
-     }
-     for(const g of GATES)if(g.zone===zone){
-       const locked=me.keys<g.required,h=ground(g.x,g.y),v=ZONES[g.to].color
-       const col=locked?GUARDIANS[g.required-1].color:v
-       const yaw=['enter','ferry'].includes(g.id)?-PI*.5:0
-       const disk=model(g.x,h+1.48,g.y,yaw)
-       const a=tilt(g.x,h+1.48,g.y,1.12,t*.17)
-       if(yaw)for(let i of [0,4,8]){a[i+2]=a[i];a[i]=0}
-       if(!visible(g.x,g.y,3,45))continue
-       const ax=cam[0]-me.x,az=cam[2]-me.y
-       const f=((g.x-me.x)*ax+(g.y-me.y)*az)/(ax*ax+az*az)
-       if(f>.045&&f<1.48&&hypot(g.x-me.x-ax*f,g.y-me.y-az*f)<1.95)continue
-       item(halo,a,col);item(wave,model(g.x,h+.045,g.y,0,1.48),col)
-       for(const side of [-1,1]){
-         item(group,model(g.x+1.46*side*cos(yaw),h,g.y-1.46*side*sin(yaw),side,1.09),col)
-       }
-       item(motes,model(g.x,h,g.y,t*.42,1.21),col,10)
-       if(locked)glass.push([prism,disk,col,12])
-       else if(!low)glass.push([prism,disk,col,13])
-       bloom(g.x,h+1.35,g.y,1.97,col)
-       // A key can drop in an entirely different zone. Show the reveal on approach.
-       if(!locked&&g.required>ZONES[zone].required&&hypot(g.x-me.x,g.y-me.y)<7){
-         if(!unveiled.has(g.id))unveiled.set(g.id,t)
-         const u=(t-unveiled.get(g.id))/1.28
-         if(u<1){
-           const shade=GUARDIANS[g.required-1].color
-           glass.push([prism,model(g.x,h+1.48,g.y,yaw,1-u),shade,12])
-           burst(g.x,g.y,h+1,shade,u)
-         }
+     item(motes,model(g.x,h,g.y,t*.42,1.21),col,10)
+     if(locked)glass.push([prism,disk,col,12])
+     else if(!low)glass.push([prism,disk,col,13])
+     bloom(g.x,h+1.35,g.y,1.97,col)
+     // A key can drop in an entirely different zone. Show the reveal on approach.
+     if(!locked&&g.required>ZONES[zone].required&&hypot(g.x-me.x,g.y-me.y)<7){
+       if(!unveiled.has(g.id))unveiled.set(g.id,t)
+       const u=(t-unveiled.get(g.id))/1.28
+       if(u<1){
+         const shade=GUARDIANS[g.required-1].color
+         glass.push([prism,model(g.x,h+1.48,g.y,yaw,1-u),shade,12])
+         burst(g.x,g.y,h+1,shade,u)
        }
      }
-     if(me.keys>previousKeys&&previousKeys>=0)hits.set('gain',{x:me.x,y:me.y,t,col:GUARDIANS[me.keys-1].color})
-     previousKeys=me.keys
-     const active=new Set()
-     for(const d of me.drops||[]){
-       if(d.zone!==zone)continue
-       const key=!!d.tier,col=key?GUARDIANS[d.tier-1].color:ice
-       const x=d.x,z=d.y,h=ground(x,z)+.79+.16*sin(t*2.48)
-       active.add(d.id);hits.set(d.id,{x,y:z,t,col})
-       if(!visible(x,z,1.6,39))continue
-       item(relic,model(x,h,z,t*1.87,key?1.17:.51),col)
-       bloom(x,h,z,key?1.46:.84,col)
-       if(key){item(halo,tilt(x,h,z,.52,-t*.45),col);glass.push([glow,model(x,h,z,t),col,14])}
+   }
+   if(me.keys>previousKeys&&previousKeys>=0)hits.set('gain',{x:me.x,y:me.y,t,col:GUARDIANS[me.keys-1].color})
+   previousKeys=me.keys
+   const active=new Set()
+   for(const d of me.drops||[]){
+     if(d.zone!==zone)continue
+     const key=!!d.tier,col=key?GUARDIANS[d.tier-1].color:ice
+     const x=d.x,z=d.y,h=ground(x,z)+.79+.16*sin(t*2.48)
+     active.add(d.id);hits.set(d.id,{x,y:z,t,col})
+     if(!visible(x,z,1.6,39))continue
+     item(relic,model(x,h,z,t*1.87,key?1.17:.51),col)
+     bloom(x,h,z,key?1.46:.84,col)
+     if(key){item(halo,tilt(x,h,z,.52,-t*.45),col);glass.push([glow,model(x,h,z,t),col,14])}
+   }
+   for(const [id,v] of hits)if(!active.has(id)){
+     const u=(t-v.t)*1.92
+     if(u>1){hits.delete(id);continue}
+     const x=v.x+(me.x-v.x)*u,z=v.y+(me.y-v.y)*u
+     item(relic,model(x,ground(x,z)+1+sin(PI*u)*.52,z,t*5,.63*(1-u)),v.col)
+     burst(x,z,ground(x,z)+.85,v.col,u)
+   }
+   if(goal&&visible(goal.x,goal.y,2,52)&&hypot(me.x-goal.x,me.y-goal.y)>2){
+     const h=ground(goal.x,goal.y)+(goal.tier?5.1:3.4)+.16*sin(t*2.75)
+     item(relic,model(goal.x,h,goal.y,t*1.25,.51),gold)
+     bloom(goal.x,h,goal.y,.66,gold)
+   }
+   for(const id of trails.keys())if(!players.some(p=>p.id===id))trails.delete(id)
+   for(const p of players){
+     const x=p.x,z=p.y,h=ground(x,z)
+     const last=trails.get(p.id)||{x,z}
+     if(p.dashAt&&p.dashAt!==last.at){
+       last.sx=last.x;last.sz=last.z;last.ex=x;last.ez=z;last.at=p.dashAt
      }
-     for(const [id,v] of hits)if(!active.has(id)){
-       const u=(t-v.t)*1.92
-       if(u>1){hits.delete(id);continue}
-       const x=v.x+(me.x-v.x)*u,z=v.y+(me.y-v.y)*u
-       item(relic,model(x,ground(x,z)+1+sin(PI*u)*.52,z,t*5,.63*(1-u)),v.col)
-       burst(x,z,ground(x,z)+.85,v.col,u)
+     last.x=x;last.z=z;trails.set(p.id,last)
+     if(!visible(x,z,3,30))continue
+     classCast(p,last,x,z,h)
+     if(p.shieldUntil>now)glass.push([sphere,model(x,h+1.13,z,t*.72,1.37),ice,12])
+     if(p.flareAt&&now-p.flareAt<860){
+       const u=max(.01,(now-p.flareAt)/860)
+       item(wave,model(x,h+.08,z,t,7*u),gold)
+       burst(x,z,h+.5,gold,u);bloom(x,h+1,z,3.1*(1-u),gold)
      }
-     if(goal&&visible(goal.x,goal.y,2,52)&&hypot(me.x-goal.x,me.y-goal.y)>2){
-       const h=ground(goal.x,goal.y)+(goal.tier?5.1:3.4)+.16*sin(t*2.75)
-       item(relic,model(goal.x,h,goal.y,t*1.25,.51),gold)
-       bloom(goal.x,h,goal.y,.66,gold)
-     }
-     for(const id of trails.keys())if(!players.some(p=>p.id===id))trails.delete(id)
-     for(const p of players){
-       const x=p.x,z=p.y,h=ground(x,z)
-       const last=trails.get(p.id)||{x,z}
-       if(p.dashAt&&p.dashAt!==last.at){
-         last.sx=last.x;last.sz=last.z;last.ex=x;last.ez=z;last.at=p.dashAt
-       }
-       last.x=x;last.z=z;trails.set(p.id,last)
-       if(!visible(x,z,3,30))continue
-       classCast(p,last,x,z,h)
-       if(p.shieldUntil>now)glass.push([sphere,model(x,h+1.13,z,t*.72,1.37),ice,12])
-       if(p.flareAt&&now-p.flareAt<860){
-         const u=max(.01,(now-p.flareAt)/860)
-         item(wave,model(x,h+.08,z,t,7*u),gold)
-         burst(x,z,h+.5,gold,u);bloom(x,h+1,z,3.1*(1-u),gold)
-       }
-       if(last.at&&now-last.at<640){
-         const u=max(.01,(now-last.at)/640)
-         burst(x,z,h+.58,violet,u)
-         for(let i=0;i<9;i++){
-           const f=(i+1)/10,X=last.sx+(last.ex-last.sx)*f,Z=last.sz+(last.ez-last.sz)*f
-           item(relic,model(X,ground(X,Z)+.5+.32*sin(PI*f),Z,t*5,(1-u)*(.21+.4*f)),violet)
-         }
+     if(last.at&&now-last.at<640){
+       const u=max(.01,(now-last.at)/640)
+       burst(x,z,h+.58,violet,u)
+       for(let i=0;i<9;i++){
+         const f=(i+1)/10,X=last.sx+(last.ex-last.sx)*f,Z=last.sz+(last.ez-last.sz)*f
+         item(relic,model(X,ground(X,Z)+.5+.32*sin(PI*f),Z,t*5,(1-u)*(.21+.4*f)),violet)
        }
      }
    }

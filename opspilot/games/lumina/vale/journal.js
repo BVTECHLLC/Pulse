@@ -1,5 +1,6 @@
 // The journal is a read-only view of realm snapshots. Trades, deliveries and
 // recipes send intent to the realm and wait for the server to change the bag.
+import {islands} from './archipelago.js'
 import {region,shore,huts,groves,walkable,quayHouses,coastTrees,mirrorHouses} from './atlas.js'
 import {ZONES,CAMPS,GUARDIANS,POWERS,MISSIONS,NODES,HEROES,types,spawns,questGoal,nextGate} from './luminaConfig.js'
 import {points} from './points.js'
@@ -168,7 +169,7 @@ function quantity(title,max,initial=1) {
   return {wrap,input,get value(){return input.validity.valid?input.valueAsNumber:0}}
 }
 
-export function createJournal({send,closeKeys,offline,waypoint,logout}) {
+export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}) {
   const dialog=el('dialog','jr'), rail=el('nav','jr-rail'), tabs=new Map()
   dialog.setAttribute('aria-labelledby','jr-title')
   rail.setAttribute('aria-label','Journal sections')
@@ -212,6 +213,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout}) {
   function close(){ if(dialog.open)dialog.close() }
   function open(key='quest') {
     if(!world?.self)return
+    if(key==='map'&&islands[world.self.zone]&&islandMap){close();islandMap();return}
     if(!tabs.has(key))key='quest'
     closeKeys()
     sounder.hidden=true
@@ -349,11 +351,11 @@ export function createJournal({send,closeKeys,offline,waypoint,logout}) {
         if(b.getAttribute('aria-label')!==label)b.setAttribute('aria-label',label)
       })
       const wait=Math.ceil(((p.classAt||0)-s.serverTime)/1000)
-      const town=p.safe&&['field','coast'].includes(p.zone)
+      const town=p.safe&&(!!islands[p.zone]||['field','coast'].includes(p.zone))
       home.hidden=!!town
       canUse(apply,!!p.canClass&&altered&&!pending)
       write(apply.lastChild,pending?'Applying…':altered?'Apply changes':'Equipped')
-      write(hint,!town?'Change class or hero in Dawnwell, Aurora Quay or Mirrorhaven.':
+      write(hint,!town?'Change class or hero on the islands or in a safe town.':
         !p.canClass?(wait>0?'You can switch in '+wait+'s.':'Wait five seconds after combat or a change.'):
         !equipped?'Switching class clears charge and combo points. Cooldowns carry over.':
         altered?'Changing your hero style keeps your class and charge.':'Inspect any class or pick a hero style, then apply your changes.')
@@ -689,7 +691,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout}) {
     for(const [key,name] of [
       ['WASD / arrows','Move'],['Shift / Space','Sprint / jump'],['Right-click','Move or use a nearby object'],
       ['Hold both buttons','Run forward'],['Drag / wheel','Orbit / zoom'],['R','Face north'],['Left-click a foe','Lock and attack'],
-      ['Hold left / F','Repeat attack'],['Tab','Cycle targets'],['E / Q','Interact / wave'],
+      ['Hold left / F','Repeat attack'],['Tab / Shift + Tab','Next / previous target'],['T','Toggle monster auto-attack'],['E / Q','Interact / wave'],
       ['1 / 2 / 3','Burst / tonic / Aether'],['4 / 5 / 6','Techniques / ultimate'],['V','Duel consent'],
       ['J / L','Quests / class'],['I / C / K','Pack / craft / skills'],['M / B / H','Map / market / guide'],
       ['G / F3','Quality / frame rate'],['Esc','Cancel, close or open guide']
@@ -876,6 +878,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout}) {
     const picker=el('select')
     picker.setAttribute('aria-label','Select region')
     for(const k of Object.keys(ZONES)){
+      if(islands[k])continue
       const option=el('option')
       option.value=k;picker.append(option)
     }

@@ -1,12 +1,24 @@
 // Pointer paths are a client convenience. They feed only normalized movement
 // into the same controller as WASD. The realm still sweeps every movement step.
 import {walkable} from './atlas.js'
+import {islands,islandWalk} from './archipelago.js'
 import {passGate,ZONES} from './luminaConfig.js'
+// A delayed frame can put the camera several metres behind a walking hero.
+// Only a discontinuity between authoritative positions cancels navigation.
+export function motionChange(previous,current,focus){
+ if(!previous||previous.zone!==current.zone||!focus||
+    Math.hypot(current.x-previous.x,current.y-previous.y)>3.2)return 'warp'
+ return Math.hypot(current.x-focus.x,current.y-focus.y)>3.2?'catchup':'walk'
+}
 export function route(player,goal){
  const {zone,keys}=player
  if(!goal||!ZONES[zone]||![player.x,player.y,goal.x,goal.y].every(Number.isFinite))return null
  const [left,top,right,bottom]=ZONES[zone].bounds
- const valid=(x,y)=>walkable(x,y,zone)&&passGate(x,y,zone,keys)
+ // The controller turns within .39 m of a waypoint. Leave half a metre
+ // around the pier entrance and buildings to avoid clipping their corners.
+ // Keep exact clicks next to walls legal, including players already there.
+ const padded=Object.hasOwn(islands,zone)&&islandWalk(player.x,player.y,zone,.5)&&islandWalk(goal.x,goal.y,zone,.5)
+ const valid=(x,y)=>(padded?islandWalk(x,y,zone,.5):walkable(x,y,zone))&&passGate(x,y,zone,keys)
  if(goal.zone&&goal.zone!==zone)return null
  const reach=goal.range?Math.min(1.65,goal.range-.5):.42
  const within=(x,y)=>Math.hypot(x-goal.x,y-goal.y)<=reach

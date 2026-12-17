@@ -102,7 +102,7 @@ export function combatUI(){
      if(!latest)return
      const p=latest.self,cls=CLASSES[p.job],slot=actions.indexOf(b.id)
      const a=cls.skills[slot]||({
-       attack:{name:'Basic cast',detail:'Hold F or hold the left mouse button to repeat. Tab cycles targets.',range:cls.range,cooldown:500},
+       attack:{name:'Basic cast',detail:'T toggles auto-attack against monsters. Tab and Shift + Tab cycle targets. Hold F for manual attacks.',range:cls.range,cooldown:500},
        spell:{name:'Burst',detail:'Hit all nearby enemies.',range:7,cooldown:5000},
        heal:{name:'Healing tonic',detail:'Recover up to 60 HP. Visit Pip or Sella for more.',cooldown:2000},
        power:POWERS.find(q=>q.id===p.power),

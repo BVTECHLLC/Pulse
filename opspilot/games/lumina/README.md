@@ -1,6 +1,6 @@
-# Realm of Lumina • Dawnfall
+# Realm of Lumina • Honeybell Harbor
 
-**Open [START-HERE.md](START-HERE.md) for this game.** Run `npm run lumina` with Node.js 24 for local accounts and shared play. Open the HTML in `Solo` for a temporary adventure. This private release candidate adds role-based combat to the previous Lumina release. Operations and the migration plan are in `ops/`.
+[Start in Honeybell Harbor](START-HERE.md) with the existing Lumina client and server. The hosted game supports BVTech sign-in, island life and optional Dawnfall expeditions. For a temporary standalone game, run `npm run solo -- Lumina_Honeybell.html` on Node 24. The original Signal game is documented separately below.
 
 The retained Signal-199X documentation below describes the separate original project. Its launchers, deploy files and `npm start` run that legacy game. Use the Lumina instructions above for BVTech integration.
 
