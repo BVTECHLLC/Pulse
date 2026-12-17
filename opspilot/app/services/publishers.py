@@ -82,7 +82,7 @@ def post_linkedin(token: str, person_urn: str, text: str, url: str = "") -> str:
             raise PublishError("LinkedIn auth failed (HTTP 401) — the token is likely expired "
                                f"or revoked. LinkedIn says: {detail or 'no detail'}", status=401)
         if e.code == 403:
-            # v1.184: a 403 is a PERMISSION refusal (missing scope / product, or
+            # v1.185: a 403 is a PERMISSION refusal (missing scope / product, or
             # posting as a page you can't post for) — NOT an expired login. It used
             # to be reported as "token expired", so the operator reconnected over
             # and over and it never helped.

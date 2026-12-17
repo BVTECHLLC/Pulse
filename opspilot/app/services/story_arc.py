@@ -1,4 +1,4 @@
-"""v1.184 Weekly Story Arc — LinkedIn posts that build ONE story Mon -> Fri.
+"""v1.185 Weekly Story Arc — LinkedIn posts that build ONE story Mon -> Fri.
 
 The operator's playbook: give away real value all week, then pitch on Friday.
 Each week is a campaign with five parts:

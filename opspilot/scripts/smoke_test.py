@@ -24,7 +24,7 @@ os.environ["PULSE_SITE_DAILY_CAP"] = "0"   # v1.171: suite publishes many fake p
 os.environ["SCHEDULER_ENABLED"] = "0"
 from fastapi.testclient import TestClient
 from app.main import app
-# v1.184: pasting a LinkedIn token now asks LinkedIn whether it is alive. The
+# v1.185: pasting a LinkedIn token now asks LinkedIn whether it is alive. The
 # suite pastes fake tokens and must stay offline, so the check answers
 # "unknown" (None) here; the reconnect-loop test stubs real answers (401/200).
 from app.services import autopost as _ap_offline
@@ -1016,7 +1016,7 @@ def main():
             c.post("/api/automation/run-checks")   # auto-refill tops the queue up to min_queue
             _after=len([x for x in c.get("/api/autopost").json() if x["status"]=="queued"])
             assert _after>=8, ("queue not refilled to min_queue", _after)
-            # v1.184: while the weekly story arc owns LinkedIn (the default), refill
+            # v1.185: while the weekly story arc owns LinkedIn (the default), refill
             # drafts stay off LinkedIn so they can't jump ahead of the day's part.
             _refilled=[x for x in c.get("/api/autopost").json() if x["id"]>_pre_refill]
             assert _refilled and all("linkedin" not in (x["channels"] or []) for x in _refilled), \
@@ -2197,7 +2197,7 @@ def main():
             # Enable + run: all four channels post, each customized per channel.
             # (news shares bvtech's repo and is exercised on its own below; keep it
             # off here so this legacy four-channel assertion stays exact.)
-            # (v1.184: the default LinkedIn mode is now the weekly story arc, which
+            # (v1.185: the default LinkedIn mode is now the weekly story arc, which
             # rests before its start date; this legacy test covers the daily-tip mode.)
             _cap20.save_config(_c20, enabled=True, channels={"news": False},
                                linkedin_mode="daily_themes")
@@ -5678,6 +5678,16 @@ def main():
         # reveal returns the plaintext (staff only) and is audited
         rv = c.post(f"/api/docs/{pw_id}/reveal").json()
         assert rv["secret"] == "S3cr3t!pw" and rv["username"] == "admin"
+        # The release must preserve an existing encrypted credential across edits.
+        assert "no-store" in c.post(f"/api/docs/{pw_id}/reveal").headers["cache-control"]
+        vi = c.patch(f"/api/docs/{pw_id}", json={"title": "Firewall A",
+                     "expected_updated_at": d0["updated_at"]})
+        assert vi.status_code == 200 and "secret" not in vi.json()
+        assert c.patch(f"/api/docs/{pw_id}", json={"title": "stale",
+                       "expected_updated_at": "prior-revision"}).status_code == 409
+        assert c.get(f"/api/docs/{pw_id}").json()["title"] == "Firewall A"
+        assert c.post(f"/api/docs/{pw_id}/reveal").json()["secret"] == rv["secret"]
+        assert ca_c.get(f"/api/docs/{pw_id}").status_code == 403
         # an article is visible to the client's own users; a password is NOT
         c.post("/api/docs", json={"client_id": cid, "kind": "article", "title": "Onboarding", "content": "hi"})
         cu_docs = ca_c.get("/api/docs").json()["documents"]
@@ -8663,7 +8673,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.184.0"
+    assert _gs101().APP_VERSION == "1.185.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -8765,6 +8775,20 @@ def main():
         _J102._fetch_file = lambda cfg, p: _repo102.get(p)
         _J102._HTTP = _http102
         _CF102.purge_urls = lambda *a, **k: {"ok": True}
+        # A separately deployed website must never be rolled back by a Portal release.
+        from app.services import threat_feed as _safe_feed
+        _snapshot_before = _safe_feed.snapshot
+        try:
+            _repo102["blog/index.html"] = _chrome.replace("<nav>", '<nav id="bva-nav">')
+            _safe_feed.snapshot = lambda db: {"events": []}
+            _protected = _D102.publish(None)
+            assert _protected["ok"] and set(_sent102) == {"cyber-range/threat-feed.json"}
+        finally:
+            _safe_feed.snapshot = _snapshot_before
+            _repo102["blog/index.html"] = _chrome
+            _sent102.clear()
+            _acts102.clear()
+            _commits102.update(n=0, timeouts=[])
         _rp = _D102.publish(None)
         assert _rp["ok"] and len(_rp["pages"]) == 25, _rp   # sign-pdf is hand-built (not generated); images-to-pdf + pdf-to-images remain
         assert "explore/index.html" in _sent102 and "academy/lightning-labs/index.html" in _sent102
@@ -9114,7 +9138,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.184.0"
+    assert _gs101().APP_VERSION == "1.185.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9150,7 +9174,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.184.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.185.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9170,7 +9194,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.184.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.185.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9497,7 +9521,7 @@ def main():
         "threat-map static source is missing its self-canonical"
     print("v1.183: threat-map static source carries its self-canonical")
 
-    # ==== v1.184: LinkedIn — a dead Connect token must never shadow a fresh paste.
+    # ==== v1.185: LinkedIn — a dead Connect token must never shadow a fresh paste.
     # Live bug: the only Connect token expired Sept 30 (no refresh token), the
     # operator pasted a fresh token, but delivery kept using the dead Connect
     # token -> 401 -> pause -> paste -> unpause -> 401... "it never stays".
@@ -9554,7 +9578,7 @@ def main():
             raise _pub184.PublishError("LinkedIn refused permission (HTTP 403) — this is a permission "
                                        "problem, not an expired login. LinkedIn says: Not enough "
                                        "permissions to access: ugcPosts.CREATE", status=403)
-        _p184 = _SP184(body="v1.184 permission test", channels=["linkedin"], status="queued")
+        _p184 = _SP184(body="v1.185 permission test", channels=["linkedin"], status="queued")
         _s184.add(_p184); _s184.commit(); _s184.refresh(_p184)
         _r184 = _ap184.publish_one(_s184, _p184, posters={"linkedin": _forbid184})
         _why184 = (_ap184.get_reauth(_s184, "linkedin") or {}).get("reason", "")
@@ -9593,11 +9617,11 @@ def main():
         assert c.put("/api/publishers/linkedin",
                      json={"access_token": "paste-your-token-here"}).status_code in (200, 400)
         assert _ap184.best_linkedin_token(_s184) == "AQSECOND184TOKEN"
-        print("v1.184: LinkedIn token pick — fresh paste beats a dead Connect token, 401 fails "
+        print("v1.185: LinkedIn token pick — fresh paste beats a dead Connect token, 401 fails "
               "over to the next token, 403 pauses with the real permission reason, doctor + "
               "Connect page report the truth OK")
 
-        # ==== v1.184 WEEKLY STORY ARC: Mon-Thu free value building one story, Fri pitch.
+        # ==== v1.185 WEEKLY STORY ARC: Mon-Thu free value building one story, Fri pitch.
         _cal184 = _sa184.calendar(_sa184.PLAN_START, 33)
         assert len(_cal184) == 23, len(_cal184)            # 4 + 4 (holiday weeks) + 5 + 5 + 5
         assert _cal184[0]["date"] == "2026-12-21" and _cal184[0]["role"] == "story"
@@ -9694,7 +9718,7 @@ def main():
         # preview endpoint lists the plan word for word
         _pv184 = c.get("/api/content-autopilot/story-arc").json()
         assert _pv184["plan_start"] == "2026-12-21" and len(_pv184["posts"]) == 20, len(_pv184["posts"])
-        print("v1.184: weekly story arc — Mon-Thu free value builds one story, Friday pitch, "
+        print("v1.185: weekly story arc — Mon-Thu free value builds one story, Friday pitch, "
               "holiday weeks pitch Thursday, weekends rest (queue held), preview endpoint, "
               "daily-tip mode still selectable OK")
     finally:
@@ -9706,7 +9730,7 @@ def main():
         _s184.commit()
         _s184.close()
 
-    # ==== v1.184: the LinkedIn RECONNECT LOOP. Live: the tile said "Reconnect
+    # ==== v1.185: the LinkedIn RECONNECT LOOP. Live: the tile said "Reconnect
     # needed - click Connect (or paste a fresh token)", but the One-click tile read
     # 'connected' (a dead login row existed) so no Connect button showed anywhere.
     # Re-saving the Client ID + Secret lifted the pause, the next tick posted with
@@ -9811,7 +9835,11 @@ def main():
         _dash185 = open("app/templates/dashboard.html", encoding="utf-8").read()
         assert "it.connect_url" in _dash185 and "oauth_connected" in _dash185
         assert "invalid_client" in _dash185 and "tokens self-refresh</span>" not in _dash185
-        print("v1.184: LinkedIn reconnect loop closed — tile shows the real state with its own "
+        # the Settings -> LinkedIn panel reads the server's verdict, so an expired
+        # login shows "Click Connect LinkedIn" (orange) instead of "Authorization on file"
+        assert "it?.state==='action'" in _dash185 and "desc.textContent=it.next_action" in _dash185
+        assert '#pref-status[data-state="action"]' in _dash185
+        print("v1.185: LinkedIn reconnect loop closed — tile shows the real state with its own "
               "Connect button, creds-only saves keep the pause over a dead login, a dead paste "
               "is refused, a failed Connect shows the real reason + fix, a good one lifts the "
               "pause OK")
@@ -9824,7 +9852,14 @@ def main():
         _ap184.clear_reauth(_s185, "linkedin")
         _s185.close()
 
-    print("\n=== OpsPilot v1.184.0 SMOKE TEST PASSED ===")
+    # The fleet fallback must read the resolved devices before normalization.
+    from pathlib import Path as _BootPath
+    _boot = (_BootPath(__file__).resolve().parents[1] / "app/templates/dashboard.html").read_text(encoding="utf-8")
+    assert _boot.index("let [clients,devices,licenses,audit]") < _boot.index("const deviceListAvailable=") < _boot.index("clients=_arr(clients);")
+    for _pin in ('data-work="settings"', 'data-work="integrations"', 'id="pref-connect"', 'id="pref-find"'):
+        assert _pin in _boot
+    assert _boot.count(' data-pref="') == 16
+    print("\n=== OpsPilot v1.185.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()

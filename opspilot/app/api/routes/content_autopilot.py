@@ -44,7 +44,7 @@ def put_settings(body: SettingsIn, db: Session = Depends(get_db),
 @router.get("/story-arc")
 def story_arc_preview(start: str | None = None, days: int = 30,
                       user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
-    """v1.184: preview the weekly story-arc LinkedIn calendar — every post, word
+    """v1.185: preview the weekly story-arc LinkedIn calendar — every post, word
     for word, with its campaign, part and link. Defaults to the 30-day plan."""
     from datetime import date as _date
     from ...services import story_arc

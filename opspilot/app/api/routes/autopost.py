@@ -96,7 +96,7 @@ def doctor(post: int = 0, db: Session = Depends(get_db),
                  ("client_id", "client_secret", "refresh_token", "account_name", "location_name")}
     q = db.query(SocialPost).all()
     paused = {ch: bool(autopost.get_reauth(db, ch)) for ch in autopost.CHANNELS}
-    # v1.184: "ready" means a poster can be BUILT; a paused channel still can't
+    # v1.185: "ready" means a poster can be BUILT; a paused channel still can't
     # post. The verdict used to read "LinkedIn is READY and posts daily" while
     # LinkedIn had been paused (and silent) for months.
     li_ready = ready.get("linkedin") and not paused.get("linkedin")

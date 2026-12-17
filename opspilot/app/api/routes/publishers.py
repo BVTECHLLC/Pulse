@@ -115,7 +115,7 @@ def save_linkedin(body: LinkedInIn, request: Request, db: Session = Depends(get_
                             "the full urn:li:organization:<id>.")
     new_token = payload.get("access_token")
     if new_token:
-        # v1.184: never store a token LinkedIn already calls dead. Saving one used
+        # v1.185: never store a token LinkedIn already calls dead. Saving one used
         # to lift the delivery pause, the next tick got a 401 and paused again:
         # the "it went orange again" loop.
         if _ap.check_linkedin_token(str(new_token)) == 401:
@@ -123,12 +123,12 @@ def save_linkedin(body: LinkedInIn, request: Request, db: Session = Depends(get_
                                 "LinkedIn says that access token is expired or revoked "
                                 "(HTTP 401), so it was NOT saved. Click “Connect LinkedIn” "
                                 "instead: approve once and LinkedIn issues a fresh 60-day login.")
-        # v1.184: stamp the paste so token ranking knows how fresh it is (LinkedIn
+        # v1.185: stamp the paste so token ranking knows how fresh it is (LinkedIn
         # tokens live 60 days) — a fresh paste now beats a dead Connect token.
         from datetime import datetime as _dt, timezone as _tz
         payload["access_token_saved_at"] = _dt.now(_tz.utc).isoformat()
     conn = secure_config.upsert_platform(db, LINKEDIN, "LinkedIn Publisher", "Marketing", payload)
-    # v1.184: lift the delivery pause only when something that can post changed:
+    # v1.185: lift the delivery pause only when something that can post changed:
     # a new live token, or a setting change while a live login exists. Lifting it
     # over an unchanged dead login was the other half of the reconnect loop.
     _st = _ap.linkedin_connection_status(db)
@@ -136,7 +136,7 @@ def save_linkedin(body: LinkedInIn, request: Request, db: Session = Depends(get_
         _ap.clear_reauth(db, LINKEDIN)
     cfg = conn.config or {}
     if new_token and not payload.get("person_urn"):
-        # v1.184: a NEW token may belong to a different LinkedIn member than the
+        # v1.185: a NEW token may belong to a different LinkedIn member than the
         # stored URN (e.g. pasted from another login). Re-read the author from
         # THIS token so token + author always match; keep the old URN if
         # LinkedIn won't say (narrow token).
@@ -186,7 +186,7 @@ def detect_linkedin_orgs(db: Session = Depends(get_db),
     """List the LinkedIn company pages this member administers, so the operator can
     pick one to post to. Best-effort: needs the token's r_organization_admin scope."""
     from ...services import autopost as _ap
-    token = _ap.best_linkedin_token(db)   # v1.184: never a dead Connect token over a fresh paste
+    token = _ap.best_linkedin_token(db)   # v1.185: never a dead Connect token over a fresh paste
     if not token:
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             "Paste your LinkedIn access token and Save first, then detect pages.")
@@ -207,7 +207,7 @@ def post_linkedin(body: LinkedInPostIn, request: Request, db: Session = Depends(
                   user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     if not body.text.strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Post text is required.")
-    # v1.184: the SAME poster the daily drip uses — best token first with 401
+    # v1.185: the SAME poster the daily drip uses — best token first with 401
     # failover, and the company page when one is set — so "Post now" and the
     # autopilot can never disagree about which token/author works.
     from ...services import autopost as _ap

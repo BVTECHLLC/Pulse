@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ app_name }} — Remote Desktop</title>
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
@@ -13,21 +14,24 @@
   .rd-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;color:var(--muted);text-align:center;padding:20px}
   .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
 </style>
+<link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
-<body>
+<body class="bv-ui bv-remote">
+<nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
 <div class="rd-wrap">
   <div class="rd-bar">
     <a class="lockup" href="/dashboard"><img src="/static/img/mark.svg" alt="BVTech OpsPilot" style="height:30px">
       <span class="wm"><b>BVTech</b> OpsPilot · Remote Desktop</span></a>
     <div class="flex">
-      <span class="pill" id="rd-status"><span class="dot" style="background:var(--warn)"></span> connecting…</span>
-      <label style="margin:0"><input type="checkbox" id="rd-control" style="width:auto" checked> control</label>
+      <span class="pill" id="rd-status" role="status" aria-live="polite"><span class="dot" style="background:var(--warn)"></span> connecting…</span>
+      <label style="margin:0"><input type="checkbox" id="rd-control" style="width:auto" disabled> Enable control</label>
       <button class="btn sm" onclick="rdFull()">Fullscreen</button>
-      <button class="btn sm ghost" onclick="rdEnd()">End session</button>
+      <button class="btn sm ghost" id="rd-end" onclick="rdEnd()">End session</button>
     </div>
   </div>
+  <div class="bv-note" id="rd-mode"><strong>View only.</strong> Get permission from the user before enabling control. Switching tabs turns control off.</div>
   <div class="rd-stage" id="rd-stage">
-    <video id="rd-video" autoplay playsinline tabindex="0"></video>
+    <video aria-label="Remote screen" aria-describedby="rd-mode" id="rd-video" autoplay playsinline tabindex="0"></video>
     <div class="rd-overlay" id="rd-overlay">
       <h3>Waiting for the endpoint to connect…</h3>
       <p class="muted">The agent joins this session on its next check-in. Keep this tab open.</p>
@@ -40,6 +44,27 @@ const TOKEN = {{ token|tojson }};
 const STAGE = document.getElementById('rd-stage');
 const VIDEO = document.getElementById('rd-video');
 const OVERLAY = document.getElementById('rd-overlay');
+let ended=false,closing=false,viewLive=false;
+const control=document.getElementById('rd-control'),mode=document.getElementById('rd-mode');
+function syncMode(){
+  control.disabled=ended||!viewLive||document.hidden||!inputCh||inputCh.readyState!=='open';
+  if(control.disabled)control.checked=false;
+  mode.textContent=ended?'Local session closed.':control.checked?'Control is on. Press Escape in the viewer or uncheck Enable control to return to view only.':'View only. Get permission before enabling control. Switching tabs turns control off.';
+}
+function pauseControl(){control.checked=false;syncMode()}
+control.addEventListener('change',syncMode);
+document.addEventListener('visibilitychange',pauseControl);
+window.addEventListener('pagehide',pauseControl);
+function showWait(title,note){
+  const heading=document.createElement('h3'),message=document.createElement('p');
+  heading.textContent=title;message.textContent=note;
+  OVERLAY.replaceChildren(heading,message);OVERLAY.style.display='flex';
+}
+function disconnected(reason){
+  if(ended)return;
+  viewLive=false;pauseControl();setStatus(reason,'var(--bad)');
+  showWait('Remote view paused','Check the device status before resuming. Control is off.');
+}
 function setStatus(txt, color){document.getElementById('rd-status').innerHTML=`<span class="dot" style="background:${color}"></span> ${txt}`;}
 
 let pc=null, ws=null, inputCh=null;
@@ -54,19 +79,30 @@ function send(obj){ if(ws&&ws.readyState===1) ws.send(JSON.stringify(obj)); }
 function newPeer(){
   pc = new RTCPeerConnection(ICE);
   pc.onicecandidate = e => { if(e.candidate) send({type:'candidate', candidate:e.candidate}); };
-  pc.ontrack = e => { VIDEO.srcObject = e.streams[0]; OVERLAY.style.display='none'; setStatus('live','var(--ok)'); };
+  pc.ontrack = e => {
+    if(ended)return;
+    VIDEO.srcObject = e.streams[0];e.track.onended=()=>disconnected('stream ended');
+  };
   pc.onconnectionstatechange = () => {
-    if(pc.connectionState==='connected') setStatus('live','var(--ok)');
-    if(['disconnected','failed','closed'].includes(pc.connectionState)) setStatus(pc.connectionState,'var(--bad)');
+    if(!ended&&pc.connectionState==='connected'&&!VIDEO.paused&&VIDEO.readyState>=2)markLive();
+    if(['disconnected','failed','closed'].includes(pc.connectionState))disconnected(pc.connectionState);
   };
   // The agent (screen owner) opens the input data channel; we receive it.
-  pc.ondatachannel = e => { inputCh = e.channel; };
+  pc.ondatachannel = e => { inputCh = e.channel; inputCh.onopen=syncMode;inputCh.onclose=pauseControl;pauseControl(); };
 }
 
+function markLive(){
+  if(ended||!ws||ws.readyState!==1||!pc||pc.connectionState!=='connected'||!VIDEO.srcObject?.active)return;
+  viewLive=true;OVERLAY.style.display='none';setStatus('live','var(--ok)');syncMode();
+}
+VIDEO.addEventListener('playing',markLive);
+VIDEO.addEventListener('waiting',()=>disconnected('waiting for video'));
+VIDEO.addEventListener('pause',()=>disconnected('paused'));
 async function onSignal(msg){
+  if(ended)return;
   if(msg.type==='relay.ready'){ setStatus(msg.peer_present?'endpoint present':'waiting for endpoint', msg.peer_present?'var(--ok)':'var(--warn)'); return; }
   if(msg.type==='relay.peer-joined'){ setStatus('endpoint connecting…','var(--warn)'); return; }
-  if(msg.type==='relay.peer-left'){ setStatus('endpoint left','var(--bad)'); OVERLAY.style.display='flex'; return; }
+  if(msg.type==='relay.peer-left'){ disconnected('endpoint left'); return; }
   if(msg.type==='offer'){
     if(!pc) newPeer();
     await pc.setRemoteDescription(msg.sdp);
@@ -83,27 +119,50 @@ async function onSignal(msg){
 function connect(){
   ws = new WebSocket(wsUrl());
   ws.onopen = () => setStatus('signaling…','var(--warn)');
-  ws.onclose = () => setStatus('disconnected','var(--bad)');
-  ws.onerror = () => setStatus('signaling error','var(--bad)');
-  ws.onmessage = ev => { let m; try{ m=JSON.parse(ev.data); }catch(e){ return; } onSignal(m); };
+  ws.onclose = () => disconnected('disconnected');
+  ws.onerror = () => disconnected('connection interrupted');
+  ws.onmessage = ev => { let m; try{ m=JSON.parse(ev.data); }catch(e){ return; } onSignal(m).catch(()=>disconnected("connection interrupted")); };
 }
 
 // ---- input forwarding (mouse + keyboard) over the agent's data channel ----
-function sendInput(o){ if(inputCh&&inputCh.readyState==='open'&&document.getElementById('rd-control').checked) inputCh.send(JSON.stringify(o)); }
+// Keep keyboard navigation and emergency exit local in every mode.
+function keepLocal(e){
+  if(e.key==='Escape'){pauseControl();return true}
+  return e.key==='Tab'||ended||!viewLive||document.hidden||control.disabled||!control.checked;
+}
+function sendInput(o){ if(!ended&&viewLive&&!document.hidden&&!control.disabled&&inputCh&&inputCh.readyState==='open'&&document.getElementById('rd-control').checked) inputCh.send(JSON.stringify(o)); }
 function relPos(e){ const r=VIDEO.getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height}; }
-VIDEO.addEventListener('mousemove', e=>{ const p=relPos(e); sendInput({t:'move',x:p.x,y:p.y}); });
-VIDEO.addEventListener('mousedown', e=>{ const p=relPos(e); sendInput({t:'down',x:p.x,y:p.y,b:e.button}); });
-VIDEO.addEventListener('mouseup',   e=>{ const p=relPos(e); sendInput({t:'up',x:p.x,y:p.y,b:e.button}); e.preventDefault(); });
-VIDEO.addEventListener('contextmenu', e=>e.preventDefault());
-VIDEO.addEventListener('wheel', e=>{ sendInput({t:'scroll',dy:e.deltaY}); e.preventDefault(); }, {passive:false});
-VIDEO.addEventListener('keydown', e=>{ sendInput({t:'key',key:e.key,code:e.code,down:true}); e.preventDefault(); });
-VIDEO.addEventListener('keyup',   e=>{ sendInput({t:'key',key:e.key,code:e.code,down:false}); e.preventDefault(); });
+VIDEO.addEventListener('mousemove', e=>{ if(keepLocal(e))return; const p=relPos(e); sendInput({t:'move',x:p.x,y:p.y}); });
+VIDEO.addEventListener('mousedown', e=>{ if(keepLocal(e))return; const p=relPos(e); sendInput({t:'down',x:p.x,y:p.y,b:e.button}); });
+VIDEO.addEventListener('mouseup',   e=>{ if(keepLocal(e))return; const p=relPos(e); sendInput({t:'up',x:p.x,y:p.y,b:e.button}); e.preventDefault(); });
+VIDEO.addEventListener('contextmenu', e=>{if(!keepLocal(e))e.preventDefault()});
+VIDEO.addEventListener('wheel', e=>{ if(keepLocal(e))return; sendInput({t:'scroll',dy:e.deltaY}); e.preventDefault(); }, {passive:false});
+VIDEO.addEventListener('keydown', e=>{ if(keepLocal(e))return; sendInput({t:'key',key:e.key,code:e.code,down:true}); e.preventDefault(); });
+VIDEO.addEventListener('keyup',   e=>{ if(keepLocal(e))return; sendInput({t:'key',key:e.key,code:e.code,down:false}); e.preventDefault(); });
 
-function rdFull(){ if(STAGE.requestFullscreen) STAGE.requestFullscreen(); }
-async function rdEnd(){ try{ await fetch(`/api/remote/sessions/${encodeURIComponent(TOKEN)}/close`,{method:'POST'}); }catch(e){}
-  if(pc)pc.close(); if(ws)ws.close(); setStatus('ended','var(--bad)'); OVERLAY.innerHTML='<h3>Session ended.</h3>'; OVERLAY.style.display='flex'; }
-
-connect();
+async function rdFull(){
+  if(!STAGE.requestFullscreen){pauseControl();mode.textContent='Fullscreen unavailable. Control is off.';return}
+  try{await STAGE.requestFullscreen()}catch{pauseControl();mode.textContent='Fullscreen unavailable. Control is off.'}
+}
+async function rdEnd(){
+  if(closing)return;
+  closing=true;ended=true;viewLive=false;pauseControl();
+  const end=document.getElementById('rd-end');end.disabled=true;
+  if(pc)pc.close();if(ws)ws.close();VIDEO.srcObject=null;
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  setStatus('closing','var(--muted)');showWait('Local view closed','Confirming the session ended…');
+  const abort=new AbortController();const timer=setTimeout(()=>abort.abort(),10000);
+  try{
+    const result=await fetch('/api/remote/sessions/'+encodeURIComponent(TOKEN)+'/close',{method:'POST',signal:abort.signal});
+    if(!result.ok||!(await result.json()).ok)throw Error();
+    setStatus('ended','var(--ok)');showWait('Session ended','You can return to the dashboard.');
+    end.textContent='Session ended';
+  }catch{
+    setStatus('unconfirmed','var(--warn)');showWait('Local view closed','The server did not confirm the end of this session. Retry closing it.');
+    end.textContent='Retry close';end.disabled=false;closing=false;
+  }finally{clearTimeout(timer)}
+}
+try{connect()}catch{disconnected('unavailable')}
 </script>
 </body>
 </html>

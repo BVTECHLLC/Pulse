@@ -83,11 +83,11 @@ border-radius:14px;padding:14px;font-size:15px;margin-bottom:10px;cursor:pointer
 .cert-row .cc{flex:1;min-width:0}.cert-row .cc b{display:block;font-size:14px}.cert-row .cc span{font-size:11px;color:var(--mut)}
 .cert-row .cgo{font-size:12px;font-weight:800;color:#f2c766;white-space:nowrap}
 /* bottom nav */
-nav{position:fixed;bottom:0;left:0;right:0;background:rgba(13,19,44,.96);backdrop-filter:blur(10px);
+#academy-nav{position:fixed;bottom:0;left:0;right:0;background:rgba(13,19,44,.96);backdrop-filter:blur(10px);
 border-top:1px solid var(--line);display:flex;z-index:50;padding-bottom:env(safe-area-inset-bottom)}
-nav a{flex:1;text-align:center;padding:10px 0 8px;color:var(--mut);text-decoration:none;font-size:11px;font-weight:600}
-nav a .i{display:block;font-size:22px;line-height:1.2}
-nav a.on{color:var(--brand2)}
+#academy-nav a{flex:1;text-align:center;padding:10px 0 8px;color:var(--mut);text-decoration:none;font-size:11px;font-weight:600}
+#academy-nav a .i{display:block;font-size:22px;line-height:1.2}
+#academy-nav a.on{color:var(--brand2)}
 /* toast + confetti */
 #toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--card);border:1px solid var(--brand);
 border-radius:14px;padding:12px 18px;z-index:99;font-weight:700;box-shadow:0 8px 30px rgba(0,0,0,.5);display:none;max-width:92vw;text-align:center}
@@ -103,11 +103,43 @@ color:var(--ink);font-size:16px}
 .topbar{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 .back{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:8px 14px;
 font-size:14px;cursor:pointer;flex:none}
-@media(min-width:700px){body{padding-bottom:20px}nav{position:sticky;max-width:640px;margin:0 auto;border-radius:16px;bottom:12px;border:1px solid var(--line)}}
+@media(min-width:700px){body{padding-bottom:20px}#academy-nav{position:sticky;max-width:640px;margin:0 auto;border-radius:16px;bottom:12px;border:1px solid var(--line)}}
+
+:root{--mut:#b4bfe8;--brand2:#bdbfff;--brand:#5748d2;--warn:#d6b9ff}
+.wrap{max-width:860px;overflow-wrap:anywhere}
+.wrap :is(button,input,select,a,textarea,summary):focus-visible,#academy-nav a:focus-visible{outline:2px solid #8deaff;outline-offset:-2px}
+button.lesson{width:100%;color:inherit;text-align:left;font:inherit}
+.lesson:hover{border-color:#8ce9ff7d;background:#171e43}
+.badge.locked{opacity:1;filter:none;border-style:dashed;background:transparent}
+.badge.locked .i{opacity:.62;filter:grayscale(1)}
+.badge .d{font-size:12px}
+.study-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0 10px}
+.study-tools :is(input,select){background:var(--card2);border:1px solid #40507c;border-radius:12px;min-width:0;padding:12px;color:inherit;font:inherit;min-height:46px}
+.study-tools input{flex:2 1 225px}.study-tools select{flex:1 1 154px}
+.study-links{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:12px 0}
+.study-links>*{color:#8deaff;display:flex;align-items:center;font-size:14px;min-height:42px}
+.study-links .btn{flex:1 1 155px;width:auto}
+#study-next{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:linear-gradient(118deg,#202153,#122241);border:1px solid #6574c87a}
+#study-next div{flex:2 1 230px}
+#study-next button{width:auto;text-align:center;min-height:44px}
+#study-next .mut{color:#8deaff}
+#toast{top:70px;z-index:1200;pointer-events:none}
+.wrap :is(input,.row>*,.rankrow>*){min-width:0}
+#academy-nav{max-width:none}
+@media(min-width:700px){
+  #academy-nav{max-width:830px}
+  #modules .unit,.badges{display:grid;gap:10px;grid-template-columns:1fr 1fr}
+  #modules .lesson{margin-bottom:0}
+  .badges{grid-template-columns:repeat(4,1fr)}
+}
+@media(max-width:480px){.ob-step{flex-wrap:wrap}.ob-step .ob-t{flex-basis:60%}.ob-step .btn.sm{min-height:40px}.badges{grid-template-columns:1fr 1fr}.row .btn{padding:10px}.wrap{padding:12px}.rankrow{gap:6px;flex-wrap:wrap}.rankrow .nm{min-width:62px}}
+@media(prefers-reduced-motion:reduce){.xpbar>div,.meter>div,.pop,.confetti{animation:none;transition:none}}
 </style>
+<link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
-<body>
-<div id="toast"></div>
+<body class="bv-ui bv-academy">
+<nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
+<div id="toast" role="status"></div>
 <div class="wrap">
 
   <!-- ============ LEARN (home) ============ -->
@@ -123,7 +155,15 @@ font-size:14px;cursor:pointer;flex:none}
         <div class="mut" id="h-xptext"></div>
       </div>
     </div>
+    <div id="study-notice" class="card hidden" role="alert">Could not load your lessons. <button class="back" onclick="load()">Try again</button></div>
+    <div id="study-next" class="card hidden"></div>
     <div id="onboarding"></div>
+    <div class="study-links"><a href="#me">Badges &amp; certificates</a><a href="https://bvtech.org/academy/workshop/">Practice Workshop ↗</a><span class="mut">Workshop progress stays on that device.</span></div>
+    <div class="study-tools">
+      <input type="search" id="study-query" autocomplete="off" aria-label="Search modules and lessons" oninput="renderCatalog()" placeholder="Search modules and lessons">
+      <select id="study-progress" aria-label="Lesson progress" onchange="renderCatalog()"><option value="">All lessons</option><option value="next">Unfinished</option><option value="done">Completed</option></select>
+    </div>
+    <p id="study-count" class="mut" role="status">Loading lessons…</p>
     <div id="modules"></div>
   </div>
 
@@ -168,8 +208,8 @@ font-size:14px;cursor:pointer;flex:none}
   <div id="v-lab" class="hidden">
     <div class="topbar"><button class="back" onclick="go('play')">← Back</button><h2 style="margin:0">🧪 Password Lab</h2></div>
     <div class="card">
-      <p>Type candidate passwords and watch how long a modern cracking rig (100 billion guesses/sec) would need. <b>Mission: forge one rated UNCRACKABLE.</b></p>
-      <p class="mut" style="margin-top:6px">Tip from the lesson: 4+ random words beat any pile of symbols. Don't use a real password of yours here.</p>
+      <p>Try a made-up example to see a rough guessing-time estimate. <b>Reach the top practice score.</b></p>
+      <p class="mut" style="margin-top:6px">Use a fictional example only. The model assumes random characters and can overestimate predictable patterns. Never enter a real password.</p>
       <input type="text" id="lab-in" placeholder="try: maple-rocket-thursday…" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="labCheck()">
       <div class="meter"><div id="lab-bar"></div></div>
       <div style="display:flex;justify-content:space-between"><b id="lab-rating">—</b><span class="mut" id="lab-time"></span></div>
@@ -255,7 +295,7 @@ font-size:14px;cursor:pointer;flex:none}
   </div>
 </div>
 
-<nav>
+<nav id="academy-nav" aria-label="Academy sections">
   <a href="#learn" id="n-learn" class="on"><span class="i">📚</span>Learn</a>
   <a href="#play" id="n-play"><span class="i">🎮</span>Play</a>
   <a href="#range" id="n-range"><span class="i">🎯</span>Range</a>
@@ -268,22 +308,29 @@ font-size:14px;cursor:pointer;flex:none}
 let CAT=null,PROF=null,LESSON=null,QI=0,ANS=[],GAME=null,PI=0,PANS=[],LAB_DONE=false;
 const $=id=>document.getElementById(id);
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
-async function api(p,opt){const r=await fetch(p,opt);if(r.status===401){location.href='/?next=/academy';throw new Error('auth')}return r}
+async function api(p,opt){const r=await fetch(p,opt);if(r.status===401){location.href='/login?as=academy&next=/academy';throw new Error('auth')}return r}
 async function getJ(p){return (await api(p)).json()}
 async function postJ(p,b){return (await api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json()}
 
 function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';t.classList.remove('pop');void t.offsetWidth;t.classList.add('pop');
   clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2600)}
-function confetti(){const em=['🎉','✨','⭐','💜','🔥'];for(let i=0;i<26;i++){const s=document.createElement('span');
+function confetti(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const em=['🎉','✨','⭐','💜','🔥'];for(let i=0;i<26;i++){const s=document.createElement('span');
   s.className='confetti';s.textContent=em[i%em.length];s.style.left=Math.random()*100+'vw';
   s.style.animationDuration=(1.4+Math.random()*1.6)+'s';s.style.animationDelay=(Math.random()*.4)+'s';
   document.body.appendChild(s);setTimeout(()=>s.remove(),3400)}}
 
 const VIEWS=['learn','lesson','play','phish','lab','range','labplay','dojo','code','ranks','me'];
-function show(v){VIEWS.forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));
+let viewVersion=0;
+function show(v){viewVersion++;VIEWS.forEach(x=>$('v-'+x).classList.toggle('hidden',x!==v));
   ['learn','play','range','dojo','ranks','me'].forEach(x=>$('n-'+x).classList.toggle('on',x===v||(v==='lesson'&&x==='learn')||((v==='phish'||v==='lab')&&x==='play')||(v==='labplay'&&x==='range')||(v==='code'&&x==='dojo')));
+  document.querySelectorAll('#academy-nav a').forEach(a=>a.classList.contains('on')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  const heading=$('v-'+v).querySelector('h1,h2');
+  if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
   window.scrollTo(0,0)}
-function go(v){location.hash=v}
+function go(v){if(location.hash==='#'+v)route();else location.hash=v}
+document.querySelectorAll('#academy-nav a').forEach(link=>link.addEventListener('click',e=>{
+  if(location.hash===link.hash&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();route()}
+}));
 window.addEventListener('hashchange',()=>route());
 function route(){const h=(location.hash||'#learn').slice(1);
   if(h==='ranks'){loadBoard();show('ranks')}
@@ -305,23 +352,50 @@ function applyProfile(p){PROF=p;
 }
 
 function renderCatalog(){
+  if(!CAT)return;
+  const query=$('study-query').value.trim().toLowerCase(),progress=$('study-progress').value;
+  const all=CAT.modules.flatMap(m=>m.lessons);
+  const next=all.find(l=>!l.completed),count=all.filter(l=>l.completed).length;
+  const suggestion=$('study-next');
+  suggestion.classList.toggle('hidden',!all.length);
+  suggestion.innerHTML=`<div><div class="mut">${count} of ${all.length} lessons complete</div><b>${next?esc(next.title):'All lessons complete'}</b>${next?' · '+esc(next.minutes)+' min':''}</div>
+    <button type="button" class="btn" id="study-resume">${next?(count?'Continue':'Start lesson'):'View progress'} →</button>`;
+  $('study-resume').onclick=()=>next?openLesson(next.id):go('me');
+  let shown=0;
   $('modules').innerHTML=CAT.modules.map(m=>{
+    const visible=m.lessons.filter(l=>(!progress||!!l.completed===(progress==='done'))&&
+      [m.title,l.title].join(' ').toLowerCase().includes(query));
+    shown+=visible.length;
+    if(!visible.length)return '';
     const done=m.lessons.filter(l=>l.completed).length;
-    return `<h2>${m.icon} ${esc(m.title)} <span class="pill">${done}/${m.lessons.length}</span></h2>
-    <p class="mut" style="margin:-4px 0 10px">${esc(m.blurb)}</p>`+
-    m.lessons.map(l=>`<div class="lesson" onclick="openLesson('${l.id}')">
-      <span class="ico">${l.icon}</span>
-      <span class="t"><b>${esc(l.title)}</b><span class="mut">${l.minutes} min · ${l.questions} questions · +${l.xp} XP</span></span>
+    return `<h2>${esc(m.icon)} ${esc(m.title)} <span class="pill">${done}/${m.lessons.length}</span></h2>
+    <p class="mut" style="margin:-4px 0 10px">${esc(m.blurb)}</p><div class="unit">`+
+    visible.map(l=>`<button class="lesson" type="button" data-lesson="${esc(l.id)}" onclick="openLesson(this.dataset.lesson)">
+      <span class="ico">${esc(l.icon)}</span>
+      <span class="t"><b>${esc(l.title)}</b><span class="mut">${l.minutes} min · ${l.questions} questions · ${l.completed?'Review':'+'+l.xp+' XP'}</span></span>
       ${l.completed?`<span class="done">✓ ${l.score!=null?l.score+'/'+l.questions:''}</span>`:'<span class="mut">›</span>'}
-    </div>`).join('')}).join('');
-  $('games').innerHTML=CAT.games.map(g=>`<div class="lesson" onclick="openGame('${g.id}','${g.kind}')">
-      <span class="ico">${g.icon}</span>
-      <span class="t"><b>${esc(g.title)}</b><span class="mut">${esc(g.blurb)} · +${g.xp} XP</span></span>
-      ${g.completed?`<span class="done">✓ ${g.score!=null?g.score+'/'+g.rounds:''}</span>`:'<span class="mut">›</span>'}
-    </div>`).join('');
+    </button>`).join('')+'</div>'}).join('');
+  $('study-count').textContent=shown+' of '+all.length+' lessons shown';
+  if(!shown)$('modules').innerHTML='<div class="study-links">No matches. <button class="back" onclick="clearStudy()">Clear filters</button></div>';
+  $('games').innerHTML=CAT.games.map(g=>`<button class="lesson" type="button" data-game="${esc(g.id)}" data-kind="${esc(g.kind)}" onclick="openGame(this.dataset.game,this.dataset.kind)">
+      <span class="ico">${esc(g.icon)}</span>
+      <span class="t"><b>${esc(g.title)}</b><span class="mut">${esc(g.blurb)} · ${g.completed?'Play again':'+'+g.xp+' XP'}</span></span>
+      ${g.completed?`<span class="done">✓ ${g.score!=null&&g.rounds?g.score+'/'+g.rounds:''}</span>`:'<span class="mut">›</span>'}
+    </button>`).join('');
 }
-
-async function load(){const c=await getJ('/api/academy/catalog');CAT=c;applyProfile(c.profile);renderCatalog();loadOnboarding();route()}
+function clearStudy(){$('study-query').value='';$('study-progress').value='';renderCatalog();$('study-query').focus()}
+async function load(){
+  try{
+    const c=await getJ('/api/academy/catalog');
+    if(!Array.isArray(c.modules)||!c.profile)throw Error();
+    CAT=c;applyProfile(c.profile);renderCatalog();loadOnboarding();route();
+    $('study-notice').classList.add('hidden');
+  }catch{
+    $('study-notice').classList.remove('hidden');
+    if(!CAT)$('study-count').textContent='Lessons unavailable';
+    else toast('Refresh failed. Your previous results are still shown.');
+  }
+}
 
 /* ---------- getting-started wizard (new learners) ---------- */
 let WIZ=null;
@@ -367,7 +441,15 @@ function renderOnboarding(){
 }
 
 /* ---------- lesson flow ---------- */
-async function openLesson(id){LESSON=await getJ('/api/academy/lessons/'+id);QI=0;ANS=[];
+async function openLesson(id){
+  const seq=++viewVersion;
+  try{
+    const lesson=await getJ('/api/academy/lessons/'+encodeURIComponent(id));
+    if(seq!==viewVersion)return;
+    if(!lesson?.quiz?.length)throw Error();
+    LESSON=lesson;
+  }catch{if(seq===viewVersion)toast('Could not open that lesson. Try again.');return}
+  QI=0;ANS=[];$('l-body').classList.remove('hidden');$('q-next').disabled=false;
   $('l-title').textContent=LESSON.icon+' '+LESSON.title;
   $('l-body').innerHTML=LESSON.body;
   $('l-start').classList.remove('hidden');$('l-quiz').classList.add('hidden');$('l-result').classList.add('hidden');$('l-result').innerHTML='';
@@ -381,9 +463,24 @@ function pick(i){if(ANS.length>QI)return;ANS.push(i);
   document.querySelectorAll('#q-choices .choice')[i].classList.add('sel');
   $('q-next').textContent=(QI+1<LESSON.quiz.length)?'Next →':'See results 🎯';
   $('q-next').classList.remove('hidden')}
-async function nextQ(){QI++;
-  if(QI<LESSON.quiz.length){renderQ();return}
-  const res=await postJ('/api/academy/lessons/'+LESSON.id+'/submit',{answers:ANS});
+async function nextQ(){
+  if(ANS.length!==QI+1||$('q-next').disabled)return;
+  if(QI+1<LESSON.quiz.length){QI++;renderQ();return}
+  const seq=viewVersion;
+  $('q-next').disabled=true;
+  let res;
+  try{
+    res=await postJ('/api/academy/lessons/'+LESSON.id+'/submit',{answers:ANS});
+    if(!res?.profile||!Array.isArray(res.results))throw Error();
+  }catch{
+    if(seq===viewVersion){$('q-next').disabled=false;toast('Could not confirm your score. Your answers are here. Try again.')}
+    return;
+  }
+  if(seq!==viewVersion)return;
+  const previous=CAT;
+  getJ('/api/academy/catalog').then(c=>{
+    if(CAT===previous&&Array.isArray(c.modules)&&c.profile){CAT=c;renderCatalog();loadOnboarding()}
+  }).catch(()=>toast('Score received. Reload to update the catalog.'));
   applyProfile(res.profile);
   const perfect=res.score===res.total;
   if(res.xp_gained>0){confetti();toast(`+${res.xp_gained} XP${perfect?' · PERFECT! 💯':''}`)}
@@ -405,7 +502,7 @@ async function reload_home(){await load();go('learn');show('learn')}
 
 /* ---------- cyber range ---------- */
 let LAB=null;
-const DIFFCOLOR={Easy:'#26C485',Medium:'#F5BE58',Hard:'#EB6F24'};
+const DIFFCOLOR={Easy:'#26C485',Medium:'#c6b1ff',Hard:'#f594bb'};
 async function loadRange(){
   const r=await getJ('/api/academy/range');
   $('range-count').textContent=r.solved+'/'+r.total+' solved';
@@ -448,7 +545,7 @@ function renderTarget(l){
     const set=(title,arr,col)=>`<div style="margin-top:8px"><b style="color:${col}">${title}</b>${(arr||[]).map(x=>`<div style="font-family:monospace;font-size:12px;word-break:break-all">${esc(x)}</div>`).join('')}</div>`;
     box.innerHTML=`<b>🧱 Write a firewall rule</b>
       <div class="explain" style="margin:6px 0 8px">${esc(t.instructions||'')}</div>
-      ${set('✅ Your regex MUST match these (attacks):', t.attacks, '#EB6F24')}
+      ${set('✅ Your regex MUST match these (attacks):', t.attacks, '#f594bb')}
       ${set('🚫 Your regex must NOT match these (real users):', t.benign, '#26C485')}
       <div class="mut" style="margin-top:8px;font-size:12px">Type your regex in the flag box below and submit — it's tested live (case-insensitive).</div>`;
   } else if(t.kind==='game'){
@@ -537,13 +634,13 @@ async function submitFlag(){
       <div class="explain" style="margin-top:8px"><b>Why it matters:</b> ${esc(res.teaches||'')}</div>
       <button class="btn" style="margin-top:10px" onclick="loadRange().then(()=>go('range'))">Next lab →</button></div>`;
   } else {
-    $('lab-msg').innerHTML=`<div class="mut" style="color:#EB6F24">✗ ${esc(res.message||'Not the flag — check the hints.')}</div>`;
+    $('lab-msg').innerHTML=`<div class="mut" style="color:#f594bb">✗ ${esc(res.message||'Not the flag — check the hints.')}</div>`;
   }
 }
 
 /* ---------- Code Dojo ---------- */
 let CD=null;
-const DCOLOR={Easy:'#26C485',Medium:'#C4923B',Hard:'#EB6F24'};
+const DCOLOR={Easy:'#26C485',Medium:'#c6b1ff',Hard:'#f594bb'};
 async function loadDojo(){
   const d=await getJ('/api/academy/dojo'); if(d.profile)applyProfile(d.profile);
   $('dojo-count').textContent=d.solved+'/'+d.total+' solved';
@@ -592,15 +689,15 @@ function runCode(){
   const out=$('cd-out'); out.innerHTML='<span class="mut">Running…</span>';
   // first: public examples for visible feedback
   runInWorker(code, CD.examples.map(e=>e.in), (r1)=>{
-    if(r1.error){out.innerHTML=`<div style="color:#EB6F24;font-family:monospace;font-size:12px">⚠ ${esc(r1.error)}</div>`;return;}
+    if(r1.error){out.innerHTML=`<div style="color:#f594bb;font-family:monospace;font-size:12px">⚠ ${esc(r1.error)}</div>`;return;}
     const rows=CD.examples.map((e,i)=>{
       const got=r1.out[i], ok=JSON.stringify(got)===JSON.stringify(e.out);
-      return `<div style="font-family:monospace;font-size:12px;color:${ok?'#26C485':'#EB6F24'}">${ok?'✓':'✗'} solve(${jstr(e.in)}) → ${jstr(got)}${ok?'':' (want '+jstr(e.out)+')'}</div>`;
+      return `<div style="font-family:monospace;font-size:12px;color:${ok?'#26C485':'#f594bb'}">${ok?'✓':'✗'} solve(${jstr(e.in)}) → ${jstr(got)}${ok?'':' (want '+jstr(e.out)+')'}</div>`;
     }).join('');
     out.innerHTML=`<b style="font-size:13px">Sample tests</b>${rows}<div class="mut" style="font-size:12px;margin-top:6px">Now grading against hidden tests…</div>`;
     // then: hidden inputs -> submit outputs for server grading
     runInWorker(code, CD.test_inputs, async (r2)=>{
-      if(r2.error){out.innerHTML+=`<div style="color:#EB6F24;font-family:monospace;font-size:12px">⚠ ${esc(r2.error)}</div>`;return;}
+      if(r2.error){out.innerHTML+=`<div style="color:#f594bb;font-family:monospace;font-size:12px">⚠ ${esc(r2.error)}</div>`;return;}
       const res=await postJ('/api/academy/dojo/'+CD.id+'/submit',{outputs:r2.out});
       if(res.solved){
         if(res.xp_gained>0){confetti();toast('🥷 Solved! +'+res.xp_gained+' XP');}else toast('Already solved ✓');
@@ -610,7 +707,7 @@ function runCode(){
           <div class="explain" style="margin-top:8px"><b>Why it matters:</b> ${esc(res.teaches||'')}</div>
           <button class="btn" style="margin-top:10px" onclick="loadDojo().then(()=>go('dojo'))">Next challenge →</button></div>`;
       } else {
-        $('cd-msg').innerHTML=`<div class="mut" style="color:#EB6F24">${esc(res.message||('Passed '+res.passed+'/'+res.total))}</div>`;
+        $('cd-msg').innerHTML=`<div class="mut" style="color:#f594bb">${esc(res.message||('Passed '+res.passed+'/'+res.total))}</div>`;
       }
     });
   });
@@ -618,7 +715,7 @@ function runCode(){
 
 /* ---------- games ---------- */
 async function openGame(id,kind){
-  if(kind==='phish'){GAME=await getJ('/api/academy/games/'+id);PI=0;PANS=[];$('p-result').innerHTML='';renderPhish();show('phish')}
+  if(kind==='phish'){GAME=await getJ('/api/academy/games/'+id);PI=0;PANS=[];$('p-next').disabled=false;$('p-result').innerHTML='';renderPhish();show('phish')}
   else{LAB_DONE=CAT.games.find(g=>g.id==='password-lab')?.completed||false;$('lab-in').value='';labCheck();show('lab')}}
 function renderPhish(){const it=GAME.items[PI];
   $('p-progress').textContent=`Email ${PI+1} of ${GAME.items.length}`;
@@ -634,9 +731,18 @@ function answerPhish(saysPhish){if(PANS.length>PI)return;PANS.push(saysPhish);
   $('p-explain').innerHTML=`<div class="explain">Answer locked in — verdict on the results screen. Trust your read of the sender + link + pressure.</div>`;
   nextPhishMaybeAuto()}
 function nextPhishMaybeAuto(){}
-async function nextPhish(){PI++;
-  if(PI<GAME.items.length){renderPhish();return}
-  const res=await postJ('/api/academy/games/'+GAME.id+'/submit',{answers:PANS});
+async function nextPhish(){
+  if(PANS.length!==PI+1||$('p-next').disabled)return;
+  if(PI+1<GAME.items.length){PI++;renderPhish();return}
+  const seq=viewVersion;
+  $('p-next').disabled=true;
+  let res;
+  try{
+    res=await postJ('/api/academy/games/'+GAME.id+'/submit',{answers:PANS});
+    if(!res?.profile||!Array.isArray(res.results))throw Error();
+  }catch{if(seq===viewVersion)toast('Could not confirm your score. Try again.');return}
+  finally{if(seq===viewVersion)$('p-next').disabled=false}
+  if(seq!==viewVersion)return;
   applyProfile(res.profile);
   if(res.xp_gained>0){confetti();toast(`+${res.xp_gained} XP`)}
   (res.new_badges||[]).forEach((b,i)=>setTimeout(()=>toast(`${b.icon} Badge earned: ${b.name}!`),900*(i+1)));
@@ -682,10 +788,10 @@ function labCheck(){const s=$('lab-in').value;const bits=labEntropy(s);
   if(bits<28){rating='TRIVIAL 💀';color='var(--bad)';why='A cracking rig eats this before you finish blinking. Length is your friend — add more.'}
   else if(bits<45){rating='WEAK 😬';color='var(--bad)';why='Falls in a coffee break. Add more length — every character multiplies the work.'}
   else if(bits<60){rating='FAIR 🤔';color='var(--warn)';why='Surviving hours-to-days. Good start — a real attacker with focus still wins. Keep going.'}
-  else if(bits<75){rating='STRONG 💪';color='var(--warn)';why='Years of cracking. Nice. Want UNCRACKABLE? Try 4+ unrelated words — maple-rocket-thursday-lantern style.'}
-  else{rating='UNCRACKABLE 🛡️';color='var(--ok)';why='Centuries+ even for nation-state rigs. THIS is what your email + password manager deserve. Mission accomplished!'}
+  else if(bits<75){rating='STRONG 💪';color='var(--warn)';why='Try a longer, less predictable example to reach the top practice score.'}
+  else{rating='TOP SCORE';color='var(--ok)';why='Practice goal reached. This estimate cannot verify whether a real password is safe.'}
   bar.style.background=color;$('lab-rating').textContent=rating;$('lab-rating').style.color=color;
-  $('lab-time').textContent=s?('cracked in: '+labTime(bits)):'';
+  $('lab-time').textContent=s?('Estimate · '+labTime(bits)):'';
   $('lab-why').textContent=why||'Start typing to analyze.';
   $('lab-claim').classList.toggle('hidden',!(bits>=75&&!LAB_DONE))}
 async function labWin(){LAB_DONE=true;$('lab-claim').classList.add('hidden');
@@ -712,7 +818,7 @@ function renderMe(){if(!PROF)return;
   $('m-xpbar').style.width=pct+'%';
   $('m-active').textContent=PROF.active_today?'✅ Streak safe — you trained today.':'⏳ Complete anything today to keep your streak.';
   $('m-badges').innerHTML=(PROF.all_badges||[]).map(b=>`<div class="badge ${b.earned?'':'locked'}">
-    <div class="i">${b.icon}</div><b>${esc(b.name)}</b><div class="d">${esc(b.desc)}</div></div>`).join('');
+    <div class="i">${b.icon}</div><b>${esc(b.name)}</b><div class="d">${b.earned?'Earned':'Locked'} · ${esc(b.desc)}</div></div>`).join('');
   var certs=PROF.certificates||[];
   $('m-certs').innerHTML=certs.length?certs.map(c=>`<a class="cert-row" href="${esc(c.url)}" target="_blank" rel="noopener">
     <span class="ci">${c.kind==='graduate'?'🎓':'⚡'}</span>

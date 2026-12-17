@@ -279,7 +279,7 @@ def get_config(db: Session) -> dict:
                      for c in CHANNELS},
         "last": cfg.get("last") or {},         # {channel: ISO date of last SUCCESS}
         "last_error": cfg.get("last_error") or {},
-        # v1.184 LinkedIn style: "story_arc" (Mon-Thu free value building one
+        # v1.185 LinkedIn style: "story_arc" (Mon-Thu free value building one
         # story, Friday pitch — the default) or "daily_themes" (the old v1.84
         # one-tip-a-day rotation).
         "linkedin_mode": (cfg.get("linkedin_mode") if cfg.get("linkedin_mode") in LINKEDIN_MODES
@@ -870,7 +870,7 @@ def _enqueue_social(db: Session, body: str, channel: str, link: str = "",
     # v1.40 FLOOD GUARD: ONE queued draft per channel — a newer draft REPLACES
     # the queued one instead of stacking. Smashing 'Post to all now' while a
     # channel is paused can never build a backlog that floods it on reconnect.
-    # (v1.184: `now` stamps the draft with the day it was written for; the
+    # (v1.185: `now` stamps the draft with the day it was written for; the
     # story arc's stale-draft check compares that date.)
     when = now or datetime.now(timezone.utc)
     queued = [r for r in db.query(SocialPost).filter(SocialPost.status == "queued").all()
@@ -951,7 +951,7 @@ def _run_linkedin(db: Session, now: datetime) -> tuple[bool, str]:
     has_oauth = (db.query(OAuthToken).filter(OAuthToken.provider == "linkedin").count() > 0)
     if not (secure_config.get_secret(cfg, "access_token") or has_oauth):
         return False, "LinkedIn not connected (Settings → One-click Connect)"
-    # v1.184 WEEKLY STORY ARC (default): Mon-Thu give away real value that builds
+    # v1.185 WEEKLY STORY ARC (default): Mon-Thu give away real value that builds
     # one story, Friday is the pitch. Weekends/holidays post nothing, and any
     # still-queued LinkedIn draft is held until the next posting day so a
     # Friday pitch can't slip out on a Saturday.
@@ -999,7 +999,7 @@ def _linkedin_expiry_warning(db: Session, now: datetime) -> str | None:
     expired (LinkedIn: 60 days, no refresh token) say so loudly once a day, and
     warn a week ahead — this channel read OK daily while nothing had posted since
     Aug 1. Returns the run detail to report when the post can NOT go out, else
-    None. (v1.184: judged on the best token held — Connect OR pasted.)"""
+    None. (v1.185: judged on the best token held — Connect OR pasted.)"""
     try:
         from . import autopost as _ap
         st = _ap.linkedin_connection_status(db, now)
@@ -1026,12 +1026,12 @@ def _linkedin_expiry_warning(db: Session, now: datetime) -> str | None:
 
 
 def story_arc_owns_linkedin(db: Session) -> bool:
-    """v1.184: True while the weekly story arc drives LinkedIn (the default mode)."""
+    """v1.185: True while the weekly story arc drives LinkedIn (the default mode)."""
     return get_config(db).get("linkedin_mode") == "story_arc"
 
 
 def stale_story_draft(db: Session, post: SocialPost, now: datetime) -> bool:
-    """v1.184: a story-arc LinkedIn draft only posts on the day it was written for.
+    """v1.185: a story-arc LinkedIn draft only posts on the day it was written for.
     One left over from an earlier day (the channel was paused, say) is yesterday's
     part, so it waits for today's run to rewrite it instead of posting out of order."""
     if "linkedin" not in (post.channels or ["linkedin"]) or post.scheduled_for is None:
@@ -1044,7 +1044,7 @@ def stale_story_draft(db: Session, post: SocialPost, now: datetime) -> bool:
 
 
 def _hold_linkedin_queue(db: Session, until_day) -> int:
-    """v1.184: on a story-arc rest day (weekend/holiday), push any still-queued
+    """v1.185: on a story-arc rest day (weekend/holiday), push any still-queued
     LinkedIn draft to the next posting day's slot, so e.g. a Friday pitch that
     couldn't go out (channel paused) never posts on a Saturday. The next posting
     day's run then refreshes that draft with the right part of the story.

@@ -92,7 +92,7 @@ LINKEDIN_CONNECT_URL = "/api/oauth/linkedin/connect"
 
 
 def last_connect_failure(db, provider: str) -> str | None:
-    """v1.184: the reason the most recent one-click Connect failed, if it failed
+    """v1.185: the reason the most recent one-click Connect failed, if it failed
     AFTER the newest stored token (i.e. it is still the current state)."""
     from ...models import AuditLog, OAuthToken
     fail = (db.query(AuditLog).filter(AuditLog.action == "oauth.connect_failed",
@@ -138,7 +138,7 @@ def _linkedin_connect_fix(reason: str) -> str:
 
 
 def _linkedin_readiness(db, cfg: dict, secret) -> dict:
-    """v1.184: the LinkedIn tile, judged on the REAL login state instead of only
+    """v1.185: the LinkedIn tile, judged on the REAL login state instead of only
     the delivery-pause flag. The old tile said 'Reconnect needed - click Connect
     (or paste a fresh token)' while the One-click tile still read 'connected' and
     hid its Connect button, so the only thing to do was re-save the Client ID +
@@ -314,7 +314,7 @@ def connection_center(db: Session = Depends(get_db),
         it["state"] = rd["state"]                 # ready | action | missing
         it["status_label"] = rd["status_label"]   # short pill text
         it["next_action"] = rd["next_action"]     # exact next step
-        if rd.get("connect_url"):                 # v1.184: the tile's own Connect button
+        if rd.get("connect_url"):                 # v1.185: the tile's own Connect button
             it["connect_url"] = rd["connect_url"]
             it["connect_label"] = rd.get("connect_label")
         # A tile is "ready" only when fully functional (not just creds saved).
@@ -624,7 +624,7 @@ def save_connection(key: str, body: SaveCredIn, db: Session = Depends(get_db),
     if prov in ("gbp", "gbp_personal"):
         # New credentials lift the delivery pause; queued posts resume next tick.
         # Never let this break the save itself (the creds are already stored).
-        # v1.184: NOT for LinkedIn. Its posts use the member login from Connect,
+        # v1.185: NOT for LinkedIn. Its posts use the member login from Connect,
         # which new app credentials don't renew, so lifting the pause here only
         # set up the next 401 and the orange tile again (the reconnect loop).
         # A successful Connect lifts it (oauth._store_token).

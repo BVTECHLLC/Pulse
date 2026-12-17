@@ -22,9 +22,45 @@
     border:1px solid var(--line);border-radius:12px;padding:14px 18px;background:rgba(234,179,8,.08)}
   .pill-btn{background:var(--accent,#3b82f6);color:#fff;border:none;border-radius:10px;padding:8px 14px;
     font-weight:600;cursor:pointer;text-decoration:none;display:inline-block}
+
+  .wrap{--muted:#b7c2e8;overflow-wrap:anywhere}
+  .wrap .card{min-width:0}
+  .wrap .btn:not(.ghost),.pill-btn:not(.ghost){color:#fff;background:linear-gradient(115deg,#4b43cb,#544ece)}
+  .wrap .qa a:not([hidden]),.wrap .btn{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
+  .wrap :is(input,select,textarea){font-size:16px}
+  .wrap :is(select,textarea){width:100%;color:inherit;background:#0c1430;border:1px solid var(--line);padding:12px;border-radius:10px}
+  .wrap textarea{resize:vertical;min-height:95px;line-height:1.55}
+  .wrap .filters{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 8px}
+  .filters>input{flex:2 1 230px;min-width:0}.filters>select{flex:1 1 150px}
+  .wrap [id^=sec-],#inv-card,#my-requests,#ticket-detail,#kb-view{scroll-margin-top:145px}
+  .wrap :focus-visible{outline:2px solid #83e8ff;outline-offset:2px}
+  .wrap .clickable,.wrap td>a:not(.pill-btn){color:#8ae6ff}
+  .wrap .clickable{padding:6px 0;min-height:40px;font:inherit;font-weight:600;text-align:left;background:transparent;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .wrap .comment,.request-text{white-space:pre-wrap}
+  .wrap .table-wrap{overflow-x:auto;scrollbar-color:#534eaa transparent}
+  .wrap .table-wrap table{min-width:540px;overflow-wrap:normal;word-break:normal}
+  .wrap td{overflow-wrap:anywhere}
+  .wrap .hero h1{font-size:clamp(21px,3vw,28px);letter-spacing:-.03em;margin:0 0 5px}
+  .wrap .btn:disabled{opacity:.65;cursor:wait}
+  .wrap .status-note{font-size:13px;color:var(--muted)}
+  .wrap .success{color:#7de7c4}
+  .topbar{flex-wrap:wrap;gap:8px}.topbar>div{min-width:0;flex-wrap:wrap}#who{max-width:100%;overflow-wrap:anywhere}
+  .wrap a[hidden]{display:none!important}
+  @media(max-width:760px){
+    .wrap{padding:14px}.wrap .hero,.wrap .card{padding:14px}.wrap .hero{gap:14px}
+    .wrap .grid{gap:10px}.wrap .stat:not(.sub){font-size:clamp(17px,4.4vw,24px)}
+    .topbar{position:relative;padding:12px 16px}
+    .wrap .hero>div:first-child{flex:1 1 245px}
+    .wrap .hero>div:last-child{display:flex;align-items:center;gap:8px}
+    .wrap .grade-ring{width:54px;height:54px;border-width:4px;font-size:20px}
+    .wrap td,.wrap th{padding:8px 6px}
+    .wrap .domain-grid{grid-template-columns:1fr}
+  }
 </style>
+<link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
-<body>
+<body class="bv-ui bv-portal">
+<nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
 <div class="topbar">
   <a class="lockup" href="/portal">
     <img src="/static/img/mark.svg" alt="BVTech OpsPilot">
@@ -38,14 +74,17 @@
   </div>
 </div>
 <div class="wrap">
+  <p id="client-notice" class="status-note" role="status" hidden></p>
 
   <!-- Hero: greeting + security grade -->
   <div class="hero">
     <div>
-      <h2 id="greet">Welcome</h2>
+      <h1 id="greet">Welcome</h1>
       <p class="muted" style="margin:0" id="hero-sub">Your managed IT &amp; security at a glance.</p>
       <div class="qa">
         <a class="pill-btn" href="#sec-requests">+ New request</a>
+        <a class="pill-btn ghost" href="#my-requests">My requests</a>
+        <a class="pill-btn ghost" id="invoice-link" hidden href="#inv-card">Invoices</a>
         <a class="pill-btn ghost" href="#sec-devices">Your devices</a>
         <a class="pill-btn ghost" href="/academy" style="border-color:#6c5ce7">🎓 Training</a>
       </div>
@@ -77,13 +116,17 @@
     <div id="posture-recs" style="margin-top:12px"></div>
   </div>
 
-  <div class="card hidden" id="c-alerts" style="margin-top:16px"><h3>Active Alerts</h3><table>
+  <div class="card hidden" id="c-alerts" style="margin-top:16px"><h3>Active Alerts</h3><div class="table-wrap" role="region" tabindex="0" aria-label="Active alerts"><table class="records">
     <thead><tr><th>Severity</th><th>Device</th><th>Issue</th><th>Detail</th><th>Since</th></tr></thead>
-    <tbody id="t-alerts"></tbody></table></div>
+    <tbody id="t-alerts"></tbody></table></div></div>
 
-  <div class="card" style="margin-top:16px" id="sec-devices"><h3>Your Devices</h3><table>
+  <div class="card" style="margin-top:16px" id="sec-devices"><h3>Your devices</h3>
+    <div class="filters">
+      <input id="device-filter" type="search" aria-label="Search devices" placeholder="Device name or operating system" autocomplete="off" oninput="renderDevices()">
+      <select id="device-kind" aria-label="Device health" onchange="renderDevices()"><option value="">All devices</option><option value="attention">Needs attention</option><option value="unknown">No score yet</option></select>
+    </div><div class="status-note" role="status" id="device-count">Loading devices…</div><div class="table-wrap" role="region" tabindex="0" aria-label="Devices"><table class="records">
     <thead><tr><th>Host</th><th>OS</th><th>Health</th><th>Last check-in</th></tr></thead>
-    <tbody id="t-devices"></tbody></table></div>
+    <tbody id="t-devices"></tbody></table></div></div>
 
   <div class="card" style="margin-top:16px;border-color:#6c5ce7">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
@@ -96,32 +139,38 @@
   </div>
 
   <div class="card" style="margin-top:16px" id="sec-requests"><h3>Request Support</h3>
-    <label>Subject</label><input id="t-subject" placeholder="Brief summary">
-    <label>Details</label><input id="t-body" placeholder="What's happening?">
-    <label>Priority</label>
+    <label for="t-subject">Subject</label><input id="t-subject" placeholder="Brief summary">
+    <label for="t-body">Details</label><textarea id="t-body" aria-describedby="t-help" placeholder="What happened? When did it start? Which device is affected?"></textarea>
+    <div class="status-note" id="t-help">Include any error message, but leave out passwords and verification codes.</div>
+    <label for="t-prio">Priority</label>
     <select id="t-prio" style="width:100%;background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--ink)">
       <option value="low">Low</option><option value="normal" selected>Normal</option>
       <option value="high">High</option><option value="urgent">Urgent</option>
     </select>
-    <div class="err" id="t-msg"></div>
-    <button class="btn" style="margin-top:14px" onclick="submitTicket()">Submit request</button>
+    <div class="err" id="t-msg" role="status"></div>
+    <button class="btn" style="margin-top:14px" id="ticket-submit" onclick="submitTicket()">Submit request</button>
   </div>
-  <div class="card hidden" id="ticket-detail" style="margin-top:16px"></div>
-  <div class="card" style="margin-top:16px"><h3>Your Requests</h3><table>
+  <div class="card hidden" id="ticket-detail" tabindex="-1" style="margin-top:16px"></div>
+  <div class="card" style="margin-top:16px" id="my-requests"><h3>Your requests</h3>
+    <div class="filters">
+      <input id="ticket-filter" type="search" aria-label="Search requests" placeholder="Request number, subject or priority" autocomplete="off" oninput="renderTickets()">
+      <select id="ticket-kind" aria-label="Request status" onchange="renderTickets()"><option value="">All requests</option><option value="open">Open</option><option value="closed">Resolved or closed</option></select>
+      <button class="btn ghost" onclick="loadTickets()">Refresh</button>
+    </div><div class="status-note" role="status" id="ticket-count">Loading requests…</div><div class="table-wrap" role="region" tabindex="0" aria-label="Requests"><table class="records">
     <thead><tr><th>#</th><th>Subject</th><th>Priority</th><th>Status</th><th>Opened</th></tr></thead>
-    <tbody id="t-tickets"></tbody></table></div>
+    <tbody id="t-tickets"></tbody></table></div></div>
 
-  <div class="card hidden" id="inv-card" style="margin-top:16px"><h3>Invoices</h3><table>
+  <div class="card hidden" id="inv-card" style="margin-top:16px"><h3>Invoices</h3><div class="table-wrap" role="region" tabindex="0" aria-label="Invoices"><table class="records">
     <thead><tr><th>#</th><th>Total</th><th>Balance</th><th>Status</th><th>Issued</th><th></th></tr></thead>
-    <tbody id="t-invoices"></tbody></table></div>
+    <tbody id="t-invoices"></tbody></table></div></div>
 
-  <div class="card hidden" id="sec-card" style="margin-top:16px"><h3>Security Findings</h3><table>
+  <div class="card hidden" id="sec-card" style="margin-top:16px"><h3>Security Findings</h3><div class="table-wrap" role="region" tabindex="0" aria-label="Security findings"><table class="records">
     <thead><tr><th>Severity</th><th>Finding</th><th>Recommendation</th><th>Status</th></tr></thead>
-    <tbody id="t-findings"></tbody></table></div>
-  <div class="card hidden" id="kb-view" style="margin-top:16px"></div>
-  <div class="card hidden" id="kb-card" style="margin-top:16px"><h3>Documentation</h3><table>
+    <tbody id="t-findings"></tbody></table></div></div>
+  <div class="card hidden" id="kb-view" tabindex="-1" style="margin-top:16px"></div>
+  <div class="card hidden" id="kb-card" style="margin-top:16px"><h3>Documentation</h3><div class="table-wrap" role="region" tabindex="0" aria-label="Documentation"><table class="records">
     <thead><tr><th>Title</th><th>Category</th></tr></thead>
-    <tbody id="t-kb"></tbody></table></div>
+    <tbody id="t-kb"></tbody></table></div></div>
 
   <div class="card hidden" id="lib-card" style="margin-top:16px"><h3>Documents</h3>
     <div class="muted" style="font-size:12px;margin-bottom:8px">Agreements, policies, and forms your provider has shared with you.</div>
@@ -139,51 +188,94 @@
   <span data-brand-wrap data-brand="powered" class="muted" style="font-size:11px"></span>
 </div>
 <script>
-async function api(p){const r=await fetch(p);if(r.status===401){location.href='/';return null;}if(!r.ok)return null;return r.json();}
+const el=id=>document.getElementById(id);
+async function api(p){try{const r=await fetch(p);if(r.status===401){location.href='/';return null;}if(!r.ok)return null;return await r.json();}catch{return null}}
 async function post(p,b){return fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});}
 async function logout(){await fetch('/api/auth/logout',{method:'POST'});location.href='/';}
 function badge(v){if(v==null)return '—';const c=v>=80?'ok':(v>=60?'warn':'bad');return `<span class="badge ${c}">${v}</span>`;}
 function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
 function ago(iso){if(!iso)return '';return new Date(iso).toLocaleString();}
 function money(v){return '$'+(v||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
-const GRADE_COLOR={A:'#22c55e',B:'#84cc16',C:'#eab308',D:'#f97316',F:'#ef4444','N/A':'#64748b'};
+const GRADE_COLOR={A:'#22c55e',B:'#84cc16',C:'#eab308',D:'#e798cf',F:'#ef4444','N/A':'#64748b'};
 let ME=null;
 
 async function submitTicket(){
-  const msg=document.getElementById('t-msg');msg.textContent='';
-  const subject=document.getElementById('t-subject').value.trim();
-  if(!subject){msg.textContent='Subject is required.';return;}
-  const r=await fetch('/api/tickets',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({subject,body:document.getElementById('t-body').value,priority:document.getElementById('t-prio').value})});
-  if(r.ok){document.getElementById('t-subject').value='';document.getElementById('t-body').value='';loadTickets();msg.textContent='Request submitted ✓';}
-  else{const d=await r.json().catch(()=>({detail:'Error'}));msg.textContent=d.detail||'Failed';}
+  const msg=el('t-msg'),send=el('ticket-submit');
+  if(send.disabled)return;
+  msg.classList.remove('success');
+  const subject=el('t-subject').value.trim();
+  if(!subject){msg.textContent='Add a subject first.';el('t-subject').focus();return}
+  const fields=[send,el('t-subject'),el('t-body'),el('t-prio')];
+  fields.forEach(f=>f.disabled=true);msg.textContent='Sending…';
+  try{
+    const r=await post('/api/tickets',{subject,body:el('t-body').value,priority:el('t-prio').value});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){msg.textContent=typeof d.detail==='string'?d.detail:'Unable to send. Your draft is still here.';return}
+    el('t-subject').value='';el('t-body').value='';el('t-prio').value='normal';
+    el('ticket-filter').value='';el('ticket-kind').value='';
+    msg.classList.add('success');msg.textContent='Request '+(d.id?'#'+d.id+' ':'')+'submitted.';
+    loadTickets();
+  }catch{msg.textContent='Delivery uncertain. Refresh My requests before sending again.'}
+  finally{fields.forEach(f=>f.disabled=false)}
 }
-let TICKETS=[];
+let TICKETS=null,listVersion=0,detailVersion=0,activeTicket=null;
+const drafts=new Map(),sending=new Set();
+const finished=t=>t.status==='resolved'||t.status==='closed';
 async function loadTickets(){
-  TICKETS=await api('/api/tickets')||[];
-  const open=TICKETS.filter(t=>t.status!=='resolved'&&t.status!=='closed').length;
-  document.getElementById('s-tickets').textContent=open+' open';
-  document.getElementById('t-tickets').innerHTML=TICKETS.map(t=>
-    `<tr style="cursor:pointer" onclick="openTicket(${t.id})"><td>#${t.id}</td><td>${esc(t.subject)}</td><td>${esc(t.priority)}</td>
+  const version=++listVersion;
+  const rows=await api('/api/tickets');
+  if(version!==listVersion)return;
+  if(!Array.isArray(rows)){
+    TICKETS=null;
+    el('s-tickets').textContent='—';
+    el('ticket-count').textContent='Requests unavailable. Choose Refresh to try again.';
+    el('t-tickets').replaceChildren();return;
+  }
+  TICKETS=rows;
+  el('s-tickets').textContent=rows.filter(t=>!finished(t)).length+' open'+(rows.length===200?' in latest 200':'');
+  renderTickets();
+}
+function renderTickets(){
+  if(!TICKETS)return;
+  const query=el('ticket-filter').value.trim().toLowerCase(),scope=el('ticket-kind').value;
+  const visible=TICKETS.filter(t=>(!scope||(scope==='closed')===finished(t))&&
+    ['#'+t.id,t.subject,t.priority,t.status].join(' ').toLowerCase().includes(query));
+  el('ticket-count').textContent=visible.length+' of '+TICKETS.length+' loaded'+(TICKETS.length===200?' · latest 200':'');
+  el('t-tickets').innerHTML=visible.map(t=>
+    `<tr style="cursor:pointer" onclick="openTicket(${t.id})"><td>#${t.id}</td><td><button class="clickable" id="read-${t.id}" type="button">${esc(t.subject)}</button></td><td>${esc(t.priority)}</td>
      <td><span class="badge ${t.status==='resolved'||t.status==='closed'?'ok':(t.status==='in_progress'?'warn':'')}">${esc(t.status)}</span></td>
      <td>${new Date(t.created_at).toLocaleDateString()}</td></tr>`).join('')
-    ||'<tr><td colspan=5 style="color:var(--muted)">No requests yet.</td></tr>';
+    ||'<tr><td colspan=5 class="muted">'+(TICKETS.length?'No matching requests.':'No requests yet.')+'</td></tr>';
 }
 async function openTicket(id){
-  const t=TICKETS.find(x=>x.id===id);const comments=await api(`/api/tickets/${id}/comments`)||[];
+  const t=TICKETS?.find(x=>x.id===id);if(!t)return;
+  const version=++detailVersion;
+  const comments=await api(`/api/tickets/${id}/comments`);
+  if(version!==detailVersion)return;
+  activeTicket=id;
   const d=document.getElementById('ticket-detail');d.classList.remove('hidden');
   d.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
       <h3 style="margin:0">#${t.id} · ${esc(t.subject)}</h3>
-      <button class="btn ghost" style="padding:5px 11px;font-size:12px" onclick="document.getElementById('ticket-detail').classList.add('hidden')">Close</button></div>
+      <button class="btn ghost" style="padding:5px 11px;font-size:12px" onclick="closeTicket()">Close</button></div>
     <p style="color:var(--muted);margin:6px 0">${esc(t.priority)} priority · ${esc(t.status)}</p>
-    <p>${esc(t.body)||'<span style=color:var(--muted)>No description.</span>'}</p>
+    <p class="request-text">${esc(t.body)||'<span style=color:var(--muted)>No description.</span>'}</p>
     <h3 style="margin-top:14px">Conversation</h3>
-    <div id="td-comments">${comments.map(c=>
+    <div id="td-comments">${!comments?`<button type="button" class="clickable" onclick="openTicket(${id})">Replies unavailable. Try again</button>`:comments.map(c=>
       `<div class="comment"><div class="meta">${esc(c.author_email)} · ${ago(c.created_at)}</div>${esc(c.body)}</div>`).join('')
       ||'<p style="color:var(--muted)">No replies yet — we’ll respond here.</p>'}</div>
-    <label>Add a reply</label><input id="td-reply" placeholder="Add more detail or a follow-up…">
-    <button class="btn" style="margin-top:10px" onclick="sendReply(${t.id})">Send reply</button>
+    <label for="td-reply">Add a reply</label><textarea id="td-reply" placeholder="Add more detail or a follow-up…"></textarea>
+    <button id="reply-send" class="btn" style="margin-top:10px" onclick="sendReply(${t.id})">Send reply</button>
+    <div id="reply-status" role="status" class="status-note"></div>
     ${csatBlock(t)}`;
+  const input=el('td-reply');input.value=drafts.get(id)||'';
+  input.oninput=()=>input.value?drafts.set(id,input.value):drafts.delete(id);
+  input.disabled=el('reply-send').disabled=sending.has(id);
+  d.focus();
+}
+function closeTicket(){
+  detailVersion++;
+  el('ticket-detail').classList.add('hidden');
+  el('read-'+activeTicket)?.focus();activeTicket=null;
 }
 function csatBlock(t){
   const resolved=(t.status==='resolved'||t.status==='closed');
@@ -198,23 +290,42 @@ function csatBlock(t){
     </div></div>`;
 }
 async function rateTicket(id,rating){
-  const comment=rating===-1?prompt('Sorry! What went wrong? (optional)')||'':'';
-  await post(`/api/tickets/${id}/rate`,{rating,comment});
-  await loadTickets(); openTicket(id);
+  const comment=rating===-1?prompt('What could we improve? (optional)'):'';
+  if(comment===null||sending.has(id))return;
+  await ticketAction(id,'rate',{rating,comment});
 }
 async function sendReply(id){
-  const body=document.getElementById('td-reply').value.trim();if(!body)return;
-  await post(`/api/tickets/${id}/comments`,{body});
-  openTicket(id);loadTickets();
+  if(sending.has(id)||id!==activeTicket)return;
+  const body=el('td-reply').value.trim();
+  if(!body){el('reply-status').textContent='Write a reply first.';return}
+  await ticketAction(id,'comments',{body});
+}
+async function ticketAction(id,kind,payload){
+  sending.add(id);
+  el('td-reply').disabled=el('reply-send').disabled=true;
+  el('reply-status').textContent='Sending…';
+  try{
+    const response=await post(`/api/tickets/${id}/${kind}`,payload);
+    if(!response.ok){if(id===activeTicket)el('reply-status').textContent='Could not save. Your draft is still here.';return}
+    if(kind==='comments'){drafts.delete(id);if(id===activeTicket)el('td-reply').value=''}
+    if(id===activeTicket)el('reply-status').textContent='Saved.';
+    await loadTickets();
+    if(id===activeTicket)await openTicket(id);
+  }catch{if(id===activeTicket)el('reply-status').textContent='Delivery uncertain. Check the conversation before resending.'}
+  finally{
+    sending.delete(id);
+    if(id===activeTicket)el('td-reply').disabled=el('reply-send').disabled=false;
+  }
 }
 async function loadInvoices(){
-  const rows=await api('/api/invoices');if(!rows)return;
+  const rows=await api('/api/invoices');if(!Array.isArray(rows)){el('s-balance-sub').textContent='Billing unavailable';return}
+  el('invoice-link').hidden=!rows.length;
   document.getElementById('inv-card').classList.toggle('hidden',rows.length===0);
   let due=0,dueCount=0,firstOpen=null;
   document.getElementById('t-invoices').innerHTML=rows.map(i=>{
-    const bal=(i.balance!=null)?i.balance:(i.status==='paid'?0:i.total);
+    const bal=Number(i.balance!=null?i.balance:(i.status==='paid'?0:i.total));
     if(i.status!=='paid'&&i.status!=='void'&&bal>0){due+=bal;dueCount++;if(firstOpen==null)firstOpen=i.id;}
-    const payable=i.status!=='paid'&&i.status!=='void';
+    const payable=i.status!=='paid'&&i.status!=='void'&&bal>0;
     return `<tr><td>${esc(i.number||('#'+i.id))}</td><td>${money(i.total)}</td>
      <td>${payable&&bal<i.total?`<b>${money(bal)}</b>`:(i.status==='paid'?'<span class="muted">$0.00</span>':money(bal))}</td>
      <td><span class="badge ${i.status==='paid'?'ok':(i.status==='void'?'bad':'warn')}">${esc(i.status)}</span></td>
@@ -222,10 +333,10 @@ async function loadInvoices(){
      <td><a class="${payable?'':'muted'}" href="/invoice/${i.id}" target="_blank">${payable?'Pay / view →':'view →'}</a></td></tr>`;}).join('');
   // Balance KPI + banner
   document.getElementById('s-balance').textContent=money(due);
-  document.getElementById('s-balance-sub').textContent=dueCount?`${dueCount} unpaid`:'all paid ✓';
+  document.getElementById('s-balance-sub').textContent=dueCount?`${dueCount} unpaid`:'No balance due';
   const banner=document.getElementById('bal-banner');
   if(due>0){banner.classList.remove('hidden');
-    document.getElementById('bal-amount').textContent=money(due)+' due';
+    el('bal-amount').textContent=money(due);
     document.getElementById('bal-count').textContent=dueCount+' invoice'+(dueCount===1?'':'s');
     if(firstOpen!=null)document.getElementById('bal-pay').href=`/invoice/${firstOpen}`;
   } else banner.classList.add('hidden');
@@ -264,11 +375,11 @@ async function loadKB(){
   const arts=await api('/api/kb');if(!arts)return;
   document.getElementById('kb-card').classList.toggle('hidden',arts.length===0);
   document.getElementById('t-kb').innerHTML=arts.map(a=>
-    `<tr style="cursor:pointer" onclick="viewArticle(${a.id})"><td>${esc(a.title)}</td><td>${esc(a.category||'—')}</td></tr>`).join('');
+    `<tr style="cursor:pointer" onclick="viewArticle(${a.id})"><td><button class="clickable" type="button">${esc(a.title)}</button></td><td>${esc(a.category||'—')}</td></tr>`).join('');
 }
 async function viewArticle(id){
   const a=await api(`/api/kb/${id}`);if(!a)return;
-  const v=document.getElementById('kb-view');v.classList.remove('hidden');
+  const v=document.getElementById('kb-view');v.classList.remove('hidden');v.focus();
   v.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center">
       <h3 style="margin:0">${esc(a.title)}</h3>
       <button class="btn ghost" style="padding:5px 11px;font-size:12px" onclick="document.getElementById('kb-view').classList.add('hidden')">Close</button></div>
@@ -276,7 +387,7 @@ async function viewArticle(id){
     <div style="white-space:pre-wrap">${esc(a.body)}</div>`;
 }
 async function loadAlerts(){
-  const al=await api('/api/alerts');if(!al)return;
+  const al=await api('/api/alerts');if(!al){el('s-alerts-sub').textContent='Alerts unavailable';return}
   document.getElementById('s-alerts').textContent=al.length;
   document.getElementById('s-alerts-sub').textContent=al.filter(a=>a.severity==='critical').length+' critical';
   document.getElementById('c-alerts').classList.toggle('hidden',al.length===0);
@@ -286,25 +397,36 @@ async function loadAlerts(){
      <td style="color:var(--muted)">${ago(a.first_seen)}</td></tr>`).join('');
 }
 async function load(){
-  ME=await api('/api/auth/me'); if(!ME)return;
+  ME=await api('/api/auth/me'); if(!ME){el('client-notice').hidden=false;el('client-notice').textContent='Could not load your account. Reload the page to try again.';return}
   document.getElementById('who').textContent=ME.email;
   document.getElementById('greet').textContent='Welcome, '+((ME.full_name||ME.email).split('@')[0])+' 👋';
+  loadDevices();
+  loadPosture();loadTickets();loadAlerts();loadKB();loadSecurity();loadInvoices();loadLibraryDocs();loadTraining();
+}
+let DEVICES=null;
+async function loadDevices(){
   const [devices,licenses]=await Promise.all([api('/api/devices'),api('/api/licenses')]);
-  document.getElementById('s-devices').textContent=(devices||[]).length+' total';
-  document.getElementById('s-attn').textContent=(devices||[]).filter(d=>(d.health_score??100)<70).length+' need attention';
-  document.getElementById('s-lic').textContent=(licenses||[]).length+' licenses tracked';
+  el('s-lic').textContent=licenses?licenses.length+' licenses tracked':'License count unavailable';
+  if(!Array.isArray(devices)){
+    el('s-attn').textContent='Devices unavailable';
+    el('device-count').innerHTML='Could not load devices. <button class="clickable" onclick="loadDevices()">Try again</button>';
+    return;
+  }
+  DEVICES=devices;
+  el('s-devices').textContent=devices.length+' total';
+  el('s-attn').textContent=devices.filter(d=>d.health_score!=null&&d.health_score<70).length+' need attention';
+  renderDevices();
+}
+function renderDevices(){
+  if(!DEVICES)return;
+  const q=el('device-filter').value.trim().toLowerCase(),kind=el('device-kind').value;
+  const devices=DEVICES.filter(d=>[d.hostname,d.os].join(' ').toLowerCase().includes(q)&&
+    (!kind||(kind==='unknown'?d.health_score==null:d.health_score!=null&&d.health_score<70)));
+  el('device-count').textContent=devices.length+' of '+DEVICES.length+' devices';
   document.getElementById('t-devices').innerHTML=(devices||[]).map(d=>
     `<tr><td>${esc(d.hostname)}</td><td>${esc(d.os||'—')}</td><td>${badge(d.health_score)}</td>
      <td>${d.last_checkin?new Date(d.last_checkin).toLocaleString():'never'}</td></tr>`).join('')
-    ||'<tr><td colspan=4 style="color:var(--muted)">No devices yet.</td></tr>';
-  loadPosture();
-  loadTickets();
-  loadAlerts();
-  loadKB();
-  loadSecurity();
-  loadInvoices();
-  loadLibraryDocs();
-  loadTraining();
+    ||'<tr><td colspan=4 class="muted">'+(DEVICES.length?'No matching devices.':'No devices yet.')+'</td></tr>';
 }
 async function loadTraining(){
   const t=await api('/api/academy/team'); if(!t)return;
@@ -319,7 +441,7 @@ async function loadLibraryDocs(){
     <div style="margin-bottom:12px">
       <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px">${esc(g.category_label||g.category)}</div>
       ${g.docs.map(d=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)">
-        <span>${esc(d.title)}</span><a class="pill-btn" href="${d.download_url}" target="_blank" style="flex:none">Open ↗</a></div>`).join('')}
+        <span>${esc(d.title)}</span><a class="pill-btn" href="${esc(d.download_url)}" target="_blank" rel="noopener" style="flex:none">Open ↗</a></div>`).join('')}
     </div>`).join('');
 }
 load();

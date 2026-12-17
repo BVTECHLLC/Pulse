@@ -6,8 +6,10 @@
 <meta name="description" content="Sign in to BVTech OpsPilot — the managed IT command center and client portal by BVTech LLC. Monitoring, support, security and reporting in one place.">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/pulse.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
-<body>
+<body class="bv-ui bv-login">
+<nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
 <div class="login-shell">
   <div class="login-card">
     <a class="lockup" href="/">
@@ -17,16 +19,17 @@
     <h1 id="title">Sign in</h1>
     <p class="sub" id="subtitle">Command center &amp; client portal</p>
 
-    <label>Email</label>
-    <input id="email" type="email" autocomplete="username" placeholder="you@bvtech.org">
-    <label>Password</label>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" placeholder="you@example.com">
+    <label for="password">Password</label>
     <input id="password" type="password" autocomplete="current-password" placeholder="••••••••">
+    <button class="bv-pass" type="button" aria-controls="password" aria-pressed="false" id="bv-pass">Show password</button>
     <div id="mfa-row" class="hidden">
-      <label>Authenticator code</label>
+      <label for="mfa">Authenticator code</label>
       <input id="mfa" inputmode="numeric" autocomplete="one-time-code" placeholder="123456">
     </div>
-    <div class="err" id="err"></div>
-    <button class="btn" style="width:100%;margin-top:18px" onclick="doLogin()">Sign in</button>
+    <div class="err" id="err" role="alert"></div>
+    <button class="btn" style="width:100%;margin-top:18px" id="bv-submit" onclick="doLogin()">Sign in</button>
     <div id="sso" class="hidden" style="margin-top:14px">
       <div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:6px 0">
         <span style="flex:1;height:1px;background:var(--line)"></span>or<span style="flex:1;height:1px;background:var(--line)"></span></div>
@@ -39,7 +42,18 @@
   </div>
 </div>
 <script>
+(function(){
+ const btn=document.getElementById('bv-pass'),field=document.getElementById('password');
+ const set=on=>{field.type=on?'text':'password';btn.textContent=on?'Hide password':'Show password';btn.setAttribute('aria-pressed',String(on))};
+ btn.addEventListener('click',()=>set(field.type==='password'));
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)set(false)});
+ window.addEventListener('pagehide',()=>set(false));
+})();
 // Single sign-on buttons appear only for configured providers.
+function bvInternal(path){
+  if(!path||!/^\/(?!\/)/.test(path)||/[\x00-\x1f\\]/.test(path))return false;
+  try{return new URL(path,location.origin).origin===location.origin}catch{return false}
+}
 const AS=new URLSearchParams(location.search).get('as')||'';
 (function(){
   const params=new URLSearchParams(location.search);
@@ -47,10 +61,10 @@ const AS=new URLSearchParams(location.search).get('as')||'';
   const doors={
     staff:{t:'BVTech Team sign in',s:'MSP command center'},
     client:{t:'Client Portal sign in',s:'Your security, devices &amp; support'},
-    academy:{t:'Academy sign in',s:'Learn to hack &amp; defend — welcome back'},
-    helper:{t:'Partner / Helper sign in',s:'Your scoped, read-only lead view'}
+    academy:{t:'Academy sign in',s:'Return to your lessons and hands-on labs'},
+    helper:{t:'Partner / Helper sign in',s:'View your assigned contacts and messages'}
   };
-  if(doors[AS]){document.getElementById('title').innerHTML=doors[AS].t;document.getElementById('subtitle').innerHTML=doors[AS].s;}
+  if(Object.hasOwn(doors,AS)){document.getElementById('title').innerHTML=doors[AS].t;document.getElementById('subtitle').innerHTML=doors[AS].s;}
   // "New here?" differs: the Academy is open self-signup; the rest request access.
   if(AS==='academy'){
     document.getElementById('authlink').innerHTML='New here? <a href="/join">Create a free account →</a>';
@@ -72,12 +86,23 @@ const AS=new URLSearchParams(location.search).get('as')||'';
     // that bounced here (session expired) lands back on the provider's approve
     // screen after sign-in instead of dumping the operator on the dashboard.
     const nx=new URLSearchParams(location.search).get('next')||'';
-    const nq=(nx && /^\/(?!\/)/.test(nx) && AS!=='academy')?((join?'&':'?')+'next='+encodeURIComponent(nx)):'';
+    const nq=(bvInternal(nx) && AS!=='academy')?((join?'&':'?')+'next='+encodeURIComponent(nx)):'';
     document.getElementById('sso-btns').innerHTML=(j.providers||[]).map(p=>
       `<a class="btn ghost" style="width:100%;text-align:center;text-decoration:none" href="/api/oauth/${p.key}/login${join}${nq}">${verb} ${p.name}</a>`).join('');
   }).catch(()=>{});
 })();
 async function doLogin(){
+  const submit=document.getElementById('bv-submit'),note=document.getElementById('err');
+  if(submit.disabled)return;
+  const ea=document.getElementById('email');
+  if(!ea.value.trim()||!ea.checkValidity()){note.textContent='Enter a valid email address.';ea.focus();return;}
+  const pwd=document.getElementById('password');
+  if(pwd&&!pwd.value){note.textContent='Enter your password.';pwd.focus();return;}
+  submit.disabled=true;submit.setAttribute("aria-busy","true");
+  try{await bvSubmitOnce()}catch{note.textContent='Could not confirm the request. Check your connection before trying again.'}
+  finally{submit.disabled=false;submit.removeAttribute('aria-busy')}
+}
+async function bvSubmitOnce(){
   const err=document.getElementById('err');err.textContent='';
   const body={
     email:document.getElementById('email').value.trim(),
@@ -88,7 +113,7 @@ async function doLogin(){
   if(r.ok){
     const d=await r.json();
     const nxt=new URLSearchParams(location.search).get('next');
-    if(nxt && /^\/(?!\/)/.test(nxt)){ location.href=nxt; return; }
+    if(bvInternal(nxt)){ location.href=nxt; return; }
     // The server decides home: /dashboard (staff), /portal (client), /academy (student).
     location.href = d.home || ((d.role==='client_admin'||d.role==='client_viewer') ? '/portal' : '/dashboard');
     return;
@@ -96,12 +121,12 @@ async function doLogin(){
   const d=await r.json().catch(()=>({detail:'Error'}));
   if(d.detail==='MFA code required'){
     document.getElementById('mfa-row').classList.remove('hidden');
-    err.textContent='Enter your authenticator code.';
+    err.textContent='Enter your authenticator code.';document.getElementById('mfa').focus();
   }else{
     err.textContent=d.detail||'Sign in failed';
   }
 }
-document.addEventListener('keydown',e=>{if(e.key==='Enter')doLogin();});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.target.matches('input:not([type=checkbox])')&&e.target.closest('.login-card')&&!e.target.closest('.hidden')){e.preventDefault();doLogin();}});
 </script>
 <script src="/static/js/brand.js?v={{ version }}"></script>
 </body>

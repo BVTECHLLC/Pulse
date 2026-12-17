@@ -98,7 +98,7 @@ CHANNELS = ("linkedin", "google_business", "google_business_personal")
 
 
 def check_linkedin_token(access_token: str) -> int | None:
-    """v1.184: ask LinkedIn whether a member token is alive BEFORE trusting it.
+    """v1.185: ask LinkedIn whether a member token is alive BEFORE trusting it.
     Returns the HTTP status of the OpenID userinfo call: 200 alive, 401 expired
     or revoked, 403 alive but without the openid/profile scopes. None means
     LinkedIn couldn't be reached, which is unknown and never treated as dead."""
@@ -232,7 +232,7 @@ LINKEDIN_TOKEN_DAYS = 60   # LinkedIn member tokens (Connect OR the token tool) 
 
 
 def linkedin_token_candidates(db: Session, now: datetime | None = None) -> list[dict]:
-    """v1.184: EVERY LinkedIn member token we hold, best first.
+    """v1.185: EVERY LinkedIn member token we hold, best first.
 
     The bug this fixes: delivery always preferred the newest one-click-Connect
     token — even after it EXPIRED (LinkedIn gives non-partner apps no refresh
@@ -242,7 +242,7 @@ def linkedin_token_candidates(db: Session, now: datetime | None = None) -> list[
     next tick used the dead token again... "the LinkedIn hook never stays."
 
     Order: unexpired before expired; then the most recently issued first. A
-    pasted token with no saved-at stamp (saved before v1.184) has an unknown
+    pasted token with no saved-at stamp (saved before v1.185) has an unknown
     age, so it ranks after a live Connect token but ahead of an expired one.
     No network calls — safe on the hot readiness path.
     Each: {token, source: connect|pasted, issued_at, expires_at, expired, has_refresh}."""
@@ -274,7 +274,7 @@ def linkedin_token_candidates(db: Session, now: datetime | None = None) -> list[
             # so read it through get_secret (plain values pass straight through).
             saved = _aware(datetime.fromisoformat(
                 str(secure_config.get_secret(cfg, "access_token_saved_at"))))
-        except Exception:  # noqa: BLE001 — pre-v1.184 paste: age unknown
+        except Exception:  # noqa: BLE001 — pre-v1.185 paste: age unknown
             saved = None
         exp = saved + timedelta(days=LINKEDIN_TOKEN_DAYS) if saved else None
         out.append({"token": pasted, "source": "pasted", "issued_at": saved,
@@ -312,7 +312,7 @@ def linkedin_connection_status(db: Session, now: datetime | None = None) -> dict
     happily queued a post every day against a token that died Sept 30, and the
     daily receipt read 'LinkedIn OK' — nothing had actually posted since Aug 1.
 
-    v1.184: judged on the BEST token we hold (Connect or pasted), not only the
+    v1.185: judged on the BEST token we hold (Connect or pasted), not only the
     Connect row — a fresh paste no longer reads 'expired' because an old
     Connect token died."""
     now = now or datetime.now(timezone.utc)
@@ -339,7 +339,7 @@ def _linkedin_poster(db: Session):
     from . import publishers
     conn = secure_config.get_platform(db, "pub_linkedin")
     cfg = (conn.config if conn else None) or {}
-    # v1.184: every token we hold, best first (a dead Connect token no longer
+    # v1.185: every token we hold, best first (a dead Connect token no longer
     # shadows a fresh paste). The first is refreshed when it can be.
     cands = linkedin_token_candidates(db)
     tokens: list[str] = []
@@ -374,7 +374,7 @@ def _linkedin_poster(db: Session):
         return None
 
     def _post(text, url, image=None):
-        # v1.184 FAILOVER: if LinkedIn says a token is dead (401), try the next
+        # v1.185 FAILOVER: if LinkedIn says a token is dead (401), try the next
         # one we hold before pausing the channel — so one stale token can never
         # block a good one again. Any other error is raised as-is.
         last_err = None
@@ -488,7 +488,7 @@ _PERMISSION_HINTS = ("http 403", "refused permission")
 
 
 def _is_permission_error(msg: str) -> bool:
-    """v1.184: a 403 means 'not allowed' (scope/product/page admin), which no
+    """v1.185: a 403 means 'not allowed' (scope/product/page admin), which no
     amount of re-connecting fixes. It still pauses the channel (no retry storm,
     no attempts burned) but with the REAL reason instead of 'token expired'."""
     low = str(msg or "").lower()
@@ -654,7 +654,7 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str]) -> S
             continue
         pch = {c for c in (p.channels or ["linkedin"]) if c in CHANNELS} or {"linkedin"}
         if pch & want:
-            # v1.184: yesterday's story-arc part waits for today's rewrite.
+            # v1.185: yesterday's story-arc part waits for today's rewrite.
             if "linkedin" in pch and stale_story_draft(db, p, now):
                 continue
             return p
@@ -868,7 +868,7 @@ def maybe_refill(db: Session, now: datetime | None = None) -> list[dict]:
 
 
 def refill_channels(db: Session, cfg: dict | None = None) -> list[str]:
-    """Channels the auto-refill may write for. v1.184: while the weekly story arc
+    """Channels the auto-refill may write for. v1.185: while the weekly story arc
     owns LinkedIn, generic refill drafts stay off LinkedIn so the feed is the plan
     and nothing else."""
     from .content_autopilot import story_arc_owns_linkedin

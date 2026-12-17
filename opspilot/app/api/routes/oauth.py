@@ -266,7 +266,7 @@ def connections(request: Request, db: Session = Depends(get_db),
                        ("google", "Google (SSO)")):
         tok = (db.query(OAuthToken).filter(OAuthToken.provider == key)
                .order_by(OAuthToken.id.desc()).first())
-        # v1.184: an EXPIRED token with no refresh token is not "connected" —
+        # v1.185: an EXPIRED token with no refresh token is not "connected" —
         # LinkedIn read 'connected' for months on a login that died Sept 30.
         exp = tok.expires_at if tok else None
         if exp is not None and exp.tzinfo is None:
@@ -366,7 +366,7 @@ def callback(provider: str, request: Request, response: Response,
              db: Session = Depends(get_db)):
     if error:
         safe = "".join(ch for ch in error if ch.isalnum() or ch in "_-")[:60]
-        # v1.184: a failed integration CONNECT (LinkedIn/Google/...) goes back to
+        # v1.185: a failed integration CONNECT (LinkedIn/Google/...) goes back to
         # the dashboard, which shows the reason + the fix. It used to land on the
         # sign-in page, so a refused LinkedIn connect looked like a login failure.
         st_row = db.get(OAuthState, state) if state else None
@@ -401,7 +401,7 @@ def callback(provider: str, request: Request, response: Response,
                          success=False, detail=f"provider={provider} {str(e)[:400]}")
         except Exception:  # noqa: BLE001
             pass
-        if purpose == "connect":   # v1.184: back to the dashboard with the REAL reason
+        if purpose == "connect":   # v1.185: back to the dashboard with the REAL reason
             # e.g. invalid_client = the saved Client Secret doesn't match the app.
             # The tile reads this audit row too, so it names the fix until a
             # Connect succeeds.
@@ -568,7 +568,7 @@ def callback(provider: str, request: Request, response: Response,
                  target_type="oauth_token", ip=_ip(request), detail=f"provider={provider}")
     dest = next_url or "/dashboard"
     if provider == "linkedin" and dest == "/dashboard":
-        # v1.184: say it worked. A silent bounce to the dashboard left no way to
+        # v1.185: say it worked. A silent bounce to the dashboard left no way to
         # tell a good Connect from a failed one.
         dest = "/dashboard?oauth_connected=linkedin"
     return RedirectResponse(dest, status_code=302)
