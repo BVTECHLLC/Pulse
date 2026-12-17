@@ -1,22 +1,4 @@
-"""v1.1 Autopilot — the in-process scheduler. Pulse now runs itself.
-
-Before this, every recurring behavior (offline sweeps, SLA breach detection,
-weekly digest, scheduled reports, recurring invoices, auto-posts, connector
-health) only happened when an EXTERNAL cron hit /api/automation/run-checks —
-one more thing to install, one more thing to silently not be running.
-
-Now a daemon thread inside the API process runs the same master tick every
-couple of minutes. Nothing to install, nothing to forget. The thread:
-  * starts on app startup (disable with SCHEDULER_ENABLED=0 for tests/dev),
-  * waits FIRST_DELAY_SEC before the first tick so boot (and fast test runs)
-    finish undisturbed,
-  * skips a tick when another worker ran one recently (DB-recency guard, so
-    multi-worker deployments don't double-send),
-  * records every tick as a SchedulerRun row driving the Settings panel.
-
-Every job inside the tick is idempotent/deduped, so an occasional double-run
-is harmless by design — the guard just avoids pointless work.
-"""
+"""Two-minute master timer. Only completed automatic runs count as completions."""
 from __future__ import annotations
 
 import json
@@ -26,14 +8,19 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from ..models import SchedulerRun
+from .scheduler_guard import exclusive
 
-INTERVAL_SEC = 120        # matches the cadence the old external cron used
-FIRST_DELAY_SEC = 90      # let boot/migrations settle; outlives fast test runs
+INTERVAL_SEC = 120
+FIRST_DELAY_SEC = 90
+STALE_SEC = 360
 
 _thread: threading.Thread | None = None
+_supervisor: threading.Thread | None = None
 _stop = threading.Event()
+_lifecycle = threading.Lock()
 
 
 def _aware(dt):
@@ -43,107 +30,182 @@ def _aware(dt):
 
 
 def enabled_by_env() -> bool:
-    return str(os.environ.get("SCHEDULER_ENABLED", "1")).lower() not in (
+    return os.getenv("SCHEDULER_ENABLED", "1").strip().lower() not in (
         "0", "false", "no", "off")
 
 
-def _recent_auto_run(db: Session, now: datetime) -> bool:
-    last = (db.query(SchedulerRun).filter(SchedulerRun.source == "auto")
+def _latest(db):
+    return (db.query(SchedulerRun).filter(SchedulerRun.source.in_(("auto", "running")))
             .order_by(SchedulerRun.id.desc()).first())
+
+
+def _observed(run):
+    # Stored ran_at is the start on completed rows, the latest checkpoint on active rows.
+    t = _aware(run.ran_at)
+    if run.source == "auto":
+        t += timedelta(milliseconds=max(0, run.duration_ms or 0))
+    return t
+
+
+def health(db: Session, now: datetime) -> dict:
+    last = _latest(db)
+    age = None
+    state = "missing"
+    if last and last.ran_at:
+        age = int((now - _observed(last)).total_seconds())
+        if age < -5:
+            state = "clock_skew"
+        elif age >= STALE_SEC:
+            state = "stalled" if last.source == "running" else "stale"
+        elif last.source == "running":
+            state = "running"
+        else:
+            state = "healthy" if last.ok else "failed"
+    if not enabled_by_env():
+        state = "disabled"
+    return {"ticking": state in ("healthy", "running"), "state": state,
+            "last_tick_age_seconds": max(age, 0) if age is not None else None,
+            "observed_at": now.isoformat()}
+
+
+def _recent_auto_run(db: Session, now: datetime) -> bool:
+    last = _latest(db)
     if not last or not last.ran_at:
         return False
-    return (now - _aware(last.ran_at)) < timedelta(seconds=INTERVAL_SEC * 0.75)
+    # A dead process releases its advisory lock. Allow a cooldown before recovery.
+    age = (now - _observed(last)).total_seconds()
+    return -5 <= age < INTERVAL_SEC * 0.75
+
+
+def _safe_summary(result):
+    # Store bounded, numeric operational counters only. Never persist raw
+    # provider bodies, customer details, exception strings or truncated JSON.
+    allowed = ("sla_breaches_fired", "escalated", "scheduled_fired", "health_checked",
+               "posts_published", "recurring_invoices", "reminders_sent",
+               "jp_builds_checked", "incidents", "incidents_resolved", "ai_triaged")
+    return {k: result[k] for k in allowed if type(result.get(k)) is int}
 
 
 def tick(db: Session, *, source: str = "auto") -> dict:
-    """Run the master heartbeat once and record it. Used by the background
-    thread (source='auto') and the Settings panel's Run-now (source='manual')."""
     from . import heartbeat
-    now = datetime.now(timezone.utc)
-    t0 = time.monotonic()
-    ok = True
-    try:
-        result = heartbeat.run_all(db, now)
-    except Exception as e:  # noqa: BLE001
-        db.rollback()
-        ok = False
-        result = {"error": str(e)[:400]}
-    run = SchedulerRun(ran_at=now, source=source, ok=ok,
-                       duration_ms=int((time.monotonic() - t0) * 1000),
-                       summary=json.dumps(result, default=str)[:4000])
-    db.add(run)
-    # Keep history bounded (~last 500 ticks ≈ 17 hours at 2-min cadence).
-    try:
-        stale = (db.query(SchedulerRun.id)
-                 .order_by(SchedulerRun.id.desc()).offset(500).all())
-        if stale:
-            (db.query(SchedulerRun)
-             .filter(SchedulerRun.id.in_([s[0] for s in stale]))
-             .delete(synchronize_session=False))
-    except Exception:  # noqa: BLE001
-        pass
-    db.commit()
-    return result
+    if source not in ("manual", "auto"):
+        raise ValueError("Invalid scheduler source")
+    with exclusive(db) as acquired:
+        if not acquired:
+            return {"ran": False, "reason": "busy"}
+        now = datetime.now(timezone.utc)
+        if source == "auto" and _recent_auto_run(db, now):
+            return {"ran": False, "reason": "recent"}
+        run = SchedulerRun(ran_at=now, source=source)
+        if source == "auto":
+            run.source, run.ok, run.summary = "running", False, "start"
+            db.add(run)
+            db.commit()
+            db.info["_heartbeat_id"] = run.id
+        t0 = time.monotonic()
+        try:
+            result = heartbeat.run_all(db, now)
+            ok = True
+        except Exception:
+            db.rollback()
+            ok = False
+            result = {"error": "Heartbeat failed"}
+        finally:
+            db.info.pop("_heartbeat_id", None)
+        run.source, run.ran_at, run.ok = source, now, ok
+        if source == "auto":
+            # Checkpoints advanced this column on a separate connection.
+            flag_modified(run, "ran_at")
+        run.duration_ms = int((time.monotonic() - t0) * 1000)
+        run.summary = json.dumps(_safe_summary(result))
+        db.add(run)
+        # Persist the completion even when retention maintenance fails.
+        db.commit()
+        try:
+            boundary = db.query(SchedulerRun.id).order_by(SchedulerRun.id.desc()).offset(500).first()
+            if boundary:
+                db.query(SchedulerRun).filter(SchedulerRun.id <= boundary[0]).delete(
+                    synchronize_session=False)
+                db.commit()
+        except Exception:
+            db.rollback()
+        return result
 
 
 def _loop() -> None:
     from ..core.db import SessionLocal
     if _stop.wait(FIRST_DELAY_SEC):
         return
-    while not _stop.is_set():
-        db = SessionLocal()
+    while not _stop.is_set() and enabled_by_env():
         try:
-            now = datetime.now(timezone.utc)
-            if not _recent_auto_run(db, now):
-                tick(db, source="auto")
-        except Exception as e:  # noqa: BLE001
-            print(f"[autopilot] tick error: {e}")
-            try:
-                db.rollback()
-            except Exception:  # noqa: BLE001
-                pass
-        finally:
-            db.close()
+            with SessionLocal() as db:
+                tick(db)
+        except Exception:
+            print("[autopilot] cycle unavailable, retrying at next interval")
         if _stop.wait(INTERVAL_SEC):
             return
 
 
-def start() -> bool:
-    """Start the Autopilot thread (idempotent). Returns whether it's running."""
+def _supervise():
+    """Replace exited workers. A live but slow worker must never be duplicated."""
     global _thread
-    if not enabled_by_env():
-        return False
-    if _thread is not None and _thread.is_alive():
+    while not _stop.wait(30):
+        with _lifecycle:
+            if _stop.is_set() or not enabled_by_env():
+                return
+            if _thread is None or not _thread.is_alive():
+                _thread = _launch(_loop, "pulse-autopilot")
+
+
+def _launch(fn, name):
+    thread = threading.Thread(target=fn, name=name, daemon=True)
+    thread.start()
+    return thread
+
+
+def start() -> bool:
+    global _thread, _supervisor
+    with _lifecycle:
+        if not enabled_by_env():
+            return False
+        _stop.clear()
+        if _thread is None or not _thread.is_alive():
+            _thread = _launch(_loop, "pulse-autopilot")
+        if _supervisor is None or not _supervisor.is_alive():
+            _supervisor = _launch(_supervise, "pulse-supervisor")
         return True
-    _stop.clear()
-    _thread = threading.Thread(target=_loop, name="pulse-autopilot", daemon=True)
-    _thread.start()
-    return True
 
 
 def stop() -> None:
-    _stop.set()
+    with _lifecycle:
+        _stop.set()
+
+
+def _history(row):
+    try:
+        data = json.loads(row.summary or "{}")
+        return _safe_summary(data) if isinstance(data, dict) else {}
+    except (ValueError, RecursionError):
+        return {}
 
 
 def status(db: Session) -> dict:
-    runs = (db.query(SchedulerRun)
-            .order_by(SchedulerRun.id.desc()).limit(10).all())
-    now = datetime.now(timezone.utc)
-    last_auto = next((r for r in runs if r.source == "auto"), None)
-    next_eta = None
+    rows = db.query(SchedulerRun).order_by(SchedulerRun.id.desc()).limit(10).all()
     running = _thread is not None and _thread.is_alive()
-    if running:
-        base = _aware(last_auto.ran_at) if last_auto else now
-        next_eta = max(0, int((base + timedelta(seconds=INTERVAL_SEC) - now)
-                              .total_seconds())) if last_auto else FIRST_DELAY_SEC
-    return {
-        "running": running,
-        "enabled": enabled_by_env(),
-        "interval_seconds": INTERVAL_SEC,
-        "next_tick_eta_seconds": next_eta,
-        "recent_runs": [{
-            "ran_at": r.ran_at.isoformat() if r.ran_at else None,
-            "source": r.source, "ok": r.ok, "duration_ms": r.duration_ms,
-            "summary": (json.loads(r.summary) if r.summary else None),
-        } for r in runs],
-    }
+    health_data = health(db, datetime.now(timezone.utc))
+    eta = None
+    if running and health_data["state"] not in ("running", "stalled"):
+        age = health_data["last_tick_age_seconds"]
+        eta = FIRST_DELAY_SEC if age is None else max(0, INTERVAL_SEC - age)
+    latest = _latest(db)
+    phase = latest.summary if latest and latest.source == "running" else None
+    return {"running": running, "enabled": enabled_by_env(),
+            "interval_seconds": INTERVAL_SEC, "next_tick_eta_seconds": eta,
+            "heartbeat": health_data,
+            "phase": phase if phase in ("start", "rules", "publishing", "integrations",
+                                        "content", "site", "mail", "academy") else None,
+            "recent_runs": [{
+                "ran_at": r.ran_at.isoformat() if r.ran_at else None,
+                "source": r.source, "ok": r.ok, "duration_ms": r.duration_ms,
+                "summary": _history(r),
+            } for r in rows]}
