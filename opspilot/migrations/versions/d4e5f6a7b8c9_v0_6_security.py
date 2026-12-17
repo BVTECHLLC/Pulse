@@ -77,3 +77,8 @@ def downgrade():
     op.drop_index(op.f('ix_security_assessments_status'), table_name='security_assessments')
     op.drop_index(op.f('ix_security_assessments_client_id'), table_name='security_assessments')
     op.drop_table('security_assessments')
+    # PostgreSQL keeps named enums after their last table is dropped.
+    if op.get_bind().dialect.name == 'postgresql':
+        sa.Enum(name='assessmentstatus').drop(op.get_bind(), checkfirst=True)
+        sa.Enum(name='findingstatus').drop(op.get_bind(), checkfirst=True)
+        sa.Enum(name='findingseverity').drop(op.get_bind(), checkfirst=True)

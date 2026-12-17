@@ -81,3 +81,6 @@ def downgrade():
     op.drop_index(op.f('ix_scripts_enabled'), table_name='scripts')
     op.drop_index(op.f('ix_scripts_category'), table_name='scripts')
     op.drop_table('scripts')
+    # PostgreSQL keeps named enums after their last table is dropped.
+    if op.get_bind().dialect.name == 'postgresql':
+        sa.Enum(name='deploymentstatus').drop(op.get_bind(), checkfirst=True)
