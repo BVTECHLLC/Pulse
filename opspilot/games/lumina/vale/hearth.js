@@ -105,6 +105,7 @@ const neighbors={
     'We once grew a lily so bright the owls put themselves to bed.',
     'That patch of moonlight beside the door is yours. Nobody else may stand in it.']
 }
+const quantity=(count,noun)=>count+' '+noun+(count===1?'':'s')
 const sites={
   wild:'bramble',orchard:'apple',honey:'honey',coral:'glass',crystal:'stone',mushroom:'cap'
 }
@@ -221,7 +222,7 @@ function itemGoal(f,id){
 function shopGoal(f,id){
   const shop=seller(id), cost=shopPrice(f,shop,id)
   if(f.coins<cost){
-    if(Object.keys(f.bag).some(key=>sellPrice(f,key)>0))return {id:'basket',detail:'Ship produce to earn '+(cost-f.coins)+' more shells.'}
+    if(Object.keys(f.bag).some(key=>sellPrice(f,key)>0))return {id:'basket',detail:'Ship produce to earn '+quantity(cost-f.coins,'more shell')+'.'}
     return itemGoal(f,'bramble')
   }
   return {id:shop,detail:'Get '+farmItems[id].name+' from '+pointName(shop)+'.'}
@@ -276,7 +277,7 @@ export function farmTalk(f,id){
   }
   if(id==='well')return 'Buckets and rope. One trip waters every planted bed.'
   if(id==='basket')return 'Ship goods for shells. Keep ingredients for your neighbors or take them to Clove’s café.'
-  if(id==='pond'||id==='fishery')return 'Cast into the ripples. '+(fishLimit(f,id)-(f.today[id]||0))+' casts left here today.'
+  if(id==='pond'||id==='fishery')return 'Cast into the ripples. '+quantity(fishLimit(f,id)-(f.today[id]||0),'cast')+' left here today.'
   if(Object.hasOwn(sites,id))return f.today[id]?'Come back tomorrow.':'Gather '+farmItems[sites[id]].name+'. This spot replenishes each morning.'
   return ''
 }
@@ -294,7 +295,7 @@ function morning(f){
   if(f.bag.hive&&f.day%2===0)add(f,'honey')
   if(f.weapon==='beam')add(f,'honey')
   if(!has(f,'turnipSeed'))add(f,'turnipSeed')
-  return farmSeason(f)+' · Day '+f.day+' · '+farmWeather(f)+' · '+grew+' plots grew overnight.'
+  return farmSeason(f)+' · Day '+f.day+' · '+farmWeather(f)+' · '+quantity(grew,'plot')+' grew overnight.'
 }
 function shopPrice(f,npc,id){
   if(id==='turnipSeed'&&!has(f,id))return 0
@@ -340,9 +341,9 @@ function menu(f,id){
   }
   if(id==='well'){
     const dry=f.plots.filter(p=>p.crop&&!ready(p)&&!p.water)
-    offer('waterAll','','Water the garden',dry.length+' dry plots · no cost',!dry.length,()=>{
+    offer('waterAll','','Water the garden',quantity(dry.length,'dry plot')+' · no cost',!dry.length,()=>{
       for(const p of dry)p.water=true
-      return 'Watered '+dry.length+' plots. Rest with Mira to watch them grow.'
+      return 'Watered '+quantity(dry.length,'plot')+'. Rest with Mira to see new growth.'
     })
   }
   if(id==='basket'){
@@ -361,7 +362,7 @@ function menu(f,id){
   if(Object.hasOwn(sites,id)){
     const key=sites[id], name=farmItems[key].name
     const n=(1+Number(farmLevel(f.skills.Foraging)>=3)+Number(!!f.bag.basketry))*(id==='coral'&&f.weapon==='hook'?2:1)
-    offer('gather',key,'Gather '+name,f.today[id]?'Come back tomorrow.':n+' items · +3 Foraging XP',f.today[id],()=>{
+    offer('gather',key,'Gather '+name,f.today[id]?'Come back tomorrow.':quantity(n,'item')+' · +3 Foraging XP',f.today[id],()=>{
       add(f,key,n);earn(f,'Foraging',3);f.today[id]=1
       return '+'+n+' '+name+'.'
     })
@@ -369,7 +370,7 @@ function menu(f,id){
   if(id==='pond'||id==='fishery'){
     const n=f.today[id]||0, deep=id==='fishery'
     const left=fishLimit(f,id)-n
-    offer('cast','','Cast a line',left?left+' casts · +2 Fishing XP':'Rest with Mira to replenish.',left<=0,()=>{
+    offer('cast','','Cast a line',left?quantity(left,'cast')+' · +2 Fishing XP':'Rest with Mira to replenish.',left<=0,()=>{
       const rarity=(f.day*3+7*n+(deep?2:0))%19
       const key=n&&rarity<farmLevel(f.skills.Fishing)?'koi':
         n&&rarity<11?(deep?'skate':'carp'):(deep?'cod':'dace')
@@ -397,7 +398,7 @@ function neighborMenu(f,id,offer){
   }
   if(id==='mira'){
     const dry=f.plots.filter(p=>p.crop&&!ready(p)&&!p.water).length
-    offer('rest',String(f.day),'Rest until morning',dry?dry+' dry plots will pause. Water at the well.':'Advance a day and grow watered crops.',false,()=>morning(f))
+    offer('rest',String(f.day),'Rest until morning',dry?quantity(dry,'dry plot')+' will pause. Water at the well.':'Advance a day and grow watered crops.',false,()=>morning(f))
   }
   const thanks=f.bonds[id]>=5?'Best friends':'+1 heart'
   offer('talk',String(f.day),'Chat with '+who,today[id]?'Already chatted today.':thanks+' · four hearts unlock a shop discount',today[id],()=>{
