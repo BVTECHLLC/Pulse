@@ -113,7 +113,10 @@ class APIKeyIn(BaseModel):
 @router.get("/api-keys")
 def list_api_keys(db: Session = Depends(get_db),
                   user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
-    rows = db.query(APIKey).order_by(APIKey.id.desc()).all()
+    query = db.query(APIKey)
+    if user.role != Role.OWNER:
+        query = query.filter(APIKey.user_id == user.id)
+    rows = query.order_by(APIKey.id.desc()).all()
     return [{"id": k.id, "label": k.label, "prefix": k.prefix, "revoked": k.revoked,
              "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
              "created_at": k.created_at.isoformat() if k.created_at else None} for k in rows]
@@ -122,6 +125,8 @@ def list_api_keys(db: Session = Depends(get_db),
 @router.post("/api-keys", status_code=201)
 def create_api_key(body: APIKeyIn, request: Request, db: Session = Depends(get_db),
                    user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
+    if request.headers.get("x-api-key"):
+        raise HTTPException(403, "Interactive sign-in required")
     raw = "pulse_" + random_token(24)
     prefix = raw[:14]
     k = APIKey(user_id=user.id, label=body.label.strip() or "API key",
@@ -140,7 +145,7 @@ def create_api_key(body: APIKeyIn, request: Request, db: Session = Depends(get_d
 def revoke_api_key(key_id: int, request: Request, db: Session = Depends(get_db),
                    user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     k = db.get(APIKey, key_id)
-    if not k:
+    if not k or (user.role != Role.OWNER and k.user_id != user.id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Key not found")
     k.revoked = True
     db.commit()
@@ -166,7 +171,7 @@ def list_events():
 def list_webhooks(db: Session = Depends(get_db),
                   user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     rows = db.query(WebhookSubscription).order_by(WebhookSubscription.id.desc()).all()
-    return [{"id": w.id, "url": w.url, "events": w.events or [], "client_id": w.client_id,
+    return [{"id": w.id, "url": "Private webhook", "events": w.events or [], "client_id": w.client_id,
              "enabled": w.enabled, "last_status": w.last_status,
              "last_fired_at": w.last_fired_at.isoformat() if w.last_fired_at else None} for w in rows]
 

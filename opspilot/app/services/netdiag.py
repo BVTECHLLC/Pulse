@@ -22,7 +22,7 @@ class DiagError(Exception):
 
 def _guard_ip(ip: str) -> None:
     a = ipaddress.ip_address(ip)
-    if (a.is_private or a.is_loopback or a.is_link_local or a.is_multicast
+    if (not a.is_global or a.is_private or a.is_loopback or a.is_link_local or a.is_multicast
             or a.is_reserved or a.is_unspecified):
         raise DiagError(f"Target {ip} is in a blocked (private/internal) range")
 
@@ -87,9 +87,13 @@ def reachability(host: str, timeout: float = 4.0) -> dict:
 
 
 def http_check(url: str, timeout: float = 6.0) -> dict:
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in url):
+        raise DiagError("Invalid URL")
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
     parsed = urlparse(url)
+    if parsed.username is not None or parsed.password is not None or "\\" in url:
+        raise DiagError("Invalid URL")
     host = parsed.hostname or ""
     resolve(host)  # guard
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
