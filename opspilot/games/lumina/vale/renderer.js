@@ -23,6 +23,26 @@ const releaseMesh=(gl,m)=>{gl.deleteBuffer(m.buffer);gl.deleteVertexArray(m.vao)
 const sunCam=mul(new Float32Array([1/34,0,0,0,0,1/34,0,0,0,0,-1/75,0,0,0,-1,1]),matLook(scale(normalize([.42,.65,-.68]),75),[0,0,0]))
 const mirror=new Float32Array([1,0,0,0,0,-1,0,0,0,0,1,0,0,-.36,0,1])
 
+// The tray occupies actual CSS pixels. Fit the projected corners of both
+// the raised frames and the tallest plants into what remains. Keep the lens
+// centred horizontally and translate the projection instead of tilting it.
+const gardenX=(beds[0].x+beds.at(-1).x)/2,gardenZ=(beds[0].y+beds.at(-1).y)/2
+const gardenTilt=1.116,gardenDistance=11.6
+function gardenFrame(w,h,aspect,top,bottom){
+ const high=top??min(70,h*.16),low=bottom??min(160,h*.33)
+ const freeY=max(.15,1-(high+low+min(24,h*.033))/h)
+ const freeX=1-min(.065,36/w),c=cos(gardenTilt),s=sin(gardenTilt)
+ let left=0,above=0,below=0
+ for(const [x,z,y] of [[3.93,2.93,0],[3.93,2.93,.23],[3.78,2.78,1.32]]){
+   const near=gardenDistance-y*s-z*c,far=gardenDistance-y*s+z*c
+   left=max(left,x/near)
+   above=max(above,(y*c+z*s)/far)
+   below=max(below,(z*s-y*c)/near)
+ }
+ const half=max(left/(aspect*freeX),(above+below)/(2*freeY))
+ return {fov:2*Math.atan(half),shift:(high-low)/h+(above-below)/(2*half)}
+}
+
 export function createRenderer(canvas){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'})
  if(!gl)throw Error('This realm needs WebGL 2. Enable hardware acceleration and reload.')
@@ -136,7 +156,44 @@ export function createRenderer(canvas){
      zones.delete(obsolete)
    }
  }
- const orchard=new Map(),cutters=new Map()
+ const orchard=new Map(),cutters=new Map(),bursts=new Map()
+ // Keep the traveler inside the uncovered area when a journal or store is docked.
+ let dockX=0,dockY=0,lensX=0,lensY=0
+ function frameDock(x,y){dockX=x;dockY=y}
+ let tending=false,trayTop,trayBottom,gardenPhase=0
+ function garden(on,top,bottom){
+   tending=!!on
+   if(tending){trayTop=top;trayBottom=bottom}
+ }
+ // A burst is short lived, and all active beds share one dynamic buffer.
+ // The animation starts on the next drawn frame, even on slower displays.
+ function gardenEffect(bed,action){
+   const point=typeof bed==='number'?beds[bed]:beds.find(b=>b.id===(bed?.id??bed))
+   if(point)bursts.set(point,{action,start:null})
+ }
+ function drawBursts(b,t){
+   for(const [bed,fx] of bursts){
+     if(fx.start===null)fx.start=t
+     const progress=(t-fx.start)/.79
+     if(progress>=1){bursts.delete(bed);continue}
+     const picking=['harvest','pick','collectAll'].includes(fx.action)
+     const planting=['plant','sow','till'].includes(fx.action)
+     for(let j=0;j<12;j++){
+       const a=j*2.4+.39*progress,f=max(0,progress*1.2-(j%5)*.05)
+       if(f>=1)continue
+       const arc=sin(f*PI),r=.26+.54*f+.087*sin(j)
+       const x=bed.x+r*cos(a),z=bed.y+r*sin(a)
+       const y=.18+(picking?.4+1.26*f:planting?.58*arc:1.26*(1-f*f))+.18*arc*sin(j)
+       const size=(.056+.025*sin(5*j))*(1-f*f)
+       const col=picking?[1.58,1.17,.27]:planting?[.68,1.24,.36]:[.39,1.24,1.71]
+       const tip=[x,y+size*1.8,z-size],end=[x,y-size,z+size]
+       for(const k of [-1,1]){
+         const side=[x+k*size,y,z]
+         b.tri(tip,side,end,k>0?col:[1.33,1.23,1.09],[0,1,0])
+       }
+     }
+   }
+ }
  const chicken=mesh(nestHen)
  const precipitation=[false,true].map(snow=>mesh(b=>{
    const r=random(201)
@@ -298,6 +355,10 @@ export function createRenderer(canvas){
    if(scene&&(!finish||scene.w!==width||scene.h!==height)){scene.release();scene=null}
    if(finish&&!scene)scene=target(width,height,false,true)
    const hero=me||{x:0,y:27.92},aspect=width/height
+   if(splash||zone!=='harbor'||sailing){gardenPhase=0;tending=false;bursts.clear()}
+   gardenPhase=min(1,max(0,gardenPhase+(tending?1:-1)*dt*3.2))
+   const blendGarden=gardenPhase*gardenPhase*(3-2*gardenPhase),framed=blendGarden===1
+   let shiftY=0
    const ground=(x,y)=>island?0:heightAt(x,y,zone)
    const hh=ground(hero.x,hero.y)
    let aim,fov=splash?.785:island?.855:.94
@@ -322,21 +383,35 @@ export function createRenderer(canvas){
      const lift=raised ? 1 : 0
      lockLift=lift+(lockLift-lift)*Math.exp(-dt*9)
      if(Math.abs(lift-lockLift)<.001)lockLift=lift
-     const elevation=pitch+(manualPitch?0:.115*lockLift),range=distance+.96*lockLift
-     const focusHeight=hh+1.14+.69*lockLift,h=range*cos(elevation)
-     cam=[follow.x+sin(angle)*h,focusHeight+range*sin(elevation),follow.y+cos(angle)*h]
+     let elevation=pitch+(manualPitch?0:.115*lockLift),range=distance*(island?1+.25*max(0,1-aspect):1)+.96*lockLift,az=angle
+     aim=[follow.x,hh+1.14+.69*lockLift,follow.y]
+     if(blendGarden){
+       const frame=gardenFrame(max(1,canvas.clientWidth),max(1,canvas.clientHeight),aspect,trayTop,trayBottom)
+       const mix=(from,to)=>from*(1-blendGarden)+to*blendGarden
+       elevation=mix(elevation,gardenTilt);range=mix(range,gardenDistance)
+       az=mix(atan2(sin(angle),cos(angle)),0)
+       aim=[mix(aim[0],gardenX),mix(aim[1],0),mix(aim[2],gardenZ)]
+       fov=mix(fov,frame.fov);shiftY=frame.shift*blendGarden
+     }
+     const h=range*cos(elevation)
+     cam=[aim[0]+sin(az)*h,aim[1]+range*sin(elevation),aim[2]+cos(az)*h]
      cam[1]=max(cam[1],ground(cam[0],cam[2])+.65)
-     aim=[follow.x,focusHeight,follow.y]
    }
    const forward=normalize(sub(aim,cam)),right=normalize(cross(forward,[0,1,0])),up=cross(right,forward)
    const half=Math.tan(fov/2)
    const proj=matPerspective(fov,aspect,.09,195)
+   const adjust=(old,to)=>Math.abs(old-to)<.001?to:to+(old-to)*Math.exp(-dt*16)
+   const docked=island&&!sailing&&!splash&&!tending
+   lensX=adjust(lensX,docked?dockX:0)
+   lensY=adjust(lensY,docked?dockY:0)
+   proj[8]=lensX
+   proj[9]=shiftY+lensY
    if(splash){
      if(canvas.clientWidth<=760)proj[9]=-.475
      else {proj[8]=max(.331,min(.503,465/canvas.clientWidth));proj[9]=.143}
    }
    view=mul(proj,matLook(cam,aim))
-   pickRay=splash||sailing?null:{forward,right,up,half,aspect,zone,keys:me.keys}
+   pickRay=splash||sailing?null:{forward,right,up,half,aspect,zone,keys:me.keys,pan:proj[8],shift:proj[9]}
    function visible(x,y,r,reach){
      const dx=x-cam[0],dz=y-cam[2],along=dx*forward[0]+dz*forward[2]
      return dx*dx+dz*dz<(reach+r)**2 && along> -r-3 &&
@@ -346,6 +421,9 @@ export function createRenderer(canvas){
    const now=snapshot?.serverTime||0
    for(const p of snapshot?.players||[]){
      const local=p.id===me.id
+     // The tending camera inspects the soil. Keep players and companions
+     // standing in the patch from covering any tappable plots.
+     if(blendGarden>.74&&Math.abs(p.x-gardenX)<4.64&&Math.abs(p.y-gardenZ)<4.32)continue
      if(!local&&!visible(p.x,p.y,2,36))continue
      seen.add(p.id)
      let q=visual.get(p.id)
@@ -377,10 +455,17 @@ export function createRenderer(canvas){
      a:model(hero.x,.033,hero.y,(look.yaw||0)-.24+.09*sin(t*.58),.91)})
    const fixed=[],moving=[]
    if(island){
-     if(!cutters.has(zone))cutters.set(zone,mesh(b=>tideCutter(b,zone)))
-     moving.push({m:cutters.get(zone),a:deck})
-     animate(wake,b=>islandDetails(b,zone,t,sailing))
-     if(wake.size)moving.push({m:wake,a:unit})
+     if(!framed){
+       if(!cutters.has(zone))cutters.set(zone,mesh(b=>tideCutter(b,zone)))
+       moving.push({m:cutters.get(zone),a:deck})
+     }
+     if(!framed||bursts.size){
+       animate(wake,b=>{
+         if(!framed)islandDetails(b,zone,t,sailing,hero)
+         if(bursts.size)drawBursts(b,t)
+       })
+       if(wake.size)moving.push({m:wake,a:unit})
+     }
      if(!splash&&!sailing)for(const {id,x,y,zone:place} of villagers){
        if(place!==zone||!visible(x,y,1.64,27))continue
        const yaw=hypot(hero.x-x,hero.y-y)<5?atan2(hero.x-x,hero.y-y):.105*sin(x+t*.45)
@@ -391,19 +476,24 @@ export function createRenderer(canvas){
          const state=farm.plots?.[i]
          if(!state||!visible(x,y,1.5,35))continue
          const signature=[state.tilled,state.water,state.crop,state.age].join('/')
-         let tile=orchard.get(i)
-         if(tile?.signature!==signature){
-           if(tile)releaseMesh(gl,tile.m)
-           tile={signature,m:mesh(b=>gardenBed(b,state,farmCrops[state.crop])),a:translate(x,0,y)}
-           orchard.set(i,tile)
+         // Newly sown rows often have identical stages. Build each distinct
+         // plant once and release its GPU buffer once the last copy is gone.
+         let tile=orchard.get(signature)
+         if(!tile){
+           tile=mesh(b=>gardenBed(b,state,farmCrops[state.crop]))
+           orchard.set(signature,tile)
          }
-         fixed.push(tile)
+         tile.used=frameCount
+         fixed.push({m:tile,a:translate(x,0,y),plot:true})
        }
        if(farm.bag?.hen)poses.push({m:chicken,a:model(-16.7+sin(t*.64),.036+.043*Math.abs(sin(t*5)),-2+1.52*cos(t*.64),atan2(.64*cos(.64*t),-.973*sin(.64*t))),shadow:.31})
      }
    }else if(zone==='field'){
      const {x,y}=trailheads.find(h=>h.id==='retreat')
      fixed.push({m:retreat,a:model(x,ground(x,y),y,-.61)})
+   }
+   for(const [signature,tile] of orchard)if(tile.used!==frameCount){
+     releaseMesh(gl,tile);orchard.delete(signature)
    }
    if(!splash)for(const {id,x,y,zone:place} of points){
      if(zone!==place||!['orra','bounty','shop','craft','tide','scout','sage'].includes(id)||!visible(x,y,1.6,29))continue
@@ -439,17 +529,17 @@ export function createRenderer(canvas){
      for(const {m,a} of [...poses,...fixed,...moving]){mat(depth.vp,mul(light,a));draw(m)}
    }
    function blocked(m){
-     if(!m.radius||splash||sailing||!['world','roof'].includes(m.type))return false
+     if(!m.radius||splash||sailing||framed||!['world','roof'].includes(m.type))return false
      const dx=cam[0]-hero.x,dz=cam[2]-hero.y
      const f=((m.x-hero.x)*dx+(m.z-hero.y)*dz)/(dx*dx+dz*dz)
      return f>0&&f<1.35&&hypot(hero.x+min(1,f)*dx-m.x,hero.y+min(1,f)*dz-m.z)<m.radius+.38
    }
-   const reflectWater=waterZone&&(high||((splash||sailing)&&quality!=='eco'))&&
+   const reflectWater=waterZone&&!framed&&(high||((splash||sailing)&&quality!=='eco'))&&
      (island?(sailing||hero.y>=5||Math.abs(hero.x)>islands[zone].bounds[2]-17||hero.y<islands[zone].bounds[1]+17):hero.x<5)
    const [[sourceA,hueA],[sourceB,hueB]]=fx.lightSources(zone,hero.x,hero.y,ground,now,me)
    // When standing still on a tight GPU budget, reuse both the colors and
    // depth of the terrain. Creatures, effects, water and the HUD still animate.
-   const key=low&&!splash&&!sailing?[zone,width,height,follow.x.toFixed(3),follow.y.toFixed(3),angle,pitch,lockLift,distance,snapshot.bell,sourceA,sourceB,climate].join('/'):''
+   const key=low&&!splash&&!sailing?[zone,width,height,follow.x.toFixed(3),follow.y.toFixed(3),angle,pitch,lockLift,distance,gardenPhase,proj[8],proj[9],fov,snapshot.bell,sourceA,sourceB,climate].join('/'):''
    still=key&&key===previous?still+1:0;previous=key
    const stationary=still>=2
    if(cache&&(!low||cache.w!==width||cache.h!==height)){cache.release();cache=null;cacheKey=''}
@@ -475,7 +565,7 @@ export function createRenderer(canvas){
      }
      gl.enable(gl.DEPTH_TEST);gl.useProgram(lit.p)
      mat(lit.vp,reflect?mul(view,mirror):view);mat(lit.light,light)
-     val(lit.eye,reflect?[cam[0],-cam[1]-.36,cam[2]]:cam);val(lit.sun,keylight);val(lit.focus,splash||reflect||sailing?[0,-100,0]:[hero.x,hh+1.01,hero.y]);gl.uniform1f(lit.time,t)
+     val(lit.eye,reflect?[cam[0],-cam[1]-.36,cam[2]]:cam);val(lit.sun,keylight);val(lit.focus,splash||reflect||sailing||framed?[0,-100,0]:[hero.x,hh+1.01,hero.y]);gl.uniform1f(lit.time,t)
      val(lit.climate,climate);gl.uniform1f(lit.island,+island)
      val(lit.sourceA,sourceA);val(lit.sourceB,sourceB);val(lit.hueA,hueA);val(lit.hueB,hueB)
      val(lit.ambientTint,C(ZONES[zone]?.color||'#796fff'))
@@ -494,7 +584,7 @@ export function createRenderer(canvas){
        gl.uniform1i(reuse.picture,0);gl.uniform1i(reuse.distanceMap,3);gl.drawArrays(gl.TRIANGLES,0,3)
        gl.useProgram(lit.p)
      }
-     for(const {m,a} of fixed)show(m,a,2)
+     for(const {m,a,plot} of fixed)show(m,a,plot?3:2)
      for(const {m,a} of moving)show(m,a,2)
      if(waterZone){
        show(flock,translate((t*.93%47)-33,11+sin(t*.4),-17),4)
@@ -580,7 +670,7 @@ export function createRenderer(canvas){
        if(mode){gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,mode===1?gl.ONE_MINUS_SRC_ALPHA:gl.ONE)}
        else {gl.disable(gl.BLEND);gl.depthMask(true)}
      }
-     if(!splash&&!sailing)fx.render({show,blend,tint:c=>val(lit.tintFx,c),ground,t,now,me,players:snapshot?.players||[],zone,low,visible,cam,goal,right,up})
+     if(!splash&&!sailing&&!framed)fx.render({show,blend,tint:c=>val(lit.tintFx,c),ground,t,now,me,players:snapshot?.players||[],zone,low,visible,cam,goal,right,up})
    }
    if(reflectWater&&(switchZone||sailing||frameCount%(splash?7:3)===0))pass(true)
    pass(false);frameCount++
@@ -614,10 +704,10 @@ export function createRenderer(canvas){
    if(!pickRay||!Number.isFinite(clientX)||!Number.isFinite(clientY))return null
    const rect=canvas.getBoundingClientRect()
    if(rect.width<=0||rect.height<=0)return null
-   const {forward,right,up,half,aspect,zone,keys}=pickRay
+   const {forward,right,up,half,aspect,zone,keys,pan,shift}=pickRay
    const u=2*(clientX-rect.left)/rect.width-1,v=1-2*(clientY-rect.top)/rect.height
    if(Math.abs(u)>1||Math.abs(v)>1)return null
-   const [dx,dy,dz]=normalize(forward.map((f,i)=>f+half*(u*aspect*right[i]+v*up[i])))
+   const [dx,dy,dz]=normalize(forward.map((f,i)=>f+half*((u+pan)*aspect*right[i]+(v+shift)*up[i])))
    const above=d=>cam[1]+dy*d-heightAt(cam[0]+dx*d,cam[2]+dz*d,zone)>0
    for(let d=.25;d<=85;d+=.25){
      if(above(d))continue
@@ -632,7 +722,7 @@ export function createRenderer(canvas){
    }
    return null
  }
- return {render,project,groundPick,reward(kind,t){fxTime=t;fxKind=kind},setQuality(v){quality=v;budget=1;slow=0},
+ return {render,project,groundPick,frameDock,garden,gardenEffect,reward(kind,t){fxTime=t;fxKind=kind},setQuality(v){quality=v;budget=1;slow=0},
    get yaw(){return angle},
    orbit(dx,dy){
      angle-=dx*.006
@@ -642,5 +732,5 @@ export function createRenderer(canvas){
      }
    },
    zoom(by){distance=min(17,max(3.15,distance+by))},
-   reset(){angle=0;pitch=.58;distance=10.4;manualPitch=false;lockLift=0;follow=null}}
+   reset(){dockX=dockY=lensX=lensY=0;angle=0;pitch=.58;distance=10.4;manualPitch=false;lockLift=0;follow=null;tending=false;gardenPhase=0;bursts.clear()}}
 }

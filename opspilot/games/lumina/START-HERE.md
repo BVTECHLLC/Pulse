@@ -4,9 +4,13 @@
 
 ## Your first morning
 
-Choose **Go to Mira** and accept **The spare key**. Follow the golden diamond or use **Walk there**. Till a garden plot, sow a pearl turnip and water it. Rest with Mira, pick the crop and visit Pipkin. Ship spare produce at the crate. Only resting advances your garden calendar. Each season lasts seven days.
+Choose **Go to Mira** and accept **The spare key** to begin the harbor story. You can also plant straight away. Tap **Garden**, choose a seed, then touch empty beds to prepare, plant and water each one. Or tap an empty plot first, then choose its seed. Plant pearl turnips for your first harvest. The selected packet stays active until you tap it again, tap the ground beside the beds or run out.
 
-Use **WASD** or click to walk. Hold **Shift** to sprint. Drag to orbit and scroll to zoom. **E** interacts nearby. **J** opens your journal, **M** the island map, **K** skills, **I** your pack and **H** your guide. A map pin on another island leads you to a ferry. Pick a destination and confirm the crossing.
+Choose **Next day** to grow watered crops. Tap ripe crops or use **Pick ripe**. Water dry beds together with **Water all**. Dry plants wait safely. Each season lasts seven days. Visit Pipkin with **Seeds** to restock, or use the shipping crate to sell extra produce. If you run out of turnip seeds, Pipkin offers a free replacement.
+
+Tap the world to walk and interact. Drag to look around. A neighbor or shop stays alongside the world while you browse. **Journal** leads to the atlas, bag, field album, skills and guide. Use **Walk there** to follow a goal. Pick **Ferry** to walk to the pier, then tap your destination to sail. Find a relic on each of the six islands, beginning with the harbor, to unlock rare seeds. Bring festival ingredients to Lark. Collect all 24 crops for a daily rare seed.
+
+With a keyboard, use **WASD** to walk and **Shift** to sprint. **E** interacts nearby, **J** opens quests, **M** the map, **K** skills, **I** your pack and **H** the guide. **Escape** closes the current view. Use the mouse wheel to zoom while exploring.
 
 **Wilds & caves** resumes your optional expedition. **Tab** and **Shift + Tab** cycle targets. **T** toggles automatic basic attacks against monsters in range. This defaults to on and is remembered by the browser when local storage is available. Duels always use manual attacks. **Home** returns you to your farm outside the duel court after five seconds out of combat. Adventure gear, classes and the earlier storyline remain available. Your farm, crops and friendships are personal even when you can see other players nearby.
 

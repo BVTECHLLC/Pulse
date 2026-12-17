@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="./dawn.css">
 <link rel="stylesheet" href="./almanac.css">
 <link rel="stylesheet" href="./honeybell.css">
+<link rel="stylesheet" href="./terrace.css">
 <link rel="stylesheet" href="./portico.css">
 </head>
 <body>
@@ -67,7 +68,7 @@
   <div class="eyebrow"><svg><use href="#crystal"/></svg><span id="modeLabel">Online realm</span><i></i></div>
   <div id="appearance">
    <h2>A farm by the sea</h2>
-   <p class="arrival">Grow your first garden, meet the islanders and bring the harbor back to life.</p>
+   <p class="arrival">Plant a seaside garden, sail to six islands and uncover the lost story of Honeybell Harbor.</p>
    <div id="customize">
     <button id="classTab" type="button" aria-pressed="true"><svg><use href="#sig-arc"/></svg>Expedition class</button>
     <button id="styleTab" type="button" aria-pressed="false"><svg><use href="#sig-person"/></svg>Traveler</button>
@@ -148,7 +149,35 @@
 </main>
 <section id="hud" aria-label="Game controls" hidden>
  <div id="tags"></div>
- <div id="cozyStats" hidden><strong id="farmer"></strong><span id="calendar"></span><span id="shells"></span></div>
+ <div id="cozyStats" hidden>
+  <span id="skyIcon" aria-hidden="true"></span><span class="dayInfo"><strong id="farmer"></strong><span id="calendar"></span></span>
+  <span id="shells"></span>
+ </div>
+ <nav id="islandBar" aria-label="Island shortcuts" hidden>
+  <button id="gardenShortcut" data-art="garden">Garden</button>
+  <button id="seedShortcut" data-art="seeds">Seeds</button>
+  <button id="ferryShortcut" data-art="boat">Ferry</button>
+  <button data-panel="quest" data-art="album">Journal</button>
+  <button data-panel="pack" data-art="basket">Pack</button>
+  <button data-panel="help" data-art="compass">Guide</button>
+ </nav>
+ <button id="nearby" hidden></button>
+ <section id="gardening" hidden aria-label="Your garden">
+  <button id="exitGarden" type="button" aria-label="Leave garden">Done <span aria-hidden="true">×</span></button>
+  <div id="bedButtons" role="group" aria-label="Garden plots"></div>
+  <div id="seedTray">
+   <div id="trayTools">
+    <div id="gardenNote" role="status"><strong id="gardenTitle"></strong><span id="gardenTip"></span></div>
+    <button id="waterGarden" data-art="pail"><span>Water all</span></button>
+    <button id="pickGarden" data-art="basket"><span>Pick ripe</span></button>
+    <button id="growGarden" data-art="sunrise"><span>Next day</span></button>
+   </div>
+   <div id="seedBar">
+    <div id="seedsInBag" role="group" aria-label="Choose seeds"></div>
+    <button id="moreSeeds" data-art="seeds" aria-label="Buy seeds from Pipkin"><span>Seed shop</span></button>
+   </div>
+  </div>
+ </section>
  <div id="farmTravel" hidden><button id="walkTo" title="Follow your current objective">Follow trail</button><button id="dockWalk">Ferry</button><button id="wildWalk">Wilds &amp; caves</button></div>
  <div id="crossing" hidden role="status"><span>Under sail</span><strong id="sailTo"></strong></div><output id="perf" hidden></output>
  <div id="fieldStatus">

@@ -10,7 +10,9 @@ const palettes={
  harbor:{grass:['#498762','#bbce63'],bloom:['#fff8bf','#ff9862','#dea1ff'],leaf:['#26745a','#649c44','#a6c94d'],trim:'#176476',seed:1452},
  bloom:{grass:['#5d9971','#c9d168'],bloom:['#fff4e1','#ff87b6','#ffb4c5'],leaf:['#be507f','#e989a0','#ffcec0'],trim:'#aa4669',seed:9437},
  shoal:{grass:['#5fac8f','#cdda79'],bloom:['#fff0a3','#ff8668','#fff8dc'],leaf:['#1e887c','#45af7b','#c0d963'],trim:'#158f8d',seed:3284},
- mist:{grass:['#3d7c75','#839b9c'],bloom:['#88efff','#d7a6ff','#9eb5ff'],leaf:['#25495a','#227678','#79bfa2'],trim:'#604785',seed:347}
+ mist:{grass:['#3d7c75','#839b9c'],bloom:['#88efff','#d7a6ff','#9eb5ff'],leaf:['#25495a','#227678','#79bfa2'],trim:'#604785',seed:347},
+ sun:{grass:['#829641','#efd37b'],bloom:['#f95541','#ffc635','#fff1a5'],leaf:['#195f55','#4d9b53','#aad342'],trim:'#da641f',seed:7193},
+ frost:{grass:['#93becf','#e4eff9'],bloom:['#79ffd9','#a795f3','#fff9e6'],leaf:['#344d71','#337d8d','#daedff'],trim:'#425fa6',seed:1638}
 }
 const choose=(r,a)=>a[floor(r()*a.length)]
 const clip=x=>min(1,max(0,x))
@@ -132,14 +134,30 @@ const paths={
    [.77,[8,14.6],[7,20]],[1,[12,-6],[10,1],[10,7],[8,14.6]],
    [.97,[23,-6],[21,1],[20,7],[19,14.7]],
    [.92,[-26,-6.4],[-26,-13.5],[-16,-18],[-7,-19],[3,-24],[13,-22],[18,-21],[31,-16],[28,-5.2],[30,3],[28,11],[21,16]],
-   [.86,[-7,-19],[-6,-12],[-5,-6.4]],[.86,[13,-22],[7,-14],[8,-7]]
+   [.86,[-7,-19],[-6,-12],[-5,-6.4]],[.86,[13,-22],[7,-14],[8,-7]],
+   [.86,[-28,6.5],[-32,9],[-34,14],[-31,17],[-27,18]]
  ],
  bloom:[[1.25,[0,21],[.48,16],[-1,8],[0,1],[-2,-3],[-8,-4]],
-   [.86,[-8,-4],[-13,1],[-12,8],[-6,10],[-1,8]],[.84,[-2,-3],[5,-6],[9,-7],[12,-4],[10,1],[5,6],[-1,8]]],
+   [.86,[-8,-4],[-13,1],[-12,8],[-6,10],[-1,8]],[.84,[-2,-3],[5,-6],[9,-7],[12,-4],[10,1],[5,6],[-1,8]],
+   [.88,[-13,1],[-15,-5],[-13,-12],[-5,-14],[2,-15],[4,-11],[5,-6]]],
  shoal:[[1.25,[0,21],[0,14],[2,10],[.6,6],[4,1],[9,-4]],
-   [.8,[.6,6],[-7,3.8],[-11,4],[-9,8],[-3,11],[0,14]],[.78,[6,18],[0,18]]],
+   [.8,[.6,6],[-7,3.8],[-11,4],[-9,8],[-3,11],[0,14]],[.78,[6,18],[0,18]],
+   [.82,[-11,4],[-15,2],[-15,-6],[-8,-12],[-3,-9],[4,1]]],
  mist:[[1.25,[0,21],[2,13],[-.4,8],[0,3],[-3,-1],[-8,-5]],
-   [.8,[-8,-5],[-12,1],[-10,8],[-6,9],[-.4,8],[6,5],[9,4],[13,-3],[11,-9],[4,-9],[-3,-1]]]
+   [.8,[-8,-5],[-12,1],[-10,8],[-6,9],[-.4,8],[6,5],[9,4],[13,-3],[11,-9],[4,-9],[-3,-1]],
+   [.81,[-3,-1],[-2,-8],[-4,-12],[0,-17],[6,-15],[11,-9]]],
+ sun:[
+   [1.46,[0,21],[0,14],[-2,9],[0,1],[2,-5],[0,-12],[-2,-18],[0,-25]],
+   [.93,[0,14],[-9,13],[-14,10],[-15,3],[-21,0],[-24,-5],[-20,-9],[-15,-10],[-9,-15],[-10,-21],[0,-25]],
+   [1.03,[0,14],[10,11],[16,9],[21,3],[20,-3],[16,-7],[19,-12],[17,-18],[9,-22],[0,-25]],
+   [.88,[-15,3],[-7,1],[0,1],[9,-2],[16,-7]],[.82,[-15,-10],[-9,-9],[0,-12],[8,-15],[17,-18]],
+   [.82,[21,3],[27,-2],[28,-10],[24,-11],[19,-12]]],
+ frost:[
+   [1.34,[0,21],[-1,16],[0,10],[2,3],[-1,-5],[1,-12],[5,-19],[5,-28]],
+   [.96,[0,10],[-8,11],[-15,7],[-14,1],[-10,-5],[-16,-12],[-22,-16],[-16,-22],[-8,-23],[5,-28]],
+   [.91,[-1,16],[6,16],[12,15],[18,7],[13,2],[17,-5],[11,-10],[10,-18],[5,-19]],
+   [.82,[-14,1],[-7,-1],[2,3],[8,5],[13,2]],[.93,[-16,-12],[-9,-11],[1,-12],[11,-10]],
+   [.82,[17,-5],[24,-10],[22,-20],[18,-26],[5,-28]]]
 }
 const trails=Object.fromEntries(Object.entries(paths).map(([name,lines])=>[name,lines.flatMap(([,p,...q],j)=>q.map(([x,z],i)=>{
  const [a,c]=i?q[i-1]:p,h=x-a,d=z-c
@@ -158,8 +176,10 @@ function plotColor(zone,x,z){
  const p=palettes[zone], mist=zone==='mist',beach=zone==='shoal'
  const pulse=.522+.22*sin(.277*x+.4*z)+.22*cos(.49*x-.18*z)+.079*sin(1.77*z+x)
  let base=blend(...p.grass,pulse)
- if(beach||z>16)base=blend(base,'#efcd90',(beach?.22:.051)*(z-15)+.2*sin(.92*x)+pulse*.4)
- const dirt=blend(mist?'#998881':'#b58a5d',mist?'#d8b7a0':'#ffdc9d',.487+.19*cos(x*.6+z*.4))
+ if(zone==='sun')base=blend(base,'#f3aa58',clip((abs(x)-13)*.068)+.33*cos(.286*x+.207*z))
+ if(zone!=='frost'&&(beach||z>16))base=blend(base,'#efcd90',(beach?.22:.051)*(z-15)+.2*sin(.92*x)+pulse*.4)
+ const soil=zone==='frost'?['#6b819f','#8cadd0']:zone==='sun'?['#bf7643','#ffdaa0']:mist?['#998881','#d8b7a0']:['#b58a5d','#ffdc9d']
+ const dirt=blend(...soil,.487+.19*cos(x*.6+z*.4))
  let lane=margin(zone,x,z)
  if(onFarm(zone,x,z))lane=min(lane,.58)
  return blend(dirt,base,lane*1.29+.49+.21*sin(1.54*x+1.63*z)+.098*cos(z*2.64+x*.881))
@@ -183,7 +203,7 @@ function meadow(b,zone,x,z,w,d,r){
    if(onFarm(zone,X,Z)||margin(zone,X,Z)>.21)continue
    const u=.048+r()*.211,v=.033+r()*.123,Y=.009+.003*r()
    const p=(a,c)=>[X+u*(a+.16*c),Y,Z+v*c]
-   const tone=choose(r,zone==='mist'?['#708090','#9b90a1','#dfcab0']:['#c5986b','#e8c696','#f4d098','#c29972'])
+   const tone=choose(r,zone==='frost'?['#71b7cd','#97b5db','#dff9ff']:zone==='mist'?['#708090','#9b90a1','#dfcab0']:['#c5986b','#e8c696','#f4d098','#c29972'])
    b.quad(p(-.93,-.74),p(-.77,.71),p(.81,.92),p(1,-.98),tone,up)
  }
 }
@@ -251,7 +271,7 @@ function canopy(b,x,y,z,h,p,r,fruit=false){
    for(let i=0;i<5;i++){
      const t=a+(r()-.5)*2.31,U=u+cos(t)*w*.86,V=v+sin(t)*w*.86,H=k+h*(r()-.34)*.23
      b.tri([U-.043,H,V],[U+.06,H+.012,V+.034],[U+.01,H+.14,V-.014],p[2],up)
-     if(fruit&&i%3===0)b.sphere(U,H-.106,V,.079,'#eb4545',3,5)
+     if(fruit&&i%3===0)b.sphere(U,H-.106,V,fruit===true?.079:.132,fruit===true?'#eb4545':fruit,3,5)
    }
  }
  cloud(b,x,y+.88*h,z,.228*h,.161*h,.21*h,p[2],r,6)
@@ -262,6 +282,32 @@ function pine(b,x,y,z,h,p){
    const v=y+h*(.19+j*.153),width=h*(.235-.033*j),n=14
    const pt=i=>ellipse(x,v+(i%2)*.067*h,z,width*(i%2?.751:1),width*(i%2?.751:1),i*tau/n+j)
    for(let i=0;i<n;i++)b.tri(pt(i),[x,v+h*.38,z],pt(i+1),p[j===3?2:j?1:0])
+ }
+}
+function silverFir(b,x,y,z,h,p){
+ // Broken skirts of needles beneath a second, smaller snowy cone.
+ b.cone(x,y,z,h*.055,h*.73,'#5d485c',6,.018*h)
+ for(let j=0;j<4;j++){
+   const Y=y+h*(.17+j*.161),R=h*(.263-j*.041),tip=[x,Y+h*.36,z]
+   const point=(i,s)=>ellipse(x,Y+h*(.36*(1-s)+(i%2)*.063*s),z,
+     R*(i%2?.77:1)*s,R*(i%2?.77:1)*s,i*PI/6+j)
+   for(let i=0;i<12;i++){
+     const k=point(i,.731),q=point(i+1,.731)
+     b.quad(point(i,1),k,q,point(i+1,1),p[j>1?1:0])
+     b.tri(k,tip,q,i%2?p[2]:'#b7d7e9')
+   }
+ }
+}
+function succulent(b,x,z,h){
+ const jade='#3a8d66',crown='#81b550'
+ b.cone(x,0,z,h*.138,h*.9,jade,7,h*.127)
+ b.cone(x,h*.9,z,h*.127,h*.111,crown,7)
+ for(const k of [-1,1]){
+   const y=h*(k<0?.27:.49),u=x+k*h*.28
+   spar(b,[x,y,z],[u,y+h*.11,z],.085*h,jade,5)
+   b.cone(u,y+.05*h,z,.084*h,.267*h,jade,6,.084*h)
+   b.cone(u,y+.317*h,z,.084*h,.071*h,crown,6)
+   daisy(b,u,z,y+.402*h,.084*h,k<0?'#ff604c':'#ffbc32',false)
  }
 }
 function palm(b,x,y,z,h,p,r){
@@ -277,8 +323,8 @@ function palm(b,x,y,z,h,p,r){
    }
  }
 }
-function daisy(b,x,z,h,w,col){
- b.tri([x-.013,-.01,z],[x+.015,-.01,z],[x,h,z],'#498149',up)
+function daisy(b,x,z,h,w,col,stem=true){
+ if(stem)b.tri([x-.013,-.01,z],[x+.015,-.01,z],[x,h,z],'#498149',up)
  for(let i=0;i<5;i++){
    const a=i*tau/5
    b.tri([x,h,z],ellipse(x,h+w*.24,z,w,w,a-.505),ellipse(x,h+w*.46,z,w,w,a+.504),col,up)
@@ -360,7 +406,7 @@ function shore(b,zone){
  for(let i=0;i<pts.length;i++){
    const a=pts[i],c=pts[(i+1)%pts.length],[x,,z]=a[0]
    for(let j=0;j<3;j++){
-     const base=z>7||zone==='shoal'?['#eed4a1','#f8dbaf','#ccad92']:['#669654','#867c74','#635b66']
+     const base=zone==='frost'?['#ddf9ff','#85bdde','#4f6da7']:z>7||zone==='shoal'||zone==='sun'?['#eed4a1','#f8dbaf','#ccad92']:['#669654','#867c74','#635b66']
      b.quad(a[j],a[j+1],c[j+1],c[j],tint(base[j],.92+.121*r()),up)
    }
    if(z>=21&&abs(x)<9.5)continue
@@ -371,7 +417,8 @@ function shore(b,zone){
    }
    if(z<0&&i%3===2){
      const h=1.88+2.44*r()
-     if(zone==='shoal')palm(b,u,-.28,v,h,pal.leaf,r)
+     if(zone==='shoal'||zone==='sun')palm(b,u,-.28,v,h,pal.leaf,r)
+     else if(zone==='frost')silverFir(b,u,-.19,v,h,pal.leaf)
      else pine(b,u,-.19,v,h,pal.leaf)
    }
  }
@@ -392,13 +439,21 @@ function horizon(b,zone){
    const a=j*2.3999,x=(w+9+r()*18)*cos(a),z=-6+(w+13+r()*17)*sin(a)
    if(z>14&&abs(x)<24)continue
    const s=z>8?3+3*r():5+r()*9,h=s*(.83+r()*1.27)
+   if(zone==='sun'){
+     const cap=h*.72
+     b.cone(x,-.67,z,s,cap,'#ab6044',8,s*.58)
+     b.cone(x,cap-.67,z,s*.58,.22*h,'#e49759',8,s*.44)
+     b.cone(x,cap+.22*h-.67,z,s*.45,.05*h,'#ffc47c',8,s*.46)
+     b.disc(x,cap+.27*h-.67,z,s*.46,'#e9af5e',8)
+     continue
+   }
    cloud(b,x,-.66,z,s,h,s,choose(r,['#547788','#57697b','#548583']),r,8)
    for(let i=-2;i<=2;i++){
      const u=x+i*s*.34,v=z+.63*s,y=1+r()*.27*h
      cloud(b,u,0,v,.41*s,y,.42*s,'#59767e',r,6)
      pine(b,u,y*.73,v,2.1+r()*4.25,['#305260','#356864','#739978'])
    }
-   if(z<-11&&h>14){
+   if(zone==='frost'||(z<-11&&h>14)){
      for(let k=-2;k<=2;k++){
        const v=1-.165*abs(k),u=x+s*k*.32
        cloud(b,u,h*.58*v,z,.423*s,h*.437*v,.404*s,'#8998ac',r,8)
@@ -414,17 +469,21 @@ function grove(b,zone,x,z,w,d,r,used){
    const X=x+r()*w,Z=z+r()*d
    if(onFarm(zone,X,Z)||margin(zone,X,Z)<1.31||Z>19.33)continue
    if(zone==='harbor'&&X>-20&&X<6&&Z>-8&&Z<5)continue
+   if(zone==='sun'&&abs(X)<2.95&&Z< -16)continue
    if(buildings[zone].some(([u,v,s])=>hypot(X-u,Z-v)<s+1.76)||
-     islandPoints.some(a=>a.zone===zone&&hypot(X-a.x,Z-a.y)<2.72))continue
+     islandPoints.some(a=>a.zone===zone&&hypot(X-a.x,Z-a.y)<(a.id.startsWith('relic_')?4.28:2.72)))continue
    if(used.some(([u,v])=>hypot(X-u,Z-v)<3.42))continue
    used.push([X,Z])
    const h=2.099+1.58*r(),spring=zone==='bloom'||(zone==='harbor'&&r()<.22)
-   if(zone==='mist')pine(b,X,0,Z,h,p.leaf)
+   if(zone==='frost')silverFir(b,X,0,Z,h*1.24,p.leaf)
+   else if(zone==='sun'&&abs(X)>18&&r()<.7)succulent(b,X,Z,h*.61)
+   else if(zone==='sun'&&r()<.5)palm(b,X,0,Z,h,p.leaf,r)
+   else if(zone==='mist')pine(b,X,0,Z,h,p.leaf)
    else if(zone==='shoal')palm(b,X,0,Z,h,p.leaf,r)
    else canopy(b,X,0,Z,h,spring?palettes.bloom.leaf:p.leaf,r)
    for(let i=0;i<3;i++){
      const u=X+.67*cos(i*2.4),v=Z+.67*sin(i*2.4),s=.18+.29*r()
-     cloud(b,u,s*.46,v,s,s*.79,s*.734,i?p.leaf[i-1]:'#a69c86',r,4)
+     cloud(b,u,s*.46,v,s,s*.79,s*.734,zone==='frost'?i?'#e2f2ff':'#76a4b6':i?p.leaf[i-1]:'#a69c86',r,4)
    }
  }
 }
@@ -443,14 +502,112 @@ export function islandBatches(add,zone){
    add(b=>{meadow(b,zone,x,z,w,d,random(seed));grove(b,zone,x,z,w,d,random(seed+117),used)},u,v,10,'chunk')
    add(b=>undergrowth(b,zone,x,z,w,d,random(seed+313)),u,v,8,'grass')
  }
- for(const a of islandPoints)if(a.zone===zone&&a.kind==='gather'&&!['well','basket'].includes(a.id))
-   add(b=>resource(b,a),a.x,a.y,3,'chunk')
+ for(const a of islandPoints)if(a.zone===zone&&a.kind==='gather'&&!['well','basket'].includes(a.id)){
+   // The other keepsakes are architectural and assembled with the houses.
+   if(a.id.startsWith('relic_')&&a.id!=='relic_bloom')continue
+   add(b=>resource(b,a),a.x,a.y,5,'chunk')
+ }
 }
 export function isles(b,zone){islandBatches(build=>build(b),zone)}
 
+function wishingTree(b,x,z,r){
+ const root=[x,0,z-1.8],hip=[x-.24,1.63,z-1.67],heart=[x+.21,2.64,z-1.94],bark='#643846'
+ spar(b,root,hip,.53,bark,9,.35)
+ spar(b,hip,heart,.36,bark,9,.213)
+ for(let j=0;j<8;j++){
+   const a=j*2.401,tx=cos(a),tz=sin(a),w=2.36+r()*.89
+   spar(b,[x,.49,z-1.79],[x+1.64*tx,.021,z-1.8+1.64*tz],.257,bark,5,.025)
+   const elbow=[x+tx*1.26,2.28+j*.179,z-1.8+tz*1.26],tip=[x+w*tx,3.22+.225*j,z-1.8+w*tz]
+   spar(b,heart,elbow,.214,bark,5,.136)
+   spar(b,elbow,tip,.138,bark,5,.073)
+   const [u,h,v]=tip
+   cloud(b,u,h,v,1.67,1.044,1.69,'#ce527e',r,8)
+   cloud(b,u,h+.563,v,1.48,.946,1.57,'#ff9cb4',r,7)
+   cloud(b,u-.124,h+.969,v-.163,.971,.747,1.06,'#ffcfcc',r,7)
+   for(let i=0;i<4;i++){
+     const U=u+.31*(i-1.5),V=v+.32*r(),Y=h-1.17-r()*1.56
+     spar(b,[U,h,V],[U,Y,V],.014,gold,3)
+     if(i===2)lamp(b,U,Y-.286,V,.62)
+     else{
+       b.quad([U-.09,Y,V],[U+.09,Y,V],[U+.12,Y-.45,V+.153],[U-.05,Y-.45,V+.147],i?'#ff4e67':'#ffebbb',[0,0,1])
+       b.sphere(U,Y-.067,V+.033,.037,flame,3,5)
+     }
+   }
+ }
+ cloud(b,x,4.8,z-1.67,2.49,1.62,2.32,'#ffa8b6',r,10)
+ for(let i=0;i<86;i++){
+   const u=x+3.83*cos(i*2.4)*r(),v=z-1.2+4.28*sin(i*2.4)*r()
+   b.tri([u-.092,.036,v],[u+.074,.032,v+.077],[u,.053,v+.109],i%2?'#ff9db2':'#fff3e1',up)
+ }
+}
+
+function tropics(b,x,z,r,cacao){
+ const leaf=cacao?['#105d46','#229455','#a1ca47']:['#326835','#569e47','#abcf54']
+ for(let j=-1;j<=1;j++){
+   const u=x+j*2.28,v=z-1.124-(1-abs(j))*1.591,h=3.35+.41*r()
+   canopy(b,u,.01,v,h,leaf,r,cacao?false:'#ffab24')
+   if(cacao)for(let i=0;i<8;i++){
+     // Cacao pods grow directly on the trunk, just below the lower branches.
+     const X=u+.194*cos(i*2.4),Z=v+.194*sin(i*2.4),Y=.25+.202*i
+     const clay=i%3?'#b63c34':'#e47d33'
+     b.cone(X,Y,Z,.01,.248,clay,7,.116)
+     b.cone(X,Y+.248,Z,.116,.193,clay,7,.033)
+     b.cone(X,Y+.441,Z,.033,.067,'#4f6839',5,.021)
+   }
+   for(let i=0;i<13;i++){
+     const a=i*2.4,d=.538+r(),X=u+cos(a)*d,Z=v+sin(a)*d
+     if(i%2)daisy(b,X,Z,.133+.312*r(),.153,cacao?'#ff633e':'#fff6cb')
+     else if(!cacao)b.sphere(X,.114,Z,.119,'#ff9828',3,5)
+   }
+ }
+ // Shallow slatted picking basket in front of the grove.
+ const X=x-.851,Z=z+.381
+ for(let i=0;i<6;i++){
+   const w=.251+.021*i
+   b.cone(X,i*.067,Z,w,.067,i%2?'#d59e61':'#9d653b',10,w+.018)
+ }
+ b.disc(X,.395,Z,.351,'#694638')
+ for(let i=0;i<7;i++)b.sphere(X+cos(i*2.4)*.223,.481-.067*r(),Z+sin(i*2.4)*.223,.115,cacao?'#cd5834':'#ffbb1e',3,6)
+}
+
+function glacier(b,x,z,r){
+ // Faceted falling ice, with a ring of fractured floes around the spring.
+ const v=z-1.61
+ b.disc(x,.028,v,2.36,'#94dcfc',28)
+ b.disc(x,.034,v,2.11,'#47cad8',26)
+ b.disc(x,.036,v,1.64,'#288ab8',23)
+ b.disc(x,.038,v,1.28,'#326094',21)
+ for(let i=0;i<21;i++){
+   const a=i*tau/21,u=x+cos(a)*2.23,w=v+sin(a)*2.23
+   const h=.331+max(0,-sin(a))*(1.6+2.35*r()),l=.43+.183*r()
+   b.cone(u,.004,w,l,.714*h,i%2?'#7298d1':'#66c5e8',6,l*.74)
+   b.cone(u,.714*h,w,l*.74,.289*h,i%2?'#ebffff':'#b6f8ff',6)
+   if(i%3===0)cloud(b,x+cos(a)*1.563,.057,v+sin(a)*1.563,.56,.124,.382,'#c3f3ff',r)
+ }
+ for(let i=0;i<32;i++){
+   const u=x+r()*2.9-1.45,w=v+r()*2.79-1.23
+   b.tri([u-.16,.046,w],[u+.18,.046,w+.011],[u,.046,w+.036],'#a2f8fb',up)
+ }
+}
 function resource(b,{x,y:z,id,zone}){
  const r=random(palettes[zone].seed+87),p=palettes[zone]
- if(id==='orchard'){
+ if(id==='relic_bloom')wishingTree(b,x,z,r)
+ else if(id==='citrus'||id==='cacao')tropics(b,x,z,r,id==='cacao')
+ else if(id==='ice')glacier(b,x,z,r)
+ else if(id==='fir'){
+   for(const j of [-1,0,1]){
+     const u=x+2.02*j,v=z-1.3-1.63*(1-abs(j)),h=j===0?5.95:3.82
+     silverFir(b,u,.013,v,h,p.leaf)
+     for(let i=0;i<24;i++){
+       const a=i*.689,y=.2+.027*i,R=h*.283*(1-y),X=u+R*cos(a),Z=v+R*sin(a)
+       b.sphere(X,y*h,Z,.063,i%3?[.61,1.37,1.44]:flame,3,5)
+     }
+   }
+   for(let i=0;i<8;i++){
+     const u=x+.67*cos(i*2.4),v=z+.476*sin(i*2.4)
+     b.cone(u,.022,v,.124,.219,i%2?'#914d3e':'#bb8063',6,.06)
+   }
+ }else if(id==='orchard'){
    for(const j of [-1,0,1])canopy(b,x+2*j,.01,z-1.2-1.32*abs(j),3+.36*j,palettes.harbor.leaf,r,true)
    for(let j=0;j<8;j++)b.sphere(x-1.8+3.6*r(),.092,z+r(),.085,'#df4c43',3,5)
  }else if(id==='honey'){
@@ -531,7 +688,50 @@ function resource(b,{x,y:z,id,zone}){
 
 // The wake follows the same transform as the hull. Individual foam ribbons
 // scatter and trail off under sail, leaving only little ripples while tied up.
-export function islandDetails(b,zone,t,sailing=0){
+const keepsakes=Object.fromEntries(islandPoints.filter(p=>p.id.startsWith('relic_')).map(p=>[p.zone,p]))
+function markerLights(b,zone,t,hero){
+ const site=keepsakes[zone]
+ if(!site||hero&&hypot(hero.x-site.x,hero.y-site.y)>25)return
+ const {x,y:z,id}=site,lit=hero?.farm?.relics?.[id]
+ // Pale moths guide the traveler. Discovering the page leaves a permanent
+ // constellation among the branches, harp strings and gilded instruments.
+ for(let i=0;i<(lit?18:7);i++){
+   const a=t*.57+i*2.39,u=x+cos(a)*(1.46+.33*sin(i)),v=z-1.09+sin(a)*1.36
+   const h=1.861+.693*sin(a*1.99)+.829*sin(i+1.49*t),R=.041+.021*cos(i*3.51+t*3.14)
+   const glow=lit?i%2?flame:[1.63,1.31,.62]:[.74,1.28,1.46]
+   b.quad([u-R,h,v],[u,h+R*1.93,v],[u+R,h,v],[u,h-R*1.93,v],glow,up)
+   b.quad([u,h,v-R],[u,h+R*1.93,v],[u,h,v+R],[u,h-R*1.93,v],glow,up)
+ }
+ if(zone==='sun'){
+   for(let j=0;j<3;j++){
+     const a=t*.73+j*2.093,u=x+4.57*cos(a),v=z+2.544*sin(a),h=4.781+.67*sin(t+j)
+     const point=(U,Y,V)=>[u+cos(a)*U-sin(a)*V,h+Y,v+sin(a)*U+cos(a)*V]
+     for(const k of [-1,1]){
+       const P=point(0,0,.275),Q=point(.248*k,.147,-.117),W=point(.553*k,.305*cos(t*7.4+j),-.29)
+       b.tri(P,Q,point(0,0,-.31),'#e94724',up)
+       b.tri(P,Q,W,flame,up)
+       b.tri(point(.057*k,.01,0),point(-.063*k,.01,-.17),point(.155*k,.147,-.81),'#ff752d',up)
+     }
+   }
+ }else if(zone==='frost'||zone==='bloom'){
+   const frost=zone==='frost'
+   for(let i=0;i<42;i++){
+     const f=(i*.618+t*(frost?.137:.217))%1,a=t*.71+i*7.061,R=.042+.032*cos(i)
+     const u=x+5.779*sin(i*2.639)+.616*cos(a),v=z-1.342+4.137*cos(i*3.329)+.553*sin(a)
+     const h=.013+5.408*(1-f)
+     b.tri([u-R,h,v],[u+.01,h+R*cos(a),v+.082],[u+R,h+.026,v+.013],frost?'#edffff':'#ff8eac',up)
+   }
+ }
+}
+export function islandDetails(b,zone,t,sailing=0,hero){
+ markerLights(b,zone,t,hero)
+ if(zone==='bloom'&&(!hero||hypot(hero.x+12,hero.y-8)<19))for(let i=0;i<8;i++){
+   const u=-12+1.35*cos(i+t*1.94),v=8+.84*sin(i*2.4+t*2.16),h=1.3+.16*cos(t*3+i)
+   b.tri([u-.061,h,v],[u+.061,h,v],[u,h+.09,v+.027],flame,up)
+   b.tri([u,h,v-.082],[u,h,v+.082],[u,h+.029,v],'#463333',up)
+ }
+ // Avoid rebuilding wake geometry each frame while exploring the interior.
+ if(hero&&!sailing&&hypot(hero.x,hero.y-25)>38)return
  const [x,y,z,a]=voyage(zone,t,sailing),s=sin(PI*clip(sailing))
  const local=(u,v,h)=>[x+u*cos(a)+v*sin(a),h,z+v*cos(a)-u*sin(a)]
  for(const k of [-1,1])for(let j=0;j<28;j++){
@@ -564,11 +764,6 @@ export function islandDetails(b,zone,t,sailing=0){
      const root=[U,H,V],elbow=[U+.045,H+.1+rise*.37,V+.151*k],tip=[U-.06,H+rise,V+.367*k],back=[U-.147,H,V+.11*k]
      b.tri(root,elbow,back,'#fff8de',up);b.tri(back,elbow,tip,'#e6ecf4',up)
    }
- }
- if(zone==='bloom')for(let i=0;i<8;i++){
-   const u=-12+1.35*cos(i+t*1.94),v=8+.84*sin(i*2.4+t*2.16),h=1.3+.16*cos(t*3+i)
-   b.tri([u-.061,h,v],[u+.061,h,v],[u,h+.09,v+.027],flame,up)
-   b.tri([u,h,v-.082],[u,h,v+.082],[u,h+.029,v],'#463333',up)
  }
 }
 

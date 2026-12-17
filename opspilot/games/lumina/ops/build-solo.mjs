@@ -5,7 +5,7 @@ import {Script} from 'node:vm'
 const file=name=>read(new URL('../vale/'+name,import.meta.url))
 const text=name=>file(name).toString('utf8')
 const media=(name,mime)=>'data:'+mime+';base64,'+file(name).toString('base64')
-const modules=['geometry','classes','archipelago','luminaConfig','hearth','atlas','points','navigation','interface','catalog','actors','beasts','land','village','harbor','isles','realms','radiance','light','renderer','sound','journal','almanac','targeting','../realm/economy.mjs','../realm/rules.mjs','../ops/solo-entry.js','game']
+const modules=['geometry','classes','archipelago','luminaConfig','hearth','fieldwork','atlas','points','navigation','interface','catalog','actors','beasts','land','village','harbor','isles','realms','radiance','light','renderer','sound','journal','produce','weather','terrace','almanac','targeting','../realm/economy.mjs','../realm/rules.mjs','../ops/solo-entry.js','game']
 const defined=new Set()
 const idOf=path=>path.split('/').at(-1).replace(/\.m?js$/,'').replaceAll('-','_')
 function bundle(path){
@@ -33,7 +33,7 @@ const checked=js.replaceAll("localStorage.getItem('lumina.autoStrike')","null")
  .replaceAll("localStorage.setItem('lumina.autoStrike',enabled?'on':'off')","undefined")
 if(/\b(fetch|WebSocket|XMLHttpRequest|localStorage|sessionStorage|indexedDB)\b/.test(checked))throw Error('Network or storage present in solo file')
 new Script(js)
-const styles=['style.css','journal.css','dawn.css','almanac.css','honeybell.css'].map(text).join('\n').replace(/url\(\.\/(fonts\/[\w.-]+\.ttf)\)/g,(_,s)=>'url('+media(s,'font/ttf')+')')
+const styles=['style.css','journal.css','dawn.css','almanac.css','honeybell.css','terrace.css'].map(text).join('\n').replace(/url\(\.\/(fonts\/[\w.-]+\.ttf)\)/g,(_,s)=>'url('+media(s,'font/ttf')+')')
 const csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
 const licenses=['jost','cormorant-garamond'].map(f=>text('fonts/'+f+'-LICENSE.txt')).join('\n')
 const page=text('index.html')

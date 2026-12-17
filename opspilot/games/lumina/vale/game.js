@@ -1,5 +1,7 @@
-import {islands,buildings,ports} from './archipelago.js'
-import {farmGoal,farmSeason,farmWeather} from './hearth.js'
+import {createTerrace} from './terrace.js'
+import {inGarden,bedAt} from './fieldwork.js'
+import {islands,buildings,ports,beds} from './archipelago.js'
+import {farmGoal,farmSeason,farmWeather,farmActions} from './hearth.js'
 import {createAlmanac} from './almanac.js'
 import {cycleTarget,autoTarget,nearbyFoes,targetOrder,readAutoStrike,saveAutoStrike} from './targeting.js'
 import {CLASSES} from './classes.js'
@@ -11,7 +13,7 @@ import {points,nearest} from './points.js'
 import {createJournal} from './journal.js'
 const offline=typeof startLocal==='function'
 import {createRenderer} from './renderer.js'
-import {cue,setSound} from './sound.js'
+import {cue,setSound,setAmbience} from './sound.js'
 
 const el=id=>document.getElementById(id)
 const show=(id,on)=>el(id).hidden=!on
@@ -196,7 +198,7 @@ el('gate').onsubmit=async ev=>{
 function leave(msg=''){
  epoch++;locking(false)
  const previous=socket;socket=null;previous?.close()
- started=false;farmMark='';world=null;focus=null;pin=null;farmPin=null;retry=0;almanac.close();cancelVoyage();page('landing')
+ started=false;farmMark='';world=null;focus=null;pin=null;farmPin=null;retry=0;terrace.close();almanac.close();cancelVoyage();page('landing')
  for(const [k,v] of Object.entries({heroes:0,skin:1,hair:0,palette:1}))el(k).children[v].click()
  selectClass(0)
  resetKeys();text('message',msg);show('connection',false)
@@ -313,15 +315,17 @@ function farmSend(id,action,item=''){
  if(!world||voyage)return
  const msg={type:'farm',action,point:id,item}
  if(action==='sail'&&Object.hasOwn(islands,item)&&farming()&&world.self.zone!==item){
-   resetKeys();almanac.close();cue('start')
+   resetKeys();terrace.close();almanac.close();cue('boat')
    text('sailTo',islands[item].name);show('crossing',true)
    document.body.classList.add('sailing')
-   const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?100:3050
+   const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?100:1920
    voyage={start:performance.now(),duration,timer:setTimeout(()=>{
      cancelVoyage();send(msg)
    },duration)}
  }else{
    if(action==='expedition'||action==='retreat')almanac.close()
+   if(almanac.active()&&['discover','rest','collectAll','waterAll'].includes(action))
+     cue(({discover:'discover',rest:'day',collectAll:'pick',waterAll:'water'})[action])
    send(msg)
  }
 }
@@ -331,14 +335,36 @@ function onward(id){
 }
 function go(id){
  if(!farming())return
- almanac.close()
+ almanac.close();terrace.close()
  farmPin=id;updateHUD()
  approach(onward(id))
 }
+const terrace=createTerrace({camera:()=>renderer,send:farmSend,go,sound:cue})
 const almanac=createAlmanac({
+ onOpen:()=>{terrace.close();resetKeys();requestAnimationFrame(frameShop)},
+ onClose:()=>renderer?.frameDock(0,0),
  offline,logout,legacy:name=>journal.open(name),send:farmSend,toast:notice,go,
  track:id=>{farmPin=id;updateHUD()}
 })
+const shop=document.querySelector('aside.am')
+function frameShop(){
+ if(!shop||shop.hidden||!renderer)return
+ const box=shop.getBoundingClientRect()
+ const bottom=box.width>innerWidth*.55
+ renderer.frameDock(bottom?0:(innerWidth-box.left)/innerWidth,bottom?-Math.min(.55,(innerHeight-box.top-42)/innerHeight):0)
+}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(frameShop).observe(shop)
+addEventListener('resize',frameShop)
+el('nearby').onclick=()=>perform('interact')
+el('gardenShortcut').onclick=()=>{
+ if(!farming())return
+ if(world.self.zone!=='harbor'){go('bed6');return}
+ if(inGarden(world.self)){resetKeys();terrace.begin();return}
+ const goal=beds.reduce((a,b)=>near(a.x,a.y)<near(b.x,b.y)?a:b)
+ approach({...goal,overview:true})
+}
+el('ferryShortcut').onclick=()=>go('dock_'+world.self.zone)
+el('seedShortcut').onclick=()=>go('pipkin')
 el('walkTo').onclick=()=>{if(farming()&&target)approach(target)}
 el('dockWalk').onclick=()=>go('dock_'+world.self.zone)
 el('wildWalk').onclick=()=>go('expedition')
@@ -346,7 +372,20 @@ function visit(q){
  resetKeys();cue('open')
  if(q.kind==='retreat'&&!world.self.farm){farmSend(q.id,'home');return}
  if(q.id===farmPin){farmPin=null;updateHUD()}
- almanac.open(q)
+ if(q.kind==='garden'){terrace.begin(q.overview?null:q);return}
+ if(q.kind==='gather'){
+   const choices=farmActions(world.self.farm,q.id)
+   const direct=choices.filter(c=>['gather','cast','discover'].includes(c.action)&&!c.disabled)
+   if(direct.length===1){
+     const c=direct[0]
+     farmSend(q.id,c.action,c.item)
+     cue(c.action==='discover'?'discover':c.action==='cast'?'water':'pick')
+     if(c.action!=='discover')return
+   }else if(choices.length===1&&choices[0].disabled&&['gather','cast'].includes(choices[0].action)){
+     notice(choices[0].detail);return
+   }
+ }
+ almanac.open(q,farmPin)
 }
 function accept(msg){
  const p=msg.self
@@ -368,7 +407,7 @@ function accept(msg){
  if(change==='warp'){
    if(world&&pin&&pin.zone!==p.zone&&pin.to===p.zone)pin=null
    if(world&&world.self.zone!==p.zone){
-     almanac.close();journal.close();cancelVoyage()
+     terrace.close();almanac.close();journal.close();cancelVoyage()
      if(!islands[p.zone]||!islands[world.self.zone])farmPin=null
    }
    lockedId=null;journey=null
@@ -391,15 +430,18 @@ function accept(msg){
  if(status!=='playing'){if(!offline)locking(false);page('playing')}
  if(p.state==='walk')cue('step')
  if(p.farm){
+   if(terrace.active()&&!inGarden(p))terrace.close()
    const mark=p.zone+JSON.stringify(p.farm)
-   if(mark!==farmMark){farmMark=mark;almanac.refresh(p.farm,p.zone)}
+   if(mark!==farmMark){farmMark=mark;almanac.refresh(p.farm,p.zone);terrace.refresh(p.farm);setAmbience(p.zone,farmWeather(p.farm))}
  }
  journal.update(msg);updateHUD()
 }
 function eventFromRealm(msg){
  if(msg.type==='open'){journal.open(msg.page);cue('open')}
  if(msg.type==='toast'){
-   if(almanac.active()){
+   if(terrace.active()&&['harvest','info'].includes(msg.kind)){
+     terrace.inform(msg)
+   }else if(almanac.active()){
      almanac.inform(msg.msg)
      if(msg.kind==='harvest')cue('loot')
    }else if(msg.kind==='hit')cue('hit')
@@ -417,7 +459,7 @@ function send(data){
 
 }
 function perform(action,chosen=lockedId){
- if(journal.active||almanac.active()||voyage||!world)return
+ if(journal.active||almanac.active()||terrace.active()||voyage||!world)return
  if(action==='interact'){
    const q=nearest(world.self)
    if(q?.kind){visit(q);return}
@@ -459,7 +501,7 @@ function resetKeys(){
  moving=false;lastDir='';aim={dx:0,dy:0,sprint:false}
 }
 function steer(force=false){
- if(!world||journal.active||almanac.active()||voyage||document.hidden)return
+ if(!world||journal.active||terrace.active()||almanac.active()||voyage||document.hidden)return
  const key=(a,b)=>+(active.has(a)||active.has(b))
  const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stick.x
  const y=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stick.y-(mouseRun?1:0)
@@ -530,8 +572,8 @@ const casts={Digit4:'skillA',Digit5:'skillB',Digit6:'ultimate',Numpad4:'skillA',
 const moveKeys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyF','ShiftLeft','ShiftRight']
 function openPanel(name){
  if(voyage)return
- cue('open')
- if(farming()&&['quest','map','skills','pack','help'].includes(name)){
+ terrace.close();cue('open')
+ if(farming()&&['quest','map','skills','pack','help','album'].includes(name)){
    journal.close();resetKeys();almanac.journal(name)
  }else journal.open(name)
 }
@@ -549,7 +591,13 @@ addEventListener('keydown',e=>{
  if(e.code==='Escape'&&!world&&!joining&&status==='auth'){el('back').click();return}
  if(!world&&offline&&e.code==='Enter'&&e.target===document.body){el('play').click();return}
  if(!world)return
- if(voyage||almanac.active()||e.target.closest?.('input,textarea,select,[contenteditable],[role="textbox"]'))return
+ if(voyage||e.target.closest?.('input,textarea,select,[contenteditable],[role="textbox"]'))return
+ if(e.code==='Space'&&e.target.closest?.('button')&&(terrace.active()||almanac.active()))return
+ if(almanac.active()||terrace.active()){
+   if(e.code==='Escape'){e.preventDefault();almanac.close();terrace.close();return}
+   if(moveKeys.includes(e.code)||pages[e.code]){almanac.close();terrace.close()}
+   else return
+ }
  if(pages[e.code]&&!e.repeat){e.preventDefault();openPanel(pages[e.code]);return}
  if(journal.active){
    if(e.code==='Escape'){e.preventDefault();journal.close()}
@@ -595,6 +643,7 @@ function pointerHit(x,y,interactions){
 }
 function approach(goal){
  if(!goal)return
+ if(goal.kind==='garden'&&inGarden(world.self)){visit(goal);return}
  const steps=route(world.self,goal)
  if(!steps){notice('No clear path from here.');return}
  journey={goal,steps}
@@ -603,7 +652,9 @@ function approach(goal){
 }
 function pointClick(e){
  const x=e.clientX,y=e.clientY
- const point=pointerHit(x,y,true)
+ if(terrace.active()){terrace.touch(x,y);return}
+ const bed=world.self.zone==='harbor'?beds[bedAt(renderer.groundPick(x,y))]:null
+ const point=bed||pointerHit(x,y,true)
  journey=null
  if(e.button===2&&point){approach(point);return}
  const foe=pointerHit(x,y,false)
@@ -622,7 +673,7 @@ function pointClick(e){
 }
 screen.oncontextmenu=e=>e.preventDefault()
 function chord(e){
- if(world&&!journal.active&&(e.buttons&3)===3&&orbiting){
+ if(world&&!journal.active&&!terrace.active()&&(e.buttons&3)===3&&orbiting){
    holdStrike=false;mouseRun=true;orbiting.span=100
    steer(true)
  }else if(mouseRun&&(e.buttons&3)!==3){mouseRun=false;steer(true)}
@@ -630,7 +681,7 @@ function chord(e){
 screen.onmousedown=chord
 screen.onmouseup=chord
 screen.onpointerdown=e=>{
- if(journal.active||almanac.active()||voyage||!e.isPrimary)return
+ if(journal.active||voyage||!e.isPrimary)return
  orbiting={id:e.pointerId,x:e.clientX,y:e.clientY,span:0,button:e.button}
  screen.setPointerCapture(e.pointerId)
  const press=orbiting
@@ -647,7 +698,7 @@ screen.onpointerdown=e=>{
 }
 screen.onpointermove=e=>{
  if(orbiting?.id!==e.pointerId){
-   if(world&&e.pointerType==='mouse'&&performance.now()-lastMouse>60){
+   if(world&&!terrace.active()&&e.pointerType==='mouse'&&performance.now()-lastMouse>60){
      lastMouse=performance.now()
      screen.style.cursor=pointerHit(e.clientX,e.clientY,false)?'crosshair':pointerHit(e.clientX,e.clientY,true)?'pointer':'grab'
    }
@@ -657,7 +708,7 @@ screen.onpointermove=e=>{
  const dx=e.clientX-orbiting.x,dy=e.clientY-orbiting.y
  orbiting.span+=Math.hypot(dx,dy)
  if(!world)avatar.yaw+=dx*.014
- else if(orbiting.span>=6){renderer.orbit(dx,dy);screen.style.cursor='grabbing'}
+ else if(!terrace.active()&&orbiting.span>=6){if(almanac.active())almanac.close();renderer.orbit(dx,dy);screen.style.cursor='grabbing'}
  orbiting.x=e.clientX;orbiting.y=e.clientY
 }
 function releaseMouse(){
@@ -668,12 +719,12 @@ function releaseMouse(){
 screen.onpointerup=e=>{
  const click=world&&orbiting?.id===e.pointerId&&orbiting.span<6&&!orbiting.held
  releaseMouse()
- if(click)pointClick(e)
+ if(click){if(almanac.active())almanac.close();pointClick(e)}
 }
 screen.onlostpointercapture=screen.onpointercancel=releaseMouse
-screen.addEventListener('wheel',e=>{if(world){e.preventDefault();renderer.zoom(.65*Math.sign(e.deltaY))}},{passive:false})
+screen.addEventListener('wheel',e=>{if(world&&!terrace.active()){e.preventDefault();renderer.zoom(.65*Math.sign(e.deltaY))}},{passive:false})
 const pad=el('stick')
-pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);moveStick(e)}
+pad.onpointerdown=e=>{almanac.close();pad.setPointerCapture(e.pointerId);moveStick(e)}
 pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))moveStick(e)}
 pad.onlostpointercapture=()=>{stick.x=stick.y=0;pad.firstElementChild.style.transform='none';steer(true)}
 function moveStick(e){
@@ -698,11 +749,11 @@ function updateHUD(){
  text('online',offline?'Solo · session only':world.players.length+' in zone')
  const cozy=farming()
  document.body.classList.toggle('island',cozy)
- for(const id of ['cozyStats','farmTravel','fieldBook','fieldSkills'])show(id,cozy)
+ for(const id of ['cozyStats','farmTravel','fieldBook','fieldSkills','islandBar'])show(id,cozy)
  show('targetTools',!cozy&&!inCourt)
  if(cozy&&p.farm){
    const f=p.farm,job=farmGoal(f)
-   text('farmer',p.name)
+   text('farmer',islands[p.zone].name)
    text('calendar',farmSeason(f)+' · Day '+f.day+' · '+farmWeather(f))
    text('shells',f.coins+' shells')
    text('safety','Peaceful island')
@@ -711,7 +762,7 @@ function updateHUD(){
    const sailing=destination.zone!==p.zone
    text('taskTitle',farmPin?'Pinned · '+destination.name:job.title)
    text('objective',sailing?'Ferry to '+islands[destination.zone].name:farmPin?destination.verb:job.detail)
-   text('walkTo',near(target.x,target.y)<=target.range?'Interact':'Go to '+target.name)
+   text('walkTo',journey?.goal===target?'Walking…':sailing?'Ferry to '+islands[destination.zone].name:target.kind==='garden'?'Tend garden':near(target.x,target.y)<=target.range?target.verb:'Go to '+target.name)
    text('dockWalk','Ferry')
    show('wildWalk',p.zone==='harbor')
    show('dockWalk',target.kind!=='ferry')
@@ -744,6 +795,8 @@ function updateHUD(){
  show('duel',inCourt&&!offline&&arenaSafe(p.x,p.y))
  text('duel',duel?'V · Leave duel mode':'V · Opt in to PvP')
  const closest=nearest(p)
+ show('nearby',cozy&&!!closest&&!journey&&closest.id!==target.id)
+ if(cozy&&closest)text('nearby',closest.kind==='garden'?'Tend garden':closest.verb)
  const available=enemiesInRange()
  const threat=available.find(e=>e.windupAt&&near(e.x,e.y)<=e.range)
  const locked=lockedId===null?null:available.find(e=>e.id===lockedId)
@@ -807,7 +860,7 @@ function drawRadar(p){
  if(farming()){
    const [left,top,right]=islands[p.zone].bounds
    c.fillStyle='#195c70';c.fillRect(-80,-80,160,160)
-   c.fillStyle=p.zone==='mist'?'#415465':p.zone==='bloom'?'#668659':'#507954'
+   c.fillStyle=p.zone==='frost'?'#64859c':p.zone==='sun'?'#9d7a46':p.zone==='mist'?'#415465':p.zone==='bloom'?'#668659':'#507954'
    c.fillRect(left,top,right-left,21-top)
    c.fillStyle='#b0996a';c.fillRect(-1.6,top,3.2,29-top);c.fillRect(left,.2,right-left,1.6)
    for(const [x,y,r] of buildings[p.zone]){
@@ -889,6 +942,7 @@ function drawLabels(){
    }
    const tracked=target&&q.x===target.x&&q.y===target.y
    if(q.kind==='garden'&&!tracked&&q!==nearest(p))continue
+   if(q.kind==='ferry'&&near(q.x,q.y)<=q.range)continue
    tag(q.id,q.x,heightAt(q.x,q.y,q.zone)+(q.kind==='garden'?.95:q.kind==='friend'?2:q.to?3.42:['orra','craft','shop','bounty','tide','scout','sage'].includes(q.id)?2.69:1.87),q.y,(tracked?'◆  ':'')+q.name,tracked)
  }
  for(const d of p.drops)if(d.zone===p.zone&&d.tier&&near(d.x,d.y)<20)tag('key'+d.id,d.x,heightAt(d.x,d.y,d.zone)+2.23,d.y,'◆  '+GUARDIANS[d.tier-1].key,true)
@@ -901,7 +955,8 @@ function frame(ms){
  if(!document.hidden){
    renderer.render(world?predict(ms):null,ms/1000,avatar,target,lockedId,journey?.goal)
    if(world){
-     drawLabels()
+     if(terrace.active())terrace.locate()
+     else drawLabels()
      if(!el('perf').hidden){
        perfCount++
        if(ms-perfStart>900){

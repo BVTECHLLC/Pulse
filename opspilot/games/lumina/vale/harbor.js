@@ -528,6 +528,218 @@ function marketStreet(f){
   }
 }
 
+function observatory(f){
+  const teal='#027d80',clay='#ac563e'
+  lathe(f,-.02,2.46,[[.33,2.45,clay],[.16,2.28,gilt],[2.61,2.12,'#ffdb92'],
+    [.19,2.25,clay],[.11,2.31,gilt],[.15,2.11,teal],[.72,1.93,mint],[.63,1.52,teal],
+    [.42,.99,mint],[.29,.39,teal],[.13,0,gilt]],16)
+  for(let i=0;i<8;i++){
+    const g=f.rotate(i*PI/4)
+    if(!i)opening(g,0,.236,2.235,.51,2.29,styles[0],true)
+    else {
+      g.ring(0,1.97,2.228,.45,.45,clay)
+      g.ring(0,1.97,2.249,.38,.38,light)
+      g.ring(0,1.97,2.273,.397,.065,gilt,8)
+      g.facing(0,1.57,2.286,.044,.78,.041,clay)
+    }
+    const a=g.rotate(PI/8)
+    a.rod([0,.41,2.251],[0,3.19,2.114],.097,clay)
+    a.chain([[0,3.4,2.14],[0,4.18,1.953],[0,4.83,1.513],[0,5.27,.969],[0,5.51,.339]],.043,gilt)
+  }
+  const g=f.rotate(-.89),p=d=>[0,5.87+d*.59,.33+d*.807]
+  g.spire(0,5.21,0,.165,.531,wood,.13)
+  g.rod(p(-.79),p(1.066),.173,brass,.34,10)
+  g.rod(p(.9),p(1.183),.399,gilt,.399,10)
+  g.rod(p(1.188),p(1.201),.348,sky,0,10)
+  g.rod(p(-.849),p(-.574),.201,teal,.201,10)
+}
+
+function lodge(f){
+  const snow='#e5f6ff',slate='#46577a'
+  f.box(0,.017,0,3.94,2.629,2.99,wood)
+  for(let j=0;j<9;j++){
+    for(const k of directions){
+      const h=.211+j*.284
+      f.rod([-2.13,h,1.458*k],[2.13,h,1.458*k],.16,j%2?pine:'#9f5d48',.16,6)
+      f.rod([1.926*k,h,-1.66],[1.926*k,h,1.66],.16,j%2?pine:'#9f5d48',.16,6)
+    }
+  }
+  for(const k of directions){
+    const g=f.rotate(k>0?0:PI)
+    g.tri([-1.976,2.598,1.494],[1.976,2.598,1.494],[0,5.62,1.494],slate,[0,0,1])
+    g.ring(0,3.445,1.521,.422,.43,gilt)
+    g.ring(0,3.445,1.537,.36,.361,light)
+    star(g,0,3.445,1.551,.327)
+    g.rod([0,5.821,1.922],[2.486,2.058,1.922],.134,wood)
+    g.rod([0,5.821,1.922],[-2.486,2.058,1.922],.134,wood)
+    for(const s of directions)opening(g,s*1.248,.919,1.672,.313,1.148,styles[3])
+    const roofPoint=(x,z,dy)=>[k*x,5.8-1.5*x+dy,z]
+    for(let i=0;i<6;i++){
+      const a=.409*i,b=a+.409
+      f.quad(roofPoint(a,-2,.147),roofPoint(b,-2,.147),roofPoint(b,2,.147),roofPoint(a,2,.147),i%2?snow:'#ceebfd',[k*.83,.551,0])
+    }
+    f.rod([k*2.446,2.122,-2],[k*2.446,2.122,2],.131,slate)
+    for(let i=0;i<16;i++)f.spire(k*2.449,2.082,-1.849+.241*i,.062,-.21-.198*sin(1.724*i),'#89e0ef',.003,5)
+    lantern(f,k*.674,2.058,1.824,1.13)
+  }
+  opening(f,0,.146,1.72,.461,2.085,styles[3],true)
+  f.box(-1.43,3.148,-.81,.561,2.168,.531,stone)
+  f.box(-1.43,5.311,-.81,.68,.169,.648,slate)
+  f.box(-1.43,5.475,-.81,.701,.111,.67,snow)
+}
+
+// Six pieces of the old ferry route. Keep a clear space on the front
+// of each inlay so the player can stand between the stone and the camera.
+function compass(f,trim){
+  const at=(i,r,h=.056)=>[r*sin(turn*i/24),h,r*cos(turn*i/24)]
+  lathe(f,.009,1.876,[[.032,1.85,stone],[.006,0,'#725960']],24)
+  for(let i=0;i<24;i++){
+    f.quad(at(i,1.441),at(i+.93,1.441),at(i+.93,1.788),at(i,1.788),i%3?shell:trim,[0,1,0])
+    const R=i%6?.94:1.343
+    if(i%3===0){
+      f.tri(at(i-1,.39),at(i,R),at(i,0),trim,[0,1,0])
+      f.tri(at(i+1,.39),at(i,R),at(i,0),gilt,[0,1,0])
+    }
+  }
+}
+function tideBell(f){
+  for(const k of directions){
+    const g=f.at(k*1.128,0)
+    lathe(g,.031,.331,[[.31,.286,stone],[.104,.264,gilt],[2.507,.163,wood],[.121,.212,brass]])
+    g.rod([0,2.079,0],[-k*.821,2.973,0],.119,wood)
+    g.rod([0,2.767,0],[k*.547,2.767,0],.063,pine)
+    lantern(g,k*.448,2.422,0,1.29)
+    g.jewel(0,3.307,0,.17,.392,gilt,5)
+    for(let j=0;j<7;j++){
+      const h=.76+.733*sin(j*2.522)**2,a=k*(1.98+.46*cos(j*2.99)),z=.522*j-.863
+      f.spire(a,0,z,.042,h,'#4d8447',.022,5)
+      f.ring(a,h,z,.234,.225,'#ffd740',10)
+      f.ring(a,h,z+.017,.145,.15,'#853a23',8)
+      f.jewel(a+k*.079,h*.56,z,.117,.219,'#83bb42')
+    }
+  }
+  f.box(0,2.943,0,3.13,.271,.542,wood)
+  f.box(0,3.154,0,3.366,.071,.61,gilt)
+  f.ring(0,2.751,0,.262,.078,brass)
+  lathe(f,1.14,.85,[[.088,.821,gilt],[.114,.674,brass],[.194,.572,'#269581'],
+    [.067,.56,gilt],[.61,.472,'#227271'],[.117,.456,gilt],[.199,.229,brass],[.104,0,gilt]],20)
+  f.rod([0,1.424,0],[0,.448,0],.047,wood)
+  f.jewel(0,1.052,0,.167,.34,brass)
+  f.jewel(0,.413,0,.087,.227,shine)
+  star(f,0,1.844,.553,.303)
+}
+function conch(f){
+  lathe(f,.059,1.068,[[.211,.871,stone],[.484,.588,'#2a818d'],[.083,.852,gilt],[.156,.937,shell],[.021,0,'#62d4dc']])
+  // A tapering tube swept around a logarithmic spiral with a flared lip.
+  const shellPoint=(t,i,s=1)=>{
+    const a=t*PI*3.68+.81,R=.113*Math.exp(t*2.242),r=R*s*(.674+Math.max(0,t-.89)*2.42)
+    const v=turn*i/12,w=R+r*cos(v)
+    return [w*cos(a),2.088+w*sin(a),r*sin(v)+.396*(1-t)]
+  }
+  for(let i=0;i<12;i++){
+    for(let j=0;j<62;j++){
+      const A=k=>shellPoint(j/62,i+k),B=k=>shellPoint((j+1)/62,i+k)
+      const col=j%5===0?'#ff856a':i>5?'#ea6984':'#ffcd99'
+      f.quad(A(0),B(0),B(1),A(1),col)
+    }
+    f.quad(shellPoint(1,i),shellPoint(1,i+1),shellPoint(1,i+1,.851),shellPoint(1,i,.851),gilt)
+    f.quad(shellPoint(1,i,.851),shellPoint(1,i+1,.851),shellPoint(.944,i+1,.439),shellPoint(.944,i,.439),'#943450')
+  }
+  for(const k of directions){
+    for(let i=0;i<4;i++){
+      const u=k*(1.227+.203*i),v=.37-.265*i
+      f.jewel(u,.346,v,.178,.757,i%2?'#ff9f81':'#ff6471')
+      f.jewel(u,.739,v,.075,.161,sky)
+    }
+  }
+}
+function dial(f){
+  lathe(f,.044,1.13,[[.231,.972,dark],[.082,.799,gilt],[.479,.581,'#555198'],[.163,.872,brass],[.019,0,'#494279']])
+  for(const a of [0,.741,1.57]){
+    const g=f.rotate(a)
+    g.ring(0,2.367,0,1.523,.062,gilt,32)
+    for(let j=0;j<12;j++)g.jewel(sin(turn*j/12)*1.483,2.367+cos(turn*j/12)*1.483,0,.068,.133,shine)
+  }
+  f.ring(0,2.367,.053,.808,.811,[.77,1.198,1.47],24)
+  f.ring(.286,2.54,.072,.718,.721,'#534582',24)
+  star(f,.393,2.537,.115,.372)
+  star(f,.142,2.791,.114,.117)
+  f.jewel(0,4.143,0,.113,.586,sky)
+}
+function sunbird(f){
+  for(const k of directions){
+    const g=f.at(k*1.861,0)
+    lathe(g,0,.539,[[.29,.533,'#a24d3d'],[.224,.397,gilt],[2.351,.294,'#e68c54'],
+      [.122,.311,mint],[.278,.518,gilt],[.124,.511,brass]],8)
+    lantern(g,0,2.505,.46,1.414)
+    g.rod([0,2.51,0],[-k*.89,3.371,0],.125,brass)
+    for(let j=0;j<3;j++){
+      const x=k*(.558+.44*j),z=.36-.119*j,h=2.641-j*.452
+      g.rod([x,0,z],[x,h,z],.047,wood)
+      g.plane([[x,h+.297,z],[x-.194,h,z],[x-.191,h-.626,z],[x,h-.795,z],[x+.191,h-.626,z],[x+.194,h,z]],j%2?berry:'#0d767b')
+      for(let n=0;n<5;n++){
+        const a=n*turn/5,at=(r,d)=>[x+r*sin(a+d),h-.322+r*cos(a+d),z+.008]
+        g.tri(at(.145,0),at(.061,-PI/5),at(.061,PI/5),shine,[0,0,1])
+        g.tri(at(0,0),at(.061,-PI/5),at(.061,PI/5),gilt,[0,0,1])
+      }
+    }
+    // Folded, paired flight feathers enclose the glowing solar disc.
+    for(let j=0;j<7;j++){
+      const base=[k*.38,3.694,.021*j],tip=[k*(1.54+j*.264),3.032+.357*j,-.181]
+      const u=k*(1.101+j*.182),y=3.443+.21*j
+      f.tri(base,[u,y-.249,.256],tip,j%2?'#df432c':'#ee8c37',[.27*k,.297,.916])
+      f.tri(base,tip,[u,y+.062,.256],j%2?'#ffc349':'#ffe09f',[-.24*k,.416,.877])
+    }
+  }
+  f.box(0,3.316,0,4.912,.236,.55,'#216a68')
+  f.box(0,3.552,0,4.977,.098,.59,gilt)
+  f.ring(0,3.762,.236,.811,.167,gilt,24)
+  f.ring(0,3.762,.237,.623,.645,shine,24)
+  f.jewel(0,2.938,.344,.177,.497,sky)
+  for(let i=-3;i<=3;i++)f.jewel(1.069*sin(i*.325),3.76+1.069*cos(i*.325),.161,.09,.376,light)
+}
+function harp(f){
+  const lights=[[.32,1.31,1.146],[.517,1.17,1.422],[1.028,.831,1.392]]
+  lathe(f,.057,1.535,[[.197,1.491,'#445a8d'],[.109,1.396,'#9ad1ec'],[.017,0,'#e2edff']])
+  const bridge=u=>[u,3.346+.593*sin(u*2.419),-.056+.122*u]
+  for(const k of directions){
+    const limb=[[k*.46,.332,0],[k*1.175,.764,0],[k*1.584,1.915,0],[k*1.446,2.678,0],bridge(k*1.293)]
+    f.chain(limb,.175,'#4278a0',6)
+    f.chain(limb.map(([u,y,z])=>[u,y,z+.145]),.054,gilt)
+    for(let i=0;i<4;i++){
+      const p=[k*(1.682+.191*i),2.299+.443*i,.011]
+      f.rod(limb[2],p,.076,'#98f1ff',.028)
+      f.jewel(...p,.067,.317,lights[i%3])
+    }
+  }
+  f.chain(Array.from({length:23},(_,i)=>bridge((i-11)*.12)),.116,gilt,5)
+  for(let i=-5;i<=5;i++){
+    const u=.207*i,[x,y,z]=bridge(u),base=.367+.358*u*u,glow=lights[(i+6)%3]
+    f.rod([u,base,0],[x,y,z],.023,glow)
+    f.jewel(u,base+.043,0,.083,.166,gilt)
+    f.jewel(u,y+.267,z,.078,.594,glow)
+  }
+}
+const monuments={
+  relic_harbor:[tideBell,mint],relic_bloom:[null,berry],relic_shoal:[conch,'#ff775b'],
+  relic_mist:[dial,'#927ace'],relic_sun:[sunbird,'#e17532'],relic_frost:[harp,'#76cfe9']
+}
+
+// From the ferry, colored glass marks the branch paths to each supply.
+// A line of smaller lanterns picks up the same color on the far ridge.
+const waylights={
+  sun:[[-9,14.72],[-13.36,9],[-18.42,5],[-10.96,-14],[-8.41,-20],[9,12.9],[17.42,10.28],[19.73,-4],[16.18,-16.87],[8.75,-20.16]],
+  frost:[[-7.03,12.75],[-16.71,6.93],[-12.33,-9.14],[-14.51,-21.95],[-7.86,-21.39],[12.19,16.54],[16.23,3.06],[12.969,-8.721],[7.29,-18.157],[1.079,-24.278]]
+}
+function traillight(f,zone){
+  const frost=zone==='frost',c=frost?'#446598':'#ae5749'
+  lathe(f,-.021,.254,[[.265,.21,stone],[.071,.212,gilt],[1.544,.081,c],[.114,.159,brass],[.11,.164,c],[.187,.01,frost?'#e5fffa':gilt]],6)
+  f.rod([-.716,1.825,0],[.314,1.825,0],.074,wood)
+  f.rod([0,1.463,0],[-.461,1.836,0],.049,brass)
+  lantern(f,-.545,1.41,0,1.399)
+  f.tri([0,1.117,.022],[.513,1.114,.024],[.374,.479,.227],frost?'#1cc9c6':'#ff8530',[.018,.122,.99])
+}
+
 // Each building is a separate batch. A camera passing behind the mill can
 // hide its facade without taking neighboring plots and village props with it.
 export function harbor(add,zone){
@@ -537,12 +749,27 @@ export function harbor(add,zone){
     add(b=>{
       const f=frame(b,x,z,heading),rng=random(72+i*941)
       if(kind==='fountain')fountain(f)
+      else if(kind==='observatory')observatory(f)
+      else if(kind==='lodge')lodge(f)
       else if(kind==='mill')mill(f,c)
       else if(kind==='tower'||kind==='lighthouse')beacon(f,kind==='tower',c)
       else if(kind==='stall')fishmonger(f,c,rng)
       else cottage(f,r,kind,c,rng)
     },x,z,r,kind==='fountain'?'harbor':'roof')
     if(kind==='mill')add(b=>sails(frame(b,0,0),c),x,z+2.687,4.411,'windmill',5.72)
+  }
+  for(const {id,x,y,zone:place} of harvestSites){
+    if(place!==zone||!monuments[id])continue
+    const [build,color]=monuments[id]
+    add(b=>{
+      const f=frame(b,x,y)
+      compass(f,color)
+      if(build)build(f.at(0,-1.074))
+    },x,y,4,'harbor')
+  }
+  if(waylights[zone]){
+    add(b=>festoon(frame(b,zone==='sun'?0:-.58,17.757),6.267,zone==='sun'?berry:mint),0,17.757,5,'harbor')
+    for(const [x,z] of waylights[zone])add(b=>traillight(frame(b,x,z,x<0?PI:0),zone),x,z,2,'harbor')
   }
   if(zone!=='harbor')return
   add(b=>marketStreet(frame(b,0,0)),-4,3,19,'harbor')

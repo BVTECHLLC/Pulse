@@ -12,7 +12,7 @@
     "test:vesper": "npm run test:lumina",
     "solo": "node ops/build-solo.mjs",
     "lumina": "node realm/server.mjs",
-    "test:lumina": "node --test --test-concurrency=1 tests/realm.mjs tests/realm-rules.mjs tests/expedition.mjs tests/economy.mjs tests/portal.mjs tests/client.mjs tests/lumina.mjs tests/classes.mjs tests/navigation.mjs tests/hearth.mjs tests/harvest.mjs tests/targeting.mjs tests/portico.mjs"
+    "test:lumina": "node --test --test-concurrency=1 tests/realm.mjs tests/realm-rules.mjs tests/expedition.mjs tests/economy.mjs tests/portal.mjs tests/client.mjs tests/lumina.mjs tests/classes.mjs tests/navigation.mjs tests/hearth.mjs tests/harvest.mjs tests/seasons.mjs tests/fieldwork.mjs tests/targeting.mjs tests/portico.mjs"
   },
   "engines": {
     "node": ">=22.13"
