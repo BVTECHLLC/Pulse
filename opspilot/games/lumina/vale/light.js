@@ -15,6 +15,13 @@ void main(){
     p.x+=.17*sin(time*1.21+pos.y*7.);
  }
  if(mat==1) p.x+=.047*sin(p.x*.82+p.z*2.+time*2.2)*smoothstep(.015,.19,p.y);
+ // Bend only the tips of the crops. Each plant moves as one tuft while
+ // the raised bed and low roots remain anchored in the dirt.
+ if(mat==3){
+   float shoot=smoothstep(.27,1.2,pos.y);
+   p.x+=shoot*(.046*sin(time*1.85+p.z*1.44)+.022*sin(time*3.1+p.x*.78));
+   p.z+=shoot*.028*cos(time*2.26+p.x*.85);
+ }
  if(mat==6){
    p.x+=.81*sin(time*.32+p.z*.4+p.y);
    p.y+=.38*cos(time*.78+p.z);
@@ -133,6 +140,15 @@ void main(){
    float diffuse=(smoothstep(.0,.22,lam)*.19+lam*.81)*light*(.84+.22*dapple);
    vec3 c=pigment*(fill+vec3(.92,.694,.39)*diffuse*(1.-.52*overcast));
    c+=vec3(.016,.014,.028)+vec3(.064,.053,.031)*rim*(.32+light*.68);
+   if(mat==3){
+     // A diffuse bounce under the leaves keeps ripe fruit legible at dusk
+     // and in the farmhouse's shadow, even when shadow taps are disabled.
+     float crown=smoothstep(.105,.34,local.y);
+     c+=pigment*(.085+.196*crown)*(.66+.53*(1.-light));
+     c+=vec3(.123,.098,.025)*rim*crown;
+     // Fine earth flecks remain in place as the camera eases in.
+     c+=(noise(floor(world.xz*48.))-.5)*.068*(1.-crown);
+   }
    if(mat==5||mat==8){
      vec3 warm=vec3(1.,.656,.24)*(1.-.53*overcast);
      vec3 bounce=mix(vec3(.581,.51,.645),vec3(1.,.99,1.063),sky);
@@ -151,6 +167,7 @@ void main(){
    float haze=1.-exp(-max(0.,dist-7.)*(.018+.013*overcast+.034*mist+.006*exp(-max(0.,world.y)*.4)));
    vec3 air=mix(vec3(.437,.691,.807),vec3(1.,.824,.675),strength*.93);
    air=mix(air,vec3(.647,.755,.844),overcast*.74);
+   if(mat==3)haze*=smoothstep(13.,23.,dist);
    c=mix(c,air,haze);
    float ray=sin(dot(v,vec3(46.,-7.,16.))+.06*time)+.59*sin(dot(v,vec3(81.,18.,21.))+.084*time);
    c+=vec3(1.,.675,.25)*(.038*strength+.23*pow(glow,48.)+.034*strength*max(0.,ray))*smoothstep(4.,25.,dist)*(1.-overcast);

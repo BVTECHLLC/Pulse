@@ -1,0 +1,167 @@
+/* The shoreline stays in view. Only visible, actionable controls catch taps. */
+.island{
+ --dock:linear-gradient(150deg,#123e43f5,#0d2b38f7 56%,#122838f7);
+ --rim:1px solid #cde4cf80;
+ --shade:0 5px 16px #10293145,inset 0 1px #ffffff20;
+ --edge:max(env(safe-area-inset-left),14px);
+ --top:max(env(safe-area-inset-top),14px);
+ --base:max(env(safe-area-inset-bottom),14px)
+}
+.island #hud{ text-shadow:none }
+.island #hotbar,.island #hint,.island #place,.island #bearing,.island #party,.island #farmTravel #dockWalk,.island #farmTravel #wildWalk,.island #task kbd{display:none}
+.island #cozyStats,.island #islandBar,#seedTray,#exitGarden,.island #nearby{
+ background:var(--dock);border:var(--rim);box-shadow:var(--shade);border-radius:21px;color:#fff5dc
+}
+.island #cozyStats{left:var(--edge);top:var(--top);gap:11px;flex-wrap:nowrap;padding:5px 16px 5px 7px;max-width:calc(100% - 128px);border-radius:18px}
+.island #cozyStats .dayInfo{min-width:0;display:grid;gap:1px;white-space:nowrap}
+.island #cozyStats strong{font:700 22px/1.07 Cormorant,Georgia,serif;max-width:none;overflow:hidden;text-overflow:ellipsis}
+.island #calendar{font-size:13px;line-height:1.3;color:#d2efdf}
+.island #shells{font-size:14px;line-height:1.8;white-space:nowrap;padding-left:11px}
+#skyIcon{display:flex}
+#skyIcon svg{width:48px;height:48px;stroke:none}
+.island #mapArea{top:calc(var(--top) + 4px);right:max(20px,env(safe-area-inset-right))}
+.island #map canvas{width:clamp(87px,10vw,139px);height:auto}
+.island #online{padding:4px 10px;margin-top:7px}
+.island #task{left:var(--edge);top:calc(var(--top) + 69px);border:var(--rim);border-left:3px solid #f7ca7e;background:#102d39ed;width:318px;max-width:calc(100% - 145px);min-width:0;min-height:0;gap:8px;padding:9px 12px 10px;box-shadow:var(--shade);border-radius:15px;text-align:left;justify-content:start}
+.island #task strong{line-height:1.12;font-size:19px}
+.island #task #objective{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13px;line-height:1.3}
+.island #task svg{width:21px}
+.island #farmTravel{left:var(--edge);top:calc(var(--top) + 151px)}
+.island #farmTravel #walkTo{border-color:#98e4be;min-height:44px;background:linear-gradient(120deg,#166757,#155354);border-radius:22px;max-width:100%;padding-inline:16px;font-size:14px;color:#fdfff9}
+#walkTo:after{content:'→';font-size:18px;line-height:1;color:#fde3a5}
+.island #islandBar,#nearby,#seedTray{
+ position:absolute;left:50%;bottom:var(--base);transform:translateX(-50%);
+ display:flex;align-items:stretch;padding:7px;gap:4px;max-width:calc(100vw - 2 * var(--edge));pointer-events:auto
+}
+#islandBar button,#moreSeeds,.packet,#trayTools button{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;
+ padding:5px;gap:1px;min-width:0;min-height:44px;font-size:14px;line-height:1.18;font-family:Jost,sans-serif;
+ border-radius:14px;border:1px solid transparent;transition:transform .15s,background .15s;white-space:nowrap
+}
+#islandBar button{width:clamp(65px,7.4vw,89px);color:#f6f4e1;min-height:64px}
+#islandBar button+button{background:#bbe6db0b}
+#islandBar button:first-child,#growGarden{background:linear-gradient(#ffeaa8,#efbb6a);color:#45331f;font-weight:700;border-color:#fff0b9;box-shadow:inset 0 -2px #7c522345}
+#islandBar .produce-icon,#seedTray .produce-icon{stroke:none;width:36px;height:36px;filter:drop-shadow(0 2px 1px #001c2730)}
+.island #nearby{bottom:calc(var(--base) + 91px);min-height:44px;background:#143e3de8;padding:7px 17px;border-color:#fff2c6;white-space:nowrap}
+#nearby:before{content:'◆';color:#ffdc93;font-size:12px;margin-right:6px}
+.island #notice:not(:empty){bottom:calc(var(--base) + 145px);border-radius:16px;font-size:14px;padding:8px 14px}
+.island #stick{bottom:var(--base);left:var(--edge)}
+.playing.island #tools{right:max(16px,env(safe-area-inset-right));gap:6px;bottom:calc(var(--base) + 9px)}
+.playing.island #tools button,.playing.island #tools button:first-child{background:#122f3be8;border:var(--rim);width:45px;height:45px;font-size:13px}
+.island.browsing :is(#mapArea,#islandBar,#nearby,#notice,#stick,#tools,#farmTravel,#task),
+.tending :is(#mapArea,#islandBar,#nearby,#notice,#stick,#tools,#farmTravel,#task,#tags,#perf){display:none!important}
+#exitGarden{position:absolute;right:max(env(safe-area-inset-right),15px);top:var(--top);min-height:46px;padding:5px 17px;font-size:16px}
+#exitGarden span{font-size:24px;color:#ffe4a7}
+#seedTray{width:min(910px,calc(100vw - 2 * var(--edge)));padding:9px 12px 12px;flex-direction:column;gap:9px;box-shadow:inset 0 1px #ffffff22,0 3px 22px #0b201d66}
+#trayTools,#seedBar{display:flex;align-items:stretch;gap:8px;min-width:0}
+#gardenNote{flex:1;min-width:0;display:grid;align-content:center;padding-inline:5px;line-height:1.1}
+#gardenNote strong{font:700 24px/1.05 Cormorant,Georgia,serif;display:block}
+#gardenNote span{font-size:14px;line-height:1.32;color:#b8e1d4}
+#trayTools button{background-color:#44877d40;border-color:#c4ead252;flex-direction:row;gap:5px;padding:3px 11px;min-height:46px}
+#trayTools button:disabled{opacity:.47;cursor:default}
+#trayTools .produce-icon{width:30px;height:30px}
+#seedsInBag{
+ display:flex;align-items:stretch;flex:1;min-width:0;gap:6px;scroll-snap-type:x proximity;
+ overflow-x:auto;overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:thin;scrollbar-color:#abd7b7 #12323a
+}
+#seedsInBag>span{align-self:center;margin:0 10px}
+#seedTray .packet{
+ color:#253f36;border:2px solid #e0dbc4;background:linear-gradient(135deg,#fffcef,#e7e0c4);
+ flex:1 0 91px;position:relative;gap:0;padding:3px 5px 5px;scroll-snap-align:start
+}
+#seedTray .packet.peak{background:linear-gradient(135deg,#f7ffde,#c0dfae);border-color:#c7dfac}
+.packet span{font-size:14px;line-height:1.15;font-weight:700}
+.packet small{font-size:12px;color:#38554c}
+.packet b{position:absolute;right:4px;top:4px;border-radius:10px;min-width:19px;font-size:12px;line-height:19px;background:#214c43;color:white;padding:0 3px}
+#seedTray .packet[aria-pressed=true]{background:linear-gradient(#fff1b4,#f6c771);border-color:#fff8d6;box-shadow:inset 0 0 0 2px #c78735}
+#seedTray .packet[aria-pressed=true] b{background:#7f461f}
+#moreSeeds{flex:0 0 93px;border:1px solid #bce0c578;background:#63948430;font-weight:600;gap:3px}
+#bedButtons{position:absolute;inset:0;overflow:hidden}
+#bedButtons button{position:absolute;left:0;top:0;width:50px;height:50px;border-radius:50%;padding:0;touch-action:manipulation}
+.plotMarker span{width:26px;height:26px;line-height:23px;font-size:21px;color:#fff9e6;border-radius:50%;background:#47281455;border:1px solid #fffbda80;box-shadow:0 2px 3px #29160422;text-align:center}
+.plotMarker:is([data-state=growing],[data-state=dry],[data-state=ripe]) span{font:700 14px/20px Jost,sans-serif;width:22px;height:22px;color:#ecfff5;background:#14635abd;transform:translate(14px,14px)}
+.plotMarker[data-state=ripe] span{background:#ffd178;color:#784415;font-size:18px}
+.plotMarker[data-state=dry] span{background:#1a6da2;color:white}
+.plotMarker.selected span,.plotMarker:focus-visible span{outline:2px solid #fffbd8;outline-offset:3px;background:#f4c476;color:#47371f;border-color:#ffe9b2}
+@media(hover:hover){
+ .island :is(#islandBar,#seedTray,#bedButtons) button:hover:enabled{filter:brightness(1.09)}
+ #islandBar button:hover:enabled,#trayTools button:hover:enabled{box-shadow:inset 0 0 0 2px #fff2bd94}
+ .plotMarker:hover span{outline:2px solid #fffbd8;outline-offset:3px}
+}
+@media(max-width:915px){
+ .playing.island #tools{bottom:calc(var(--base) + 92px)}
+ .island #stick{bottom:calc(var(--base) + 92px)}
+ #trayTools button{padding:2px 7px;font-size:13px;gap:2px}
+ #trayTools .produce-icon{width:25px;height:25px}
+ #gardenNote strong{font-size:21px}
+ #gardenNote span{font-size:13px}
+}
+@media(max-width:700px),(max-height:525px){
+ .island{--edge:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));--base:max(8px,env(safe-area-inset-bottom));--top:max(8px,env(safe-area-inset-top))}
+ .island #cozyStats{gap:6px;padding:4px 8px 4px 3px;border-radius:14px;max-width:calc(100% - 107px)}
+ #skyIcon svg{width:36px;height:36px}
+ .island #cozyStats strong{font-size:18px}
+ .island #calendar,.island #shells{font-size:12px}
+ .island #shells{padding-left:6px}
+ .island #mapArea{right:calc(var(--edge) + 4px)}
+ .island #map canvas{width:74px}
+ .island #online{display:none}
+ .island #task{top:calc(var(--top) + 52px);width:249px;max-width:calc(100% - 108px);padding:6px 9px;min-height:0}
+ .island #task strong{font-size:16px}
+ .island #task #objective{font-size:12px}
+ .island #farmTravel{top:calc(var(--top) + 124px)}
+ .island #farmTravel #walkTo{font-size:13px}
+ #islandBar{width:min(475px,calc(100vw - 2 * var(--edge)));padding:4px;gap:1px;border-radius:17px}
+ #islandBar button{min-height:58px;font-size:12px;flex:1;width:auto;padding:2px}
+ #islandBar .produce-icon{width:31px;height:31px}
+ .island #nearby{bottom:calc(var(--base) + 78px);font-size:14px}
+ .island #stick{display:none}
+ .playing.island #tools{right:var(--edge);flex-direction:column;bottom:calc(var(--base) + 78px)}
+ .playing.island #tools button,.playing.island #tools button:first-child{width:44px;height:44px}
+ #exitGarden{right:var(--edge);padding:3px 10px;font-size:14px}
+ #seedTray{padding:7px;gap:6px;border-radius:17px}
+ #trayTools,#seedBar,#seedsInBag{gap:5px}
+ #seedTray .packet{flex-basis:78px}
+ #moreSeeds{flex-basis:69px;font-size:12px}
+ #trayTools button{flex-direction:column;font-size:12px;gap:0;min-width:54px;padding:2px 4px}
+ #gardenNote{padding-inline:1px}
+ #gardenNote strong{font-size:18px}
+ #gardenNote span{font-size:12px}
+}
+@media(max-width:420px){
+ #gardenNote span{display:none}
+ #gardenNote strong{font-size:17px;line-height:1.07}
+ #seedTray .packet{flex-basis:74px}
+ .island #shells{font-size:11px}
+ .island #calendar{font-size:11px}
+}
+@media(max-width:365px){
+ .island #skyIcon{display:none}
+ .island #cozyStats{padding-left:7px}
+ #trayTools button{font-size:11px;min-width:49px}
+ #trayTools .produce-icon{width:22px;height:22px}
+ #islandBar button{font-size:11px}
+}
+@media(max-height:525px) and (min-width:540px){
+ .island #task #objective{display:none}
+ .island #islandBar button{padding:1px;min-height:50px}
+ .island #farmTravel{top:calc(var(--top) + 90px)}
+ .island #islandBar{width:min(410px,calc(100vw - 205px));left:var(--edge);transform:none}
+ .playing.island #tools{flex-direction:row;bottom:calc(var(--base) + 4px)}
+ .island #nearby{bottom:calc(var(--base) + 75px)}
+ .island #notice:not(:empty){bottom:calc(var(--base) + 125px)}
+ #seedTray{padding:5px 7px;gap:3px;border-radius:15px}
+ #gardenNote span{display:none}
+ #gardenNote strong{font-size:18px}
+ #trayTools button{padding:1px 7px;flex-direction:row;gap:3px}
+ #trayTools .produce-icon{width:23px;height:23px}
+ #seedTray .packet,#moreSeeds{min-height:47px;flex-basis:79px;gap:0;padding:1px 4px}
+ #seedTray .packet .produce-icon,#moreSeeds .produce-icon{width:29px;height:29px}
+ .packet span{font-size:12px}
+ .packet small{display:none}
+ #moreSeeds{font-size:12px}
+ #bedButtons button{width:42px;height:42px}
+}
+@media(prefers-reduced-motion:reduce){.island button{transition:none}}
+
+@media(max-width:1080px) and (min-width:701px){.island #islandBar button{width:69px}}

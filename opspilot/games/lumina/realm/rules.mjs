@@ -5,6 +5,7 @@ import {types,spawns,GATES,NODES,GUARDIANS,POWERS,MISSIONS,PRIME,ZONES,sanctuary
 import {CLASSES} from '../vale/classes.js';
 import {islands,islandPoints} from '../vale/archipelago.js';
 import {createFarm,farmAct,farmBonus} from '../vale/hearth.js';
+import {gardenReach} from '../vale/fieldwork.js';
 import {economy} from './economy.mjs';
 
 // The fixed simulation step is independent of client input frequency.
@@ -276,7 +277,7 @@ export function createRealm(store) {
     }
     if (!p.farm || typeof action!=='string' || typeof item!=='string' || item.length>64) return;
     const spot=islandPoints.find(s=>s.id===point&&s.zone===p.zone);
-    if (!spot||!near(p,spot.x,spot.y,spot.range)) return tell(p,'Come a little closer.');
+    if (!spot||(!near(p,spot.x,spot.y,spot.range)&&!gardenReach(p,spot,action))) return tell(p,'Come a little closer.');
     if (action==='sail' && spot.kind==='ferry' && Object.hasOwn(islands,item)&&item!==p.zone)
       return embark(p,now,item,0,24);
     if (action==='expedition' && spot.kind==='expedition') {

@@ -1,12 +1,14 @@
 // The almanac reflects authoritative farm snapshots. A visit sends only the
 // chosen intent. Incoming state never supplies markup, URLs or event handlers.
 import {islands,islandPoints,buildings,villagers,beds} from './archipelago.js'
-import {farmActions,farmTalk,farmItems,farmCrops,farmGoal,farmJournal,farmSeason,farmWeather,farmLevel,farmBonus} from './hearth.js'
+import {produceIcon} from './produce.js'
+import {farmSeeds,farmSource,farmCollection,farmActions,farmTalk,farmItems,farmCrops,farmGoal,farmJournal,farmSeason,farmWeather,farmLevel,farmBonus} from './hearth.js'
 
 const pages={
- quest:['Quests','The island journal','journal'],
+ quest:['Quests','Island journal','journal'],
  map:['Atlas','Island atlas','compass'],
  pack:['Bag','Harvest satchel','bag'],
+ album:['Album','Field album','sig-sprout'],
  skills:['Skills','Skills & friends','sig-bloom'],
  help:['Guide','Field guide','book']
 }
@@ -14,9 +16,12 @@ const routes={
  harbor:['home','Your garden, shops and the town pier'],
  bloom:['sig-sprout','Apple trees, wild honey and Rosie’s mill'],
  shoal:['shell','Tide pools, deep sea fishing and Pearl’s lighthouse'],
- mist:['moon','Moonstone, forest mushrooms and Ivo’s tower']
+ mist:['moon','Moonstone, mushrooms and Ivo’s tower'],
+ sun:['sun','Citrons, cacao and the Sunbird gate'],
+ frost:['snow','Glacier ice, silver firs and the aurora']
 }
 const paths={
+ snow:'M12 2v20M3 7l18 10m0-10L3 17M9 4l3 3 3-3M9 20l3-3 3 3M3 11l4-2-1-4m15 6-4-2 1-4M3 13l4 2-1 4m15-6-4 2 1 4',
  ship:'M12 2v13M10 5 3 14h7ZM14 3l7 11h-7ZM2 16h20l-4 4H6ZM2 22q2-2 5 0 2-2 5 0 2-2 5 0 3-2 5 0',
  home:'M2 11 12 3l10 8-3-2v12H5V9m4 12v-8h6v8M15 5V3h3v5',
  shell:'M4 16c-5-3-2-9 0-8 0-4 4-5 6-3 0-3 4-3 4 0 3-2 7 0 6 3 3 0 5 5 0 8l-5 4H9ZM5 9l5 9M10 5l1 12m3-12-1 12m6-8-5 9M9 20l-1 2h8l-1-2',
@@ -95,7 +100,7 @@ function hearts(n){
 }
 function plotNote(f,bed){
  const p=f.plots[beds.indexOf(bed)],crop=farmCrops[p.crop]
- if(!crop)return p.tilled?'Ready for seeds':'Needs tilling'
+ if(!crop)return 'Ready for seeds'
  if(p.age>=crop.days)return crop.name+' · Ready to pick'
  return crop.name+' · '+p.age+'/'+crop.days+' days · '+(p.water?'Watered':'Needs water')
 }
@@ -107,17 +112,18 @@ const locations={
  basket:['bag','Sell your goods'],well:['water','Water the garden'],wild:['fruit','Bramble berries'],pond:['fish','Freshwater fish'],
  orchard:['fruit','Blush apples'],honey:['sig-sprout','Wild honey'],coral:['shell','Sea glass'],fishery:['fish','Deep sea catch'],
  crystal:['gem','Moonstone'],mushroom:['grow','Umbrella mushrooms'],expedition:['sig-edge','Optional combat'],
+ citrus:['fruit','Citron orchard'],cacao:['grow','Cacao bowers'],ice:['snow','Glacier spring'],fir:['seed','Silver firs'],
  ferry:['ship','Sail to another island'],garden:['seed','Your garden'],retreat:['home','Back to the farm']
 }
-const place=q=>locations[q.id]||locations[q.kind]||['pin',q.verb]
+const place=q=>q.id.startsWith('relic_')?['star','Island relic']:locations[q.id]||locations[q.kind]||['pin',q.verb]
 const actionIcons={
- story:'journal',request:'talk',order:'bell',talk:'talk',gift:'heart',rest:'moon',buy:'shop',equip:'sig-edge',
+ discover:'star',festival:'bell',collectAll:'bag',plant:'seed',bundle:'seed',story:'journal',request:'talk',order:'bell',talk:'talk',gift:'heart',rest:'moon',buy:'shop',equip:'sig-edge',
  craft:'gem',sell:'shell',cast:'fish',gather:'grow',waterAll:'water',till:'seed',sow:'seed',water:'water',harvest:'fruit'
 }
 
 // The chart uses the same metres as the 3D world. Numbered destinations also
 // have keyboard-accessible entries, including individual beds at map scale.
-function chart(zone,sites){
+function chart(zone,sites,walk){
  const [x,y,r,b]=islands[zone].bounds
  const map=svg('svg',{class:'am-chart',viewBox:[x-4,y-4,r-x+8,b-y+8].join(' '),'aria-hidden':'true'})
  const path=(d,color,width,fill='none')=>map.append(svg('path',{d,stroke:color,'stroke-width':width,fill}))
@@ -141,70 +147,103 @@ function chart(zone,sites){
    const digit=svg('text',{'font-size':3.1,fill:'#fff4d8',stroke:'none','text-anchor':'middle',y:1.08})
    digit.textContent=i+1
    dot.append(digit)
+   const label=svg('title',{})
+   label.textContent=q.name
+   dot.append(label)
+   dot.onclick=()=>walk(q)
+   dot.setAttribute('class','am-stop')
    map.append(dot)
  })
  return map
 }
 
-export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
+// Only the game's fixed illustrations are parsed. Names, descriptions and
+// inventory from the realm always use text nodes.
+const artCache=new Map()
+function picture(id,fallback){
+ if(artCache.has(id))return artCache.get(id).cloneNode(true)
+ const drawing=produceIcon(id)
+ if(!drawing)return medallion(fallback)
+ const paper=el('span','am-art')
+ paper.setAttribute('aria-hidden','true')
+ paper.innerHTML=drawing
+ artCache.set(id,paper)
+ return paper.cloneNode(true)
+}
+function meter(n,total){
+ const bar=el('div','am-meter')
+ for(let i=0;i<total;i++)bar.append(el('i',i<n?'am-done':i===n?'am-now':''))
+ return bar
+}
+
+export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,onClose}){
  let farm,zone='harbor',page='quest',visit=null,shownZone='harbor',destination='',messageTimer
- let snapshot='',sentAt=-Infinity
- const dialog=el('dialog','am'),head=el('div','am-head'),title=el('h2'),calendar=el('div','am-day')
+ let snapshot='',sentAt=-Infinity,section='',albumPage='lore',seedFilter='all',shopFilter='all'
+ // An ordinary region keeps the world live and tappable. Escape, movement
+ // or another destination can dismiss this dock without a modal backdrop.
+ const dock=el('aside','am'),head=el('div','am-head'),title=el('h2'),calendar=el('div','am-day')
  const purse=el('span','am-purse'),nav=el('nav','am-pages'),body=el('div','am-body'),message=el('div','am-message')
+ const tabs=el('div','am-tabs'),speech=el('div','am-speech'),quote=el('div','am-quote'),shortcut=el('div','am-shortcut')
  const date=el('div'),dismiss=button('',close,'close','am-dismiss')
  title.id='farmTitle'
  title.tabIndex=-1
- dialog.setAttribute('aria-labelledby',title.id)
+ dock.hidden=true
+ dock.setAttribute('aria-labelledby',title.id)
  dismiss.setAttribute('aria-label','Close and return to the world')
  nav.setAttribute('aria-label','Journal sections')
  message.setAttribute('role','status')
  date.append(calendar,title)
  head.append(date,purse,dismiss)
- dialog.append(head,nav,body,message)
- document.body.append(dialog)
+ speech.append(message,quote,shortcut)
+ dock.append(head,nav,tabs,speech,body)
+ document.body.append(dock)
  for(const [id,[label,,symbol]] of Object.entries(pages)){
    const tab=button(label,()=>journal(id),symbol)
    tab.dataset.page=id
    nav.append(tab)
  }
  function close(){
-   if(dialog.open)dialog.close()
+   if(dock.hidden)return
+   dock.hidden=true
+   document.body.classList.remove('browsing')
    visit=null
    clearTimeout(messageTimer)
    message.textContent=''
+   onClose?.()
  }
  function inform(msg){
-   if(!dialog.open||!msg)return
+   if(dock.hidden||!msg)return
    message.textContent=typeof msg==='string'?msg:msg.msg||''
+   speech.hidden=false
    clearTimeout(messageTimer)
-   messageTimer=setTimeout(()=>message.textContent='',4700)
+   messageTimer=setTimeout(()=>{
+     message.textContent=''
+     speech.hidden=!quote.textContent
+   },5200)
  }
- dialog.oncancel=e=>{e.preventDefault();close()}
- dialog.onclick=e=>{
-   if(e.target!==dialog)return
-   const rect=dialog.getBoundingClientRect()
-   if(e.clientX<rect.left||e.clientY<rect.top||e.clientX>rect.right||e.clientY>rect.bottom)close()
- }
- dialog.onkeydown=e=>{
+ dock.onkeydown=e=>{
    if(e.altKey||e.metaKey||e.ctrlKey)return
-   e.stopPropagation()
-   if(e.code==='Escape'){e.preventDefault();close();return}
-   const tab={KeyJ:'quest',KeyM:'map',KeyI:'pack',KeyK:'skills',KeyH:'help'}[e.code]
-   if(tab&&!e.repeat)journal(tab)
-   if(e.repeat&&(e.code==='Enter'||e.code==='Space'))e.preventDefault()
+   if(e.code==='Escape'){e.preventDefault();e.stopPropagation();close();return}
+   if(e.code==='ShiftLeft'||e.code==='ShiftRight'){e.stopPropagation();return}
+   if(e.code==='Enter'||e.code==='Space'){
+     e.stopPropagation()
+     if(e.repeat)e.preventDefault()
+   }
  }
  function refresh(next,where=zone){
-   if(zone!==where&&dialog.open)close()
+   if(zone!==where)close()
    zone=where
    farm=next
-   if(!dialog.open)return
+   if(dock.hidden)return
    if(!farm)return close()
    if(snapshot!==JSON.stringify(farm))render(true)
  }
- function open(q){
+ function open(q,pinned){
    if(!farm||!q)return
    visit=q
-   destination=''
+   section=''
+   shopFilter='all'
+   destination=pointsById.get(pinned)?.zone
    render()
  }
  function journal(tab='quest'){
@@ -212,12 +251,37 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
    visit=null
    page=Object.hasOwn(pages,tab)?tab:'quest'
    shownZone=islands[zone]?zone:'harbor'
+   if(page==='album'){albumPage='lore';seedFilter='all'}
    render()
+ }
+ function choose(options,selected,change){
+   if(options.length<2)return
+   for(const [id,label] of options){
+     const b=button(label,()=>{
+       if(selected===id)return
+       change(id)
+       render()
+       tabs.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
+     })
+     b.setAttribute('aria-pressed',String(selected===id))
+     tabs.append(b)
+   }
  }
  function render(keep=false){
    const oldFocus=document.activeElement,oldTop=body.scrollTop,oldKey=oldFocus?.dataset?.intent
+   const wasInside=dock.contains(oldFocus)
+   const expanded=keep?[...body.querySelectorAll('details[open]')].map(d=>d.dataset.key):[]
+   if(dock.hidden){
+     onOpen?.(visit)
+     document.body.classList.add('browsing')
+     dock.hidden=false
+   }
+   if(!keep){
+     clearTimeout(messageTimer)
+     message.textContent=''
+   }
    snapshot=JSON.stringify(farm)
-   dialog.classList.toggle('am-visit',!!visit)
+   dock.classList.toggle('am-visit',!!visit)
    calendar.replaceChildren(icon(['Rain','Snow'].includes(farmWeather(farm))?'rain':'sun'),
       farmSeason(farm)+' · Day '+farm.day+' · '+farmWeather(farm))
    title.textContent=visit?visit.name:pages[page][1]
@@ -227,33 +291,36 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
    nav.hidden=!!visit
    for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab.dataset.page===page))
    body.replaceChildren()
+   tabs.replaceChildren()
+   quote.textContent=''
+   shortcut.replaceChildren()
    if(visit)renderVisit()
-   else ({quest:quests,map:atlas,pack:bag,skills,help})[page]()
-   if(!dialog.open)dialog.showModal()
+   else ({quest:quests,map:atlas,pack:bag,album,skills,help})[page]()
+   speech.hidden=!(message.textContent||quote.textContent)
    if(keep){
+     for(const d of body.querySelectorAll('details'))d.open=expanded.includes(d.dataset.key)
      body.scrollTop=oldTop
-     if(dialog.contains(oldFocus))return
+     if(!wasInside||dock.contains(oldFocus))return
      const match=[...body.querySelectorAll('button:not(:disabled)')].find(b=>oldKey&&b.dataset.intent===oldKey)
-     if(match){match.focus({preventScroll:true});return}
-     // A one-off purchase or delivery can remove its own control. Avoid
-     // moving keyboard focus to a new purchase or to “Rest” underneath it.
-     if(visit?.kind!=='garden'){title.focus({preventScroll:true});return}
+     // Never advance keyboard focus to a different purchase or to Rest
+     // after an action disappears.
+     const anchor=match||title
+     anchor.focus({preventScroll:true})
    }else{
      body.scrollTop=0
-     message.textContent=''
+     title.focus({preventScroll:true})
    }
-   if(visit)(body.querySelector('button:not(:disabled)')||dismiss).focus({preventScroll:true})
-   else title.focus({preventScroll:true})
  }
- function routeButton(q,walk=true){
+ function walk(q){close();go(q.id)}
+ function routeButton(q,doWalk=true){
    const overseas=q.zone!==zone
-   const label=walk?(overseas?'Go to ferry':'Walk there'):'Pin'
-   const b=button(label,()=>{
-     close()
-     if(walk)go(q.id)
-     else track(q.id)
-   },walk?(overseas?'ship':'arrow'):'pin',walk?'am-go':'am-pin')
-   b.setAttribute('aria-label',label+' · '+q.name+' · '+islands[q.zone].name)
+   const label=doWalk?(overseas?'Ferry':'Walk'):'Pin'
+   const b=button(doWalk?label:'',()=>{
+     if(doWalk)walk(q)
+     else {close();track(q.id)}
+   },doWalk?(overseas?'ship':'arrow'):'pin',doWalk?'am-go':'am-pin am-mark')
+   b.setAttribute('aria-label',(doWalk?(overseas?'Go to ferry':'Walk there'):'Pin')+' · '+q.name+' · '+islands[q.zone].name)
+   b.title=doWalk?(overseas?'Go to the ferry for '+islands[q.zone].name:'Walk to '+q.name):'Pin '+q.name
    return b
  }
  function row(q,subtitle,title=q.name,symbol=place(q)[0]){
@@ -264,40 +331,36 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
  function quests(){
    const goal=farmGoal(farm),all=farmJournal(farm),chapters=all.filter(q=>q.category==='Story')
    const hero=el('section','am-hero')
-   const target=pointsById.get(goal.id)
-   hero.append(el('div','am-label','Story · '+chapters.filter(q=>q.done).length+' / '+chapters.length+' chapters'),
-     el('strong','',goal.title),el('p','',goal.detail))
-   const meter=el('div','am-meter')
-   for(const chapter of chapters)meter.append(el('i',chapter.done?'am-done':chapter.active?'am-now':''))
-   hero.append(meter)
+   const target=pointsById.get(goal.id),done=chapters.filter(q=>q.done).length
+   const trackLabel=goal.category==='Festival'?'Harbor festival':goal.category==='Daily'?'Daily order':'Story'
+   hero.append(el('div','am-label',trackLabel+' · '+done+' / '+chapters.length+' chapters'),
+     el('strong','',goal.title),el('p','',goal.detail),meter(done,chapters.length))
    if(target&&!goal.done)hero.append(row(target,islands[target.zone].name))
    body.append(hero)
    const reset=button('Follow story',()=>{close();track(null)},'compass','am-pin')
    const tools=el('div','am-tools')
-   tools.append(el('span','am-note','Pin a stop on your minimap or walk there now.'),reset)
+   tools.append(el('span','am-note','Pin a stop on your map or walk there now.'),reset)
    body.append(tools)
-   for(const [cat,label] of [['Daily','Daily order'],['Request','Neighbor requests']]){
-     const tasks=all.filter(q=>q.category===cat&&!q.done)
-     if(!tasks.length||tasks.some(q=>q.active))continue
+   for(const [cat,label] of [['Daily','Daily order'],['Festival','Harbor festival'],['Request','Neighbor requests']]){
+     const tasks=all.filter(q=>q.category===cat&&!q.done&&!q.active)
+     if(!tasks.length)continue
      body.append(group(label))
      for(const task of tasks){
        const q=pointsById.get(task.id)
-       if(!q)continue
-       body.append(row(q,task.detail,task.title))
+       if(q)body.append(row(q,task.detail,task.title))
      }
    }
    const finished=all.filter(q=>q.done)
    if(finished.length){
      const history=el('details','am-history')
+     history.dataset.key='history'
      history.append(el('summary','',finished.length+' completed'))
      for(const q of finished)history.append(copy(q.title,q.detail))
      body.append(history)
    }
  }
-
-
  function atlas(){
-   const tabs=el('div','am-islands')
+   const choices=el('div','am-islands')
    for(const [id,island] of Object.entries(islands)){
      const b=button(island.name,()=>{
        shownZone=id
@@ -306,44 +369,40 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
      },routes[id][0])
      b.style.setProperty('--tone',island.color)
      b.setAttribute('aria-pressed',String(id===shownZone))
-     tabs.append(b)
+     choices.append(b)
    }
    const sites=islandPoints.filter(q=>q.zone===shownZone&&q.kind!=='garden')
-   const itinerary=el('div','am-itinerary'),legend=el('div','am-legend'),coast=el('div','am-coast')
-   const here=shownZone===zone
-   coast.append(chart(shownZone,sites),el('div','am-label',here?'Current island':'Across the bay'),
-     el('div','am-note',here?'North is up. Numbers match the stops.':'Walk to the ferry and sail to '+islands[shownZone].name+'.'))
+   const coast=el('div','am-coast'),here=shownZone===zone
+   coast.append(chart(shownZone,sites,walk),copy(here?'You’re here':'Across the bay',
+     here?'Tap a number to walk there, or choose a stop below.':'Pick a stop to pin it and walk to the ferry.'))
+   body.append(choices,coast)
    sites.forEach((q,i)=>{
      const r=row(q,place(q)[1])
      r.firstChild.replaceWith(el('span','am-number',i+1))
-     legend.append(r)
+     body.append(r)
    })
-   itinerary.append(coast,legend)
-   body.append(tabs,itinerary)
    if(shownZone==='harbor')garden()
  }
  function garden(){
-   const list=el('div','am-grid')
+   const list=el('div','am-plots')
    for(const q of beds){
-     const b=button('',()=>{close();go(q.id)},'seed','am-card')
-     b.append(copy(q.name,plotNote(farm,q)+(zone==='harbor'?'':' · Via ferry')),icon('arrow'))
+     const b=button('',()=>walk(q),null,'am-card')
+     const plant=farm.plots[beds.indexOf(q)]
+     b.append(picture(plant.crop,'seed'),copy(q.name,plotNote(farm,q)))
      b.setAttribute('aria-label','Walk to '+q.name+' · '+plotNote(farm,q))
      list.append(b)
    }
-   body.append(group('Garden · Select a plot to walk there'),list)
+   body.append(group('Your garden'),list)
  }
  function bag(){
-   body.append(row(pointsById.get('basket'),'Ship produce, fish and dishes for shells.'))
+   body.append(row(pointsById.get('basket'),'Ship your goods for shells.'))
    for(const kind of Object.keys(itemIcons)){
      const items=Object.entries(farm.bag).filter(([id,count])=>count>0&&farmItems[id]?.kind===kind)
      if(!items.length)continue
      const list=el('div','am-grid')
      for(const [id,n] of items){
        const item=farmItems[id],card=el('div','am-card')
-       const medal=medallion(itemIcons[kind])
-       const crop=farmCrops[id]||Object.values(farmCrops).find(c=>c.seed===id)
-       if(crop)medal.style.color=crop.color
-       card.append(medal,copy(item.name+(id===farm.weapon?' · Equipped':''),item.detail),el('b','am-qty','×'+n))
+       card.append(picture(id,itemIcons[kind]),copy(item.name+(id===farm.weapon?' · Equipped':''),item.detail),el('b','am-qty','×'+n))
        list.append(card)
      }
      body.append(group(kind),list)
@@ -351,6 +410,76 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
    if(!Object.keys(farm.bag).length)body.append(row(pointsById.get('pipkin'),'Ask for a turnip seed to get started.'))
    if(farmBonus(farm))body.append(row(pointsById.get('flint'),'Switch weapons · Current bonus +'+farmBonus(farm)+' monster damage'))
    garden()
+ }
+ function album(){
+   choose([['lore','Relics'],['seeds','Crops'],['recipes','Recipes']],albumPage,id=>{albumPage=id})
+   if(albumPage==='seeds')return collection()
+   if(albumPage==='recipes')return recipes()
+   const relics=farmCollection(farm),n=relics.filter(r=>r.found).length
+   const hero=el('section','am-hero')
+   hero.append(el('div','am-label',n+' / '+relics.length+' relics found'),
+     el('p','',n?'Each island holds a story and a rare seed. Pipkin sells the seeds you’ve found.':'Find your first relic to unlock a rare seed and help Lark with the festival.'),
+     meter(n,relics.length))
+   body.append(hero)
+   for(const {id,title,detail,reward,found,crop} of relics){
+     const q=pointsById.get(id)
+     if(!q)continue
+     const card=el('article','am-relic'),r=el('div','am-row')
+     card.style.setProperty('--tone',islands[q.zone].color)
+     r.append(found?picture(crop,'star'):medallion(routes[q.zone][0]),copy(found?title:q.name,islands[q.zone].name),routeButton(q))
+     card.append(r)
+     card.append(el('p',found?'am-storylet':'am-clue',detail))
+     if(found)card.append(el('span','am-note',reward))
+     body.append(card)
+   }
+ }
+ function collection(){
+   const crops=farmSeeds(farm),n=crops.filter(c=>c.harvested>0).length
+   const filter=el('div','am-filter')
+   for(const [id,label] of [['all','All '+crops.length],['unpicked','Unpicked '+(crops.length-n)]]){
+     const b=button(label,()=>{seedFilter=id;render()})
+     b.setAttribute('aria-pressed',String(id===seedFilter))
+     filter.append(b)
+   }
+   const prize=el('section','am-hero')
+   prize.append(el('div','am-label',n+' / '+crops.length+' varieties picked'),
+     el('p','',n===crops.length?'Master grower · A rare seed arrives each dawn.':'Earn shells every six varieties. Pick all '+crops.length+' to get a rare seed each dawn.'),
+     meter(n,crops.length))
+   body.append(prize,filter)
+   for(const {id,harvested,source,unlocked} of crops){
+     if(seedFilter==='unpicked'&&harvested)continue
+     const q=pointsById.get(source),c=farmCrops[id],r=el('div','am-row')
+     const info=copy(c.name,farmItems[c.seed].detail)
+     info.append(el('span','am-note am-gold',unlocked?'Picked '+harvested+' · '+(q?.name||''):'Unlock at '+q?.name))
+     r.append(picture(id,'seed'),info)
+     if(q)r.append(routeButton(q))
+     body.append(r)
+   }
+ }
+ function recipes(){
+   body.append(el('p','am-note','Open a recipe to find its ingredients. Walk to Clove to cook or Flint to craft.'))
+   for(const [key,item] of Object.entries(farmItems)){
+     if(!item.cost)continue
+     const shop=pointsById.get(item.kind==='Kitchen'?'clove':'flint')
+     const recipe=el('details','am-recipe'),summary=el('summary')
+     recipe.dataset.key=key
+     const missing=Object.entries(item.cost).filter(([id,n])=>(farm.bag[id]||0)<n)
+     const info=copy(item.name,missing.length?missing.map(([id])=>farmItems[id].name).join(' · '):'Ready at '+shop.name)
+     if(!missing.length)info.classList.add('am-ready')
+     summary.append(medallion(itemIcons[item.kind]),info,icon('arrow'))
+     recipe.append(summary)
+     for(const [id,n] of Object.entries(item.cost)){
+       const have=farm.bag[id]||0,target=have<n?farmSource(farm,id):null
+       const q=pointsById.get(target?.id)
+       const r=el('div','am-row')
+       r.append(picture(id,itemIcons[farmItems[id].kind]),copy(farmItems[id].name+' · '+have+' / '+n,target?.detail))
+       if(q)r.append(routeButton(q))
+       else if(have>=n)r.append(icon('check'))
+       recipe.append(r)
+     }
+     recipe.append(row(shop,item.detail))
+     body.append(recipe)
+   }
  }
  function skills(){
    const grid=el('div','am-grid')
@@ -375,12 +504,12 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
  function help(){
    body.append(group('First morning'))
    for(const [id,title,info] of [
-     ['mira','Meet Mira','Ask for the spare key. Rest here whenever you want to start a new day.'],
-     ['bed0','Plant your first turnip','Till an empty bed, sow a pearl turnip and water it. Rest with Mira, then return to harvest.'],
-     ['well','Water all plots','Water the garden at once from the old well. Rain and snow help too.'],
-     ['pipkin','Keep a turnip for Pipkin','Neighbors trade shells for seeds. If you run out of turnip seeds, Pipkin has a spare.'],
+     ['mira','Meet Mira','Ask for the spare key. Rest here to start a new day.'],
+     ['bed0','Plant your first turnip','Tap an empty bed, pick a seed and tap Next day. Tap the ripe turnip to pick it.'],
+     ['well','Tend the garden','Water dry plots or pick ripe crops together. Rain and snow help too.'],
+     ['pipkin','Keep a turnip for Pipkin','Buy seeds with shells. If you run out of turnip seeds, Pipkin has a spare.'],
      ['basket','Ship the extras','The crate pays shells for your catch, crops and cooking. Keep ingredients for requests.'],
-     ['dock_'+zone,'Explore by boat','Use a pier to reach the other islands. The ferry runs both ways.'],
+     ['dock_'+zone,'Explore by boat','Pick a shore at the pier. Find a relic on each island and open the album to see your discoveries.'],
      ['expedition','Wilds & caves','Combat is optional. Use Home after five seconds out of combat, or take the harbor gate in Dawnwell. Leave the duel court first.']
    ]){
      const q=pointsById.get(id)
@@ -393,7 +522,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
      ['J · M','Quests and atlas. Pin a destination or walk to it.'],
      ['I · K · H','Bag, skills and guide.'],
      ['Tab · Shift + Tab','Cycle nearby enemies in combat. Press T or use the toggle to turn automatic attacks off or on.'],
-     ['Esc','Close this window.']
+     ['Esc','Close this panel.']
    ])body.append(copy(key,info))
    if(legacy||logout){
      const links=el('div','am-tools')
@@ -412,75 +541,145 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline}){
    send(id,action,item)
  }
  function voyage(){
-   if(!destination){
-     body.append(el('p','am-quote','Where shall we take you? Pick a shore to plan your crossing.'))
-     for(const [id,island] of Object.entries(islands)){
-       if(id===visit.zone)continue
-       const b=button('',()=>{destination=id;render()},null,'am-card am-ferry')
-       b.style.setProperty('--tone',island.color)
-       b.append(medallion(routes[id][0]),copy(island.name,routes[id][1]),icon('arrow'))
-       body.append(b)
-     }
-   }else{
-     body.append(el('p','am-quote','From '+islands[visit.zone].name+' to '+islands[destination].name+'. Take the ferry back at any time.'))
-     body.append(button('Set sail for '+islands[destination].name,()=>travel('sail',destination),'ship','am-go'),
-       button('Other destinations',()=>{destination='';render()},'compass','am-pin'))
+   calendar.replaceChildren(icon('ship'),'From '+islands[visit.zone].name)
+   title.textContent='Choose a shore'
+   for(const [id,island] of Object.entries(islands)){
+     if(id===visit.zone)continue
+     const b=button('',()=>travel('sail',id),null,'am-card am-ferry')
+     b.style.setProperty('--tone',island.color)
+     b.setAttribute('aria-label','Set sail for '+island.name)
+     if(id===destination)b.classList.add('am-story')
+     b.append(medallion(id===destination?'pin':routes[id][0]),copy(island.name,id===destination?'Your pinned destination':routes[id][1]),icon('arrow'))
+     if(id===destination)body.prepend(b)
+     else body.append(b)
    }
+ }
+ // Every purchase, sale or delivery sends exactly one option returned by the
+ // realm. Repeated taps never increment inventory or change prices locally.
+ function intent(q,choice,css='am-card am-choice'){
+   const {action,item,disabled}=choice
+   const b=button('',()=>{
+     const now=performance.now()
+     if(now-sentAt<(action==='rest'?400:115)||visit!==q)return
+     sentAt=now
+     send(q.id,action,item)
+   },null,css)
+   b.dataset.intent=action+'|'+item
+   b.disabled=!!disabled
+   return b
+ }
+ function seedRow(q,choice,bulk){
+   const {item}=choice,card=el('div','am-market')
+   const plant=farmItems[item]
+   card.append(picture(item,'seed'),copy(plant.name.replace(/ seed$/,''),plant.detail+' · '+(farm.bag[item]||0)+' held'))
+   for(const sale of [choice,bulk]){
+     if(!sale)continue
+     const b=intent(q,sale,'am-price')
+     const n=sale===choice?1:5
+     const amount=el('span','',sale.price||'Free')
+     if(sale.price)amount.append(icon('shell'))
+     b.append(el('span','','Buy '+n),amount)
+     b.setAttribute('aria-label','Buy '+n+' × '+plant.name+' for '+sale.price+' shells')
+     card.append(b)
+   }
+   return card
+ }
+ function marketFilter(){
+   const choices=el('div','am-filter')
+   for(const [id,label] of [['all','All seeds'],['season',farmSeason(farm)],['rare','Rare']]){
+     const b=button(label,()=>{shopFilter=id;render()})
+     b.setAttribute('aria-pressed',String(id===shopFilter))
+     choices.append(b)
+   }
+   body.append(choices)
+ }
+ function albumLink(target,label,symbol){
+   return button(label,()=>{
+     visit=null
+     page='album'
+     albumPage=target
+     seedFilter='all'
+     render()
+   },symbol,'am-pin am-more')
  }
  function renderVisit(){
    const q=visit
    if(q.kind==='ferry')return voyage()
    if(q.kind==='expedition'||q.kind==='retreat'){
      const out=q.kind==='expedition'
-     body.append(el('p','am-quote',out?'Hostile creatures patrol the old wilds and caves. You can stay in Honeybell for the entire island story. To return, use Home out of combat or follow the harbor gate in Dawnwell.':'Take the path back to your peaceful farm in Honeybell Harbor.'),
-       button(out?'Stay in Honeybell':'Stay here',close,'close','am-pin'),
+     body.append(el('p','am-storylet',out?'Hostile creatures patrol the wilds and caves. The entire island story is peaceful. To return, use Home outside combat or follow the harbor gate in Dawnwell.':'Take the path back to your farm in Honeybell Harbor.'),
        button(out?'Enter the wilds':'Return to Honeybell',()=>travel(q.kind),out?'sig-edge':'home','am-go'))
      return
    }
-   const intro=el('div','am-intro'),speech=farmTalk(farm,q.id)
-   const tag=el('div','am-label',q.kind==='garden'?plotNote(farm,q):place(q)[1])
-   if(q.kind==='friend')tag.append(hearts(farm.bonds[q.id]))
-   const label=el('div')
-   label.append(tag)
-   if(speech)label.append(el('p','am-quote',speech))
-   intro.append(medallion(place(q)[0]),label)
-   body.append(intro)
-   const actions=farmActions(farm,q.id)
-   const sets=[
-     ['Conversation',new Set(['story','request','order','talk','gift','rest'])],
-     ['Shop',new Set(['buy','equip'])],
-     ['Recipes',new Set(['craft'])]
-   ]
-   const draw=(options,heading)=>{
-     if(!options.length)return
-     if(heading&&options.length!==actions.length)body.append(group(heading))
-     const list=el('div',options.length>1?'am-grid':'am-stack')
-     for(const {action,item,label,detail,disabled} of options){
-       const b=button('',()=>{
-         // The simulator may acknowledge synchronously. Send a single intent
-         // per tap and leave inventory changes to its authoritative reply.
-         if(performance.now()-sentAt<115)return
-         sentAt=performance.now()
-         send(q.id,action,item)
-       },null,'am-card am-choice')
-       b.dataset.intent=action+'|'+item
-       b.disabled=!!disabled
-       const medal=medallion(itemIcons[farmItems[item]?.kind]||actionIcons[action]||'star')
-       const crop=farmCrops[item]||Object.values(farmCrops).find(c=>c.seed===item)
-       if(crop)medal.style.color=crop.color
-       if(action==='story'&&!disabled)b.classList.add('am-story')
-       b.append(medal,copy(label,detail))
-       if(action==='buy'&&farm.bag[item])b.append(el('span','am-qty','×'+farm.bag[item]))
-       list.append(b)
+   const relic=q.id.startsWith('relic_')&&farmCollection(farm).find(r=>r.id===q.id)
+   if(relic){
+     calendar.replaceChildren(icon('star'),islands[q.zone].name)
+     const note=el('article','am-letter')
+     note.append(el('span','am-label','Nell’s notes'),el('p','am-storylet',relic.detail))
+     if(relic.found){
+       const prize=el('div','am-row')
+       prize.append(picture(relic.crop,'seed'),copy(farmCrops[relic.crop].name,'Seeds unlocked · Restock at Pipkin’s'))
+       note.append(prize)
      }
-     body.append(list)
+     body.append(note)
+   }else quote.textContent=farmTalk(farm,q.id)||''
+   const actions=farmActions(farm,q.id)
+   let shown=actions
+   if(q.kind==='friend'){
+     calendar.replaceChildren(place(q)[1])
+     title.append(hearts(farm.bonds[q.id]))
+     const shops=['buy','bundle','equip'],requests=['request','order','festival']
+     const lists={chat:[],shop:[],recipes:[],orders:[]}
+     for(const option of actions){
+       const a=option.action
+       lists[shops.includes(a)?'shop':a==='craft'?'recipes':requests.includes(a)?'orders':'chat'].push(option)
+     }
+     const sets=[['chat','Chat'],['shop','Shop'],['recipes',q.id==='flint'?'Forge':'Cook'],['orders','Requests']].filter(([id])=>lists[id].length)
+     if(!lists[section]?.length){
+       const story=lists.chat.some(a=>a.action==='story'&&!a.disabled)
+       section=story||q.id==='mira'?'chat':q.id==='lark'&&lists.orders.length?'orders':lists.shop.length?'shop':lists.recipes.length?'recipes':'chat'
+     }
+     choose(sets,section,id=>{section=id})
+     shown=lists[section]
    }
-   for(const [name,ids] of sets)draw(actions.filter(a=>ids.has(a.action)),name)
-   draw(actions.filter(a=>!sets.some(([,ids])=>ids.has(a.action))))
-   const goal=farmGoal(farm),next=pointsById.get(goal.id)
-   if(!goal.done&&next&&goal.id!==q.id){
-     body.append(group('Next in your story'),row(next,goal.detail,next.name))
+   const market=q.id==='pipkin'&&section==='shop'
+   if(market){
+     const field=beds.find((_,i)=>!farm.plots[i].crop)||beds[0]
+     const plant=button('Plant',()=>walk(field),'seed','am-go am-plant')
+     quote.textContent='Buy five for four. Pick six varieties to earn shells.'
+     shortcut.append(plant)
+     marketFilter()
+     if(shopFilter!=='all'){
+       const rare=new Set(farmCollection(farm).map(r=>r.crop))
+       shown=shown.filter(a=>{
+         const key=a.item.replace(/Seed$/,'')
+         if(shopFilter==='rare')return rare.has(key)
+         return farmCrops[key]?.season===Math.floor((farm.day-1)/7)%4
+       })
+       if(!shown.length)body.append(copy('No rare seeds yet','Find an island relic to unlock a new variety.'))
+     }
    }
+   const list=el('div','am-grid')
+   for(const choice of shown){
+     const {action,item,label,detail,disabled}=choice
+     if(action==='bundle')continue
+     if(action==='buy'&&farmItems[item]?.kind==='Seed'){
+       list.append(seedRow(q,choice,shown.find(a=>a.action==='bundle'&&a.item===item)))
+       continue
+     }
+     const b=intent(q,choice)
+     const key=action==='sell'?item.split('_')[0]:item
+     const medal=picture(key,itemIcons[farmItems[key]?.kind]||actionIcons[action]||'star')
+     if(['story','discover','festival'].includes(action)&&!disabled)b.classList.add('am-story')
+     b.append(medal,copy(label,detail))
+     if(action==='buy'&&farm.bag[item])b.append(el('span','am-qty','×'+farm.bag[item]))
+     if(!disabled)b.append(icon('arrow'))
+     list.append(b)
+   }
+   body.append(list)
+   if(relic||market&&shopFilter==='rare')body.append(albumLink('lore','See all relics','star'))
+   if(q.id==='clove'||q.id==='flint')body.append(albumLink('recipes','Find ingredients','chef'))
+   if(market)body.append(albumLink('seeds','See crop collection','sig-sprout'))
  }
- return {open,journal,close,active:()=>dialog.open,refresh,inform}
+ return {open,journal,close,active:()=>!dock.hidden,refresh,inform}
 }

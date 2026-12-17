@@ -78,7 +78,7 @@ test('only a valid dock and destination can move a farm between islands',t=>{
    act('sail','dock_harbor',bad)
    assert.equal(p.data().zone,'harbor')
  }
- for(const zone of ['bloom','shoal','mist','harbor']){
+ for(const zone of ['bloom','shoal','mist','sun','frost','harbor']){
    const source=p.data().zone
    act('sail','dock_'+source,zone)
    assert.equal(p.data().zone,zone)
@@ -99,6 +99,47 @@ test('only a valid dock and destination can move a farm between islands',t=>{
  act('home')
  assert.equal(p.data().zone,'harbor')
  assert.deepEqual(p.data().farm,createFarm())
+})
+
+test('all six shores can be explored on foot and their discoveries survive a restart',t=>{
+ const {p,tick,walk,act,restart}=explore(t)
+ const seeds=[]
+ for(const zone of Object.keys(islands)){
+   if(zone!==p.data().zone){
+     const dock='dock_'+p.data().zone
+     walk(dock)
+     act('sail',dock,zone)
+     tick(20)
+   }
+   assert.equal(p.data().zone,zone)
+   assert.equal(p.data().safe,true)
+   const id='relic_'+zone
+   const choice=farmActions(p.data().farm,id).find(a=>a.action==='discover')
+   assert.ok(choice,id)
+   const seed=farmCrops[choice.item].seed
+   act('discover',id,choice.item)
+   assert.ok(!p.data().farm.relics[id],'Distant discovery denied')
+   walk(id)
+   act('discover',id,choice.item)
+   assert.ok(p.data().farm.relics[id])
+   const before=p.data().farm.bag[seed]
+   assert.ok(before>0)
+   act('discover',id,choice.item)
+   assert.equal(p.data().farm.bag[seed],before,'No replay rewards')
+   seeds.push(seed)
+   const stops={sun:['cacao','citrus'],frost:['ice','fir']}[zone]||[]
+   for(const stop of stops){
+     walk(stop)
+     act('gather',stop,stop)
+     assert.ok(p.data().farm.bag[stop]>0,stop)
+   }
+ }
+ const last=p.data()
+ restart([p])
+ assert.deepEqual(p.data().farm,last.farm)
+ assert.deepEqual([p.data().zone,p.data().x,p.data().y],[last.zone,last.x,last.y])
+ assert.equal(new Set(seeds).size,6)
+ assert.equal(p.data().kills,0)
 })
 
 test('walk-to markers, ferries and menu options lead a new traveler through all ten chapters',t=>{
@@ -211,6 +252,8 @@ test('farms, villagers, landmarks, ferries and sailing animation produce finite 
      check(b=>islandDetails(b,zone,3,progress))
      assert.ok(Object.values(voyage(zone,3,progress)).every(Number.isFinite))
    }
+   const site=islandPoints.find(p=>p.id==='relic_'+zone)
+   check(b=>islandDetails(b,zone,4,0,{...site,farm:{relics:{[site.id]:1}}}))
  }
  for(const v of villagers)check(b=>islandResident(b,v.id,2))
  check(b=>nestHen(b))
