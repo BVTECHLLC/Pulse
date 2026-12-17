@@ -2539,6 +2539,7 @@ def render_certificate_html(cert: dict) -> str:
 <title>{short} — BVTech Cyber Academy Certificate</title>
 <meta name=robots content="noindex">
 <meta name=description content="Verified BVTech Cyber Academy certificate awarded to {name}.">
+<link rel="stylesheet" href="/static/css/workspaces.css" referrerpolicy="no-referrer">
 <style>
 :root{{--ink:#0e1b2e;--gold:#c8912a;--gold2:#f2c766;--paper:#fbf7ee}}
 *{{box-sizing:border-box}}
@@ -2573,7 +2574,10 @@ background:#fff;border:1px solid #cfe9d8;border-radius:999px;padding:7px 15px}}
 border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#eaf1ff;padding:10px 18px;text-decoration:none}}
 .actions .p{{background:linear-gradient(135deg,var(--gold2),var(--gold));border:0;color:#2a1c00}}
 @media print{{body{{background:#fff;padding:0}}.actions,.verify,.code{{display:none}}.cert{{box-shadow:none}}}}
+@media screen{{body{{padding-top:68px}}#bv-sections{{position:fixed}}}}
+@media print{{#bv-sections{{display:none}}}}
 </style></head><body>
+<nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
 <div class=cert role=img aria-label="Certificate for {name}">
   <div class=seal>{seal}</div>
   <div class=brand>BVTech Cyber Academy</div>

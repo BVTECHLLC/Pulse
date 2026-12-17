@@ -23,6 +23,7 @@ def page(initial_qid: int | None = None) -> str:
 <meta name="description" content="A friendly, moderated tech Q&A community by BVTech: ask about IT, Microsoft 365, cybersecurity, networking, small-business tech and more. Earn reputation and ranks. Free.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://portal.bvtech.org/answers">
+<link rel="stylesheet" href="/static/css/workspaces.css" referrerpolicy="no-referrer">
 <style>
 :root{--bg:#0E0D2C;--bg2:#13123A;--bg3:#1A1950;--o:#EB6F24;--o2:#F5BE58;--ac:#4440DB;--green:#26C485;
  --white:#fff;--text:rgba(255,255,255,.88);--muted:rgba(255,255,255,.52);--border:rgba(255,255,255,.1);
@@ -87,10 +88,36 @@ label{display:block;color:var(--text);font-weight:700;font-size:.88rem;margin:12
 .back{color:var(--muted);cursor:pointer;font-size:.9rem;display:inline-block;margin-bottom:14px}
 .foot{max-width:1100px;margin:0 auto;padding:0 18px 50px;color:var(--muted);font-size:.8rem;text-align:center}
 .prose{white-space:pre-wrap;word-wrap:break-word}
+.top{top:44px;z-index:18}
+.top .in{flex-wrap:wrap;gap:10px 16px}
+.top h1{margin:0;font:inherit}
+.top .lnk,.muted,.q-main .meta,.q-stats,.side h4,.ans .who,.back,.foot{color:#bbc1e0}
+.wrap>*,.q-main,#whoami{min-width:0;overflow-wrap:anywhere}
+#whoami .chip{flex-wrap:wrap;max-width:100%;white-space:normal}
+.q-main h3 a{color:inherit}
+.back{background:none;padding:6px 0;border:0;font-family:inherit}
+:focus-visible{outline:3px solid #9be8ff;outline-offset:3px}
+@media(max-width:820px){
+  .top{position:relative;top:auto}
+  .top .in{padding:12px;gap:8px}
+  .top .in>.lnk{display:none}
+  #whoami .chip{font-size:13px}
+  .top .brand{font-size:1rem}
+  .top .btn{padding:10px 13px}
+  .wrap{padding:14px 12px 40px;gap:12px}
+  .panel,.q-card,.ans.best{padding:14px}
+  .q-card,.ans{gap:10px}
+  .q-stats{flex-basis:52px}
+  .panel h2{font-size:1.18rem}
+  .tab,.btn{min-height:44px}
+  .modal .box{padding:18px}
+  input,textarea,select{font-size:16px}
+}
 </style></head>
 <body>
+<nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
 <div class="top"><div class="in">
-  <a class="brand" href="/answers"><span>BVTech</span> Answers</a>
+  <h1><a class="brand" href="/answers"><span>BVTech</span> Answers</a></h1>
   <span class="lnk" style="margin-left:6px">by <a href="https://bvtech.org" target="_blank">BVTech</a></span>
   <div class="sp"></div>
   <div id="whoami"></div>
@@ -203,9 +230,15 @@ async function loadList(){
   main.innerHTML='<div class="tabs" style="margin-bottom:6px"><div class="muted">'+d.total+' question'+(d.total===1?"":"s")+'</div></div>'+
     d.questions.map(q=>'<div class="q-card" data-id="'+q.id+'">'+
       '<div class="q-stats"><b>'+q.score+'</b>votes<div style="margin-top:8px"><b class="'+(q.solved?"solved":"")+'">'+q.answers+'</b>'+(q.solved?"✓ answers":"answers")+'</div></div>'+
-      '<div class="q-main"><h3>'+esc(q.title)+(q.solved?'<span class="pill">SOLVED</span>':"")+'</h3>'+
+      '<div class="q-main"><h3><a href="/answers/'+q.id+'">'+esc(q.title)+'</a>'+(q.solved?'<span class="pill">SOLVED</span>':"")+'</h3>'+
       '<div class="meta"><span class="cat">'+esc(q.cat_label)+'</span> · asked by '+esc(q.by)+' · '+ago(q.at)+'</div></div></div>').join("");
-  main.querySelectorAll(".q-card").forEach(c=>c.onclick=()=>openQ(c.dataset.id));
+  main.querySelectorAll(".q-card").forEach(c=>c.onclick=e=>{
+    if(e.target.closest('a')){
+      if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+      e.preventDefault();
+    }
+    openQ(c.dataset.id);
+  });
 }
 
 // ---------- detail ----------
@@ -214,7 +247,7 @@ async function openQ(id){
   main.innerHTML='<div class="sk">Loading…</div>';
   let q;try{q=await api("/questions/"+id);}catch(e){main.innerHTML='<div class="err">Question not found.</div>';return;}
   const voteBox=(kind,tid,score,yv)=>'<div class="vote"><button class="up '+(yv===1?"on":"")+'" data-k="'+kind+'" data-t="'+tid+'" data-v="1">▲</button><span class="n">'+score+'</span><button class="down '+(yv===-1?"on":"")+'" data-k="'+kind+'" data-t="'+tid+'" data-v="-1">▼</button></div>';
-  let html='<span class="back" id="back">← All questions</span>'+
+  let html='<button class="back" id="back" type="button">← All questions</button>'+
     '<div class="panel"><div style="display:flex;gap:16px">'+voteBox("q",q.id,q.score,q.your_vote)+
     '<div style="flex:1;min-width:0"><div class="meta muted" style="margin-bottom:6px"><span style="color:var(--o2)">'+esc(q.cat_label)+'</span> · '+ago(q.at)+' · '+q.views+' views</div>'+
     '<h2>'+esc(q.title)+'</h2>'+(q.body?'<div class="prose">'+esc(q.body)+'</div>':"")+
