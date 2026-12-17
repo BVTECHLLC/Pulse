@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ app_name }} — Welcome</title>
-<meta name="description" content="Choose the BVTech client portal, free Cyber Academy, team workspace or partner portal.">
+<title>{{ app_name }} — Client support, training and workspaces</title>
+<meta name="description" content="Sign in for IT support, check a request or invoice, join Cyber Academy, or book a first call with BVTech.">
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/pulse.css?v={{ version }}">
 <style>
@@ -131,6 +131,18 @@
     .door,.door .ic{border:1px solid LinkText}
     .door .go{text-decoration:underline}
   }
+  .path-strip{width:100%;max-width:1200px;display:flex;align-items:start;gap:8px 20px;justify-content:space-between;flex-wrap:wrap;margin-block:-6px -9px}
+  .path-strip details{flex:1 1 285px;min-width:0}
+  .path-strip summary,.path-strip a{cursor:pointer;color:#a8e9ff;font-size:14px;line-height:1.45;font-weight:650;padding:11px 0;min-height:44px}
+  .path-strip a:hover,.path-strip summary:hover{text-decoration:underline;text-underline-offset:4px}
+  .path-strip .intro-call{color:#a8e9ff}
+  .path-strip .intro-call span{font-weight:400;color:var(--muted);margin-right:6px}
+  .path-strip nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr));gap:8px;padding-top:5px}
+  .path-strip nav a{display:block;padding:12px 14px;background:#161837;border:1px solid #969bff45;border-radius:11px}
+  .path-strip nav a:hover{border-color:currentColor}
+  .path-strip small{display:block;color:var(--muted);font-size:13px;font-weight:400;margin-top:3px}
+  @media(max-width:1119px){.path-strip{max-width:780px}}
+  @media(max-width:660px){.path-strip{max-width:480px;gap:0;margin-block:-10px -13px}.path-strip details{flex-basis:100%}.path-strip nav{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
@@ -147,6 +159,21 @@
     <h1>Choose your <span>workspace.</span></h1>
     <p>Sign in for support, training or your team’s daily work.</p>
     
+  </div>
+
+  <div class="path-strip">
+    <details>
+      <summary>Which workspace do I need?</summary>
+      <nav aria-label="Find a workspace by task">
+        <a href="/login?as=client">Report a problem or check a ticket <small>Client Portal → Requests</small></a>
+        <a href="/login?as=client">Review a bill or payment <small>Client Portal → Invoices</small></a>
+        <a href="/login?as=academy">Resume training or labs <small>Cyber Academy → Sign in</small></a>
+        <a href="/login?as=helper">See my assigned contacts <small>Partner / Helper → Sign in</small></a>
+        <a href="/status">Check service status <small>See current availability</small></a>
+        <a href="https://bvtech.org/tools/" referrerpolicy="no-referrer">Find a free tool <small>Browse calculators and utilities</small></a>
+      </nav>
+    </details>
+    <a class="intro-call" href="https://bvtech.org/book/" referrerpolicy="no-referrer" data-brand-flourish><span>New to BVTech?</span> Book a 15-minute call →</a>
   </div>
 
   <nav class="workspace-picker" aria-label="Choose a workspace">

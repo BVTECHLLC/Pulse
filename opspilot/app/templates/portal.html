@@ -56,6 +56,21 @@
     .wrap td,.wrap th{padding:8px 6px}
     .wrap .domain-grid{grid-template-columns:1fr}
   }
+  #ticket-guide{background:#0f1531;border:1px solid #98a8f545;border-radius:13px;margin:12px 0}
+  #ticket-guide summary{min-height:46px;padding:13px 14px;cursor:pointer;color:#9be7ff;font:600 14px/1.45 system-ui,sans-serif}
+  #ticket-guide fieldset{border:0;margin:0;padding:0 14px 8px;min-width:0}
+  #ticket-guide label{margin-top:0}
+  #ticket-guide select{display:block;margin-top:5px;text-overflow:ellipsis}
+  #ticket-guide .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr));gap:6px 12px}
+  #ticket-guide .hint,#ticket-context,#t-help,#ticket-match{line-height:1.55;font-size:14px;margin:6px 0 0;color:#cbd2f2}
+  #ticket-guide .hint{margin:6px 0}
+  #ticket-context{white-space:pre-line;background:#71eac70a;border-left:3px solid #71eac7;padding:9px 13px;margin-bottom:14px}
+  #ticket-context b{color:#8ff7dc;font-size:13px}
+  #ticket-match button,#t-devices button,#ticket-guide button{min-height:44px;font-size:14px}
+  #t-devices button{display:block;max-width:100%;overflow-wrap:anywhere}
+  #ticket-match button{margin-left:6px}
+  #ticket-guide button:disabled{cursor:wait;opacity:.6}
+  .bv-ui.bv-portal #sec-requests .success{color:#7de7c4}
 </style>
 <link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
@@ -140,6 +155,50 @@
 
   <div class="card" style="margin-top:16px" id="sec-requests"><h3>Request Support</h3>
     <label for="t-subject">Subject</label><input id="t-subject" placeholder="Brief summary">
+    <div id="ticket-match" role="status"></div>
+    <details id="ticket-guide">
+      <summary>Add impact and device details (optional)</summary>
+      <fieldset id="ticket-fields" aria-label="Request context">
+        <div class="fields">
+          <label>Issue
+            <select id="issue-kind" aria-describedby="issue-hint">
+              <option value="">Choose an issue</option>
+              <option>Sign-in trouble</option>
+              <option>Network or internet</option>
+              <option>Device or printer</option>
+              <option>Email or calendar</option>
+              <option>Application error</option>
+              <option>Suspicious activity</option>
+            </select>
+          </label>
+          <label>Who is affected?
+            <select id="issue-scope">
+              <option value="">Unknown</option>
+              <option>Just me</option>
+              <option>Several people</option>
+              <option>Whole location</option>
+              <option>Entire company</option>
+            </select>
+          </label>
+          <label>Impact on work
+            <select id="issue-impact">
+              <option value="">Unknown</option>
+              <option>Can still work</option>
+              <option>Using a workaround</option>
+              <option>Work has stopped</option>
+            </select>
+          </label>
+          <label>Device
+            <select id="issue-device">
+              <option value="">No device selected</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" id="issue-hint" role="status"></p>
+        <button class="clickable" type="button" id="clear-context">Clear selections</button>
+      </fieldset>
+    </details>
+    <div id="ticket-context" hidden><b>Included with your request</b><div id="context-preview" aria-live="polite"></div></div>
     <label for="t-body">Details</label><textarea id="t-body" aria-describedby="t-help" placeholder="What happened? When did it start? Which device is affected?"></textarea>
     <div class="status-note" id="t-help">Include any error message, but leave out passwords and verification codes.</div>
     <label for="t-prio">Priority</label>
@@ -199,19 +258,69 @@ function money(v){return '$'+(v||0).toLocaleString(undefined,{minimumFractionDig
 const GRADE_COLOR={A:'#22c55e',B:'#84cc16',C:'#eab308',D:'#e798cf',F:'#ef4444','N/A':'#64748b'};
 let ME=null;
 
+// The draft stays on this page. Only the visible summary is appended at submission.
+const contextFields = [
+  ['Issue','issue-kind'], ['Affected','issue-scope'], ['Impact','issue-impact'], ['Device','issue-device']
+];
+const issueHints = {
+  'Sign-in trouble':'Which app did you try? Describe the last screen you reached. Leave out codes and passwords.',
+  'Network or internet':'Which location is affected? Mention Wi-Fi or wired connections and when it last worked.',
+  'Device or printer':'What did you try to do? Mention any unusual lights, noises or error message.',
+  'Email or calendar':'Is sending, receiving or scheduling affected? Include the time of an example without message contents.',
+  'Application error':'Which app and action triggered the error? Include the error number if available.',
+  'Suspicious activity':'Describe what you noticed, when, and whether you interacted with it. Leave out links, codes and sensitive data.'
+};
+function updateContext(){
+  const lines=[];
+  for(const [label,id] of contextFields){
+    const field=el(id);
+    if(field.value) lines.push(label+': '+field.selectedOptions[0].textContent);
+  }
+  el('context-preview').textContent=lines.join('\n');
+  el('ticket-context').hidden=!lines.length;
+  el('issue-hint').textContent=issueHints[el('issue-kind').value]||'Choose what you know. Selections appear below for review before sending.';
+}
+function clearContext(){
+  for(const [,id] of contextFields) el(id).value='';
+  updateContext();
+}
+el('ticket-fields').addEventListener('change',updateContext);
+el('clear-context').addEventListener('click',clearContext);
+updateContext();
+
+// Reuse already authorized, loaded ticket titles. Matching never sends the draft anywhere.
+function checkExistingRequest(){
+  const match=el('ticket-match');
+  match.replaceChildren();
+  const normalize=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
+  const query=normalize(el('t-subject').value);
+  if(query.length<5 || !TICKETS)return;
+  const existing=TICKETS.find(t=>!finished(t)&&normalize(t.subject)===query);
+  if(!existing)return;
+  const view=document.createElement('button');
+  view.type='button';
+  view.className='clickable';
+  view.textContent='Review #'+existing.id;
+  view.addEventListener('click',()=>openTicket(existing.id));
+  match.append('An open request has this subject.',view);
+}
+el('t-subject').addEventListener('input',checkExistingRequest);
+
 async function submitTicket(){
   const msg=el('t-msg'),send=el('ticket-submit');
   if(send.disabled)return;
   msg.classList.remove('success');
   const subject=el('t-subject').value.trim();
   if(!subject){msg.textContent='Add a subject first.';el('t-subject').focus();return}
-  const fields=[send,el('t-subject'),el('t-body'),el('t-prio')];
+  const body=[el('t-body').value,el('context-preview').textContent].filter(Boolean).join('\n\n');
+  const fields=[send,el('t-subject'),el('t-body'),el('t-prio'),el('ticket-fields')];
   fields.forEach(f=>f.disabled=true);msg.textContent='Sending…';
   try{
-    const r=await post('/api/tickets',{subject,body:el('t-body').value,priority:el('t-prio').value});
+    const r=await post('/api/tickets',{subject,body,priority:el('t-prio').value});
     const d=await r.json().catch(()=>({}));
     if(!r.ok){msg.textContent=typeof d.detail==='string'?d.detail:'Unable to send. Your draft is still here.';return}
     el('t-subject').value='';el('t-body').value='';el('t-prio').value='normal';
+    clearContext(); el('ticket-guide').open=false; el('ticket-match').replaceChildren();
     el('ticket-filter').value='';el('ticket-kind').value='';
     msg.classList.add('success');msg.textContent='Request '+(d.id?'#'+d.id+' ':'')+'submitted.';
     loadTickets();
@@ -226,12 +335,12 @@ async function loadTickets(){
   const rows=await api('/api/tickets');
   if(version!==listVersion)return;
   if(!Array.isArray(rows)){
-    TICKETS=null;
+    TICKETS=null;checkExistingRequest();
     el('s-tickets').textContent='—';
     el('ticket-count').textContent='Requests unavailable. Choose Refresh to try again.';
     el('t-tickets').replaceChildren();return;
   }
-  TICKETS=rows;
+  TICKETS=rows;checkExistingRequest();
   el('s-tickets').textContent=rows.filter(t=>!finished(t)).length+' open'+(rows.length===200?' in latest 200':'');
   renderTickets();
 }
@@ -413,6 +522,13 @@ async function loadDevices(){
     return;
   }
   DEVICES=devices;
+  const device=el('issue-device');
+  device.options.length=1;
+  for(const [index,d] of devices.entries()){
+    if(d.hostname)device.add(new Option(d.hostname,String(index)));
+  }
+  if(device.options.length===1)device.options[0].textContent='No named devices available';
+  updateContext();
   el('s-devices').textContent=devices.length+' total';
   el('s-attn').textContent=devices.filter(d=>d.health_score!=null&&d.health_score<70).length+' need attention';
   renderDevices();
@@ -424,9 +540,23 @@ function renderDevices(){
     (!kind||(kind==='unknown'?d.health_score==null:d.health_score!=null&&d.health_score<70)));
   el('device-count').textContent=devices.length+' of '+DEVICES.length+' devices';
   document.getElementById('t-devices').innerHTML=(devices||[]).map(d=>
-    `<tr><td>${esc(d.hostname)}</td><td>${esc(d.os||'—')}</td><td>${badge(d.health_score)}</td>
+    `<tr><td>${esc(d.hostname)}${d.hostname?'<button class="clickable" type="button">Get help</button>':''}</td><td>${esc(d.os||'—')}</td><td>${badge(d.health_score)}</td>
      <td>${d.last_checkin?new Date(d.last_checkin).toLocaleString():'never'}</td></tr>`).join('')
     ||'<tr><td colspan=4 class="muted">'+(DEVICES.length?'No matching devices.':'No devices yet.')+'</td></tr>';
+  Array.from(el('t-devices').rows).forEach((row,i)=>{
+    const help=row.querySelector('button');
+    if(!help)return;
+    const item=devices[i];
+    help.setAttribute('aria-label','Get help with '+item.hostname);
+    help.addEventListener('click',()=>{
+      if(el('ticket-submit').disabled)return;
+      el('issue-device').value=String(DEVICES.indexOf(item));
+      el('ticket-guide').open=true;
+      updateContext();
+      el('sec-requests').scrollIntoView({block:'start'});
+      el('t-subject').focus({preventScroll:true});
+    });
+  });
 }
 async function loadTraining(){
   const t=await api('/api/academy/team'); if(!t)return;
