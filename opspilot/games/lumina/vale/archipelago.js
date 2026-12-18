@@ -7,6 +7,10 @@ export const islands={
  sun:{name:'Sunspoke Cay',color:'#ffc564',bounds:[-32,-32,32,29],required:0},
  frost:{name:'Snowbell Reach',color:'#a5e5ff',bounds:[-30,-36,30,29],required:0}
 }
+for(const map of Object.values(islands)){
+ const [l,t,r]=map.bounds
+ map.bounds=[l-10,t-12,r+10,48]
+}
 export const buildings={
  harbor:[[-12,-12,3,'home'],[0,-15,3.5,'hall'],[12,-10,3,'cafe'],[23,-10,3,'smith'],[-24,2,3,'mill'],[-27,-17,2.8,'villa'],[-32,-8,3,'barn'],[25,5,3,'villa'],[15,10,2.8,'stall'],[-17,13,3,'villa'],[-27,15,2.6,'tower'],[24,17,3,'lighthouse'],[3,-28,3,'villa'],[18,-25,3,'villa'],[31,-20,3,'villa'],[0,1,1.7,'fountain']],
  bloom:[[-8,-8,3,'mill'],[9,-11,3,'villa']],shoal:[[9,-8,3,'lighthouse'],[-11,0,3,'stall']],mist:[[-8,-9,3,'tower'],[9,0,3,'villa']],
@@ -34,6 +38,6 @@ export const trailheads=[
 export const islandPoints=[...villagers,...beds,...ports,...harvestSites,...trailheads]
 export function islandWalk(x,y,zone,margin=0){
  const [l,t,r,b]=islands[zone].bounds
- return x>=l&&x<=r&&y>=t&&y<=b&&(y<=21-margin||Math.abs(x)<=1.65-margin)&&
+ return x>=l&&x<=r&&y>=t&&y<=Math.min(b,29)&&(y<=21-margin||Math.abs(x)<=1.65-margin)&&
    !buildings[zone].some(([a,c,r])=>(x-a)**2+(y-c)**2<(r+margin)**2)
 }

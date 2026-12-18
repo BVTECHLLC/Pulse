@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {islands} from '../vale/archipelago.js';
+import {ZONES} from '../vale/luminaConfig.js';
 import {CLASSES} from '../vale/classes.js';
 
 const identityPart = s => typeof s==='string' && /^[\x20-\x7e]{1,255}$/.test(s);
@@ -198,7 +199,7 @@ function initializeStore(db,lock) {
         p.farm=homestead.farm;
         p.trail=homestead.trail;
         const loc=homestead.at;
-        if (loc && Object.hasOwn(islands,loc.zone) && Number.isFinite(loc.x) && Number.isFinite(loc.y)) {
+        if (loc && Object.hasOwn(ZONES,loc.zone) && Number.isFinite(loc.x) && Number.isFinite(loc.y)) {
           p.zone=loc.zone; p.x=loc.x; p.y=loc.y;
         }
       }
@@ -207,9 +208,12 @@ function initializeStore(db,lock) {
     save(p) {
       // Keep v5 SQL coordinates readable by the previous release and its backup tool.
       // The new position, farm and prior quest progress commit in this same row.
-      const island=Object.hasOwn(islands,p.zone);
+      // Use the versioned position envelope outside migration 004's fixed rectangles.
+      const legacy=['field','coast'].includes(p.zone)?[-11,-78,67,52]:
+        p.zone==='arena'?[-13,-13,13,13]:[-12,-42,12,12];
+      const island=Object.hasOwn(islands,p.zone)||p.x<legacy[0]||p.y<legacy[1]||p.x>legacy[2]||p.y>legacy[3];
       if (island) {
-        const [l,t,r,b]=islands[p.zone].bounds;
+        const [l,t,r,b]=ZONES[p.zone].bounds;
         if (!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<l||p.x>r||p.y<t||p.y>b)
           throw Error('Invalid island position');
       }

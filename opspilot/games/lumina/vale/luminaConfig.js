@@ -10,13 +10,13 @@ export const HEROES=[
 ]
 export const ZONES={
  ...islands,
- field:{name:'Dawnwell Vale',required:0,bounds:[-11,-78,67,52],color:'#5ee6ff'},
- mine:{name:'Gilded Deep',required:1,bounds:[-12,-42,12,12],color:'#62ffbd'},
- caldera:{name:'Ember Crucible',required:2,bounds:[-12,-42,12,12],color:'#ff6744'},
- astral:{name:'Skyglass Vault',required:3,bounds:[-12,-42,12,12],color:'#b785ff'},
- heart:{name:'Prime Cavern',required:4,bounds:[-12,-42,12,12],color:'#70fff5'},
- arena:{name:'Halo Court',required:0,bounds:[-13,-13,13,13],color:'#ffd880'},
- coast:{name:'Tideglass Reach',required:0,bounds:[-11,-78,67,52],color:'#62dbf7'}
+ field:{name:'Dawnwell Vale',required:0,bounds:[-12,-83,71,58],color:'#5ee6ff'},
+ mine:{name:'Gilded Deep',required:1,bounds:[-13,-52,15,16],color:'#62ffbd'},
+ caldera:{name:'Ember Crucible',required:2,bounds:[-13,-52,15,16],color:'#ff6744'},
+ astral:{name:'Skyglass Vault',required:3,bounds:[-13,-52,15,16],color:'#b785ff'},
+ heart:{name:'Prime Cavern',required:4,bounds:[-13,-52,15,16],color:'#70fff5'},
+ arena:{name:'Halo Court',required:0,bounds:[-16,-16,16,16],color:'#ffd880'},
+ coast:{name:'Tideglass Reach',required:0,bounds:[-12,-83,71,58],color:'#62dbf7'}
 }
 export const types={
  stag:{name:'Briarhart',hp:105,range:4.5,power:30,xp:45,gold:15,boss:true,lumen:8},
@@ -41,6 +41,8 @@ export const CAMPS=[
 ]
 export const spawns=[
  ...GUARDIANS.map(({id,x,y,zone})=>[id,x,y,zone]),
+ ['bat12',7,-47,'mine'],['imp12',7,-47,'caldera'],['ray12',7,-47,'astral'],
+ ['bud12',52,43],['wisp13',57,39],['ray14',55,40,'coast'],['imp14',52,44,'coast'],
  ['bud1',0,31],['bud2',12,38],['bud3',28,27],['bud4',7,-20],
  ['wisp1',30,2],['wisp2',48,-15],['wisp3',4,-40],['wisp4',51,23],
  // Small packs within one Starfall radius. Stable IDs keep old kill receipts intact.
