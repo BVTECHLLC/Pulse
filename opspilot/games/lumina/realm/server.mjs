@@ -1,3 +1,4 @@
+import {recipient} from './enroll.mjs'
 // Realm of Lumina sidecar. Direct adaptation of Signal 199X's Node HTTP, scrypt,
 // cookie-session and WebSocket flow. Never opens the original Signal database.
 import http from 'node:http';
@@ -59,6 +60,7 @@ const lifetime = portal ? 8*3600 : 7*86400;
 const store = openStore(dataPath);
 if(portal?.issuer===privateIssuer)throw Error('Reserved issuer');
 const privateId=portal&&secure&&store.portalId(privateIssuer,privateName);
+let enrollment;try{if(portal&&secure&&!privateId&&origin==='https://portal.bvtech.org')enrollment=recipient(dataPath)}catch{log('enrollment_unavailable')}
 const credential=privateId&&store.privateCredential(privateId);
 const enabled=credential&&credential.password_hash.some(byte=>byte!==0);
 const privateSession=token=>{
@@ -325,6 +327,7 @@ async function handler(req,res) {
   const route = url.slice(base.length);
   if (req.method === 'POST' && route.startsWith('api/')) return authorize(req,res,route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res,405,'Method not allowed.');
+  if (enrollment && route==='api/recipient')return json(res,200,{recipient:enrollment});
   if (route === 'health') return json(res,200,{ok:true});
   if (route === 'api/me') {
     if (!allow(req,'me',180)) return fail(res,429,'Please slow down.');
