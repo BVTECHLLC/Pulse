@@ -1,5 +1,6 @@
 // Sea-glass and limewash. Frames point along local +Z, so the same
 // architectural details work on street fronts, gables and the beacon gallery.
+import {eaves} from './winter.js'
 import {frame,lantern} from './village.js'
 import {random} from './geometry.js'
 import {buildings,harvestSites,trailheads} from './archipelago.js'
@@ -156,7 +157,7 @@ function clock(f,y,z,r){
 
 function cottage(f,r,kind,c,rng){
   const hall=kind==='hall',barn=kind==='barn',shop=kind==='cafe'||kind==='smith'
-  const w=.727*r,d=.58*r,h=hall?5.37:barn?3.69:2.91+rng()*.38,rise=hall?3.16:2.26
+  const w=.787*r,d=.624*r,h=hall?5.81:barn?4.02:3.19+rng()*.38,rise=hall?3.46:2.46
   f.box(0,-.05,0,2*w+.09,.44,2*d+.091,'#88757c')
   f.box(0,.39,0,2*w,h-.39,2*d,barn?c[1]:c[4])
   for(let j=0;j<4;j++){
@@ -224,6 +225,7 @@ function cottage(f,r,kind,c,rng){
     }
   }
   shingle(f,w+.371,d+.453,h,rise,c,rng)
+  eaves(f,w+.336,h,d+.562)
   // A steep central dormer cuts through the tiled slope.
   const y=h+.06,W=hall?1.16:.741,H=hall?1.369:.788,Z=d+.22
   f.box(0,y-.081,Z-.766,W*2,H+.081,1.532,c[4])

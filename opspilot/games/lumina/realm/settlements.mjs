@@ -1,11 +1,33 @@
-import {districts} from '../vale/archipelago.js'
-import {cycle,parts,crops,arms,risky,dist,tile,obstructed,town,targets} from '../vale/frontier.js'
+import {districts,worldMaps} from '../vale/archipelago.js'
+import {cycle,parts,crops,arms,risky,dist,tile,obstructed,town,targets,patrol} from '../vale/frontier.js'
 const within=(p,q,r)=>dist(p,q)<=r
+const occupied=(q,pos,r)=>Math.hypot((q.hx??q.x)-pos.x,(q.hy??q.y)-pos.y)<r
+// Budget a full cabin for sixteen builders. Keep the shared layout within
+// the transport frame limit even when every planter is bearing fruit.
+const capacity=town('willow').length+16*9
+const loot={
+ 'Snow fox':[1,2,0,3],Wolf:[2,2,0,3],Reindeer:[3,1,2,3],
+ 'Musk ox':[4,3,0,4],'Polar bear':[5,4,0,7],Hart:[1,1,1,2],Boar:[3,1,0,2],Hare:[1,1,0,2]
+}
 export function settlements(world,online,store,save,travel,halt,maxHp,tell){
  const maps=world.encounters.districts??={}
  const events=new Map()
  let revision=1
- const map=z=>maps[z]??={items:town(z),serial:100,until:0}
+ function map(z){
+   const m=maps[z]??={items:town(z),serial:100,until:0,trails:1}
+   if(!m.trails){
+     // Extend old saves in place. Preserve player builds, raids, fallen
+     // animals, the original 46 objects and every owner's vault contents.
+     const old=new Map(m.items.map(q=>[q.id,q]))
+     for(const q of town(z)){
+       const o=old.get(q.id)
+       if(!o)m.items.push(q)
+       else if(q.npc||q.wild){o.hx=q.hx;o.hy=q.hy}
+     }
+     m.trails=1
+   }
+   return m
+ }
  function state(p){
    return p.tasks.camp??={wood:18,ammo:8,scrap:0,meals:0,gun:'Knife',kills:0,harvest:0}
  }
@@ -29,6 +51,7 @@ export function settlements(world,online,store,save,travel,halt,maxHp,tell){
    for(const q of m.items)if(q.back&&now>=q.back){
      delete q.back;delete q.carcass;q.hp=q.max;changed=true
    }
+   patrol(m.items,now)
    if(changed){revision++;store.saveWorld(world)}
    return m
  }
@@ -68,11 +91,13 @@ export function settlements(world,online,store,save,travel,halt,maxHp,tell){
      p.tasks.vivian=!p.tasks.vivian;save(p);return
    }
    if(op==='travel'){
-     if(!p.farm||!(z==='harbor'||Object.hasOwn(districts,z))||typeof key!=='string'||!(Object.hasOwn(districts,key)||key==='harbor'))return
-     if(key===z||now<p.doorAt||p.y>27)return
+     if(!p.farm||!Object.hasOwn(worldMaps,z)||typeof key!=='string'||!(Object.hasOwn(worldMaps,key)||key==='field'))return
+     if(key===z||now<p.doorAt)return
+     if(p.y>27)return tell(p,'Dock your skiff before taking a winter route.')
      if(districts[key]?.raid&&msg.consent!==true)return
      if(risky(p))return tell(p,'Reach the protected pier to travel.')
-     return travel(p,{to:key,tx:key==='harbor'?-5:0,ty:key==='harbor'?1:16,required:0},now)
+     const [tx,ty]=key==='harbor'?[-5,1]:key==='field'?[0,14]:districts[key]?[0,16]:[0,24]
+     return travel(p,{to:key,tx,ty,required:0},now)
    }
    if(!Object.hasOwn(districts,z)||!p.farm)return
    const m=refresh(z,now),a=state(p),raid=risky(p),people=players(z)
@@ -82,10 +107,10 @@ export function settlements(world,online,store,save,travel,halt,maxHp,tell){
    const own=near.find(q=>q.owner===p.id&&q.id===key)
    if(op==='cabin'){
      const x=Math.round(p.x/2)*2,y=Math.round(p.y/2)*2
-     if(y>6||y< -36||Math.abs(x)<18||Math.abs(x)>30)return tell(p,'Move to the outer grass, at least 18 m east or west of the central road.')
+     if(y>6||y< -62||Math.abs(x)<18||Math.abs(x)>52)return tell(p,'Move to the outer grass, at least 18 m east or west of the central road.')
      const layout=[[-2,-2,'Wall'],[0,-2,'Wall'],[2,-2,'Wall'],[-2,0,'Wall'],[2,0,'Wall'],[-2,2,'Wall'],[0,2,'Gate'],[2,2,'Wall'],[0,0,'Roof']]
-     if(a.wood<17||m.items.length+9>174||m.items.filter(q=>q.owner===p.id).length>19)return tell(p,'A cabin needs 17 timber and 9 free building slots.')
-     if(layout.some(([dx,dy])=>m.items.some(q=>dist(q,{x:x+dx,y:y+dy})<1.6)||people.some(q=>q!==p&&dist(q,{x:x+dx,y:y+dy})<1.6)))return tell(p,'Find a clear patch of grass for the cabin.')
+     if(a.wood<17||m.items.length+9>capacity||m.items.filter(q=>q.owner===p.id).length>19)return tell(p,'A cabin needs 17 timber and 9 free building slots.')
+     if(layout.some(([dx,dy])=>m.items.some(q=>occupied(q,{x:x+dx,y:y+dy},q.city&&!q.npc?3:1.6))||people.some(q=>q!==p&&dist(q,{x:x+dx,y:y+dy})<1.6)))return tell(p,'Find a clear patch of grass for the cabin.')
      a.wood-=17
      for(const [dx,dy,kind] of layout){
        const hp=parts[kind][1]
@@ -94,11 +119,11 @@ export function settlements(world,online,store,save,travel,halt,maxHp,tell){
      tell(p,'Cabin raised • leave through the south gate.')
    }else if(op==='build'&&typeof key==='string'&&Object.hasOwn(parts,key)){
      const pos=tile(p),{x,y}=pos,[cost,hp]=parts[key]
-     if(y>8||y< -38||Math.abs(x)>32||Math.abs(x)<3||Math.abs(x)<15&&y<1&&y> -30)return tell(p,'Build on the outer meadows or the green strip south of town.')
+     if(y>8||y< -64||Math.abs(x)>54||Math.abs(x)<3||Math.abs(x)<15&&y<1&&y> -30)return tell(p,'Build on the outer meadows or the green strip south of town.')
      if(a.wood<cost)return tell(p,'Chop a pine for more timber.')
-     if(m.items.length>=174||m.items.filter(q=>q.owner===p.id).length>=28)return tell(p,'Building limit reached. Reclaim a piece.')
+     if(m.items.length>=capacity||m.items.filter(q=>q.owner===p.id).length>=28)return tell(p,'Building limit reached. Reclaim a piece.')
      const base=m.items.find(q=>dist(q,pos)<.1&&q.kind==='Foundation'&&q.owner===p.id)
-     if(m.items.some(q=>dist(q,pos)<1.55&&!(q===base&&key!=='Foundation'))||
+     if(m.items.some(q=>occupied(q,pos,q.city&&!q.npc?3:1.55)&&!(q===base&&key!=='Foundation'))||
        people.some(q=>Math.abs(x-q.x)<1&&Math.abs(y-q.y)<1))return tell(p,'That space is occupied. Take a step and turn.')
      a.wood-=cost
      m.items.push({...pos,id:++m.serial,kind:key,hp,max:hp,owner:p.id,ownerName:p.name,turn:Math.abs(p.faceX)>Math.abs(p.faceY),stock:0})
@@ -126,9 +151,13 @@ export function settlements(world,online,store,save,travel,halt,maxHp,tell){
    }else if(op==='skin'){
      const q=near.find(q=>q.carcass)
      if(!q)return tell(p,'Move closer to a fallen animal.')
-     q.carcass=false;add('Meat',q.kind==='Boar'?3:1);add('Hide',1)
-     if(q.kind==='Hart')add('Antler',1)
-     a.scrap+=2;tell(p,'Collected meat, hide and scrap','loot')
+     const [meat,hide,antler,scrap]=loot[q.kind]
+     q.carcass=false;add('Meat',meat);add('Hide',hide)
+     if(antler)add('Antler',antler)
+     const prism=q.kind==='Polar bear'&&Math.random()<.16
+     if(prism)add('Prism',1)
+     a.scrap+=scrap
+     tell(p,q.kind+' • '+meat+' meat, '+hide+' hide, '+scrap+' scrap'+(antler?', '+antler+' antler':'')+(prism?' • Rare Prism!':''),'loot')
    }else if(op==='cook'&&b.Meat&&a.wood){add('Meat',-1);a.wood--;a.meals+=2}
    else if(op==='eat'&&a.meals&&p.hp<maxHp(p)){a.meals--;p.hp=Math.min(maxHp(p),p.hp+42)}
    else if(op==='reload'&&a.scrap>=3){a.scrap-=3;a.ammo+=6}

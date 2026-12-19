@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="./honeybell.css">
 <link rel="stylesheet" href="./terrace.css">
 <link rel="stylesheet" href="./portico.css">
+<link rel="stylesheet" href="./solstice.css">
 </head>
 <body>
 <svg id="icons" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -63,16 +64,18 @@
 </div>
 <main id="landing" hidden>
  <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1></div></div>
- <div id="turntable"><button aria-label="Rotate left" title="Drag the hero to rotate" id="leftTurn">‹</button><div id="plinth"><strong id="chosen">Sunwarden</strong><span id="chosenRole">Arcanist</span></div><button aria-label="Rotate right" title="Drag the hero to rotate" id="rightTurn">›</button></div>
+ <div id="stageTools"><button type="button" id="zoomHero">Portrait</button><button type="button" id="poseHero">Pose</button><button type="button" id="rollHero">Shuffle</button></div><div id="turntable"><button aria-label="Rotate left" title="Drag the hero to rotate" id="leftTurn">‹</button><div id="plinth"><strong id="chosen">Sunwarden</strong><span id="chosenRole">Arcanist</span></div><button aria-label="Rotate right" title="Drag the hero to rotate" id="rightTurn">›</button></div>
  <section id="intro">
   <div class="eyebrow"><svg><use href="#crystal"/></svg><span id="modeLabel">Online realm</span><i></i></div>
   <div id="appearance">
-   <h2>One hero, nine shores</h2>
-   <p class="arrival">Grow a seaside farm, build in Willowstead or enter the raid cities. Choose a traveler, then open Trail → Worlds.</p>
+   <h2>Winter in Lumina</h2>
+   <p class="arrival">Choose a traveler for the Festival of Nine Shores.</p>
    <div id="customize">
-    <button id="classTab" type="button" aria-pressed="true"><svg><use href="#sig-arc"/></svg>Expedition class</button>
-    <button id="styleTab" type="button" aria-pressed="false"><svg><use href="#sig-person"/></svg>Traveler</button>
+    <button id="classTab" type="button" aria-pressed="true"><svg><use href="#sig-arc"/></svg>Class</button>
+    <button id="styleTab" type="button" aria-pressed="false"><svg><use href="#sig-person"/></svg>Origin</button>
+    <button id="detailTab" type="button" aria-pressed="false"><svg><use href="#star"/></svg>Details</button>
    </div>
+   <div id="details" hidden></div>
    <div id="professions">
      <div id="jobs"></div>
      <div id="talents"><div id="signature"></div><span id="skillInfo" aria-live="polite"></span></div>
@@ -94,7 +97,13 @@
    <div class="sub">Solo progress lasts until you close or reload.</div>
   </div>
   <!-- network -->
+  <div id="editor" hidden>
+    <label id="slotLine">Traveler name<input id="slotName" autocomplete="off" maxlength="16" placeholder="3–16 letters, digits or _"></label>
+    <button type="button" class="primary" id="saveSlot">Save traveler</button>
+    <button type="button" class="text" id="cancelSlot">Back to characters</button>
+  </div>
   <div id="roster" hidden>
+   <div id="slots"></div>
    <h2 id="resumeName"></h2>
    <p id="rosterRole"></p>
    <div class="savedHero">
@@ -102,7 +111,7 @@
      <span>Health</span><b id="savedHp"></b>
      <span>Heart of Lumina</span><b id="savedKeys"></b>
    </div>
-   <p class="resumeHint">Change your class or appearance in town with L.</p>
+   <div class="slotActions"><button type="button" id="addSlot">＋ New traveler</button><button type="button" id="tuneSlot">Edit appearance</button></div>
    <button class="primary" id="resume"><svg><use href="#star"/></svg>Return to the realm<svg><use href="#star"/></svg></button>
    <button class="text" id="signout">Sign out</button>
   </div>

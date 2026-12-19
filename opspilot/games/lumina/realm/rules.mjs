@@ -54,7 +54,7 @@ function districtWeapon(p){
 function publicView(p,now) {
   const state = p.attackedAt+340>now && (p.targetId||p.targetPlayerId||p.castFx) ? 'attack' : p.waveAt+1300>now ? 'wave' : p.moving ? 'walk' : 'idle';
   return {id:p.id,name:p.name,palette:p.palette,zone:p.zone||'field',gear:p.gear||0,
-    job:p.job??0,cat:!!p.tasks?.vivian,weapon:districtWeapon(p),gem:p.tasks?.tides?.gem,ride:p.ride,skiff:sailing(p),voice:p.voiceUntil>now?p.voice:undefined,
+    ...p.style,job:p.job??0,cat:!!p.tasks?.vivian,weapon:districtWeapon(p),gem:p.tasks?.tides?.gem,ride:p.ride,skiff:sailing(p),voice:p.voiceUntil>now?p.voice:undefined,
     ...(p.castFx?.at+1200>now?{castFx:p.castFx}:{}),
     ...(p.mendUntil>now?{mendUntil:p.mendUntil}:{}),
     ...(p.guardUntil>now?{guardUntil:p.guardUntil}:{}),

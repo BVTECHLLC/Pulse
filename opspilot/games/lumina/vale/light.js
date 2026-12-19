@@ -28,8 +28,10 @@ void main(){
  }
  if(mat==17||mat==18){
    float tip=gl_VertexID%3==2?(mat==17?.261:.052):0.;
-   p.y=mod(p.y-tip-time*(mat==17?9.8:1.62),9.)+tip;
-   p.x+=mat==17?p.y*.093:.43*sin(time*.84+p.z*.67);
+   float flake=fract(float(gl_VertexID/3)*.618034);
+   p.y=mod(p.y-tip-time*(mat==17?9.8:.71+.84*flake),9.)+tip;
+   p.x+=mat==17?p.y*.093:.86*sin(time*.67+p.z*.67)+.57*cos(time*.36+p.y*.4);
+   if(mat==18)p.z+=.45*sin(time*.39+p.x*.53);
  }
  if(mat==4){
    p.x+=sin(time*.51+p.y*1.37)*.59;
@@ -67,10 +69,31 @@ vec3 shoulder(vec3 c){
  vec3 excess=max(c-.71,vec3(0.));
  return min(c,vec3(.71))+excess/(1.+excess*2.65);
 }
+// Ice remains on the roofs and verges even when the farm season changes.
+// Timber and warm paths show through where sailors have walked or shoveled.
+vec3 frost(vec3 base,vec3 N){
+ float upward=smoothstep(.44,.94,N.y);
+ float green=smoothstep(-.08,.12,base.g-base.r);
+ float coat=.47+.44*green;
+ if(mat==1)coat=.76+.2*green;
+ if(world.y>1.7)coat=.92;
+ float drift=.59*sin(world.x*.79+world.z*.17)+.34*sin(world.z*1.61-world.x*.52);
+ vec3 snow=mix(vec3(.72,.814,.943),vec3(.979,.981,1.),.5+.43*drift);
+ return mix(base,snow,upward*coat);
+}
 void main(){
  vec3 view=world-eye;
  float dist=length(view);vec3 v=view/dist;
- if(mat>=17){if(dist<1.7)discard;color=vec4(col,1.);return;}
+ if(mat==19){
+   float age=time-col.r;
+   color=vec4(.135,.236,.391,.47*(1.-smoothstep(.67,10.,age)));return;
+ }
+ if(mat>=17){
+   if(dist<1.7)discard;
+   // The ambient flakes soften near the lens and at the ground plane.
+   float a=mat==18?smoothstep(1.8,4.,dist)*(.88-.42*smoothstep(11.,19.,dist)):1.;
+   color=vec4(col,a);return;
+ }
  if(mat==16){
    // Broad penumbra with a darker core at the foot of each actor.
    float r=dot(local.xz,local.xz);
@@ -127,7 +150,7 @@ void main(){
      float leaf=smoothstep(.013,.14,col.g-max(col.r*.94,col.b*1.13));
      if(climate.x==1.)pigment+=vec3(.05,.014,-.023)*leaf;
      if(climate.x==2.)pigment=mix(col,vec3(.86,.44,.23)*(.61+col.g*.72)+vec3(.17,.14,.025)*dapple,leaf*.86);
-     if(climate.x==3.)pigment=mix(col,vec3(.83,.887,.964),smoothstep(.41,.88,N.y)*(.4+.52*leaf));
+     pigment=frost(pigment,N);
      if(detail>.1){
        vec2 p=world.xz+vec2(.61,1.31)*world.y;
        float fleck=sin(7.53*p.x+2.9*p.y+1.32*sin(p.y*7.1))*cos(11.2*p.y-3.31*p.x);
@@ -135,7 +158,7 @@ void main(){
        pigment+=vec3(1.,.9,.55)*wash*(1.-smoothstep(8.,24.,dist));
      }
    }
-   vec3 fill=mix(vec3(.42,.282,.39),vec3(.535,.649,.816),sky);
+   vec3 fill=mix(vec3(.404,.297,.443),vec3(.55,.668,.851),sky);
    fill+=vec3(.049,.022,.015)*max(0.,-N.y);
    float diffuse=(smoothstep(.0,.22,lam)*.19+lam*.81)*light*(.84+.22*dapple);
    vec3 c=pigment*(fill+vec3(.92,.694,.39)*diffuse*(1.-.52*overcast));
@@ -165,7 +188,7 @@ void main(){
    float strength=pow(glow,8.);
    float mist=climate.y==1.?1.:0.;
    float haze=1.-exp(-max(0.,dist-7.)*(.018+.013*overcast+.034*mist+.006*exp(-max(0.,world.y)*.4)));
-   vec3 air=mix(vec3(.437,.691,.807),vec3(1.,.824,.675),strength*.93);
+   vec3 air=mix(vec3(.47,.653,.85),vec3(1.,.807,.688),strength*.93);
    air=mix(air,vec3(.647,.755,.844),overcast*.74);
    if(mat==3)haze*=smoothstep(13.,23.,dist);
    c=mix(c,air,haze);
@@ -182,11 +205,13 @@ void main(){
    color=vec4(min(c,vec3(.78))+hot/(1.+hot*2.65)+grain,1.);
    return;
  }
+ vec3 frostColor=col;
+ if(mat<2 && cave<.5)frostColor=frost(col,n);
  // The smallest budget skips procedural surface noise and extra shadow taps.
  if(detail<.1 && cave<.5){
    float lam=clamp(dot(n,vec3(.406,.631,-.66)),0.,1.);
    float sunlit=shadow(.0015);
-   vec3 c=col*(vec3(.42,.48,.60)+.11*n.y+vec3(.80,.58,.38)*lam*sunlit);
+   vec3 c=frostColor*(vec3(.42,.48,.60)+.11*n.y+vec3(.80,.58,.38)*lam*sunlit);
    if(mat==5||mat==8)c=col*(vec3(.79,.79,.90)+.47*lam)+vec3(.16,.10,.058)*pow(max(0.,1.-abs(dot(n,v))),3.);
    if(mat==7||any(greaterThan(col,vec3(1.))))c=col;
    float lightShaft=pow(max(0.,dot(v,sun)),6.);
@@ -208,7 +233,7 @@ void main(){
  vec3 gold=vec3(1.,.52,.15);
  vec3 light=fill+vec3(.835,.586,.365)*lam*shadeAmt;
  float edge=pow(max(0.,1.-abs(dot(v,n))),4.);
- vec3 c=col*light+vec3(.014,.014,.038)+.06*edge*dayGlow*shadeAmt;
+ vec3 c=frostColor*light+vec3(.014,.014,.038)+.06*edge*dayGlow*shadeAmt;
  if(mat==0||mat==1){
    c+=vec3(.014,.016,.013)*sin(1.41*world.x-.19*world.z)*cos(world.z*.87);
    c+=vec3(.023,.017,.009)*sin(world.x*5.28+world.z)*cos(world.z*7.37);
@@ -283,6 +308,22 @@ uniform float cave;
 uniform float time;
 out vec4 color;
 `+skyFunctions+`
+vec3 midwinter(vec3 c, vec3 d){
+ float v=d.y;
+ float dusk=smoothstep(.024,.53,v);
+ c=mix(c,vec3(.078,.116,.319),.77*dusk);
+ // A world-locked, curved aurora and stars behind the harbor skyline.
+ vec2 q=d.xz/max(v+.26,.22);
+ float ribbon=.35+.083*sin(5.*d.x+2.*d.z+.109*time)+.037*sin(10.*d.z+.153*time);
+ float w=v-ribbon;
+ float edge=smoothstep(-.065,.018,w)*(1.-smoothstep(.021,.3,w));
+ float folds=.72+.22*sin(q.x*41.+q.y*17.+time*.27)+.065*cos(q.y*91.-q.x*37.);
+ c+=mix(vec3(.013,.314,.215),vec3(.169,.058,.22),smoothstep(.0,.21,w))*edge*folds;
+ vec2 p=q*114.;
+ float star=hash(floor(p));
+ if(star>.988)c+=(.5+.27*sin(time+star*680.))*dusk*(1.-smoothstep(.052,.35,length(fract(p)-.5)));
+ return c;
+}
 void main(){
  vec3 d=normalize(look+right*(uv.x*2.-1.)+up*(uv.y*2.-1.));
  float v=max(d.y,.0), l=length(d-sun);
@@ -304,6 +345,7 @@ void main(){
    c+=vec3(1.,.66,.313)*(.45*exp(-3.16*l)+.69*exp(-14.*l));
    c+=vec3(1.,1.,.81)*(1.-smoothstep(.044,.049,l));
    c=mix(c,vec3(.675,.775,.863)*(.641+.54*billow),.83*cloudCover);
+   c=midwinter(c,d);
    if(climate.z<0.)c=mix(vec3(.65,.17,.067),vec3(.078,.043,.14),smoothstep(0.,.35,v))+.082*billow;
    color=vec4(c,1.);return;
  }
@@ -321,7 +363,7 @@ void main(){
  c+=vec3(.71,.44,.21)*(.6*exp(-abs(l-.108)*440.)+.32*exp(-abs(l-.133)*490.));
  float q=hash(floor(uv*550.));
  if(q>.9994)c+=smoothstep(.23,.78,v)*(.55+.38*sin(time+q*6900.));
- color=vec4(c,1.);
+ color=vec4(midwinter(c,d),1.);
 }`
 export const water=`#version 300 es
 precision highp float; precision highp int;

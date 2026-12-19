@@ -1,4 +1,5 @@
-import {obstructed,risky} from './frontier.js'
+import {createInteriors} from './interiors.js'
+import {obstructed,risky,patrol} from './frontier.js'
 import {trailUI} from './trail.js'
 import {pace,channel,sites} from './tides.js'
 import {createTerrace} from './terrace.js'
@@ -16,7 +17,7 @@ import {points,nearest} from './points.js'
 import {createJournal} from './journal.js'
 const offline=typeof startLocal==='function'
 import {createRenderer} from './renderer.js'
-import {cue,setSound,setAmbience} from './sound.js'
+import {cue,setSound,setAmbience,audibleWorld} from './sound.js'
 
 const el=id=>document.getElementById(id)
 const show=(id,on)=>el(id).hidden=!on
@@ -32,10 +33,10 @@ if(!offline)wsURL.protocol=location.protocol==='https:'?'wss:':'ws:'
 let renderer, socket, world, joining=false, epoch=0, retry=0, received=0, register=true, voice=false, palette=0
 const active=new Set(), stick={x:0,y:0}, tags=new Map()
 let noticeTimer, moving=false, orbiting=null, lastCast=0, lost=false
-const avatar={job:0,hero:0,skin:1,hair:0,palette:1,yaw:0}
+const avatar={build:1,cut:2,mark:1,adorn:2,iris:1,kit:3,cat:false,job:0,hero:0,skin:1,hair:0,palette:1,yaw:0}
 const selectClass=creator(avatar,i=>cue('choose',i))
 const updateClass=combatUI()
-const selection=()=>({job:avatar.job,hero:avatar.hero,skin:avatar.skin,hair:avatar.hair,palette:avatar.palette})
+const selection=()=>({build:avatar.build,cut:avatar.cut,mark:avatar.mark,adorn:avatar.adorn,iris:avatar.iris,kit:avatar.kit,cat:+!!avatar.cat,job:avatar.job,hero:avatar.hero,skin:avatar.skin,hair:avatar.hair,palette:avatar.palette})
 function choices(id,values){
  const group=el(id)
  values.forEach((v,i)=>{
@@ -79,11 +80,120 @@ origin.onchange=()=>{
  if(!origin.value)return
  const [name,h,j,s,c,d,story]=origins[Number(origin.value)]
  for(const [k,i] of Object.entries({heroes:h,skin:s,hair:c,palette:d}))el(k).children[i].click()
- avatar.cat=name.startsWith('The Vivians');selectClass(j);origin.value=String(origins.findIndex(o=>o[0]===name));text('blurb',story);origin.blur()
+ avatar.cat=name.startsWith('The Vivians');presetLook(+originIndex(name));selectClass(lockedClass??j);origin.value=String(origins.findIndex(o=>o[0]===name));text('blurb',story);origin.blur()
 }
 el('looks').prepend(origin)
+let lockedClass=null
+const detailChoices={
+ build:['Frame','Classic','Feminine','Broad','Petite'],
+ cut:['Hair style','Shag','Cascade','Twin braids','High pony','Twin buns','Crop'],
+ iris:['Eyes','Midnight','Jade','Violet','Amber','Glacier','Rose','Cocoa'],
+ mark:['Face','Stars','Freckles','Moon','Blush','Spectacles','Beard'],
+ adorn:['Crown','Heritage','None','Holly','Winter cap','Halo','Antlers'],
+ kit:['Showpiece','Class gear','Sword','Axe','Staff','Dagger','Bow'],
+ cat:['Kin','Human','The Vivians']
+}
+for(const [k,[title,...values]] of Object.entries(detailChoices)){
+ const label=document.createElement('label'),sel=document.createElement('select')
+ label.textContent=title;sel.id='detail-'+k
+ values.forEach((v,i)=>sel.add(new Option(v,String(i))))
+ sel.onchange=()=>{
+   avatar[k]=k==='cat'?!!+sel.value:+sel.value
+   dress(avatar);cue(k==='cat'&&avatar.cat?'cat':'wardrobe')
+ }
+ label.append(sel);el('details').append(label)
+}
+function syncDetails(){
+ for(const k of Object.keys(detailChoices))el('detail-'+k).value=String(+avatar[k]||0)
+}
+function presetLook(i){
+ const [build,cut,iris,mark,adorn,kit]=[[1,2,2,2,2,5],[1,1,1,3,2,3],[2,5,3,1,1,4],[2,0,4,5,5,2],[1,4,5,0,4,3],[0,3,6,4,3,1],[3,3,4,2,1,5]][i]
+ Object.assign(avatar,{build,cut,iris,mark,adorn,kit});syncDetails()
+ cue(avatar.cat?'cat':'wardrobe')
+}
+const originIndex=name=>origins.findIndex(row=>row[0]===name)
+for(const id of ['classTab','styleTab']){
+ const activate=el(id).onclick
+ el(id).onclick=()=>{show('details',false);el('detailTab').setAttribute('aria-pressed','false');activate();syncDetails()}
+}
+el('detailTab').onclick=()=>{
+ for(const id of ['classTab','styleTab'])el(id).setAttribute('aria-pressed','false')
+ el('detailTab').setAttribute('aria-pressed','true')
+ show('professions',false);show('looks',false);show('details',true);syncDetails();cue('open')
+}
+el('poseHero').onclick=()=>{
+ const cycle=['','wave','walk','attack']
+ avatar.pose=cycle[(cycle.indexOf(avatar.pose||'')+1)%cycle.length]
+ text('poseHero',avatar.pose||'Pose');cue('open')
+}
+el('zoomHero').onclick=()=>{avatar.close=!avatar.close;text('zoomHero',avatar.close?'Full view':'Portrait')}
+el('rollHero').onclick=()=>{
+ const roll=n=>Math.floor(Math.random()*n)
+ for(const [k,n] of Object.entries({heroes:4,skin:4,hair:5,palette:5}))el(k).children[roll(n)].click()
+ for(const [k,opts] of Object.entries(detailChoices))avatar[k]=roll(opts.length-1)
+ selectClass(lockedClass??roll(4));syncDetails();cue('dice')
+}
+syncDetails()
+
 let applyCat=false
-const trail=trailUI(send,approach)
+// Optional rehearsal on the character stage. Remember the order of the
+// bells to reveal the Aurora Keeper costume. Never locks the play button.
+const stage=document.createElement('div')
+stage.id='chimes'
+el('details').append(stage)
+const song=document.createElement('button')
+song.type='button';song.textContent='Play the bells • earn an outfit'
+stage.append(song)
+const keys=[],phrases=['Mist','Flame','Fir','Sun']
+let melody=[],cursor=0,playingNotes=false,performanceID=0
+function glow(b,i){
+ b.classList.add('ringing')
+ cue('choose',i)
+ setTimeout(()=>b.classList.remove('ringing'),330)
+}
+function rehearse(){
+ if(playingNotes)return
+ playingNotes=true
+ const serial=++performanceID
+ cursor=0;melody=Array.from({length:4},()=>Math.floor(Math.random()*keys.length))
+ song.textContent='Watch the four notes…'
+ for(const key of keys){key.hidden=false;key.disabled=true}
+ melody.forEach((n,i)=>setTimeout(()=>{
+   if(serial===performanceID)glow(keys[n],n)
+ },500+i*630))
+ setTimeout(()=>{
+   if(serial!==performanceID)return
+   for(const key of keys)key.disabled=false
+   song.textContent='Your turn • 0 / 4'
+   playingNotes=false
+ },3030)
+}
+song.onclick=rehearse
+for(const [i,label] of phrases.entries()){
+ const b=document.createElement('button')
+ b.type='button';b.hidden=true;b.textContent=label;keys.push(b);stage.append(b)
+ b.onclick=()=>{
+   if(playingNotes)return
+   glow(b,i)
+   if(i!==melody[cursor]){
+     song.textContent='Try again • play a new tune'
+     for(const key of keys)key.disabled=true
+     return
+   }
+   cursor++
+   song.textContent='Your turn • '+cursor+' / 4'
+   if(cursor===4){
+     song.textContent='Aurora Keeper equipped • play again'
+     for(const key of keys)key.hidden=true
+     el('palette').children[3].click();el('hair').children[2].click()
+     Object.assign(avatar,{cut:1,adorn:4,iris:4,mark:2,kit:3,pose:'wave'})
+     text('poseHero','Wave');syncDetails();cue('confirm')
+   }
+ }
+}
+
+const trail=trailUI(send,approach,offline)
+const indoors=createInteriors({resetKeys,cue,send,notice})
 el('leftTurn').onclick=()=>avatar.yaw-=Math.PI*.33
 el('rightTurn').onclick=()=>avatar.yaw+=Math.PI*.33
 if(offline){
@@ -106,7 +216,16 @@ function page(mode){
    show('gate',mode==='auth');show('welcome',mode==='landing');show('roster',mode==='roster')
  }
  show('landing',!live)
- show('appearance',mode==='landing')
+ show('appearance',mode==='landing'||mode==='edit')
+ if(!offline)show('editor',mode==='edit')
+ show('rollHero',mode==='landing'||mode==='edit')
+ if(live){
+   avatar.pose=''
+   text('poseHero','Pose')
+   performanceID++;playingNotes=false
+   song.textContent='Play the bells • earn an outfit'
+   for(const key of keys)key.hidden=true
+ }
  if(!offline)text('modeLabel',mode==='roster'?'Your character':portal?'BVTech portal':'Online realm')
  if(!live)el('intro').scrollTop=0
  show('hud',live)
@@ -118,12 +237,59 @@ function notice(msg,kind='info'){
  if(['loot','quest','mine','fish','wave','hurt','hit'].includes(kind))cue(kind)
 }
 /* @network */
-function chooseSaved(p){
+let selected,crew=[]
+function showSlots(p,characters){
+ crew=characters
+ selected=crew.find(c=>c.id===p.id)||p
+ lockedClass=null;el('classTab').disabled=false
+ for(const key of Object.keys(selection()))avatar[key]=selected[key]??0
+ avatar.cat=!!selected.cat;syncDetails()
+ el('slots').replaceChildren()
+ for(const traveler of crew){
+   const b=document.createElement('button')
+   b.type='button';b.textContent=traveler.name+' · Lv '+traveler.level
+   b.setAttribute('aria-pressed',String(traveler.id===selected.id))
+   b.onclick=()=>{if(!joining&&traveler.id!==selected.id)slotRequest({roster:'select',id:traveler.id})}
+   el('slots').append(b)
+ }
+ text('modeLabel',crew.length+' / 6 travelers')
+ el('addSlot').disabled=crew.length>=6
+}
+async function slotRequest(body){
+ if(joining)return
+ locking(true);el('saveSlot').disabled=true;el('cancelSlot').disabled=true
+ try{
+   const result=await api('portal',body)
+   chooseSaved(result.player,result.characters);cue('confirm')
+ }catch(e){locking(false);text('message',e.message)}
+ finally{el('saveSlot').disabled=false;el('cancelSlot').disabled=false}
+}
+function editSlot(create){
+ if(joining||!selected)return
+ lockedClass=create?null:selected.job
+ el('classTab').disabled=!create
+ page('edit');show('slotLine',create);text('message','')
+ el('slotName').value='';text('saveSlot',create?'Create traveler':'Save appearance')
+ for(const [key,i] of Object.entries({heroes:selected.hero,skin:selected.skin,hair:selected.hair,palette:selected.palette}))el(key).children[i].click()
+ for(const key of Object.keys(selection()))avatar[key]=selected[key]??0
+ avatar.cat=!!selected.cat
+ selectClass(selected.job);el('styleTab').click()
+ if(create)el('rollHero').click()
+ else el('detailTab').click()
+}
+el('addSlot').onclick=()=>editSlot(true)
+el('tuneSlot').onclick=()=>editSlot(false)
+el('cancelSlot').onclick=()=>chooseSaved(selected,crew)
+el('saveSlot').onclick=()=>slotRequest(lockedClass===null?{roster:'create',username:el('slotName').value.trim(),...selection()}:{roster:'style',id:selected.id,...selection()})
+
+function chooseSaved(p,characters){
  if(!p){locking(false);page('landing');return}
  for(const k of ['palette','skin','hair','hero','job'])avatar[k]=p[k]??0
+ if(characters?.length)showSlots(p,characters)
  avatar.yaw=0;dress(avatar);locking(false);page('roster')
+ if(characters?.length)text('modeLabel',characters.length+' / 6 travelers')
  text('message','');text('resumeName',p.name)
- text('rosterRole','Level '+p.level+'  ·  '+CLASSES[avatar.job].name+'  ·  '+HEROES[avatar.hero].name)
+ text('rosterRole','Level '+p.level+'  ·  '+CLASSES[avatar.job].name+'  ·  '+(avatar.cat?'The Vivians':HEROES[avatar.hero].name))
  text('lastZone',p.region||ZONES[p.zone]?.name||'Dawnwell')
  text('savedHp',p.hp+' / '+p.maxHp)
  text('savedKeys',p.prime?'Complete':p.keys+' / 4 keystones')
@@ -162,7 +328,7 @@ async function enterPortal(rechecked=false){
  try{
    const result=await api('portal',{})
    if(result.needsCharacter){locking(false);auth(true);return}
-   chooseSaved(result.player)
+   chooseSaved(result.player,result.characters)
  }catch(e){accessError(e,rechecked)}
 }
 function usePortal(){
@@ -224,10 +390,12 @@ el('gate').onsubmit=async ev=>{
    const result=await api(portal?(register?'portal':'traveler'):register?'register':'login',input)
    el('password').value=''
    if(register)join()
-   else chooseSaved(result.player)
+   else chooseSaved(result.player,result.characters)
  }catch(e){accessError(e)}
 }
 function leave(msg=''){
+ lockedClass=null;el('classTab').disabled=false
+ Object.assign(avatar,{build:0,cut:0,iris:0,adorn:0,mark:0,kit:0,cat:false});syncDetails()
  epoch++;locking(false)
  const previous=socket;socket=null;previous?.close()
  started=false;farmMark='';world=null;focus=null;pin=null;farmPin=null;retry=0;terrace.close();almanac.close();cancelVoyage();page('landing')
@@ -462,6 +630,8 @@ function accept(msg){
    focus.ex=p.x+aim.dx*lead-focus.x
    focus.ey=p.y+aim.dy*lead-focus.y
  }
+ if(msg.town?.items)patrol(msg.town.items,msg.serverTime)
+ audibleWorld(world,msg)
  received=performance.now();world=msg;trail(msg)
  if(applyCat&&p.zone==='harbor'&&p.farm){applyCat=false;if(!p.cat)queueMicrotask(()=>send({type:'district',op:'cat'}))}
  if(status!=='playing'){if(!offline)locking(false);page('playing')}
@@ -538,6 +708,7 @@ function resetKeys(){
  moving=false;lastDir='';aim={dx:0,dy:0,sprint:false}
 }
 function steer(force=false){
+ if(indoors.active())return
  if(!world||journal.active||terrace.active()||almanac.active()||voyage||document.hidden)return
  const key=(a,b)=>+(active.has(a)||active.has(b))
  const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stick.x
@@ -793,7 +964,7 @@ function updateHUD(){
  if(cozy&&p.farm){
    const f=p.farm,job=farmGoal(f)
    text('farmer',islands[p.zone].name)
-   text('calendar',farmSeason(f)+' · Day '+f.day+' · '+farmWeather(f))
+   text('calendar',farmSeason(f)+' crops · Day '+f.day)
    text('shells',f.coins+' shells')
    text('safety',risky(p)?'Raid zone':'Peaceful island')
    const destination=point(farmPin||job.id)||point('mira')
@@ -904,7 +1075,7 @@ function drawRadar(p){
  c.save();c.translate(-p.x,-p.y)
  if(farming()){
    const [left,top,right]=islands[p.zone].bounds
-   c.fillStyle='#195c70';c.fillRect(-80,-80,160,160)
+   c.fillStyle='#195c70';c.fillRect(-150,-150,300,300)
    c.fillStyle=p.zone==='frost'?'#64859c':p.zone==='sun'?'#9d7a46':p.zone==='mist'?'#415465':p.zone==='bloom'?'#668659':'#507954'
    c.fillRect(left,top,right-left,21-top)
    c.fillStyle='#b0996a';c.fillRect(-1.6,top,3.2,29-top);c.fillRect(left,.2,right-left,1.6)
@@ -912,7 +1083,7 @@ function drawRadar(p){
      dot(x,y,r,'#303736');dot(x,y,r*.82,'#cd8c63')
    }
    if(world.town){
-     if(p.zone!=='willow'){c.fillStyle='#71f9ff';c.fillRect(-36,11.8,72,.4)}
+     if(p.zone!=='willow'){c.fillStyle='#71f9ff';c.fillRect(left,11.8,right-left,.4)}
      for(const q of world.town.items)if(q.hp)dot(q.x,q.y,q.city?1.05:.68,q.wild?'#ffdc94':q.tree?'#97d997':q.owner===p.id?'#47f9ec':q.npc?'#ff7854':'#d0ace9')
    }
    for(const q of sites(p.zone))if(!world.spent?.includes(q.id))dot(q.x,q.y,.79,({Cedar:'#adff95',Hart:'#ffc387',Obsidian:'#deaeff',Shoal:'#68ffff'})[q.type])
@@ -985,7 +1156,8 @@ function drawLabels(){
  }
  const p=world.self
 
- for(const q of sites(p.zone))if(near(q.x,q.y)<9&&!world.spent?.includes(q.id))tag('trail'+q.id,q.x,q.type==='Cedar'?4.4:2.6,q.y,q.type+(near(q.x,q.y)<3?' · Trail':''),true)
+ for(const q of renderer.couriers||[])if(near(q.x,q.y)<3.2)tag(q.id,q.x,2.33,q.y,q.message,true)
+ for(const q of sites(p.zone))if(!(q.type==='Bell'&&p.tasks?.tides?.bells?.includes(p.zone))&&near(q.x,q.y)<9&&!world.spent?.includes(q.id))tag('trail'+q.id,q.x,q.type==='Cedar'?4.4:2.6,q.y,q.type+(near(q.x,q.y)<3?' · Trail':''),true)
  for(const q of world.town?.items||[])if(near(q.x,q.y)<7&&(q.hp||q.carcass)&&!q.tree)
    tag('lot'+q.id,q.x,q.city&&!q.npc?3.6:2.25,q.y,q.carcass?'Skin · '+q.kind:(q.ownerName?q.ownerName+' · ':'')+(q.crop||q.kind)+(q.hp<q.max?' · '+q.hp:''))
  for(const q of world.players)if(q.voice)tag('voice'+q.id,q.x,heightAt(q.x,q.y,q.zone)+3.6,q.y,q.voice,true)
@@ -1006,7 +1178,7 @@ function drawLabels(){
 let perfStart=0,perfCount=0
 function frame(ms){
  if(lost)return
- if(!document.hidden){
+ if(!document.hidden && !indoors.frame(world,ms)){
    renderer.render(world?predict(ms):null,ms/1000,avatar,target,lockedId,journey?.goal)
    if(world){
      if(terrace.active())terrace.locate()
@@ -1054,7 +1226,7 @@ async function boot(){
      if(current.traveler){text('signin','Private game sign-in');show('signin',true)}
    }
    locking(false)
-   if(current.player&&status==='landing'&&!epoch)chooseSaved(current.player)
+   if(current.player&&status==='landing'&&!epoch)chooseSaved(current.player,current.characters)
  }catch{text('message','Realm unavailable. Check the connection and reload.')}
 /* @end */
 
