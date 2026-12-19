@@ -33,7 +33,48 @@ export function town(zone){
    add(['Boar','Hart','Hare'][i%3],x,y,[65,50,23][i%3],{wild:true})
  }
  for(let i=0;i<12;i++)add('Pine',(i%2?1:-1)*(14+i%3*5),9-Math.floor(i/2)*8,1,{tree:true})
+ // IDs 1..46 are part of old saves. The new trails fit below 101, where
+ // player-owned structures begin. Never renumber an existing animal or tree.
+ for(const side of [-1,1]){
+   for(const [kind,x,y] of [['Inn',43,-22],['Hall',33,-43],['Spire',10,-53]]){
+     add(kind,side*x,y,220,{city:true})
+     add(kind==='Hall'?'Sentinel':'Warden',side*(x-2.6),y+1,84,{city:true,npc:true})
+   }
+   for(const [kind,x,y,hp] of [
+     ['Snow fox',12,16,29],['Reindeer',39,10,65],['Wolf',48,-8,52],
+     ['Musk ox',38,-32,91],['Polar bear',49,-49,132],['Reindeer',24,-46,65],
+     ['Snow fox',36,-57,29],['Wolf',17,-61,52],['Polar bear',5,-43,132]
+   ])add(kind,side*swap*x,y,hp,{wild:true})
+   for(const [x,y] of [[26,16],[47,12],[52,2],[39,-8],[53,-24],[49,-34],
+     [55,-47],[44,-61],[28,-56],[22,-42],[7,-61]])
+     add('Pine',side*x,y,1,{tree:true})
+ }
+ for(const q of out)if(q.wild||q.npc){q.hx=q.x;q.hy=q.y}
  return out
+}
+// The client walks exactly the same paths using snapshot time, including
+// on compact snapshots where the server omits the district layout. Neither
+// endpoint integrates velocity, so packet delays never accumulate drift.
+export function patrol(items,now){
+ const structures=items.filter(q=>q.owner&&solid(q))
+ for(const q of items){
+   if(!(q.npc||q.wild)||!q.hp||q.hx==null)continue
+   let rx=q.npc?.38:q.id<=46?2.34:3.33,ry=q.npc?2.95:rx*.7
+   for(const b of structures){
+     const dx=Math.abs(q.hx-b.x),dy=Math.abs(q.hy-b.y)
+     if(dx>rx+1.2||dy>ry+1.2)continue
+     if(dx>dy)rx=Math.max(0,dx-1.2)
+     else ry=Math.max(0,dy-1.2)
+   }
+   const slow=q.kind==='Polar bear'||q.kind==='Musk ox'
+   const speed=q.npc?.39:slow?.255:q.kind==='Hare'||q.kind==='Snow fox'?.64:.43
+   const phase=(now*.001*speed+q.id*2.4)%(Math.PI*2)
+   const a=phase+.71*Math.sin(phase+q.id)
+   const x=Math.cos(a),y=Math.sin(a)
+   q.x=Math.round(1000*(q.hx+rx*x))/1000
+   q.y=Math.round(1000*(q.hy+ry*y))/1000
+   q.yaw=Math.round(1000*Math.atan2(-rx*y,ry*x))/1000
+ }
 }
 export function targets(p,scene,players){
  if(!scene)return []

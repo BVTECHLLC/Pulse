@@ -162,7 +162,11 @@ const paths={
    [.82,[-14,1],[-7,-1],[2,3],[8,5],[13,2]],[.93,[-16,-12],[-9,-11],[1,-12],[11,-10]],
    [.82,[17,-5],[24,-10],[22,-20],[18,-26],[5,-28]]]
 }
-for(const id of ["willow","brass","dusk"])paths[id]=[[1.82,[0,21],[0,-35]],[1.17,[-31,2],[31,2]],[1.06,[-18,-15],[18,-15]],[.93,[-14,-29],[14,-29]]]
+for(const id of ["willow","brass","dusk"])paths[id]=[
+ [1.82,[0,21],[0,-60]],[1.17,[-45,2],[45,2]],[1.06,[-18,-15],[18,-15]],
+ [.93,[-14,-29],[14,-29]],[1.16,[-45,2],[-43,-18],[-33,-39],[-13,-49],[13,-49],[33,-39],[43,-18],[45,2]],
+ [.87,[-43,-18],[-18,-15]],[.87,[18,-15],[43,-18]]
+]
 const trails=Object.fromEntries(Object.entries(paths).map(([name,lines])=>[name,lines.flatMap(([,p,...q],j)=>q.map(([x,z],i)=>{
  const [a,c]=i?q[i-1]:p,h=x-a,d=z-c
  return {a,c,h,d,w:lines[j][0],k:1/(h*h+d*d)}
@@ -436,13 +440,21 @@ function shore(b,zone){
 }
 
 function horizon(b,zone){
- const r=random(palettes[zone].seed+100),[,,w]=islands[zone].bounds
+ const r=random(palettes[zone].seed+100),[,top,w]=islands[zone].bounds
  // Wind-cut basalt islands and velvety distant ridges. Leave a sea lane to
  // the south and a low horizon on the west to frame the ferry.
  for(let j=0;j<23;j++){
-   const a=j*2.3999,x=(w+9+r()*18)*cos(a),z=-6+(w+13+r()*17)*sin(a)
+   const a=j*2.3999
+   let x=(w+9+r()*18)*cos(a),z=-6+(w+13+r()*17)*sin(a)
    if(z>14&&abs(x)<24)continue
    const s=z>8?3+3*r():5+r()*9,h=s*(.83+r()*1.27)
+   // A circular horizon can cut through the northern corners of a wide
+   // rectangular island. Move the whole cluster past its nearest shore.
+   const clearance=s*1.45+3
+   if(abs(x)<w+clearance&&z>top-clearance&&z<21+clearance){
+     if(abs(x)-w>max(top-z,z-21))x=Math.sign(x)*(w+clearance)
+     else z=top-z>z-21?top-clearance:21+clearance
+   }
    if(zone==='sun'){
      const cap=h*.72
      b.cone(x,-.67,z,s,cap,'#ab6044',8,s*.58)

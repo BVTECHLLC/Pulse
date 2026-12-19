@@ -16,7 +16,7 @@ export function tideRealm(online,store,tell,save,halt){
    if(op==='say'&&emotes.includes(key)&&!(p.voiceUntil>now)){
      p.voice=key;p.voiceUntil=now+2800;p.waveAt=now;return
    }
-   if(idx<0)return tell(p,'Return to the islands to use field gear.')
+   if(idx<0&&!['offer','accept','cancel'].includes(op))return tell(p,'Return to the islands to use field gear.')
    if(op==='ride'&&!atSea){
      p.ride=p.ride?null:a['Moon elk']?'Moon elk':'Forest stag';return
    }
@@ -40,6 +40,14 @@ export function tideRealm(online,store,tell,save,halt){
    if(op==='take'&&!atSea){
      const q=sites(p.zone).find(s=>s.id===key&&distance(p,s)<3)
      if(!q||cooldown.get(key)>now)return
+     if(q.type==='Bell'){
+       const found=a.bells??=[]
+       if(found.includes(p.zone))return tell(p,'This bell already sings for you.')
+       found.push(p.zone);add('Prism');add('Star seed',2)
+       if(found.length===shores.length){a['Moon elk']=true;add('Prism',3)}
+       save(p)
+       return tell(p,found.length===shores.length?'Winterwake complete • Moon elk saddle and bonus Prisms!':'Bell '+found.length+'/6 • Prism and two Star seeds','quest')
+     }
      if(q.type==='Hart'&&p.ride)return tell(p,'Dismount to stalk the hart.')
      cooldown.set(key,now+45000)
      const item=q.type==='Hart'?'Antler':q.type

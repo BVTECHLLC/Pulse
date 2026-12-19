@@ -7,11 +7,12 @@ import {beast} from './beasts.js'
 import {points} from './points.js'
 import {heightAt,walkable} from './atlas.js'
 import {mineLandscape} from './land.js'
-import {districtPainter} from './districtArt.js'
+import {districtPainter,postWalk} from './districtArt.js'
 import {sites} from './tides.js'
 import {actor,stag,npc,islandResident,gardenBed,nestHen} from './actors.js'
 import {worldMaps as islands,villagers,beds,trailheads} from './archipelago.js'
 import {farmCrops,farmSeason,farmWeather} from './hearth.js'
+import {winterBatches,snowTracks} from './winter.js'
 import {harbor} from './harbor.js'
 import {islandBatches,islandDetails,tideCutter,voyage} from './isles.js'
 import {village} from './village.js'
@@ -146,6 +147,7 @@ export function createRenderer(canvas){
      }else if(zone==='field'){landscape(add);village(add)}
      else if(zone==='mine')mineLandscape(add)
      else extras.extraLandscape(zone,add)
+     winterBatches(add,zone)
      zones.set(zone,world)
    }
    // Bound GPU memory during repeated sailings and expeditions. The large
@@ -223,6 +225,7 @@ export function createRenderer(canvas){
    gl.bindBuffer(gl.ARRAY_BUFFER,m.buffer)
    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(b.data),gl.STREAM_DRAW)
  }
+ const footsteps=snowTracks(mesh,animate)
  const lake=mesh(b=>b.quad([-280,-.18,280],[280,-.18,280],[280,-.18,-280],[-280,-.18,-280],'#ffffff',[0,1,0]))
  const pollen=mesh(b=>{
    const r=random(81)
@@ -312,6 +315,17 @@ export function createRenderer(canvas){
        b.cone(0,0,0,.32,key==='stump'?.36:2,'#84412c',8,.23)
        b.disc(0,.37,0,.25,'#ffca85',8)
        if(key==='Cedar')for(let j=0;j<3;j++)b.cone(0,1+j*.72,0,1.3-j*.22,1.75,['#125947','#1d8861','#73bb68'][j],9,.05)
+     }else if(key==='Bell'){
+       for(const k of [-1,1]){
+         b.box(k*.74,0,0,.14,2.03,.15,'#943845')
+         for(let i=0;i<5;i++)b.box(k*.74,i*.4,0,.146,.18,.156,'#fff5e9')
+       }
+       b.box(0,1.93,0,1.9,.24,.35,'#1d6550')
+       b.box(0,2.17,0,1.99,.13,.39,'#eeffff')
+       b.cone(0,.95,0,.57,.86,'#ffb23f',12,.24)
+       b.cone(0,.89,0,.62,.2,'#ffe394',12,.52)
+       b.sphere(0,.83,0,.16,[1.55,.95,.52],5,8)
+       b.sphere(0,2.44,0,.19,[1.8,1.5,.6],5,8)
      }else if(key==='Shoal'){
        for(let i=0;i<8;i++)b.cone(cos(i*2.4)*1.3,.07,sin(i*2.4)*1.3,.13,.19,[.5,1.25,1.45])
      }else{
@@ -321,16 +335,17 @@ export function createRenderer(canvas){
    }))
    return trailModels.get(key)
  }
+ const couriers=[]
  const paintDistrict=districtPainter(mesh,figure)
  const actors=new Map()
  function figure(id,pose,phase,look={},far=false,rural=false){
    const count=far?(pose==='idle'?1:3):pose==='walk'?12:pose==='idle'?5:8
-   const idx=Math.floor(phase*count)%count,key=[id,pose,idx,look.hero,look.hair,look.skin,look.job,look.weapon,look.gem,look.cat,count,rural].join('.')
+   const idx=Math.floor(phase*count)%count,key=[id,pose,idx,look.hero,look.hair,look.skin,look.job,look.weapon,look.gem,look.cat,look.build,look.cut,look.mark,look.iris,look.adorn,look.kit,count,rural].join('.')
    let m=actors.get(key)
    if(!m){
      const phi=idx*2*PI/count
      m=mesh(b=>{
-       if(typeof id==='number')actor(b,id,phi,pose,false,look.hero,look.skin,look.hair,look.job,rural,look.weapon,look.gem,look.cat)
+       if(typeof id==='number')actor(b,id,phi,pose,false,look.hero,look.skin,look.hair,look.job,rural,look.weapon,look.gem,look.cat,look)
        else if(rural)islandResident(b,id,phi)
        else if(id==='orra')actor(b,4,phi,pose,true)
        else if(['shop','craft','bounty','sage','scout','tide'].includes(id))npc(b,id==='craft'?'forge':id,phi)
@@ -352,10 +367,11 @@ export function createRenderer(canvas){
  const lakeview=target(480,272)
  let cache, cacheKey, still=0, previous
  let lockLift=0,manualPitch=false,follow=null
- let warm=0,warmed='',pickRay=null
+ let portrait=0,warm=0,warmed='',pickRay=null
  let view=unit,cam=[0,0,0],angle=0,pitch=.58,distance=10.4,scene,last=0,frameCount=0
  const visual=new Map(),critters=new Map()
  let width=0,height=0,budget=1,slow=0,quality='auto',cachedZone='',sx=0,sz=0,light
+ const adjustZoom=(a,b,dt)=>a+(b-a)*(1-Math.exp(-dt*10))
  function render(snapshot,t,look={},goal=null,lockedId=null,waypoint=null){
    const dt=min(.15,max(0,t-last));last=t
    const splash=!snapshot,me=snapshot?.self,zone=splash?'harbor':me.zone,cave=['mine','caldera','astral','heart'].includes(zone)
@@ -397,9 +413,10 @@ export function createRenderer(canvas){
      // Track across the jetty at daybreak. The projection leaves room
      // for character selection without moving the horizon behind the UI.
      const compact=canvas.clientWidth<=760,az=-.269+.055*sin(.19*t)
-     const r=compact?8.12:max(4.85,4.88/aspect)
+     portrait=adjustZoom(portrait,look.close?1:0,dt)
+     const r=(compact?7.8:max(4.65,4.68/aspect))*(1-.47*portrait)
      cam=[hero.x+sin(az)*r,1.33+.045*cos(.32*t),hero.y+cos(az)*r]
-     aim=[hero.x,1.087,hero.y]
+     aim=[hero.x,1.087+.39*portrait,hero.y]
    }else if(sailing){
      const az=.79+.66*sailing+bearing*.5,r=max(11.2,8.74/aspect)
      cam=[bx+r*sin(az),3.55+1.68*sin(PI*sailing),bz+r*cos(az)]
@@ -486,14 +503,16 @@ export function createRenderer(canvas){
        m:figure(p.palette,ride||skiff?'idle':p.state,phase,p,!local&&(low||hypot(p.x-hero.x,p.y-hero.y)>10||snapshot.players.length>5),island),a})
    }
    for(const id of visual.keys())if(!seen.has(id))visual.delete(id)
-   if(splash)poses.push({shadow:.92,m:figure(look.palette||0,'idle',t*.31%1,look,false,true),
+   if(splash)poses.push({shadow:.92,m:figure(look.palette||0,look.pose||'idle',t*(look.pose?1.14:.31)%1,look,false,true),
      a:model(hero.x,.033,hero.y,(look.yaw||0)-.24+.09*sin(t*.58),.91)})
    const fixed=[],moving=[]
+   couriers.length=0
+   if(island&&me&&!framed&&!sailing&&!blendGarden)postWalk(zone,now,t,figure,visible,poses,couriers,me)
    if(snapshot?.town&&!sailing)paintDistrict(snapshot.town,me,now,t,low,moving,poses)
    if(island&&me&&!framed&&!sailing){
      for(const {type,x,y,id} of sites(zone)){
        if(hypot(x-me.x,y-me.y)>31)continue
-       const gone=snapshot.spent?.includes(id)
+       const gone=snapshot.spent?.includes(id)||type==='Bell'&&me.tasks?.tides?.bells?.includes(zone)
        if(gone&&type!=='Cedar')continue
        const m=type==='Hart'?figure('stag','idle',t*.25%1,{},true):trailMesh(gone?'stump':type)
        fixed.push({m,a:model(x,type==='Shoal'?-.13+.04*sin(t*3):0,y,type==='Hart'?sin(t*.6):t*(type==='Shoal'?.5:0),type==='Hart'?.61:1)})
@@ -600,6 +619,7 @@ export function createRenderer(canvas){
      const depthKey=m=>m.type==='far'?1e6:(m.x-cam[0])**2+(m.z-cam[2])**2
      visibleWorld.sort((a,b)=>depthKey(a)-depthKey(b))
    }
+   const imprints=footsteps(poses,t,ground,cave||switchZone||sailing||framed||splash)
    function pass(reflect){
      bind(reflect?lakeview:baking?cache:scene)
      // Fill only the uncovered sky pixels after opaque geometry.
@@ -641,6 +661,7 @@ export function createRenderer(canvas){
      // Project each footfall onto the local tangent plane, including slopes.
      // These small alpha decals also work on Eco, where the moving shadow pass is off.
      gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
+     if(imprints.size)show(imprints,unit,19)
      for(const {a,shadow,lock} of poses){
        const x=a[12],z=a[14],height=ground(x,z)
        if(!shadow||!lock&&hypot(x-hero.x,z-hero.y)>24)continue
@@ -663,10 +684,12 @@ export function createRenderer(canvas){
        show(destination,mark,7)
        show(beacon,model(x,h+.4+.065*sin(t*5.5),y,t*2.65),7)
      }
-     if(weather==='Rain'||weather==='Snow'){
-       const snow=weather==='Snow'
+     if(!cave&&!framed){
+       gl.enable(gl.BLEND);gl.depthMask(false)
+       const snow=weather!=='Rain'
        show(precipitation[+snow],translate(Math.round(hero.x/10)*10,hh,Math.round(hero.y/10)*10),snow?18:17)
-     }else show(pollen,translate(Math.round(hero.x/16)*16,hh,Math.round(hero.y/16)*16),6)
+       gl.disable(gl.BLEND);gl.depthMask(true)
+     }else if(cave)show(pollen,translate(Math.round(hero.x/16)*16,hh,Math.round(hero.y/16)*16),6)
      for(const e of enemies)if(e.alive&&e.windupAt){
        const k=min(1,max(.04,1-(e.windupAt-now)/1500)),h=ground(e.x,e.y)
        show(halo,model(e.x,h+.14,e.y,0,e.range/4.41),7)
@@ -723,7 +746,7 @@ export function createRenderer(canvas){
    pass(false);frameCount++
    // Upload a single pose per idle frame. The preview can prime the same
    // appearance before entering the world, without delaying the first frame.
-   const skin=me||look,signature=[skin.palette,skin.job,skin.skin,skin.hair,skin.hero,island].join('.')
+   const skin=me||look,signature=[skin.palette,skin.job,skin.skin,skin.hair,skin.hero,skin.build,skin.cut,skin.mark,skin.iris,skin.adorn,skin.kit,skin.cat,island].join('.')
    if(warmed!==signature){warm=0;warmed=signature}
    if((splash||me.state==='idle')&&warm<(island?17:25)&&frameCount%2===0){
      const pose=warm<5?'idle':warm<17?'walk':'attack'
@@ -769,7 +792,7 @@ export function createRenderer(canvas){
    }
    return null
  }
- return {render,project,groundPick,frameDock,garden,gardenEffect,reward(kind,t){fxTime=t;fxKind=kind},setQuality(v){quality=v;budget=1;slow=0},
+ return {couriers,render,project,groundPick,frameDock,garden,gardenEffect,reward(kind,t){fxTime=t;fxKind=kind},setQuality(v){quality=v;budget=1;slow=0},
    get yaw(){return angle},
    orbit(dx,dy){
      angle-=dx*.006

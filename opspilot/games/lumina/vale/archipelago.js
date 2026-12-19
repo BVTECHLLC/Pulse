@@ -9,13 +9,13 @@ export const islands={
 }
 for(const map of Object.values(islands)){
  const [l,t,r]=map.bounds
- map.bounds=[l-10,t-12,r+10,48]
+ map.bounds=[l-18,t-25,r+18,48]
 }
 // Keep the six story islands separate from optional building districts.
 export const districts={
- willow:{name:'Willowstead',color:'#89efb2',bounds:[-36,-42,36,48],required:0},
- brass:{name:'Brassfall',color:'#ffa970',bounds:[-36,-42,36,48],required:0,raid:true},
- dusk:{name:'Violet Reach',color:'#e0a5ff',bounds:[-36,-42,36,48],required:0,raid:true}
+ willow:{name:'Willowstead',color:'#89efb2',bounds:[-58,-68,58,48],required:0},
+ brass:{name:'Brassfall',color:'#ffa970',bounds:[-58,-68,58,48],required:0,raid:true},
+ dusk:{name:'Violet Reach',color:'#e0a5ff',bounds:[-58,-68,58,48],required:0,raid:true}
 }
 export const worldMaps={...islands,...districts}
 export const buildings={

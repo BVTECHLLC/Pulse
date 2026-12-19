@@ -1,4 +1,5 @@
-import {recipient} from './enroll.mjs'
+import {roster, activeId, closeRoster} from './roster.mjs';
+import {enroll,verifyWinter} from './enroll.mjs'
 // Realm of Lumina sidecar. Direct adaptation of Signal 199X's Node HTTP, scrypt,
 // cookie-session and WebSocket flow. Never opens the original Signal database.
 import http from 'node:http';
@@ -59,8 +60,11 @@ const cookieName = portal ? 'vw_portal' : 'vw_session';
 const lifetime = portal ? 8*3600 : 7*86400;
 const store = openStore(dataPath);
 if(portal?.issuer===privateIssuer)throw Error('Reserved issuer');
+let verification,firstSignIn
+if(portal&&production&&origin==='https://portal.bvtech.org'&&!store.portalId(privateIssuer,privateName)){
+  try{firstSignIn=enroll(dataPath,store)}catch{log('winter_setup_unavailable')}
+}
 const privateId=portal&&secure&&store.portalId(privateIssuer,privateName);
-let enrollment;try{if(portal&&secure&&!privateId&&origin==='https://portal.bvtech.org')enrollment=recipient(dataPath)}catch{log('enrollment_unavailable')}
 const credential=privateId&&store.privateCredential(privateId);
 const enabled=credential&&credential.password_hash.some(byte=>byte!==0);
 const privateSession=token=>{
@@ -131,7 +135,7 @@ const dummySalt = crypto.randomBytes(24);
 // Both sign-in modes accept the same bounded character choices. Gameplay
 // fields, balances, portal subjects and entitlement claims never come from JSON.
 // Keep the schema's index limits even while testing new character assets.
-const lookMax={palette:4,hero:Math.min(3,HEROES.length-1),hair:4,skin:3,job:Math.min(3,CLASSES.length-1)};
+const lookMax={build:3,cut:5,iris:6,adorn:5,mark:5,kit:5,cat:1,palette:4,hero:Math.min(3,HEROES.length-1),hair:4,skin:3,job:Math.min(3,CLASSES.length-1)};
 const accepted=['username','age13',...Object.keys(lookMax)];
 function characterLook(body,local=false) {
   if (!Object.keys(body).every(k=>accepted.includes(k)||(local&&k==='password'))) return null;
@@ -145,10 +149,13 @@ function characterLook(body,local=false) {
 }
 // Only a verified account can request its own preview. Never echo choices
 // from a login request or expose stored credentials and portal identifiers.
+function gallery(id){
+  return roster(store,realm,{player_id:id,expires_at:Date.now()+10000},{roster:'list'},characterLook,replaceController).data.characters;
+}
 function signedIn(res,token,id) {
   const {name,hero,hair,skin,palette,job,level,zone,region,hp,maxHp,keys,prime}=realm.me(id);
   setCookie(res,token);
-  json(res,200,{ok:true,player:{id,name,hero,hair,skin,palette,job,level,zone,region,hp,maxHp,keys,prime}});
+  json(res,200,{ok:true,characters:gallery(id),player:{id,name,hero,hair,skin,palette,job,level,zone,region,hp,maxHp,keys,prime}});
 }
 // The Portal proxy can normalize an upstream close code. Tell the old
 // controller to stop reconnecting before a new screen takes over.
@@ -176,7 +183,7 @@ function enterPortal(req,res,body) {
   }
   const token = crypto.randomBytes(32).toString('hex');
   store.issue(tokenHash(token),id,Date.now()+lifetime*1000,mode);
-  replaceController(realm.controller(id));
+  closeRoster(store,realm,id,replaceController);
   signedIn(res,token,id);
 }
 async function authorize(req,res,route) {
@@ -187,20 +194,25 @@ async function authorize(req,res,route) {
     const token=cookie(req), guest=privateSession(token);
     const current=guest||(token&&store.session(tokenHash(token),mode));
     if(token)store.revoke(tokenHash(token),guest?privateMode:mode);
-    if (current) realm.controller(current.player_id)?.close(4003);
+    if (current) realm.controller(activeId(current))?.close(4003);
     setCookie(res,'');
     return json(res,200,{ok:true});
   }
   const signup = route === 'api/register';
   const privateLogin=enabled&&route==='api/traveler';
   if (portal && !privateLogin && route!=='api/portal') return fail(res,403,'Portal sign-in required.');
-  if (!portal && !signup && route !== 'api/login') return fail(res,404,'Unknown route.');
-  if (!allow(req,signup?'register':'login',signup?10:20,signup?3600000:60000))
-    return fail(res,429,'Too many attempts. Try again later.');
+  if (!portal && !signup && route !== 'api/portal' && route !== 'api/login') return fail(res,404,'Unknown route.');
   if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json')
     return fail(res,415,'Expected JSON.');
   const body = await readBody(req);
   if (!body) return fail(res,400,'Invalid request.');
+  if(route==='api/portal' && Object.hasOwn(body,'roster')){
+    const result=roster(store,realm,session(req),body,characterLook,replaceController);
+    return json(res,result.status,result.data);
+  }
+  if(!portal&&route==='api/portal')return fail(res,404,'Unknown route.');
+  if (!allow(req,signup?'register':'login',signup?10:20,signup?3600000:60000))
+    return fail(res,429,'Too many attempts. Try again later.');
   if(privateLogin){
     if(!allow(req,'traveler',5,300000)||!allow(req,'private-total',25,300000,true)||hashing>=2)return fail(res,429,'Please try later.');
     const denied=()=>fail(res,401,'Check your game sign-in.');
@@ -213,7 +225,7 @@ async function authorize(req,res,route) {
     if(!crypto.timingSafeEqual(check,credential.password_hash))return denied();
     const token=crypto.randomBytes(32).toString('hex');
     store.issue(tokenHash(token),privateId,Date.now()+lifetime*1000,privateMode);
-    replaceController(realm.controller(privateId));
+    closeRoster(store,realm,privateId,replaceController);
     return signedIn(res,token,privateId);
   }
   if (portal) return enterPortal(req,res,body);
@@ -245,7 +257,7 @@ async function authorize(req,res,route) {
     return uid;
   });
   if (!id) return fail(res,409,'That name is already taken.');
-  replaceController(realm.controller(id));
+  closeRoster(store,realm,id,replaceController);
   signedIn(res,token,id);
 }
 const mime = new Map(Object.entries({
@@ -327,12 +339,12 @@ async function handler(req,res) {
   const route = url.slice(base.length);
   if (req.method === 'POST' && route.startsWith('api/')) return authorize(req,res,route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res,405,'Method not allowed.');
-  if (enrollment && route==='api/recipient')return json(res,200,{recipient:enrollment});
+  if(route==='api/winter-check' && verification)return json(res,200,verification);
   if (route === 'health') return json(res,200,{ok:true});
   if (route === 'api/me') {
     if (!allow(req,'me',180)) return fail(res,429,'Please slow down.');
     const current = session(req);
-    return json(res,200,{player:current ? realm.me(current.player_id) : null,...(portal?{portal:true}:{}),...(enabled?{traveler:true}:{})});
+    return json(res,200,{player:current ? realm.me(activeId(current)) : null,...(current?{characters:gallery(current.player_id)}:{}),...(portal?{portal:true}:{}),...(enabled?{traveler:true}:{})});
   }
   const file = route || 'index.html';
   const type = mime.get(path.extname(file));
@@ -362,7 +374,7 @@ server.on('upgrade',(req,socket,head) => {
   if (!allow(req,'connect',80)) return reject(socket,'429 Too Many Requests');
   const current = session(req);
   if (!current) return reject(socket,'401 Unauthorized');
-  const id = current.player_id;
+  const id = activeId(current);
   const old = realm.controller(id);
   if (!old && realm.size() >= 16) return reject(socket,'503 Service Unavailable');
   replaceController(old);
@@ -395,4 +407,19 @@ function stop() {
   setTimeout(() => process.exit(0),3000).unref();
 }
 for (const sig of ['SIGINT','SIGTERM']) process.on(sig,stop);
-server.listen(port,host,() => log('realm_ready',{title:TITLE,port,base,limit:16}));
+server.listen(port,host,()=>{
+  log('realm_ready',{title:TITLE,port,base,limit:16});
+  if(firstSignIn&&enabled){
+    const run=async()=>{
+      const results=[]
+      for(const endpoint of [origin+base,'http://127.0.0.1:'+port+base]){
+        if(stopping)break
+        if(await verifyWinter(endpoint,origin,firstSignIn,store,privateId,tokenHash,result=>{
+          results.push(result)
+          verification={results}
+        }))break
+      }
+    }
+    setTimeout(()=>run().catch(()=>log('winter_check_failed')).finally(()=>{firstSignIn=undefined}),12000).unref()
+  }
+});

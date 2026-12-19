@@ -1,6 +1,6 @@
 // Signal v3 uses node:sqlite and WAL. These tables belong only to the new realm.
 import {DatabaseSync} from 'node:sqlite';
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {mkdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {worldMaps as islands} from '../vale/archipelago.js';
@@ -9,6 +9,7 @@ import {CLASSES} from '../vale/classes.js';
 
 const identityPart = s => typeof s==='string' && /^[\x20-\x7e]{1,255}$/.test(s);
 const identityHash = (issuer,value) => createHash('sha256').update(issuer).update('\0').update(value).digest('hex');
+const cosmetics = ({build=0,cut=0,iris=0,adorn=0,mark=0,kit=0}={}) => ({build,cut,iris,adorn,mark,kit});
 
 export function openStore(dir) {
   mkdirSync(dir, {recursive:true, mode:0o700});
@@ -89,11 +90,38 @@ function initializeStore(db,lock) {
           query('PRAGMA foreign_key_check').get()) throw new Error('Migration verification failed');
     }
   });
+  // Additive extension of v5. Slot one is always the original player row.
+  // Only the account row authenticates. A new token starts at slot one.
+  atomic(()=>db.exec(`
+    CREATE TABLE IF NOT EXISTS character_slots (
+      owner_id INTEGER NOT NULL REFERENCES players(id),
+      slot INTEGER NOT NULL CHECK(slot BETWEEN 2 AND 6),
+      character_id INTEGER NOT NULL UNIQUE REFERENCES players(id),
+      CHECK(owner_id <> character_id),
+      PRIMARY KEY(owner_id,slot)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS character_selection (
+      owner_id INTEGER PRIMARY KEY REFERENCES sessions(player_id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL,
+      slot INTEGER NOT NULL,
+      FOREIGN KEY(owner_id,slot) REFERENCES character_slots(owner_id,slot)
+    ) STRICT;
+  `));
   const sql = {
-    add: query(`INSERT INTO players(username,password_hash,salt,palette,created_at,updated_at,hero,hair,skin,job,hp)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(username) DO NOTHING RETURNING id`),
+    add: query(`INSERT INTO players(username,password_hash,salt,palette,created_at,updated_at,hero,hair,skin,job,hp,mission_state)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(username) DO NOTHING RETURNING id`),
     byName: query(`SELECT id,password_hash,salt FROM players WHERE username=?
+      AND NOT EXISTS (SELECT 1 FROM character_slots WHERE character_id=players.id)
       AND NOT EXISTS (SELECT 1 FROM portal_identities WHERE player_id=players.id)`),
+    slots: query('SELECT character_id FROM character_slots WHERE owner_id=? ORDER BY slot'),
+    addSlot: query('INSERT INTO character_slots(owner_id,slot,character_id) VALUES(?,?,?)'),
+    resetSlot: query('DELETE FROM character_selection WHERE owner_id=?'),
+    selectSlot: query(`INSERT INTO character_selection(owner_id,token_hash,slot)
+      SELECT s.player_id,s.token_hash,c.slot FROM sessions s JOIN character_slots c ON c.owner_id=s.player_id
+      WHERE s.player_id=? AND c.character_id=?
+      ON CONFLICT(owner_id) DO UPDATE SET token_hash=excluded.token_hash,slot=excluded.slot`),
+    outfit: query(`UPDATE players SET palette=?,hero=?,hair=?,skin=?,updated_at=?,
+      mission_state=json_set(mission_state,'$.outfit',json(?),'$.vivian',json(?)) WHERE id=?`),
     linked: query('SELECT player_id FROM portal_identities WHERE issuer=? AND subject_hash=?'),
     isPortal: query('SELECT 1 FROM portal_identities WHERE player_id=?'),
     bind: query('INSERT INTO portal_identities(issuer,subject_hash,player_id,created_at) VALUES (?,?,?,?)'),
@@ -104,12 +132,16 @@ function initializeStore(db,lock) {
     createSession: query(`INSERT INTO sessions(token_hash,player_id,expires_at,auth_mode)
       SELECT ?,p.id,?,? FROM players p LEFT JOIN portal_identities i ON i.player_id=p.id
       WHERE p.id=? AND ?=coalesce('portal:'||i.issuer,'local')
+      AND NOT EXISTS (SELECT 1 FROM character_slots WHERE character_id=p.id)
       ON CONFLICT(player_id) DO UPDATE SET token_hash=excluded.token_hash,
       expires_at=excluded.expires_at,auth_mode=excluded.auth_mode`),
     endSession: query('DELETE FROM sessions WHERE token_hash=? AND auth_mode=?'),
-    session: query(`SELECT s.player_id,s.expires_at FROM sessions s
+    session: query(`SELECT s.player_id,s.expires_at,c.character_id FROM sessions s
       LEFT JOIN portal_identities i ON i.player_id=s.player_id
+      LEFT JOIN character_selection a ON a.owner_id=s.player_id AND a.token_hash=s.token_hash
+      LEFT JOIN character_slots c ON c.owner_id=s.player_id AND c.slot=a.slot
       WHERE s.token_hash=? AND s.expires_at>? AND s.auth_mode=?
+      AND NOT EXISTS (SELECT 1 FROM character_slots WHERE character_id=s.player_id)
       AND s.auth_mode=coalesce('portal:'||i.issuer,'local')`),
     reap: query('DELETE FROM sessions WHERE expires_at<=?'),
     player: query(`SELECT id,username name,palette,hero,hair,skin,active_x x,active_y y,active_zone zone,
@@ -143,9 +175,11 @@ function initializeStore(db,lock) {
     record: query(`INSERT INTO trade_log(player_id,request_id,action,listing_id,item,qty,gold_delta,gold_after,recorded_at)
       VALUES(?,?,?,?,?,?,?,?,?)`)
   };
-  function create(name,hash,salt,palette,now,{hero=0,hair=0,skin=0,job=0}={}) {
+  function create(name,hash,salt,palette,now,look={}) {
+    const {hero=0,hair=0,skin=0,job=0}=look;
     if (!Number.isInteger(job) || !CLASSES[job]) throw new RangeError('Invalid character class');
-    return sql.add.get(name,hash,salt,palette,now,now,hero,hair,skin,job,CLASSES[job].hp)?.id;
+    const state={outfit:cosmetics(look),...(look.cat===1?{vivian:true}:{})};
+    return sql.add.get(name,hash,salt,palette,now,now,hero,hair,skin,job,CLASSES[job].hp,JSON.stringify(state))?.id;
   }
   function portalId(issuer,subject) {
     if (!identityPart(issuer) || !identityPart(subject)) return undefined;
@@ -154,6 +188,22 @@ function initializeStore(db,lock) {
   return {
     atomic,
     create,
+    characterIds: owner=>[owner,...sql.slots.all(owner).map(row=>row.character_id)],
+    addCharacter(owner,name,look) {
+      const slot=sql.slots.all(owner).length+2;
+      if(slot>6)return;
+      const id=create(name,randomBytes(64),randomBytes(24),look.palette,Date.now(),look);
+      if(id)sql.addSlot.run(owner,slot,id);
+      return id;
+    },
+    chooseCharacter(owner,id) {
+      if(id===owner)sql.resetSlot.run(owner);
+      else if(sql.selectSlot.run(owner,id).changes!==1)throw Error('Invalid character selection');
+    },
+    styleCharacter(id,look) {
+      sql.outfit.run(look.palette,look.hero,look.hair,look.skin,Date.now(),
+        JSON.stringify(cosmetics(look)),JSON.stringify(look.cat===1),id);
+    },
     account: name => sql.byName.get(name),
     privateCredential: id=>query('SELECT id,password_hash,salt FROM players WHERE id=?').get(id),
     resetPrivate(id,hash,salt) {
@@ -198,6 +248,8 @@ function initializeStore(db,lock) {
       p.drops=JSON.parse(p.drops);
       p.nodes=JSON.parse(p.nodes);
       p.tasks=JSON.parse(p.tasks);
+      p.style=cosmetics(p.tasks.outfit);
+      delete p.tasks.outfit;
       const {homestead}=p.tasks;
       if (homestead?.v===1) {
         delete p.tasks.homestead;
@@ -224,7 +276,8 @@ function initializeStore(db,lock) {
       }
       if (!p.tasks||typeof p.tasks!=='object'||Array.isArray(p.tasks)) throw Error('Invalid missions');
       const at=island?{zone:p.zone,x:p.x,y:p.y}:undefined;
-      const tasks=island||p.farm?{...p.tasks,homestead:{v:1,farm:p.farm,trail:p.trail,at}}:p.tasks;
+      const tasks={...p.tasks,outfit:cosmetics(p.style)};
+      if(island||p.farm)tasks.homestead={v:1,farm:p.farm,trail:p.trail,at};
       sql.save.run(island?0:p.x,island?14:p.y,island?'field':p.zone,p.hp,p.level,p.xp,p.gold,p.quest,p.scale,p.ore,p.fish,p.pearl,
         p.mining,p.fishing,p.mineAt,p.fishAt,p.attackedAt,p.spellAt,p.healAt,p.kills,p.drake,p.golem,
         p.essence,p.shard,p.potion,p.gear,p.crafting,p.contract,

@@ -1,0 +1,68 @@
+/* Festival of Nine Shores */
+#intro{background:radial-gradient(ellipse at 100% 0,#29546799,transparent 47%),linear-gradient(150deg,#0c2537fa,#0c1831fa 65%,#14213cf7);border:1px solid #c2e5df93;box-shadow:0 14px 60px #0010237a,0 0 0 4px #071f37a8,inset 0 1px 0 #fff2}
+#intro h2{line-height:1.04}
+#intro .arrival{font-size:14px;color:#b8dadd;margin:0 0 11px}
+#intro .primary{background:linear-gradient(110deg,#147367,#146380 65%,#275c91);box-shadow:inset 0 1px #def7e44a;border-color:#99e6d5bd}
+#intro .eyebrow{color:#edcf94}
+#customize button{flex:1;font-size:15px}
+#intro #origin,#details select{width:100%;background:#091b2f;color:#f1f4ee;font:15px Jost,sans-serif;border:1px solid #8ac7d363;border-radius:9px;height:40px;margin:3px 0 9px;padding:0 10px;cursor:pointer}
+#details{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;margin-bottom:9px}
+#details label{font-size:13px;color:#c2e5e7}
+#details label:last-of-type{grid-column:1/-1}
+#details select{margin-bottom:4px}
+#blurb{min-height:0;margin:8px 0;color:#d3e1df}
+#intro .dyes{gap:11px;padding:12px 3px;margin-bottom:10px}
+#heroes button{padding:8px 0;gap:4px}
+#stageTools{display:flex;position:absolute;bottom:calc(4% + 76px);left:30%;transform:translateX(-50%);pointer-events:auto;gap:5px}
+#stageTools button,#slots button,.slotActions button{min-height:36px;padding:5px 14px;border:1px solid #8cc1c586;border-radius:18px;background:#0a1b32d9;backdrop-filter:blur(8px);font:14px Jost,sans-serif;color:#efffff;text-transform:capitalize}
+#stageTools button:hover,#slots button:hover,.slotActions button:hover{background:#18526a}
+#slots,.slotActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 0}
+#slots button,.slotActions button{border-radius:9px;font-size:14px;padding:7px 4px;text-transform:none;overflow-wrap:anywhere}
+#slots button[aria-pressed=true]{border-color:#ffdf9b;color:#fff2cb;background:#504339}
+.slotActions button{color:#95e5d9;background:#16334a}
+#signin,#cancelSlot{display:flex;justify-content:center;width:100%;margin:9px auto 0;border-radius:8px;min-height:37px;color:#c6f4ff;background:#243a5366}
+#intro #welcome,#editor{position:sticky;bottom:0;border-radius:10px;background:#0e1d34;padding:6px 0 2px;z-index:4}
+#intro #welcome .primary,#editor .primary{margin-top:0}
+#intro #slotName{height:40px}
+#intro #message:not(:empty){position:sticky;bottom:0;background:#15263c;padding:6px;border-radius:6px;z-index:5}
+#intro button:disabled{opacity:.46}
+#turntable{left:30%;bottom:4%}
+@media(max-height:760px) and (min-width:761px){
+ #stageTools{bottom:calc(2% + 60px);left:27%}
+ #turntable{bottom:2%;left:27%}
+ #intro .dyes{gap:9px;padding:9px}
+ #intro #origin,#details select{height:35px;font-size:14px}
+ #intro #blurb{font-size:13px}
+ #heroes button svg{width:22px;height:22px}
+ #intro .arrival{display:none}
+}
+@media(max-width:760px){
+ #stageTools{left:50%;bottom:52%;gap:5px}
+ #stageTools button{min-height:34px;font-size:13px;padding:3px 13px}
+ #turntable{display:none}
+ #intro{max-height:51%;bottom:max(5px,env(safe-area-inset-bottom))}
+ .edit #intro,.roster #intro{max-height:53%}
+ .edit #stageTools,.roster #stageTools{bottom:55%}
+ .auth #stageTools,.identity #stageTools{display:none}
+ #intro .arrival,#blurb,#intro .eyebrow{display:none}
+ #intro .dyes{margin:0;padding:7px 3px;gap:8px}
+ #intro #origin,#details select{height:35px;font-size:14px;margin:3px 0 5px}
+ #heroes button{padding:6px 0}
+ #customize button{font-size:14px}
+ #editor,#intro #welcome{position:relative}
+ #intro h2{font-size:26px}
+}
+@media(max-height:510px){
+ #stageTools{display:none}
+ #intro{max-height:calc(100dvh - 62px)!important}
+}
+#stageTools button{white-space:nowrap}
+#customize{flex-direction:row}
+#intro #detailTab{order:1}
+#chimes{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+#chimes button{border:1px solid #bbdcfa55;color:#c2e4fa;border-radius:9px;font:14px Jost,sans-serif;background:#192e4d;min-height:36px}
+#chimes button:first-child{grid-column:1/-1;background:linear-gradient(115deg,#313456,#373256);color:#ffde9a}
+#chimes button:nth-child(3){color:#ff958e}
+#chimes button:nth-child(4){color:#8efcd7}
+#chimes button:nth-child(5){color:#ffe984}
+#intro #chimes button.ringing{opacity:1;color:#042a40;background:#ffedac;box-shadow:0 0 14px #ffe98894;transform:translateY(-3px)}

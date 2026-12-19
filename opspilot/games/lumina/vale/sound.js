@@ -1,4 +1,12 @@
-// Original score and synthesized effects with five embedded Kenney CC0 accents.
+import {audio,times} from './sfx.js';
+// Original score and synthesized effects with Kenney CC0 accents and a winter foley bank.
+// One decode after consent, with no network work, duplicate buffers or autoplay.
+let bank, indoors = false, riding = false, afloat = false, pier = false, siege = false;
+async function loadWinter() {
+  const data = Uint8Array.from(atob(audio), ch => ch.charCodeAt(0));
+  bank = await ac.decodeAudioData(data.buffer);
+}
+
 // Additional local audio is optional after running ops/import_sounds.py.
 let ac, mix, volume, noise, strings, flute, timer, sleepTimer, enabled = false;
 let nextWater, nextBird, nextBar, bar = 0, rightFoot = false;
@@ -54,6 +62,7 @@ function buildGraph() {
   strings = wave([0, 1, .34, .19, .09, .06, .025, .012]);
   flute = wave([0, 1, .17, .054, .013]);
   loadFoley();
+  loadWinter().catch(() => {}); // Keep the synthesis layer on codec-limited devices.
   document.addEventListener('visibilitychange', () => {
     if (!enabled) return;
     if (document.hidden) ac.suspend().catch(() => {});
@@ -107,11 +116,14 @@ function breeze(hz, end, t, length, level, rise, pan = 0) {
 }
 
 function clip(id, t, level, pan = 0, pitch = 1) {
-  if (!clips.has(id)) return false;
+  // An explicit local pack takes priority over the winter sprite.
+  const sample = clips.get(id);
+  if (!sample && !(bank && Object.hasOwn(times, id))) return false;
   const source = ac.createBufferSource();
-  source.buffer = clips.get(id);
+  source.buffer = sample || bank;
+  const [offset, duration] = sample ? [0, sample.duration] : times[id];
   source.playbackRate.value = pitch * random(.94, 1.05);
-  const length = source.buffer.duration / source.playbackRate.value;
+  const length = duration / source.playbackRate.value;
   // Preserve the recorded dynamics with a static gain and smooth the ends.
   const gain = ac.createGain();
   gain.gain.setValueAtTime(0, t);
@@ -123,7 +135,7 @@ function clip(id, t, level, pan = 0, pitch = 1) {
   source.connect(gain).connect(stereo).connect(mix);
   playing.add(source);
   source.onended = () => playing.delete(source);
-  source.start(t);
+  source.start(t, offset, duration);
   return true;
 }
 
@@ -168,6 +180,15 @@ const lantern = [
   [40,47,[55,59,64,71],79], [47,54,[54,62,66],78],
   [43,50,[59,62,67,69],74], [38,45,[57,62,69]]
 ];
+// "Lights on the Sill" – a little waltz for snow bells, harp and low strings.
+// The cabins share Willowstead's tune on a soft wooden music box.
+const snowbells = [
+  [38,45,[66,69,74,78],81], [47,54,[66,74,78,76],74],
+  [43,50,[67,71,74,78],83], [45,52,[64,69,73,76],81],
+  [42,49,[66,69,73,78],76], [43,50,[67,71,74,79],78],
+  [45,52,[64,69,76,73],81], [38,45,[62,69,74,78],74]
+];
+const hearthScene = {song:snowbells, span:3.4, voice:'mallet'};
 // Names map to music, bar duration, voice and environmental details.
 const scenes = {
   harbor: {song:score,    span:3.76, voice:'harp',   coast:true},
@@ -176,6 +197,9 @@ const scenes = {
   mist:   {song:lantern,  span:4.32, voice:'harp',   trees:true},
   sun:    {song:wake,     span:2.96, voice:'mallet', coast:true, birds:true},
   frost:  {song:lantern,  span:4.65, voice:'glass',  trees:true},
+  willow: {song:snowbells,span:2.89, voice:'glass', trees:true, birds:true},
+  brass:  {song:wake,     span:3.25, voice:'mallet', trees:true},
+  dusk:   {song:lantern,  span:4.05, voice:'bow', trees:true},
   wilds:  {song:lantern,  span:4.42, voice:'bow',    trees:true}
 };
 let scene = scenes.harbor, sky = 'sunny', verse = 0, nextRain = 0, picks = 0;
@@ -203,14 +227,16 @@ function mallet(note, t, level, pan, glass = false) {
 }
 
 function phrase(t) {
-  const {song, voice, span} = scene;
-  const [bass, fifth, notes, answer] = song[bar];
+  const {song, voice, span} = indoors ? hearthScene : siege ? scenes.wilds : scene;
+  const [bass, fifth, notes, answer] = song[bar % song.length];
   const duration = span * (sky === 'rain' || sky === 'mist' ? 1.08 : 1);
   const brief = voice === 'mallet', glass = voice === 'glass', quiet = voice === 'bow';
   const a = freq(bass), b = freq(fifth);
   tone(a, t, duration * 1.59, brief ? .031 : .042, brief ? .55 : 1.3, -.31, a * 1.002, strings);
   tone(b, t + .19, duration * 1.32, .024, 1.38, .31, b * .997, strings);
-  const offsets = brief ? [0,.1875,.375,.6875] : bar % 2 ? [.055,.22,.67,.79] : [0,.11,.44,.56];
+  const offsets = song === snowbells ? [0,1/3,2/3,5/6] :
+    brief ? [0,.1875,.375,.6875] : bar % 2 ? [.055,.22,.67,.79] : [0,.11,.44,.56];
+  if (song === snowbells && !indoors && bar % 4 === 0) clip('jingle', t, .085, .23);
   // A lighter second pass with space for the lead.
   if (!quiet || bar % 2 === 0) notes.forEach((note,i) => {
     if (verse % 2 && i === 1) return;
@@ -239,6 +265,7 @@ function droplets(t, count, spread, level) {
 }
 
 function environment(t) {
+  if (indoors) return;
   const snow = sky === 'snow' || scene === scenes.frost;
   if (t >= nextWater) {
     if (scene.coast) {
@@ -265,10 +292,15 @@ function environment(t) {
   }
   if (t >= nextBird) {
     const pan = random(-.8, .8), f = random(1420, 2070);
-    if (snow) {
+    if (siege) {
+      clip('crow', t, .066, pan, .9);
+    } else if (snow) {
+      clip('gust', t, .066, -pan);
       mallet(81, t, .013, pan, true);
       mallet(86, t + random(.2, .8), .01, -pan, true);
     } else if (scene.trees || sky === 'mist') {
+      clip('gust', t, .078, -pan);
+      clip(scene.birds ? 'bird' : 'crow', t + 1.48, .067, pan);
       tone(396, t, .76, .013, .12, pan, 361, flute);
       tone(369, t + .82, .56, .01, .11, pan, 312, flute);
     } else if (sky !== 'rain' && !clip('bird', t, .1, pan)) {
@@ -276,6 +308,7 @@ function environment(t) {
       tone(f * 1.4, t + .21, .25, .008, .034, pan, f * .92);
       if (scene.birds) tone(f, t + .57, .16, .006, .03, pan, f * 1.42);
     }
+    if (!siege && Math.random() < .55) clip('bells', t + 2.3, .062, -pan, .94);
     nextBird = t + (scene.birds ? random(9, 22) : random(14, 32));
   }
 }
@@ -316,7 +349,15 @@ export function setSound(on) {
   } catch { return false; }
 }
 
+// [minimum interval, volume, recorded sound] for small one-shot interactions.
+const accents = {
+  drip:[.3,.21], cat:[1.2,.35], wardrobe:[.13,.17], dice:[.34,.21], confirm:[.56,.2,'bells'],
+  enter:[.3,.35], exit:[.3,.22], fire:[.6,.28], tea:[.44,.21], read:[.22,.38,'page'],
+  chest:[.43,.24], eat:[.38,.23], equip:[.21,.25], build:[.16,.26], gem:[.35,.18],
+  chop:[.25,.31], shatter:[.42,.19], sail:[.66,.27,'tide'], ride:[.55,.25,'jingle']
+};
 const gaps = {
+  ...Object.fromEntries(Object.entries(accents).map(([id,[gap]])=>[id,gap])),
   seed:.08, water:.12, till:.12, pick:.08, boat:1.1, discover:.72, day:.55,
   start:2, step:.24, attack:.15, hit:.11, quest:.8, loot:.35, hurt:.3,
   wave:.8, fish:.45, mine:.28, bell:1.1, open:.22, class:.095, choose:.11, ready:3
@@ -380,25 +421,36 @@ function spellSound(t,job,slot) {
 }
 
 export function cue(name,job=0,slot=0) {
+  if (name === 'enter' || name === 'exit') indoors = name === 'enter';
   if (!enabled || document.hidden || !Object.hasOwn(gaps, name)) return;
   const t = ac.currentTime;
   if (t - (last.get(name) ?? -Infinity) < gaps[name]) return;
   if (name === 'pick' && t - (last.get(name) ?? -Infinity) > 1.75) picks = 0;
   last.set(name, t);
+  if (Object.hasOwn(accents, name)) {
+    const [,level, id = name] = accents[name];
+    if (!clip(id, t, level)) pluck(69, t, .04);
+    if (name === 'confirm') [74,81,86].forEach((n,i)=>mallet(n,t+i*.11,.034,0,true));
+    if (name === 'chop') clip('leaf', t+.1, .16, .08, .87);
+    return;
+  }
   switch (name) {
     case 'seed':
+      clip('leaf', t, .14);
       clip('grass', t, .18, -.1, .78);
       clip('drop', t + .063, .17, .09, 1.12);
       mallet(74, t + .093, .048, .07);
       droplets(t + .088, 3, .14, .015);
       break;
     case 'till':
+      clip('dig', t, .31);
       clip('wood', t, .23, -.1, .75);
       clip('grass', t + .05, .31, .13, .81);
       tone(113, t, .19, .057, .01, 0, 60);
       break;
     case 'water':
       clip('drop', t, .17, -.22);
+      clip('splash', t + .09, .22, .1, .79);
       breeze(940, 2700, t, .64, .083, .081, -.12);
       droplets(t + .034, 8, .44, .029);
       break;
@@ -412,6 +464,7 @@ export function cue(name,job=0,slot=0) {
       break;
     }
     case 'boat':
+      clip('tide', t, .35);
       clip('wood', t, .20, -.22, .72);
       clip('wood', t + .26, .13, .22, .86);
       breeze(690, 1860, t + .1, 2.9, .091, .62, .53);
@@ -437,18 +490,22 @@ export function cue(name,job=0,slot=0) {
       if(motifs[job])motifs[job].slice(1).forEach((note,i)=>tone(freq(note),t+.09*i,.73,.046,.009,i*.14-.14));
       break;
     case 'choose':
+      clip('choose', t, .085);
       if(motifs[job]){
         tone(freq(motifs[job][0]),t,.46,.049,.012,-.18);
         tone(freq(motifs[job][1]),t+.075,.51,.042,.011,.18);
       }
       break;
     case 'start':
+      clip('bells', t, .19);
       [50,57,64,69,74].forEach((n,i) => pluck(n, t + i * .17, .068));
       break;
     case 'step': {
       rightFoot = !rightFoot;
       const pan = rightFoot ? .15 : -.15;
-      if (!clip(rightFoot ? 'step1' : 'step2', t, .32, pan)) {
+      if (afloat && !indoors) { cue('sail'); break; }
+      const step = indoors || pier ? 'plank' : riding ? 'hoof' : 'step';
+      if (!clip(step + (rightFoot ? '1' : '2'), t, .145, pan)) {
         const snow = scene === scenes.frost || sky === 'snow';
         clip(snow ? 'snow' : 'grass', t, snow ? .077 : .14, pan, rightFoot ? 1.03 : .94);
         tone(114, t, .15, .022, .01, pan, 61);
@@ -464,6 +521,7 @@ export function cue(name,job=0,slot=0) {
       tone(158, t, .34, .13, .005, 0, 49);
       break;
     case 'quest':
+      clip('jingle', t, .17);
       [62,69,71,78].forEach((n,i) => pluck(n, t + i * .17, .078));
       tone(freq(74), t + .55, 2.2, .046, .2, .28, freq(74), flute);
       break;
@@ -481,7 +539,7 @@ export function cue(name,job=0,slot=0) {
       tone(880, t + .23, .56, .044, .072, -.1, 740, flute);
       break;
     case 'fish':
-      if (!clip('splash', t, .65)) breeze(900, 3600, t, .47, .17, .049);
+      if (!clip('splash', t, .28)) breeze(900, 3600, t, .47, .17, .049);
       [347,503,664].forEach((f,i) => tone(f, t + .1 * i, .22, .051, .017, 0, 2 * f));
       break;
     case 'mine':
@@ -490,6 +548,7 @@ export function cue(name,job=0,slot=0) {
       tone(1973, t, .38, .037);
       break;
     case 'bell':
+      clip('bells', t, .23);
       [1,2.01,2.71,4.13,5.36].forEach((r,i) => tone(293.66 * r, t, 5 / r, .1 / (1 + i), .013));
       break;
     case 'open':
@@ -519,5 +578,131 @@ function loadFoley() {
       data[i] = (u & 128 ? -magnitude : magnitude) / 32768;
     }
     clips.set(id, buffer);
+  }
+}
+
+// Retain scalar counters because the local simulator reuses the game objects.
+// This keeps the sound of a blocked attack or failed build out of other clients.
+let counters, nextWild = 0, nextGuest = 0, nextEmote = 0;
+
+// One close footfall per beat keeps a crowded plaza from drowning out the music.
+function neighbors(p, previous, next) {
+  if (indoors) return;
+  let nearest, range = 8;
+  for (const q of next.players || []) {
+    if (q.id === p.id) continue;
+    const d = Math.hypot(q.x-p.x,q.y-p.y);
+    if (d >= 8) continue;
+    if (q.voice && next.serverTime >= nextEmote && !previous.players?.find(o=>o.id === q.id)?.voice) {
+      clip(q.cat ? 'cat' : 'jingle', ac.currentTime,.17*(1-d/8),(q.x-p.x)/10);
+      nextEmote = next.serverTime+760;
+      return;
+    }
+    if (d < range && q.state === 'walk' && !q.skiff) {nearest = q; range = d;}
+  }
+  if (!nearest || next.serverTime < nextGuest) return;
+  const kind = nearest.ride ? 'hoof' : nearest.y > 21 && p.farm ? 'plank' : 'step';
+  clip(kind + (rightFoot ? '2' : '1'), ac.currentTime, .074*(1-range/8), (nearest.x-p.x)/10, .91);
+  nextGuest = next.serverTime+(nearest.sprint ? 260 : 370);
+}
+function combatSound(p, effect, now) {
+  const {x,y,u,v,kind,at} = effect;
+  const explosive = ['Rocket','Bomb','Dynamite'].includes(kind);
+  const pan = x => Math.max(-.73, Math.min(.73, (x-p.x)/12));
+  const gain = (x,y) => Math.max(0, 1 - Math.hypot(x-p.x,y-p.y)/(explosive ? 32 : 13));
+  const near = gain(x,y), far = gain(u,v);
+  if (!near && !far) return;
+  const t = ac.currentTime;
+  if (explosive) {
+    // Match districtArt's flash at 49% of a 950 ms flight, allowing for transit.
+    if (near && now-at < 320) clip('launch', t, .22*near, pan(x), kind === 'Rocket' ? .82 : 1.2);
+    if (!far) return;
+    const impact = t + Math.max(0, .466 - (now-at)/1000);
+    clip('boom', impact, .25*far, pan(u), kind === 'Rocket' ? .73 : .96);
+    breeze(1840, 160, impact, .85, .17*far, .012, pan(u));
+    tone(138, impact, .93, .20*far, .008, pan(u), 35);
+  } else {
+    if (near) clip('swing', t, .20*near, pan(x), kind === 'Knife' ? 1.32 : .91);
+    if (far) clip(kind === 'Knife' ? 'impact' : 'clash', t+.095, .19*far, pan(u));
+  }
+}
+
+export function audibleWorld(previous, next) {
+  const p = next.self, town = next.town, now = next.serverTime;
+  const a = p.tasks?.camp, tides = p.tasks?.tides, bag = tides?.bag;
+  const changed = p.zone !== previous?.self?.zone || p.id !== previous?.self?.id;
+  if (changed) {
+    indoors = false;
+    nextGuest = nextEmote = 0;
+    nextWild = now + 4200;
+    setAmbience(p.zone, 'snow');
+  }
+  riding = !!p.ride;
+  afloat = !!p.skiff;
+  pier = !!p.farm && p.y > 21 && !afloat;
+  siege = !!town?.until;
+  const old = counters;
+  counters = {
+    wood:a?.wood ?? 18, meals:a?.meals || 0, cedar:bag?.Cedar || 0,
+    prism:bag?.Prism || 0, plot:!!tides?.plot, revision:town?.revision, siege,
+    effects:(town?.fx || []).map(e=>[e.at,e.x,e.y,e.u,e.v,e.kind].join('|'))
+  };
+  // Track construction, damage and planters only on actual layout revisions.
+  if (town && (changed || !old || town.revision !== old.revision)) {
+    counters.layout = new Map();
+    for (const q of town.items) {
+      if (q.owner || q.city && !q.npc && q.hp) counters.layout.set(q.id, {
+        x:q.x, y:q.y, owner:q.owner, crop:q.crop, water:q.water, stock:q.stock
+      });
+    }
+  } else if (town) counters.layout = old.layout;
+  if (!enabled || document.hidden || !old || changed) return;
+  const before = previous.self;
+  neighbors(p, previous, next);
+  if (p.bite && !before.bite) cue('drip');
+  if (p.ride && !before.ride) cue('ride');
+  if (p.skiff !== before.skiff) cue('boat');
+  if (p.weapon !== before.weapon) cue('equip');
+  if (counters.prism > old.prism || p.gem && p.gem !== before.gem) cue('gem');
+  if (p.cat && !before.cat) cue('cat');
+  if (p.voice && !before.voice) cue(p.cat ? 'cat' : 'wave');
+  if (counters.plot !== old.plot) cue(counters.plot ? 'seed' : 'pick');
+  if (counters.cedar > old.cedar) cue('chop');
+  if (!town) return;
+  if (p.hp < before.hp) cue('hurt');
+  if (counters.meals !== old.meals) cue(counters.meals > old.meals ? 'fire' : 'eat');
+  else if (counters.wood < old.wood) cue('build');
+  if (old.layout && old.layout !== counters.layout) {
+    const close = q => Math.hypot(q.x-p.x,q.y-p.y) < 10;
+    for (const [id,q] of old.layout) if (!counters.layout.has(id) && close(q)) cue('shatter');
+    for (const [id,q] of counters.layout) {
+      const was = old.layout.get(id);
+      if (!was && q.owner && close(q)) cue('build');
+      if (!was || q.owner !== p.id) continue;
+      if (q.crop !== was.crop) cue(q.crop ? 'seed' : 'pick');
+      else if (q.water && !was.water) cue('water');
+      if (q.stock !== was.stock) cue('chest');
+    }
+  }
+  if (siege !== old.siege) {
+    if (siege) {
+      // The two rising horns warn everyone in the district when the raid begins.
+      for (const i of [0,1]) tone(190, ac.currentTime+i*.68, .65, .08, .18, -.11, 372, strings);
+    } else cue('bell');
+  }
+  if (indoors) return;
+  // Snapshot FX persist for almost a second. Trigger only on their leading edge.
+  let played = 0;
+  for (const [i,key] of counters.effects.entries()) {
+    const e = town.fx[i];
+    if (old.effects.includes(key) || now - e.at > 600) continue;
+    combatSound(p, e, now);
+    if (++played >= 5) break;
+  }
+  if (now >= nextWild && !siege) {
+    nextWild = now + random(7600,12500);
+    const animal = town.items.find(q=>q.wild && q.hp && Math.hypot(q.x-p.x,q.y-p.y) < 9);
+    if (animal) clip(animal.kind === 'Reindeer' ? 'jingle' : 'leaf', ac.currentTime,
+      .115, (animal.x-p.x)/12, animal.kind === 'Hare' ? 1.2 : .82);
   }
 }

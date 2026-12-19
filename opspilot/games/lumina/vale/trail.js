@@ -2,7 +2,7 @@ import {districtUI} from './districtUI.js'
 import {dist} from './frontier.js'
 import {shores,sites,closest,distance,recipes,goods,emotes,catchList,lore} from './tides.js'
 import {worldMaps as islands} from './archipelago.js'
-export function trailUI(send,approach){
+export function trailUI(send,approach,offline){
  const root=document.createElement('aside'),toggle=document.createElement('button'),panel=document.createElement('div')
  const quick=document.createElement('button')
  root.id='trail';root.append(toggle,quick,panel);document.getElementById('hud').append(root)
@@ -46,7 +46,12 @@ export function trailUI(send,approach){
      }else{
        button(p.ride?'Dismount':'Ride '+(a['Moon elk']?'moon elk':'stag'),()=>fire('ride'))
        button(dock?'Launch skiff':'Walk to pier',()=>dock?fire('boat'):go({x:0,y:25}))
-       if(near)button(({Cedar:'Chop cedar',Hart:'Hunt hart',Obsidian:'Mine Obsidian'})[near.type],()=>fire('take',near.id)).className='bright'
+       const bell=sites(p.zone).find(q=>q.type==='Bell')
+       if(bell&&!a.bells?.includes(p.zone)){
+         button(near===bell?'Ring the bell':'Find winter bell • '+(a.bells?.length||0)+'/6',()=>near===bell?fire('take',bell.id):go(bell)).className='bright'
+         note('Ring all six to unlock the Moon elk. Travel between islands in Worlds.')
+       }
+       if(near&&near.type!=='Bell')button(({Cedar:'Chop cedar',Hart:'Hunt hart',Obsidian:'Mine Obsidian'})[near.type],()=>fire('take',near.id)).className='bright'
        add('strong','Find a resource')
        for(const type of ['Cedar','Hart','Obsidian']){
          const q=sites(p.zone).filter(q=>q.type===type&&!spent?.includes(q.id)).sort((u,v)=>distance(p,u)-distance(p,v))[0]
@@ -71,9 +76,10 @@ export function trailUI(send,approach){
      }
    }else if(tab==='Crew'){
      add('strong',players.length+' here • 16 per world')
+     if(!offline)button('Switch traveler',()=>location.reload())
      for(const key of emotes)button(key,()=>fire('say',key))
      for(const o of offers)button(o.name+' • give '+o.want+' for '+o.give+'?',()=>fire('accept',o.id))
-     if(!isle||!peers.length)note('Stand within 6 m of a friend on the same island to trade.')
+     if(!peers.length)note('Stand within 6 m of a friend on the same island to trade.')
      else{
        function pick(label,entries,current,set){
          const row=add('label',label),select=add('select','',row)
@@ -108,7 +114,7 @@ export function trailUI(send,approach){
    const p=w.self,q=closest(p,w.spent),dock=islands[p.zone]&&Math.hypot(p.x,p.y-25)<=3
    const reel=p.bite&&w.serverTime<p.bite+3200
    const label=p.skiff?(reel?(w.serverTime>=p.bite?'Reel in!':'Waiting…'):'Cast line'):
-     dock?'Launch skiff':q?.type==='Hart'&&p.ride?'Dismount':({Hart:'Hunt',Cedar:'Chop',Obsidian:'Mine'})[q?.type]
+     dock?'Launch skiff':q?.type==='Hart'&&p.ride?'Dismount':({Bell:p.tasks.tides?.bells?.includes(p.zone)?null:'Ring bell',Hart:'Hunt',Cedar:'Chop',Obsidian:'Mine'})[q?.type]
    quick.hidden=!!w.town||!panel.hidden||!label
    quick.disabled=label==='Waiting…'
    if(label&&quick.textContent!==label)quick.textContent=label

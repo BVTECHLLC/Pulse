@@ -34,7 +34,8 @@ export function sites(zone){
  const map=islands[zone]
  if(!map)return []
  const [l,t,r]=map.bounds
- const list=[[5,5,'Cedar'],[-6,10,'Hart'],[l+5,t+6,'Hart'],[r-5,t+5,'Cedar'],[l+6,11,'Cedar'],[r-5,9,'Hart'],[0,t+4,'Obsidian'],[-14,39,'Shoal'],[15,43,'Shoal']].map(([x,y,type],i)=>({x,y,type,id:zone+i}))
+ const list=[[5,5,'Cedar'],[-6,10,'Hart'],[l+5,t+6,'Hart'],[r-5,t+5,'Cedar'],[l+6,11,'Cedar'],[r-5,9,'Hart'],[0,t+4,'Obsidian'],[-14,39,'Shoal'],[15,43,'Shoal'],[l+10,t+16,'Obsidian'],[r-10,t+14,'Hart'],[l*.4,t+8,'Cedar'],[r*.4,t+10,'Cedar'],[l+5,t*.43,'Hart'],[r-6,t*.4,'Obsidian'],[l+12,t+10,'Cedar'],[r-9,t+7,'Obsidian']].map(([x,y,type],i)=>({x,y,type,id:zone+i}))
+ list.push({x:shores.indexOf(zone)%2?l+16:r-16,y:t+5,type:'Bell',id:zone+'_chime'})
  cache.set(zone,list)
  return list
 }

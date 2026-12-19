@@ -1,4 +1,4 @@
-import {districts} from './archipelago.js'
+import {districts,islands} from './archipelago.js'
 import {dist,parts,crops,arms,targets,risky} from './frontier.js'
 export function districtUI(root,panel,send){
  const dispatch=(op,key,more={})=>send({type:'district',op,key,...more})
@@ -46,21 +46,31 @@ export function districtUI(root,panel,send){
        button(p.cat?'Return to traveler':'Become The Vivians',()=>dispatch('cat'))
        note('One hero keeps all skills and gear. Visit the east trail for PvE or Halo Court for duels.')
      }
-     if(!m&&p.zone!=='harbor'){note('Return to Honeybell Harbor to enter a district.');return}
+     if(!m&&!islands[p.zone]){
+       button('Return to Honeybell',()=>send({type:'farm',action:'home'}))
+       note('Leave combat before returning to the islands. Your expedition position is saved.')
+       return
+     }
+     if(p.skiff){button('Dock skiff',()=>send({type:'tides',op:'boat'}));return}
      if(risky(p)){note('Travel south across the turquoise line to leave.');return}
-     if(m)button('Honeybell Harbor',()=>travel('harbor'))
+     add('strong','Winter routes • protected arrivals')
+     if(p.zone!=='harbor')button('Honeybell Harbor',()=>travel('harbor'))
      if(p.zone!=='willow')button('Willowstead • safe',()=>travel('willow'))
      note('Willowstead protects homes. Hunt on the outer meadows, build a farm and craft weapons.')
      add('strong','PvP • open raids')
      note('Crossing the blue line risks your home, vault and half your carried scrap on defeat. Attacking a city starts a 15-minute siege. Cities rebuild, player homes stay damaged.')
      for(const [id,place] of Object.entries(districts))if(place.raid&&p.zone!==id)button('Enter '+place.name+' • PvP',()=>travel(id))
+     add('strong','Expedition • PvE')
+     button('Dawnwell & the Wilds',()=>travel('field'))
+     add('strong','Winterwake • six lost bells')
+     for(const [id,isle] of Object.entries(islands))if(p.zone!==id&&id!=='harbor')button((p.tasks.tides?.bells?.includes(id)?'✓ ':'')+isle.name,()=>travel(id))
      return
    }
    add('strong',a.wood+' timber · '+a.scrap+' scrap · '+a.ammo+' ammo')
    if(tab==='Build'){
      note('Face a free tile on the meadow. Place one piece per tile, optionally on a foundation. Build at least four steps north of the blue line, off the central road.')
      button('Raise cabin • 17 timber',()=>dispatch('cabin')).disabled=a.wood<17
-     note('Stand in a clearing 18–30 m east or west of the main road. The south gate stays open.')
+     note('Stand in a clearing 18–52 m east or west of the main road. The south gate stays open.')
      for(const [k,[price]] of Object.entries(parts))button(k+' · '+price,()=>dispatch('build',k)).disabled=a.wood<price
      const owned=m.items.filter(q=>q.owner===p.id)
      add('strong',owned.length+'/28 pieces • '+(a.harvest||0)+' harvests')
