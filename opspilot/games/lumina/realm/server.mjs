@@ -7,6 +7,7 @@ import {readFile,stat} from 'node:fs/promises';
 import {gzip} from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import {privateName,privateIssuer,privateMode,cost} from './private-player.mjs';
 import {safeUsername} from '../moderation.mjs';
 import {TITLE,HEROES} from '../vale/luminaConfig.js';
 import {CLASSES} from '../vale/classes.js';
@@ -56,12 +57,21 @@ const mode = portal?.mode || 'local';
 const cookieName = portal ? 'vw_portal' : 'vw_session';
 const lifetime = portal ? 8*3600 : 7*86400;
 const store = openStore(dataPath);
+if(portal?.issuer===privateIssuer)throw Error('Reserved issuer');
+const privateId=portal&&secure&&store.portalId(privateIssuer,privateName);
+const credential=privateId&&store.privateCredential(privateId);
+const enabled=credential&&credential.password_hash.some(byte=>byte!==0);
+const privateSession=token=>{
+  if(!enabled||!token)return null;
+  const current=store.session(tokenHash(token),privateMode);
+  return current?.player_id===privateId?current:null;
+};
 const realm = createRealm(store);
 const recent = new Map();
 let stopping = false, hashing = 0;
-function allow(req,category,limit,span=60000) {
+function allow(req,category,limit,span=60000,globalLimit=false) {
   // Enable TRUST_PROXY only behind a network-isolated proxy that REPLACES X-Forwarded-For.
-  const ip = (proxy && req.headers['x-forwarded-for']?.split(',')[0].trim().slice(0,64))
+  const ip = globalLimit ? 'realm' : (proxy && req.headers['x-forwarded-for']?.split(',')[0].trim().slice(0,64))
     || req.socket.remoteAddress;
   const key = category+'|'+ip, now = Date.now();
   let r = recent.get(key);
@@ -82,6 +92,8 @@ const cookie = req => {
   if (/^[0-9a-f]{64}$/.test(token)) return token;
 };
 const session = req => {
+  const player=privateSession(cookie(req));
+  if(player)return player;
   const subject = portal?.subject(req,store);
   if (portal && !subject) return null;
   const token = cookie(req);
@@ -170,14 +182,16 @@ async function authorize(req,res,route) {
   if (!allow(req,'post',90)) return fail(res,429,'Please slow down.');
   if (route === 'api/logout') {
     // Permit revocation even if the upstream sign-in has already expired.
-    const token = cookie(req), current = token && store.session(tokenHash(token),mode);
-    if (token) store.revoke(tokenHash(token),mode);
+    const token=cookie(req), guest=privateSession(token);
+    const current=guest||(token&&store.session(tokenHash(token),mode));
+    if(token)store.revoke(tokenHash(token),guest?privateMode:mode);
     if (current) realm.controller(current.player_id)?.close(4003);
     setCookie(res,'');
     return json(res,200,{ok:true});
   }
   const signup = route === 'api/register';
-  if (portal && route!=='api/portal') return fail(res,403,'Portal sign-in required.');
+  const privateLogin=enabled&&route==='api/traveler';
+  if (portal && !privateLogin && route!=='api/portal') return fail(res,403,'Portal sign-in required.');
   if (!portal && !signup && route !== 'api/login') return fail(res,404,'Unknown route.');
   if (!allow(req,signup?'register':'login',signup?10:20,signup?3600000:60000))
     return fail(res,429,'Too many attempts. Try again later.');
@@ -185,6 +199,21 @@ async function authorize(req,res,route) {
     return fail(res,415,'Expected JSON.');
   const body = await readBody(req);
   if (!body) return fail(res,400,'Invalid request.');
+  if(privateLogin){
+    if(!allow(req,'traveler',5,300000)||!allow(req,'private-total',25,300000,true)||hashing>=2)return fail(res,429,'Please try later.');
+    const denied=()=>fail(res,401,'Check your game sign-in.');
+    if(body.username!==privateName||typeof body.password!=='string'||body.password.length<12||
+       body.password.length>128||Object.keys(body).length!==2)return denied();
+    hashing++;
+    let check;
+    try{check=await scrypt(body.password,credential.salt,64,cost)}finally{hashing--}
+    if(stopping||res.destroyed)return res.end();
+    if(!crypto.timingSafeEqual(check,credential.password_hash))return denied();
+    const token=crypto.randomBytes(32).toString('hex');
+    store.issue(tokenHash(token),privateId,Date.now()+lifetime*1000,privateMode);
+    replaceController(realm.controller(privateId));
+    return signedIn(res,token,privateId);
+  }
   if (portal) return enterPortal(req,res,body);
   const name = typeof body.username === 'string' ? body.username.trim() : '';
   const pass = body.password;
@@ -300,7 +329,7 @@ async function handler(req,res) {
   if (route === 'api/me') {
     if (!allow(req,'me',180)) return fail(res,429,'Please slow down.');
     const current = session(req);
-    return json(res,200,{player:current ? realm.me(current.player_id) : null,...(portal?{portal:true}:{})});
+    return json(res,200,{player:current ? realm.me(current.player_id) : null,...(portal?{portal:true}:{}),...(enabled?{traveler:true}:{})});
   }
   const file = route || 'index.html';
   const type = mime.get(path.extname(file));

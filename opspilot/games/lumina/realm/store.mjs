@@ -154,6 +154,11 @@ function initializeStore(db,lock) {
     atomic,
     create,
     account: name => sql.byName.get(name),
+    privateCredential: id=>query('SELECT id,password_hash,salt FROM players WHERE id=?').get(id),
+    resetPrivate(id,hash,salt) {
+      db.prepare('DELETE FROM sessions WHERE player_id=?').run(id);
+      db.prepare('UPDATE players SET password_hash=?,salt=? WHERE id=?').run(hash,salt,id);
+    },
     portalId,
     isPortal: id => !!sql.isPortal.get(id),
     linkPortal(issuer,subject,name,hash,salt,palette,now,appearance) {

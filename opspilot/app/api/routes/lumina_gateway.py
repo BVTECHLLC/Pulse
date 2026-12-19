@@ -125,6 +125,8 @@ async def _lumina_proxy(path: str, request: Request,
     if path == "ws":  # the WebSocket is handled by the ws route, never proxied here
         return Response(status_code=426, content="Upgrade Required")
 
+    if path == "api/traveler" and request.headers.get("origin") != PUBLIC_ORIGIN:
+        return Response(status_code=403)
     full_path = BASE + path                      # exact path the realm will see
     headers = {k: v for k, v in request.headers.items() if k.lower() in _REQ_HDRS}
     headers["origin"] = PUBLIC_ORIGIN            # pin so the realm's origin guard passes
@@ -175,14 +177,14 @@ async def _lumina_ws(ws: WebSocket) -> None:
         assertion = _mint_assertion(_u, "GET", BASE + "ws") if _u is not None else None
     finally:
         _db.close()
-    # Deny the upgrade for signed-out / unauthorized portal users (or no signing key).
-    if assertion is None:
+    # A game-only session must be verified by the realm before accepting.
+    ck = _game_cookie(ws.headers.get("cookie"))
+    if assertion is None and (not ck or ws.headers.get("origin") != PUBLIC_ORIGIN):
         await ws.close(code=4401)
         return
-    await ws.accept()
-
-    headers = {"Origin": PUBLIC_ORIGIN, "X-Vesper-Assertion": assertion}
-    ck = _game_cookie(ws.headers.get("cookie"))
+    headers = {"Origin": PUBLIC_ORIGIN}
+    if assertion is not None:
+        headers["X-Vesper-Assertion"] = assertion
     if ck:
         headers["Cookie"] = ck
     ip = _client_ip(ws)
@@ -203,6 +205,12 @@ async def _lumina_ws(ws: WebSocket) -> None:
             await ws.close(code=1013)
         except Exception:
             pass
+        return
+
+    try:
+        await ws.accept()
+    except Exception:
+        await upstream.close()
         return
 
     async def browser_to_realm() -> None:

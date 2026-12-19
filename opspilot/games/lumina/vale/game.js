@@ -104,6 +104,13 @@ function chooseSaved(p){
  text('savedKeys',p.prime?'Complete':p.keys+' / 4 keystones')
 }
 function auth(signup){
+ if(portal){
+   el('password').disabled=signup
+   el('password').required=!signup
+   el('password').closest('label').hidden=signup
+   el('username').autocomplete=signup?'off':'username'
+   el('username').value=''
+ }
  register=signup;page('auth');show('signup',signup)
  text('authTitle',signup?'Save your hero':'Welcome back')
  text('authLook',signup?HEROES[avatar.hero].name+'  ·  '+CLASSES[avatar.job].name:'Sign in to choose your saved hero.')
@@ -187,9 +194,9 @@ el('gate').onsubmit=async ev=>{
  text('message','Opening the gate…')
  try{
    const input={username:el('username').value.trim()}
-   if(!portal)input.password=el('password').value
+   if(!portal||!register)input.password=el('password').value
    if(register)Object.assign(input,{age13:el('age').checked,...selection()})
-   const result=await api(portal?'portal':register?'register':'login',input)
+   const result=await api(portal?(register?'portal':'traveler'):register?'register':'login',input)
    el('password').value=''
    if(register)join()
    else chooseSaved(result.player)
@@ -995,7 +1002,10 @@ async function boot(){
  if(offline)return
  try{
    const current=await api('me')
-   if(current.portal)usePortal()
+   if(current.portal){
+     usePortal()
+     if(current.traveler){text('signin','Private game sign-in');show('signin',true)}
+   }
    locking(false)
    if(current.player&&status==='landing'&&!epoch)chooseSaved(current.player)
  }catch{text('message','Realm unavailable. Check the connection and reload.')}
