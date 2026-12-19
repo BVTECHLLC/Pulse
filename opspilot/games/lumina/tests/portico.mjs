@@ -24,7 +24,7 @@ const forbidden=[401,{portal:true,error:'Needs Portal session'}]
 const ok=[200,{ok:true,home:'/dashboard'}]
 const submit=()=>({preventDefault(){}})
 function fake(...responses){
- let focus='', requests=[], events={}, errors=[]
+ let focus='', requests=[], events={}, errors=[], proofCount=0, now=0
  const d={}
  for(const [,id] of html.matchAll(/\bid="([\w-]+)"/g)){
    d[id]={id,hidden:true,value:'',textContent:'',required:false,style:{},
@@ -48,11 +48,12 @@ function fake(...responses){
    document:{getElementById:id=>d[id],addEventListener(key,fn){events[key]=fn},body:{}},
    addEventListener(key,fn){events[key]=fn},
    avatar:{job:0,hero:0},CLASSES:[{name:'Test'}],HEROES:[{name:'Traveler'}],ZONES:{},
+   Date:{now:()=>now},window:{bvHuman:{ready:()=>true,token:async()=>"unit-test-token-"+(++proofCount)}},join(){events.joined=true},
    offline:false,joining:false,register:false,journal:{close(){}},dress(){},
    selection(){return {job:0,hero:0,skin:1,hair:0,palette:1}}
  }
  runInNewContext(source,context)
- return {d,events,requests,errors,...context.c,
+ return {d,events,requests,errors,...context.c,advance:ms=>{now+=ms},
   focus:()=>focus,
   fill(){d.bvEmail.value=account;d.bvPassword.value=secret},
   submit:()=>d.portico.onsubmit(submit()),
@@ -317,4 +318,101 @@ test('private login sends credentials only to Lumina and clears them before Port
  assert.equal(f.d.password.disabled,true)
  assert.equal(f.requests[1].path,main+'api/portal')
  assert.deepEqual(f.requests[1].body,{})
+})
+
+const challenge=[200,{ok:true,challenge:'opaque-id'}]
+async function startEmail(s){
+ const {d}=s
+ d.begin.onclick()
+ assert.equal(s.focus(),'mailAddress')
+ d.mailAddress.value='anybody@example.test'
+ d.mailAge.checked=true
+ await d.mailGate.onsubmit(submit())
+}
+function verifyEmail(s){
+ s.d.mailDigits.value='012345'
+ return s.d.mailGate.onsubmit(submit())
+}
+test('new player email, code and age flow stays in Lumina and binds only the verified game identity',async()=>{
+ const s=fake(challenge,[200,{needsCharacter:true,email:true}],[200,result])
+ const {d}=s
+ await startEmail(s)
+ assert.equal(s.focus(),'mailDigits')
+ assert.equal(d.mailResend.disabled,true)
+ assert.equal(s.requests[0].path,main+'api/email/start')
+ assert.deepEqual(s.requests[0].body,{email:'anybody@example.test',age13:true,hp_url:'',pow:'unit-test-token-1'})
+ await verifyEmail(s)
+ assert.equal(s.requests[1].path,main+'api/email/verify')
+ assert.deepEqual(s.requests[1].body,{challenge:'opaque-id',code:'012345'})
+ assert.equal(s.status(),'auth')
+ assert.equal(d.mailAddress.value,'')
+ assert.equal(d.mailDigits.value,'')
+ assert.equal(d.password.disabled,true)
+ assert.equal(d.age.checked,true)
+ d.username.value='Fern'
+ await d.gate.onsubmit(submit())
+ assert.equal(s.requests[2].path,main+'api/portal')
+ assert.equal(s.requests[2].body.email,true)
+ assert.equal(s.requests[2].body.age13,true)
+ assert.equal(s.requests[2].body.password,undefined)
+ assert.equal(s.events.joined,true)
+ for(const {options} of s.requests){
+   assert.equal(options.mode,'same-origin')
+   assert.equal(options.credentials,'same-origin')
+   assert.equal(options.redirect,'error')
+   assert.equal(options.cache,'no-store')
+ }
+})
+test('returning email player can retry a wrong code without losing the challenge',async()=>{
+ const s=fake(challenge,[400,{error:'Try again'}],[200,result])
+ await startEmail(s)
+ await verifyEmail(s)
+ assert.equal(s.d.mailDigits.value,'')
+ assert.equal(s.d.message.textContent,'Try again')
+ await verifyEmail(s)
+ assert.equal(s.status(),'roster')
+ assert.equal(s.d.resumeName.textContent,'Tern')
+ assert.equal(s.requests.length,3)
+ assert.equal(s.requests[2].body.challenge,'opaque-id')
+})
+test('email delivery failure, cooldown and explicit Portal fallback keep the paths separate',async()=>{
+ for(const code of [429,503]){
+   const s=fake([code,{}],forbidden)
+   await startEmail(s)
+   assert.equal(s.d.mailSend.disabled,code===429)
+   assert.ok(s.d.message.textContent)
+   await s.d.mailPortal.onclick()
+   assert.equal(s.d.mailAddress.value,'')
+   assert.equal(s.focus(),'bvEmail')
+   assert.deepEqual(s.requests[1].body,{})
+ }
+})
+test('pending email signup cannot fall through to an existing Portal when expired',async()=>{
+ const s=fake(challenge,[200,{needsCharacter:true,email:true}],[401,{error:'Expired'}])
+ await startEmail(s)
+ await verifyEmail(s)
+ s.d.username.value='Fern'
+ await s.d.gate.onsubmit(submit())
+ assert.equal(s.requests.length,3)
+ assert.match(s.d.message.textContent,/expired/)
+ assert.equal(s.focus(),'mailAddress')
+ assert.equal(s.d.portico.hidden,true)
+})
+test('email controls and proof provider stay out of the offline client',()=>{
+ const solo=html.replace(/<!-- network -->[\s\S]*?<!-- end network -->/,'')
+ const local=game.replace(/\/\* @network \*\/[\s\S]*?\/\* @end \*\//g,'')
+ assert.doesNotMatch(solo+local,/mailGate|mailDigits|createMailGate|api\/email|mailAddress/)
+ assert.doesNotMatch(html,/BVTech email/)
+})
+test('resend waits a minute, requests a fresh proof and uses only the most recent challenge',async()=>{
+ const s=fake(challenge,[200,{ok:true,challenge:'next-id'}],[200,result])
+ await startEmail(s)
+ await s.d.mailResend.onclick()
+ assert.equal(s.requests.length,1)
+ s.advance(60100)
+ await s.d.mailResend.onclick()
+ assert.equal(s.requests[1].body.pow,'unit-test-token-2')
+ await verifyEmail(s)
+ assert.equal(s.requests[2].body.challenge,'next-id')
+ assert.equal(s.status(),'roster')
 })

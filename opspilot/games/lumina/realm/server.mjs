@@ -59,7 +59,19 @@ const mode = portal?.mode || 'local';
 const cookieName = portal ? 'vw_portal' : 'vw_session';
 const lifetime = portal ? 8*3600 : 7*86400;
 const store = openStore(dataPath);
-if(portal?.issuer===privateIssuer)throw Error('Reserved issuer');
+const mailIssuer='urn:lumina:mail:v1',mailMode='portal:'+mailIssuer;
+if(portal?.issuer===privateIssuer || portal?.issuer===mailIssuer)throw Error('Reserved issuer');
+// A verified inbox without a character can finish signup for ten minutes.
+// These tickets cannot play, use a roster, or outlive the realm process.
+const pendingMail=new Map(), signupLifetime=600;
+function pendingSubject(token) {
+  if (!portal || !token) return null;
+  const entry=pendingMail.get(tokenHash(token));
+  return entry && entry.until>Date.now() ? entry.subject : null;
+}
+function mailSession(token) {
+  return portal && token && store.session(tokenHash(token),mailMode);
+}
 let verification,firstSignIn
 if(portal&&production&&origin==='https://portal.bvtech.org'&&!store.portalId(privateIssuer,privateName)){
   try{firstSignIn=enroll(dataPath,store)}catch{log('winter_setup_unavailable')}
@@ -98,18 +110,18 @@ const cookie = req => {
   if (/^[0-9a-f]{64}$/.test(token)) return token;
 };
 const session = req => {
-  const player=privateSession(cookie(req));
+  const token=cookie(req);
+  const player=privateSession(token) || mailSession(token);
   if(player)return player;
   const subject = portal?.subject(req,store);
-  if (portal && !subject) return null;
-  const token = cookie(req);
+  if (portal && (!subject || subject.startsWith('mail:'))) return null;
   const current = token && store.session(tokenHash(token),mode);
   if (current && portal && store.portalId(portal.issuer,subject)!==current.player_id) return null;
   return current;
 };
-function setCookie(res,value) {
+function setCookie(res,value,maxAge=lifetime) {
   res.setHeader('Set-Cookie',cookieName+'='+value+'; Path='+base+
-    '; HttpOnly; SameSite=Strict; Max-Age='+(value ? lifetime : 0)+(secure ? '; Secure' : ''));
+    '; HttpOnly; SameSite=Strict; Max-Age='+(value ? maxAge : 0)+(secure ? '; Secure' : ''));
 }
 function json(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});
@@ -165,24 +177,56 @@ function replaceController(previous) {
   previous.close(4001);
 }
 function enterPortal(req,res,body) {
-  const subject = portal.subject(req,store);
+  const previous=cookie(req);
+  const pending=pendingSubject(previous);
+  const current=mailSession(previous);
+  const finishing=body.email===true;
+  let subject = portal.subject(req,store);
+  const verified=subject?.startsWith('mail:');
+  // A Portal session may also be open in this browser. Never switch
+  // principals when a signup ticket expires or the page is refreshed.
+  if (verified && Object.keys(body).length) return fail(res,400,'Expected an empty sign-in request.');
+  if (finishing) {
+    if (!pending) return fail(res,401,'Verify your email again to create a character.');
+    subject=pending;
+    delete body.email;
+  } else if (!verified && pending) {
+    return json(res,200,{needsCharacter:true,email:true});
+  } else if (!verified && current) {
+    const result=roster(store,realm,current,{roster:'list'},characterLook,replaceController);
+    return json(res,result.status,result.data);
+  }
   if (!subject) return json(res,401,{portal:true,error:'Sign in to the BVTech portal. The trusted gateway must confirm your session.'});
   const look=characterLook(body);
   if (!look) return fail(res,400,'Invalid character choices.');
-  let id = store.portalId(portal.issuer,subject);
+  const issuer=verified || finishing ? mailIssuer : portal.issuer;
+  let id = store.portalId(issuer,subject);
+  if (verified && !id) {
+    const now=Date.now();
+    for (const [key,entry] of pendingMail) {
+      if (now>=entry.until || entry.subject===subject) pendingMail.delete(key);
+    }
+    if (pendingMail.size>=4096) return fail(res,503,'Please try again later.');
+    const ticket=crypto.randomBytes(32).toString('hex');
+    pendingMail.set(tokenHash(ticket),{subject,until:now+signupLifetime*1000});
+    setCookie(res,ticket,signupLifetime);
+    return json(res,200,{needsCharacter:true,email:true});
+  }
+  if (finishing && id) return fail(res,401,'Verify your email again to sign in.');
   if (!id) {
-    if (!Object.keys(body).length) return json(res,200,{needsCharacter:true});
+    if (!Object.keys(body).length) return json(res,200,{needsCharacter:true,...(finishing?{email:true}:{})});
     const name = typeof body.username==='string' ? body.username.trim() : '';
     if (!/^[a-zA-Z0-9_]{3,16}$/.test(name) || !safeUsername(name))
       return fail(res,400,'Choose another name with 3–16 letters, digits or underscores.');
     if (body.age13!==true) return fail(res,400,'Accounts are available to players 13 and older.');
     if (!allow(req,'register',10,3600000)) return fail(res,429,'Too many attempts. Try again later.');
     // A portal character has no usable local password. The lookup is by subject only.
-    id = store.linkPortal(portal.issuer,subject,name,crypto.randomBytes(64),crypto.randomBytes(24),look.palette,Date.now(),look);
+    id = store.linkPortal(issuer,subject,name,crypto.randomBytes(64),crypto.randomBytes(24),look.palette,Date.now(),look);
     if (!id) return fail(res,409,'That name is already taken.');
   }
   const token = crypto.randomBytes(32).toString('hex');
-  store.issue(tokenHash(token),id,Date.now()+lifetime*1000,mode);
+  store.issue(tokenHash(token),id,Date.now()+lifetime*1000,'portal:'+issuer);
+  if (previous) pendingMail.delete(tokenHash(previous));
   closeRoster(store,realm,id,replaceController);
   signedIn(res,token,id);
 }
@@ -191,9 +235,12 @@ async function authorize(req,res,route) {
   if (!allow(req,'post',90)) return fail(res,429,'Please slow down.');
   if (route === 'api/logout') {
     // Permit revocation even if the upstream sign-in has already expired.
-    const token=cookie(req), guest=privateSession(token);
-    const current=guest||(token&&store.session(tokenHash(token),mode));
-    if(token)store.revoke(tokenHash(token),guest?privateMode:mode);
+    const token=cookie(req), guest=privateSession(token), mail=mailSession(token);
+    const current=guest||mail||(token&&store.session(tokenHash(token),mode));
+    if(token){
+      pendingMail.delete(tokenHash(token));
+      store.revoke(tokenHash(token),guest?privateMode:mail?mailMode:mode);
+    }
     if (current) realm.controller(activeId(current))?.close(4003);
     setCookie(res,'');
     return json(res,200,{ok:true});
@@ -343,6 +390,7 @@ async function handler(req,res) {
   if (route === 'health') return json(res,200,{ok:true});
   if (route === 'api/me') {
     if (!allow(req,'me',180)) return fail(res,429,'Please slow down.');
+    if (pendingSubject(cookie(req))) return json(res,200,{player:null,portal:true,email:true,needsCharacter:true,...(enabled?{traveler:true}:{})});
     const current = session(req);
     return json(res,200,{player:current ? realm.me(activeId(current)) : null,...(current?{characters:gallery(current.player_id)}:{}),...(portal?{portal:true}:{}),...(enabled?{traveler:true}:{})});
   }
@@ -395,6 +443,7 @@ const timers = [
   setInterval(realm.ping,10000),
   setInterval(() => {
     store.reap();
+    for (const [key,entry] of pendingMail) if (Date.now()>=entry.until) pendingMail.delete(key);
     for (const [key,r] of recent) if (Date.now() >= r.until) recent.delete(key);
   },60000)
 ];
