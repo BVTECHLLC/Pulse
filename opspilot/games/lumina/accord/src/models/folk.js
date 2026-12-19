@@ -1,0 +1,203 @@
+// Low-poly accessories are merged in bone-local coordinates. Every hat,
+// coat or tool is a single mesh, regardless of the decorative detail.
+import * as T from 'three';
+import {hero} from './assets.js';
+
+const cream=0xfff0cf, white=0xfff9ed, honey=0xffc452, navy=0x213858, spruce=0x147465, cherry=0xbe334d;
+const fabric=new T.MeshStandardMaterial({vertexColors:true,roughness:.72,metalness:.08});
+const cache=new Map();
+
+function mount(actor,bone,key,build){
+  const anchor=actor.getObjectByName('Knight__'+bone);
+  if(!anchor)return;
+  if(!cache.has(key)){
+    const positions=[], normals=[],colors=[];
+    function piece(geometry,color,x,y,z,rx=0,ry=0,rz=0){
+      const g=geometry.index?geometry.toNonIndexed():geometry;
+      g.rotateX(rx);g.rotateY(ry);g.rotateZ(rz);g.translate(x,y,z);
+      positions.push(...g.attributes.position.array);
+      normals.push(...g.attributes.normal.array);
+      const c=new T.Color(color);
+      for(let i=0;i<g.attributes.position.count;i++)colors.push(c.r,c.g,c.b);
+      g.dispose();if(g!==geometry)geometry.dispose();
+    }
+    const pill=(c,x,y,z,w,h,d,...r)=>piece(new T.SphereGeometry(1,10,6).scale(w,h,d),c,x,y,z,...r);
+    const ring=(c,x,y,z,top,bottom,h,...r)=>piece(new T.CylinderGeometry(top,bottom,h,14),c,x,y,z,...r);
+    const box=(c,x,y,z,w,h,d,...r)=>piece(new T.BoxGeometry(w,h,d),c,x,y,z,...r);
+    const gem=(c,x,y,z,w,h,d,...r)=>piece(new T.OctahedronGeometry(1).scale(w,h,d),c,x,y,z,...r);
+    const blossom=(x,y,z,c)=>{
+      for(let i=0;i<5;i++){
+        const a=i*Math.PI*.4;
+        pill(c,x+Math.sin(a)*.07,y+Math.cos(a)*.07,z,.065,.08,.045,0,0,-a);
+      }
+      pill(honey,x,y,z+.035,.055,.055,.06);
+    };
+    build({pill,ring,box,gem,blossom});
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    cache.set(key,geometry);
+  }
+  const mesh=new T.Mesh(cache.get(key),fabric);mesh.name=key;mesh.castShadow=mesh.receiveShadow=true;
+  anchor.add(mesh);return mesh;
+}
+
+const tailoring={
+  mira:['Rogue',1.46],pipkin:['Ranger',1.34],clove:['Rogue',1.47],flint:['Ranger',1.58],
+  lark:['Rogue',1.56],finch:['Ranger',1.52],rosie:['Rogue',1.35],pearl:['Rogue_Hooded',1.5],ivo:['Mage',1.68]
+};
+function hat(actor,n){
+  const c=n.color;
+  mount(actor,'head','hat-'+n.hat,({pill,ring,box,gem,blossom})=>{
+    switch(n.hat){
+    case 'bonnet':
+      pill(c,0,.71,.028,.708,.405,.713);
+      ring(cream,0,.59,0,.666,.731,.095);
+      ring(cherry,0,.66,.021,.739,.731,.075);
+      blossom(.33,.655,.684,white);break;
+    case 'straw':
+      ring(0xf3bb5c,0,.656,0,.59,.89,.098);
+      ring(0xe2a847,0,.881,0,.487,.66,.395);
+      ring(c,0,.793,0,.624,.665,.107);
+      gem(spruce,.33,1.053,.379,.093,.25,.078,0,0,-.6);
+      gem(c,.22,1.105,.392,.08,.214,.067,0,0,.3);break;
+    case 'chef':
+      ring(cream,0,.72,0,.601,.642,.295);ring(c,0,.62,0,.643,.666,.079);
+      for(let i=0;i<7;i++){
+        const a=i*Math.PI*2/7;
+        pill(white,.373*Math.cos(a),.975,.373*Math.sin(a),.294,.29,.294);
+      }
+      pill(cream,0,1.043,0,.441,.29,.441);break;
+    case 'cap':
+      pill(navy,0,.762,0,.676,.355,.675);
+      pill(c,0,.59,.445,.48,.065,.35,.085);
+      ring(0x855437,0,.724,0,.69,.693,.112);
+      for(const x of [-.147,.147]){
+        pill(0xb97846,x,.733,.667,.157,.149,.069);
+        pill(0x68cce3,x,.735,.716,.115,.111,.041);
+      }break;
+    case 'crown':
+      ring(honey,0,.72,0,.615,.617,.213);
+      for(let i=0;i<7;i++){
+        const a=i*Math.PI*2/7, x=Math.sin(a)*.554,z=Math.cos(a)*.554;
+        gem(honey,x,.85,z,.207,i===0?.285:.21,.093,0,a);
+        gem(c,x*1.112,.8,z*1.112,.078,.111,.06,0,a);
+      }break;
+    case 'sailor':
+      ring(navy,0,.666,0,.655,.622,.175);
+      ring(white,0,.839,0,.73,.631,.23);
+      pill(cream,0,.951,0,.724,.148,.714);
+      pill(navy,0,.598,.417,.463,.042,.34,.1);
+      gem(honey,0,.739,.666,.115,.135,.043);
+      box(c,-.28,.589,-.48,.112,.48,.047,.09,0,-.34);break;
+    case 'flower':
+      ring(spruce,0,.566,0,.54,.59,.087);
+      for(let i=0;i<11;i++){
+        const a=i*2*Math.PI/11;
+        blossom(Math.sin(a)*.524,.61+.055*Math.cos(3*a),Math.cos(a)*.54,i%2?c:cream);
+      }break;
+    case 'hood':
+      ring(navy,0,.582,0,.57,.59,.104);
+      gem(honey,0,.602,.565,.125,.188,.075);gem(c,0,.602,.611,.092,.149,.07);
+      for(const x of [-1,1])gem(c,.445*x,.77,.134,.088,.285,.066,0,0,-x*.49);
+      break;
+    case 'wizard':
+      gem(cream,0,1.391,-.048,.079,.197,.079);
+      gem(honey,0,1.395,-.048,.151,.063,.055);
+      for(let i=-2;i<=2;i++)gem(i?cream:c,i*.15,.666,.572-Math.abs(i)*.049,.041,i?.063:.147,.042);
+      break;
+    }
+  });
+}
+
+// The tools move with the hands. The slot's positive Y axis follows a sword blade.
+function tradeTool(actor,n){
+  const tool=mount(actor,'handslotr','tool-'+n.id,({ring,pill,box,gem})=>{
+    switch(n.id){
+    case 'flint':
+      ring(0x814423,0,.22,0,.047,.05,.845);box(navy,0,.615,0,.41,.21,.204);box(0xb4864a,0,.618,0,.099,.219,.221);break;
+    case 'finch':
+      ring(0xb58449,0,.766,0,.015,.041,1.912);
+      for(const y of [.25,1.631])ring(cherry,0,y,0,.04,.04,.083);
+      pill(0x31526a,0,.076,.091,.091,.097,.055);break;
+    case 'pearl':
+      box(honey,0,.316,0,.202,.314,.21);
+      ring(navy,0,.107,0,.188,.137,.104);ring(navy,0,.546,0,.06,.192,.151);
+      for(const x of [-.108,.108])for(const z of [-.108,.108])box(navy,x,.324,z,.026,.342,.026);
+      break;
+    case 'ivo':
+      ring(0x855437,0,.1,0,.047,.049,1.611);
+      gem(honey,0,.855,0,.14,.27,.14);gem(0x8ce4fe,0,1.1,0,.183,.256,.183);break;
+    case 'clove':
+      ring(0xbb7d42,0,.167,0,.041,.032,.631);
+      pill(0xe8b774,0,.552,0,.128,.209,.049);break;
+    case 'rosie':
+      pill(cherry,0,.115,0,.168,.163,.171);gem(spruce,.042,.301,0,.058,.111,.064,0,0,-.53);break;
+    case 'lark':
+      box(0x79334f,0,.146,0,.363,.443,.131);box(cream,.017,.147,0,.33,.384,.146);
+      box(honey,-.121,.147,0,.056,.461,.166);break;
+    case 'pipkin':
+      ring(0xff8e42,0,.157,0,.115,.01,.478);
+      gem(spruce,.033,.486,0,.093,.185,.071,0,0,-.31);break;
+    default:
+      ring(0xb56054,0,.135,0,.133,.112,.21);ring(cream,0,.255,0,.144,.135,.041);
+      ring(0x74432c,0,.272,0,.112,.112,.013);
+    }
+  });
+  if(tool)tool.rotation.z=({finch:1.04,pearl:1.42,ivo:1.28,mira:1.53,flint:1.27,pipkin:.8,clove:.63})[n.id]||0;
+}
+
+export function villager(n,i=0){
+  const [job,height]=tailoring[n.id]||['Rogue',1.48];
+  const actor=hero(job,height);
+  hat(actor,n);tradeTool(actor,n);
+  mount(actor,'chest','coat-'+n.id,({ring,box,gem,pill})=>{
+    const apron=n.id==='clove'||n.id==='mira'||n.id==='flint';
+    const color=n.id==='flint'?0x8d4f34:n.color;
+    ring(color,0,-.134,0,.361,.434,.665);
+    ring(apron?cream:navy,0,-.208,0,.406,.425,.078);
+    if(apron)box(n.id==='flint'?0x58312f:cream,0,-.144,.397,.388,.55,.068,.07);
+    pill(color,0,.164,0,.471,.11,.454);
+    gem(honey,0,.092,.442,.102,.122,.048);
+    gem(n.color,0,.092,.476,.065,.079,.029);
+  });
+  actor.userData.update(i*.273);
+  return actor;
+}
+
+export function dress(actor,p){
+  const rank=Math.min(3,Math.max(0,p.gear|0));
+  if(rank>0){
+    const metal=[0,0xc37a48,0x98caea,0xffbc4b][rank];
+    const jewel=[0,0xca5634,0x64dcff,0xbe6cff][rank];
+    mount(actor,'chest','binding-'+rank,({pill,gem,ring})=>{
+      ring(metal,0,-.208,0,.405,.427,.097);
+      for(const x of [-1,1]){
+        pill(metal,x*.401,.124,0,.221,.192,.254);
+        pill(navy,x*.414,.173,0,.221,.168,.253);
+        for(let i=0;i<rank;i++)gem(metal,x*(.41+i*.064),.262-i*.045,.13,.054,.139,.061,0,0,-x*.58);
+      }
+      gem(metal,0,-.217,.422,.114,.145,.067);gem(jewel,0,-.217,.479,.082,.098,.049);
+    });
+  }
+  if(p.outfit==='winter'){
+    mount(actor,'chest','winter-collar',({pill,box,gem})=>{
+      pill(cherry,0,.153,0,.511,.14,.487);
+      for(let i=0;i<15;i++){
+        const a=i*Math.PI*2/15;
+        pill(white,Math.sin(a)*.435,.076,Math.cos(a)*.428,.119,.113,.122);
+      }
+      for(const dir of [-1,1]){
+        box(cherry,dir*.213,-.182,.427,.193,.582,.083,.135,0,dir*.16);
+        box(white,dir*.253,-.401,.395,.194,.081,.095,.135,0,dir*.16);
+      }
+      gem(honey,0,.07,.558,.134,.155,.068);gem(0x4bd9cb,0,.07,.614,.087,.102,.037);
+    });
+    mount(actor,'head','winter-holly',({gem,pill})=>{
+      for(const d of [-1,1])gem(spruce,-.442+d*.083,.691,.43,.088,.197,.088,0,0,-d*.75);
+      for(const x of [-.48,-.38])pill(cherry,x,.572,.452,.093,.089,.094);
+    });
+  }
+  return actor;
+}

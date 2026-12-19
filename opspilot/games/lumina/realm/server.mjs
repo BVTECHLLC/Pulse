@@ -1,3 +1,5 @@
+import {existsSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {roster, activeId, closeRoster} from './roster.mjs';
 import {enroll,verifyWinter} from './enroll.mjs'
 // Realm of Lumina sidecar. Direct adaptation of Signal 199X's Node HTTP, scrypt,
@@ -119,6 +121,41 @@ const session = req => {
   if (current && portal && store.portalId(portal.issuer,subject)!==current.player_id) return null;
   return current;
 };
+// Preserve all prior slots and the original simulation. The Accord stores
+// its own state in a separate file, keyed by the verified owner and character.
+let accord;
+const accordBase=base+'accord/';
+if(env.LUMINA_ACCORD!=='0'){
+  try{
+    const {mountAccord}=await import('../accord/mount.mjs');
+    if(production || env.LUMINA_SNAPSHOT==='1'){
+      const archive=path.resolve(dataPath,'snapshot-before-accord-v1');
+      if(!existsSync(path.join(archive,'snapshot.json'))){
+        execFileSync(process.execPath,[fileURLToPath(new URL('../ops/backup.mjs',import.meta.url)),
+          'backup',path.resolve(dataPath),archive],{stdio:'pipe',timeout:90000});
+      }
+      if(!existsSync(path.join(archive,'vesper.sqlite')))throw Error('Missing snapshot');
+    }
+    accord=mountAccord({
+      base:accordBase,dist:fileURLToPath(new URL('../accord/dist/',import.meta.url)),
+      origin:secure?origin:'',dataDir:path.resolve(dataPath,'accord'),
+      authenticate(req){
+        const current=session(req);
+        if(!current)return null;
+        return {accountId:current.player_id,id:activeId(current),expires:current.expires_at,
+          mode:mailSession(cookie(req))?'mail':'portal'};
+      },
+      characterIds:owner=>store.characterIds(owner),
+      flushCharacter:id=>replaceController(realm.controller(id)),
+      loadCharacter:id=>store.player(id),
+      readLots:id=>Object.values(store.world().encounters?.districts||{})
+        .flatMap(d=>(d.items||[]).filter(q=>q.owner===id))
+    });
+  }catch(error){
+    // A failure in this optional campaign leaves the original world accessible.
+    console.error('Accord unavailable',error.code||error.name);
+  }
+}
 function setCookie(res,value,maxAge=lifetime) {
   res.setHeader('Set-Cookie',cookieName+'='+value+'; Path='+base+
     '; HttpOnly; SameSite=Strict; Max-Age='+(value ? maxAge : 0)+(secure ? '; Secure' : ''));
@@ -227,6 +264,7 @@ function enterPortal(req,res,body) {
   const token = crypto.randomBytes(32).toString('hex');
   store.issue(tokenHash(token),id,Date.now()+lifetime*1000,'portal:'+issuer);
   if (previous) pendingMail.delete(tokenHash(previous));
+  accord?.disconnect(id);
   closeRoster(store,realm,id,replaceController);
   signedIn(res,token,id);
 }
@@ -241,7 +279,7 @@ async function authorize(req,res,route) {
       pendingMail.delete(tokenHash(token));
       store.revoke(tokenHash(token),guest?privateMode:mail?mailMode:mode);
     }
-    if (current) realm.controller(activeId(current))?.close(4003);
+    if (current) {accord?.disconnect(current.player_id); realm.controller(activeId(current))?.close(4003);}
     setCookie(res,'');
     return json(res,200,{ok:true});
   }
@@ -254,7 +292,9 @@ async function authorize(req,res,route) {
   const body = await readBody(req);
   if (!body) return fail(res,400,'Invalid request.');
   if(route==='api/portal' && Object.hasOwn(body,'roster')){
-    const result=roster(store,realm,session(req),body,characterLook,replaceController);
+    const current=session(req);
+    const result=roster(store,realm,current,body,characterLook,replaceController);
+    if(current&&result.status===200&&body.roster!=='list')accord?.disconnect(current.player_id);
     return json(res,result.status,result.data);
   }
   if(!portal&&route==='api/portal')return fail(res,404,'Unknown route.');
@@ -272,6 +312,7 @@ async function authorize(req,res,route) {
     if(!crypto.timingSafeEqual(check,credential.password_hash))return denied();
     const token=crypto.randomBytes(32).toString('hex');
     store.issue(tokenHash(token),privateId,Date.now()+lifetime*1000,privateMode);
+    accord?.disconnect(privateId);
     closeRoster(store,realm,privateId,replaceController);
     return signedIn(res,token,privateId);
   }
@@ -304,6 +345,7 @@ async function authorize(req,res,route) {
     return uid;
   });
   if (!id) return fail(res,409,'That name is already taken.');
+  accord?.disconnect(id);
   closeRoster(store,realm,id,replaceController);
   signedIn(res,token,id);
 }
@@ -383,6 +425,11 @@ async function handler(req,res) {
     return res.end();
   }
   if (!url.startsWith(base)) return fail(res,404,'Not found.');
+  if(url.startsWith(accordBase)||url===accordBase.slice(0,-1)){
+    if(!accord)return fail(res,503,'The Crystal Accord is temporarily unavailable. Return to Nine Shores.');
+    if(url===accordBase+'health' && req.method==='GET')return json(res,200,{ok:true,edition:'tidebound-1'});
+    return accord.handle(req,res);
+  }
   const route = url.slice(base.length);
   if (req.method === 'POST' && route.startsWith('api/')) return authorize(req,res,route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res,405,'Method not allowed.');
@@ -418,6 +465,10 @@ const server = http.createServer({requestTimeout:10000,headersTimeout:10000},(re
 });
 server.on('upgrade',(req,socket,head) => {
   socket.on('error',() => socket.destroy());
+  if(req.url===accordBase+'ws'){
+    if(!accord||stopping||!trusted(req)||!handshakeOK(req)||!allow(req,'connect',80))return reject(socket);
+    return accord.upgrade(req,socket,head);
+  }
   if (stopping || req.url !== base+'ws' || !trusted(req) || !handshakeOK(req)) return reject(socket);
   if (!allow(req,'connect',80)) return reject(socket,'429 Too Many Requests');
   const current = session(req);
@@ -451,13 +502,14 @@ function stop() {
   if (stopping) return;
   stopping = true;
   timers.forEach(clearInterval);
+  try{accord?.stop();}catch{log('accord_checkpoint_error');}
   realm.stop();
   server.close(() => { store.close(); log('realm_stopped'); process.exit(0); });
   setTimeout(() => process.exit(0),3000).unref();
 }
 for (const sig of ['SIGINT','SIGTERM']) process.on(sig,stop);
 server.listen(port,host,()=>{
-  log('realm_ready',{title:TITLE,port,base,limit:16});
+  log('realm_ready',{title:TITLE,port,base,limit:16,accord:!!accord});
   if(firstSignIn&&enabled){
     const run=async()=>{
       const results=[]

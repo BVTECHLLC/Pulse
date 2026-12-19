@@ -7,6 +7,8 @@ WORKDIR /game
 COPY --chown=node:node moderation.mjs package.json ./
 COPY --chown=node:node realm/ ./realm/
 COPY --chown=node:node vale/ ./vale/
+COPY --chown=node:node accord/dist/ ./accord/dist/
+COPY --chown=node:node accord/mount.mjs ./accord/mount.mjs
 COPY --chown=node:node ops/backup.mjs ops/private-player.mjs ./ops/
 COPY --chown=node:node entrypoint.sh ./entrypoint.sh
 RUN chmod +x /game/entrypoint.sh && mkdir -m 700 /game/data && chown node:node /game/data

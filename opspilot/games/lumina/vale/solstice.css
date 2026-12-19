@@ -66,3 +66,8 @@
 #chimes button:nth-child(4){color:#8efcd7}
 #chimes button:nth-child(5){color:#ffe984}
 #intro #chimes button.ringing{opacity:1;color:#042a40;background:#ffedac;box-shadow:0 0 14px #ffe98894;transform:translateY(-3px)}
+
+#intro #accordLaunch{display:flex;align-items:center;justify-content:center;gap:10px;text-align:center;text-decoration:none;color:#102835;background:linear-gradient(115deg,#ffdc84,#fff2bb);font:800 17px/1.2 Jost,sans-serif;letter-spacing:.01em;padding:13px 8px;border:1px solid #fff6bd;border-radius:12px;box-shadow:0 5px 20px #0004;min-height:50px;box-sizing:border-box;margin:9px 0 4px}
+#accordLaunch svg{width:18px;height:18px;fill:currentColor}
+#accordLaunch:focus-visible{outline:3px solid #69e5f3;outline-offset:4px}
+#intro p.accordNote{font:500 13px/1.3 Jost,sans-serif;color:#cde4ee;margin:7px 2px 13px}

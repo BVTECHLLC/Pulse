@@ -1,0 +1,195 @@
+import * as T from 'three'
+import {hero} from './assets.js'
+
+const {sin,cos,PI}=Math
+const ink=0x193347,teal=0x107575,mint=0x6eecd9,gold=0xf8bb56,wood=0x824226,
+ leather=0x5a2b23,linen=0xfff0ce,red=0xdc4050,sea=0x115268
+const prototypes=new Map()
+const cloth=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.76})
+const foam=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.67,depthWrite:false})
+// Bake the handcrafted parts once. Every subsequent boat or saddle shares
+// geometry, materials and GPU buffers with the first, including remote players.
+function part(name,build,water=false){
+ if(!prototypes.has(name)){
+  const points=[],colors=[]
+  function push(c,...vs){
+   const tint=new T.Color(c)
+   for(const v of vs){points.push(...v);colors.push(tint.r,tint.g,tint.b)}
+  }
+  function quad(c,a,b,d,e){push(c,a,b,d,a,d,e)}
+  function solid(c,g,x,y,z){
+   const geo=g.index?g.toNonIndexed():g
+   geo.translate(x,y,z)
+   const col=new T.Color(c)
+   points.push(...geo.attributes.position.array)
+   for(let i=0;i<geo.attributes.position.count;i++)colors.push(col.r,col.g,col.b)
+   geo.dispose();if(geo!==g)g.dispose()
+  }
+  const beam=(c,from,to,r=.04,tip=r)=>{
+   const a=new T.Vector3(...from),b=new T.Vector3(...to),m=a.clone().lerp(b,.5)
+   const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),b.clone().sub(a).normalize())
+   solid(c,new T.CylinderGeometry(tip,r,a.distanceTo(b),7).applyQuaternion(q),m.x,m.y,m.z)
+  }
+  const gem=(c,x,y,z,w,h,d)=>solid(c,new T.OctahedronGeometry().scale(w,h,d),x,y,z)
+  const box=(c,x,y,z,w,h,d)=>solid(c,new T.BoxGeometry(w,h,d),x,y,z)
+  const oval=(c,x,y,z,w,h,d)=>solid(c,new T.SphereGeometry(1,10,5).scale(w,h,d),x,y,z)
+  build({push,quad,beam,box,gem,oval})
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.computeVertexNormals()
+  prototypes.set(name,geo)
+ }
+ const model=new T.Mesh(prototypes.get(name),water?foam:cloth)
+ model.name=name;model.castShadow=model.receiveShadow=!water
+ return model
+}
+
+function skiff(actor){
+ const root=new T.Group(),hull=new T.Group()
+ root.add(hull)
+ const boat=part('Honeybell skiff',({beam,quad,gem,box,oval})=>{
+  // Chined hull lofted through six waterline stations.
+  const ribs=[[-1.82,.63,.22],[-1.38,.9,.13],[-.4,1.01,.08],[.67,.95,.12],[1.55,.58,.28],[2.18,.055,.61]]
+  for(const side of [-1,1]){
+   for(let i=1;i<ribs.length;i++){
+    const [z,w,lip]=ribs[i-1],[end,next,rise]=ribs[i]
+    let a=[side*w*.5,-.54,z],b=[side*next*.5,-.54,end]
+    for(const [y,s,c] of [[-.23,.86,ink],[-.09,.95,teal],[-.033,.97,gold],[0,1,sea],[.103,1.014,wood],[.154,1.03,gold]]){
+     const d=[side*w*s,y+lip,z],e=[side*next*s,y+rise,end]
+     quad(c,a,b,e,d);a=d;b=e
+    }
+    quad(i%2?0xd58c50:0xbb7041,[0,.075,z],[side*w,.075,z],[side*next,.075,end],[0,.075,end])
+    beam(leather,a,b,.042)
+    beam(wood,[a[0],.07,z],a,.04)
+    gem(gold,...a,.081,.122,.081)
+   }
+   beam(gold,[side*.79,.2,-1.47],[side*.75,.22,.4],.025)
+   box(wood,side*.56,.14,-1.32,.22,.14,.44)
+   beam(ink,[side*.56,.16,-1.29],[side*1.62,-.33,-2.04],.047)
+   beam(gold,[side*1.44,-.245,-1.92],[side*1.75,-.45,-2.18],.084,.14)
+   beam(wood,[side*.55,.17,-1.45],[side*.55,.76,-1.45],.033)
+   oval(0xffcc61,side*.55,.8,-1.45,.088,.135,.088)
+   gem(ink,side*.55,.959,-1.45,.122,.09,.122)
+  }
+  box(ink,0,-.13,-1.82,1.27,.69,.064)
+  box(gold,0,.23,-1.82,1.29,.11,.083)
+  box(wood,0,.178,-1.35,1.65,.095,.35)
+  box(wood,0,.175,.56,1.66,.12,.199)
+  for(let j=-3;j<=3;j++)box(0xe6a76c,j*.195,.079,-.36,.182,.016,2.03)
+  beam(wood,[0,.22,1.21],[0,3.44,1.21],.075,.042)
+  beam(gold,[-1.15,1.1,1.16],[1.18,1.1,1.16],.038)
+  beam(gold,[0,.19,1.65],[0,.96,2.26],.128,.065)
+  gem(mint,0,1.05,2.26,.18,.31,.18)
+  for(const d of [-1,1])beam(linen,[0,3.04,1.21],[d*.84,.238,.74],.013)
+  gem(gold,0,3.46,1.21,.091,.16,.091)
+ })
+ const sail=part('Lumen lateen',({quad,push})=>{
+  // Curved striped panels swell in the running wind.
+  const sheet=(u,v)=>[(u-.5)*2.21*(1-v*.928),1.14+1.99*v,1.21+.45*sin(v*PI)*(.45+.55*sin(u*PI))]
+  for(let i=0;i<10;i++)for(let j=0;j<8;j++){
+   const a=i/10,b=(i+1)/10,c=j/8,d=(j+1)/8
+   const color=i===0||i===9?red:j===0?gold:i===4||i===5?teal:linen
+   quad(color,sheet(a,c),sheet(b,c),sheet(b,d),sheet(a,d))
+  }
+  push(red,[0,3.39,1.21],[.97,3.25,1.02],[0,3.07,1.21])
+  push(gold,[0,3.15,1.21],[.79,3.08,.97],[0,2.97,1.21])
+ })
+ const wake=part('Twin wake',({quad})=>{
+  for(const s of [-1,1])for(let i=0;i<12;i++){
+   const dz=-i*.33-.19,x=s*(1+.106*i),l=i%3===1?.39:.23
+   quad(i%2?mint:linen,[x,0,dz],[x+s*.15,0,dz-.04],[x+s*.28,0,dz-l],[x+s*.17,0,dz-l+.041])
+  }
+ },true)
+ hull.add(boat,sail,actor);root.add(wake)
+ actor.position.set(0,.092,-.319)
+ let t=0,speed=0,drive=false
+ root.userData={
+  play(label,force){drive=label==='run'||label==='walk';actor.userData.play(drive?'idle':label,force)},
+  fight(){},dispose(){actor.userData.dispose()},
+  update(dt){
+   t+=dt;speed+=((drive?1:0)-speed)*(1-Math.exp(-6*dt))
+   hull.position.y=.027*sin(2.71*t)+speed*.026*sin(5.46*t)
+   hull.rotation.z=.047*sin(t*1.65)
+   hull.rotation.x=-speed*.042+.018*cos(t*2.4)
+   sail.rotation.y=.13*sin(2.3*t)-.077
+   wake.visible=speed>.07
+   wake.scale.z=.51+speed*.55+.04*sin(13*t)
+   wake.position.set(0,-.216,-.11+.14*sin(13*t))
+   actor.userData.update(dt)
+  }
+ }
+ return root
+}
+
+const inverse=new T.Matrix4(),temp=new T.Vector3()
+function saddle(actor,id){
+ const root=new T.Group(),wolf=id==='wolf',moon=id==='elk'
+ const kind=wolf?'Husky':'Deer'
+ const animal=hero(kind,wolf?1.92:2.14)
+ const seat=animal.getObjectByName(kind+'__Torso2')
+ const skull=animal.getObjectByName(kind+'__Head')
+ const gear=new T.Group(),saddleColor=wolf?0x9c3454:moon?0x46388a:teal
+ const leatherwork=part(id+' tack',({box,oval,beam,gem})=>{
+  oval(saddleColor,0,.189,0,.445,.132,.481)
+  oval(leather,0,.243,0,.414,.126,.311)
+  for(const s of [-1,1]){
+   box(saddleColor,s*.331,.025,0,.117,.417,.552)
+   box(gold,s*.337,-.159,0,.126,.052,.563)
+   beam(leather,[s*.24,.29,.18],[s*.422,.025,.11],.041)
+   box(wood,s*.431,.031,.11,.139,.05,.16)
+   gem(moon?mint:gold,s*.408,-.014,-.115,.078,.127,.074)
+   beam(leather,[s*.26,.49,.12],[s*.133,.44,.923],.018)
+  }
+  beam(gold,[-.32,.324,-.232],[.32,.324,-.232],.051)
+ })
+ const crest=part(id+' headgear',({beam,gem})=>{
+  const color=moon?mint:0xf3cb8e
+  for(const s of [-1,1]){
+   if(!wolf){
+    const a=[s*.082,.085,.019],b=[s*.255,.414,.029],c=[s*.445,.566,-.14]
+    beam(color,a,b,.052,.034);beam(color,b,c,.035,.013)
+    beam(color,[s*.19,.27,.026],[s*.175,.495,.16],.035,.008)
+    beam(color,[s*.351,.49,-.06],[s*.38,.695,.019],.029,.008)
+    if(moon)gem(0x9bccff,...c,.06,.116,.054)
+   }
+   beam(gold,[s*.15,.089,.083],[0,.048,.189],.028)
+  }
+  gem(moon?0x99eaff:gold,0,.039,.205,.066,.095,.064)
+ })
+ actor.scale.setScalar(.915)
+ actor.position.set(0,.023,-.051)
+ gear.add(leatherwork,actor);root.add(animal,gear,crest)
+ const legs=['l','r'].map(s=>actor.getObjectByName('Knight__upperleg'+s))
+ const base=legs.map(b=>b.quaternion.clone())
+ let moving=false
+ function bolt(bone,target){
+  temp.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(inverse)
+  target.position.copy(temp)
+ }
+ root.userData={
+  play(label,force){
+   moving=label==='run'||label==='walk'
+   animal.userData.play(moving?'run':'idle')
+   actor.userData.play(moving?'idle':label,force)
+  },
+  fight(){},
+  update(dt){
+   animal.userData.update(dt)
+   animal.updateWorldMatrix(true,true);inverse.copy(root.matrixWorld).invert()
+   bolt(seat,gear);bolt(skull,crest)
+   legs.forEach((bone,i)=>bone.quaternion.copy(base[i]))
+   actor.userData.update(dt)
+   legs.forEach((bone,i)=>{base[i].copy(bone.quaternion);bone.rotateZ(i?-.59:.59)})
+   actor.rotation.x=moving?.13:0
+  },
+  dispose(){actor.userData.dispose();animal.userData.dispose()}
+ }
+ root.userData.update(0)
+ return root
+}
+
+export function rider(actor,p){
+ if(p.zone==='sea')return skiff(actor)
+ return ['stag','elk','wolf'].includes(p.mount)?saddle(actor,p.mount):actor
+}

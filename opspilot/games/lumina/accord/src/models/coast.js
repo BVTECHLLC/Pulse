@@ -1,0 +1,205 @@
+import * as T from 'three'
+import {assetURL} from '../asset-url.js'
+import {builder} from './honeybell/geometry.js'
+import {frame,lantern} from './honeybell/village.js'
+import {star} from './honeybell/winter.js'
+const {PI,sin,cos}=Math, tau=PI*2
+const wood='#7e4843',gold='#efb756',brass='#bb702c',cream='#fff1c5',rail='#553743',teal='#0c5e65'
+const terrain={
+  harbor:['#67aa66','#a1c563','#82be79','#9dc867','#81c681'],
+  caldera:['#302d46','#463346','#4e495b','#655469','#352849'],
+  ember:['#685464','#765968','#94726a','#795d5d','#a97866'],
+  frost:['#acd2ed','#cfe3f4','#f5fbff','#bed8ea','#d3f1ff']
+}
+const palette={
+  harbor:[0x19bdbb,0x096092],caldera:[0xe5673b,0x691d43],
+  ember:[0x678f8b,0x324c72],frost:[0x65d6e7,0x215499]
+}
+function ground({scene,id,rng,quality,anim}){
+  const geom=new T.PlaneGeometry(49,44,46,40)
+  geom.rotateX(-PI/2)
+  geom.translate(0,-.03,-1.7)
+  const pos=geom.attributes.position
+  const colors=[],tints=terrain[id].map(x=>new T.Color(x))
+  for(let i=0;i<pos.count;i++){
+    let x=pos.getX(i),z=pos.getZ(i)
+    if(Math.abs(x)<24)x+=.55*(rng()-.5)
+    if(z<20&&z>-23)z+=.55*(rng()-.5)
+    pos.setXYZ(i,x,-.018-.03*rng(),z)
+    const phase=(sin(x*.48)+sin(z*.37)+sin(x*.31+z*.42))*1.3
+    const col=tints[Math.floor(phase+20+rng()*.8)%5]
+    colors.push(col.r,col.g,col.b)
+  }
+  geom.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  const tex=new T.TextureLoader().load(assetURL('terrain/'+id+'.jpg'))
+  tex.wrapS=tex.wrapT=T.RepeatWrapping
+  tex.repeat.set(7,6.3)
+  tex.colorSpace=T.SRGBColorSpace
+  const detail=suffix=>{
+    const t=new T.TextureLoader().load(assetURL('terrain/'+id+suffix+'.jpg'))
+    t.wrapS=t.wrapT=T.RepeatWrapping
+    t.repeat.copy(tex.repeat)
+    return t
+  }
+  const m=quality>=.72?new T.MeshStandardMaterial({map:tex,vertexColors:true,roughness:1,
+    roughnessMap:detail('-Rough'),normalMap:detail('-nor_gl'),normalScale:new T.Vector2(.38,.38)
+  }):new T.MeshLambertMaterial({map:tex,vertexColors:true})
+  m.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+    vec3 groundTex=texture2D(map,vMapUv).rgb;
+    float contrast=dot(groundTex,vec3(.29,.55,.16));
+    diffuseColor.rgb*=clamp(.79+contrast*.98,.82,1.31);`)
+  }
+  const lawn=new T.Mesh(geom,m)
+  lawn.receiveShadow=true
+  lawn.name=id+' · soil'
+  scene.add(lawn)
+}
+function ocean({scene,id,anim,quality}){
+  const [hi,lo]=palette[id]
+  const material=new T.MeshBasicMaterial({color:hi})
+  const tick={value:0}
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.t=tick
+    shader.uniforms.deep={value:new T.Color(lo)}
+    shader.vertexShader='uniform float t; varying vec3 wave;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      vec3 transformed=position;
+      transformed.y+=.06*sin(position.x*.88+t*1.42+position.z*.6)+.039*sin(position.z*2.56+.68*t);
+      wave=transformed;`)
+    shader.fragmentShader='uniform float t;uniform vec3 deep;varying vec3 wave;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      float tide=sin(wave.x*.51+t*1.3)*.19+sin(wave.z*.83-wave.x*.33)*.11;
+      float edge=wave.z-20.45+tide;
+      float crest=sin(wave.z*7.+sin(wave.x*2.24+t*.4)+t*1.62)*.54+cos(wave.x*.67+wave.z*17.+t*.81)*.49;
+      diffuseColor.rgb=mix(diffuseColor.rgb,deep,smoothstep(0.,21.,edge+wave.y*8.));
+      diffuseColor.rgb+=smoothstep(.86,1.1,crest)*vec3(.34,.42,.47);
+      diffuseColor.rgb+=.66*(1.-smoothstep(.02,.19,abs(edge-.56))); `)
+  }
+  const sea=new T.Mesh(new T.PlaneGeometry(225,215,quality>.64?68:36,quality>.64?58:32).rotateX(-PI/2).translate(0,-.53,37),material)
+  sea.name='Tidal shallows';scene.add(sea)
+  anim.push(t=>tick.value=t)
+}
+function planks(f,width,len,bridge=true){
+  const n=Math.ceil(len/.43),R=width/2
+  f.box(0,-.33,0,width,.236,len,rail)
+  for(let j=0;j<n;j++){
+    const z=len*((j+.5)/n-.5)
+    f.box(0,-.108,z,width,.149,len/n-.018,['#b67e4e','#aa684b','#c58757','#c78b62'][j%4])
+    for(const s of [-1,1])f.box((R-.35)*s,.041,z,.055,.01,.055,rail)
+  }
+  for(const s of [-1,1]){
+    for(let j=0;j<=3;j++){
+      const z=len*(j/3-.5),x=s*R
+      f.spire(x,-1,z,.122,1.84,wood,.11,7)
+      f.spire(x,.62,z,.154,.208,brass,.154,7)
+      f.spire(x,.828,z,.17,.133,cream,.01,7)
+      if(!bridge)continue
+      if(j<3)for(let k=0;k<5;k++){
+        const p=u=>[x,.74-.24*sin(PI*u),z+u*len/3]
+        f.rod(p(k/5),p((k+1)/5),.042,cream)
+      }
+    }
+  }
+}
+export function lamp(f,h=2.76){
+  f.spire(0,.01,0,.24,.43,rail,.18,6)
+  f.spire(0,.43,0,.133,h-.52,teal,.092,8)
+  for(const y of [.42,.64,h-.39,h-.09])f.spire(0,y,0,.165,.09,gold,.154,6)
+  f.jewel(0,h+.12,0,.179,.41,gold)
+  f.rod([0,h,0],[.77,h,0],.083,rail)
+  f.rod([.1,h-.47,0],[.49,h,0],.051,wood)
+  f.rod([.65,h,0],[.65,h-.19,0],.026,gold)
+  lantern(f,.65,h-.48,0,1.58)
+}
+export function ferry(ctx){
+  // A broad-beamed carvel hull, aft cabin and two billowing lateen sails.
+  // Origin at the waterline with the prow at local +Z.
+  const vessel=new T.Group(),b=builder(),f=frame(b,0,0)
+  vessel.name='The Lark · Harbor ferry'
+  const course=(u,s,k,r=1)=>[s*(1.52-.21*u*u-1.28*Math.pow(Math.max(0,u),4))*r,.56+.39*u*u+k,u*3.55]
+  const bands=[[0,1,gold],[-.132,1,teal],[-.497,.97,cream],[-.584,.94,wood],[-1.35,.55,rail]]
+  for(const s of [-1,1])for(let j=0;j<16;j++){
+    const a=j/8-1,d=a+.125
+    for(let k=1;k<bands.length;k++){
+      const [h,r,col]=bands[k-1],[h2,r2]=bands[k]
+      f.quad(course(a,s,h,r),course(d,s,h,r),course(d,s,h2,r2),course(a,s,h2,r2),col)
+    }
+    f.quad(course(a,s,0),course(d,s,0),course(d,0,0),course(a,0,0),j%2?'#b4754c':'#c88751',[0,1,0])
+    if(j%3===0){
+      f.rod(course(a,s,-.02),course(a,s,.56),.054,rail)
+      f.jewel(...course(a,s,.57),.074,.16,gold)
+    }
+    f.rod(course(a,s,.504),course(d,s,.504),.042,gold)
+  }
+  f.box(0,-.27,-3.53,2.54,1.2,.11,teal)
+  f.box(0,.566,-1.74,2.27,1.44,2.12,wood)
+  f.box(0,1.37,-1.74,2.31,.57,2.19,[1.52,.87,.28])
+  for(const x of [-1.14,-.4,.4,1.14])for(const z of [-2.855,-.641])f.box(x,1.32,z,.106,.7,.083,rail)
+  for(const x of [-1.16,1.16])for(const z of [-1.27,-2.13])f.box(x,1.32,z,.105,.74,.097,rail)
+  f.box(0,2,-1.74,2.64,.12,2.61,gold)
+  f.box(0,2.12,-1.74,2.67,.137,2.66,teal)
+  f.spire(0,.547,.83,.115,5.43,rail,.062,9)
+  f.rod([-1.958,2.26,.83],[1.958,2.26,.83],.077,wood)
+  for(const s of [-1,1]){
+    f.rod([0,5.8,.83],[s*1.33,.892,-3.12],.022,cream)
+    f.rod([0,5.8,.83],[0,1.29,3.6],.022,cream)
+    for(let j=0;j<9;j++){
+      const v=(a,k)=>[s*(1-k)*a*1.94,2.26+k*3.29,.816+.67*sin(PI*k)*(1-a*a*.82)]
+      const a=j/9,d=(j+1)/9
+      for(let k=0;k<8;k++){
+        const t=k/8,u=t+.125
+        f.quad(v(a,t),v(d,t),v(d,u),v(a,u),j===8?gold:(j<7?s<0?'#ed4b50':cream:'#2eb1b2'),[0,.29,.96])
+      }
+    }
+    lantern(f,s*1.38,1.46,-3,1.56)
+    star(f,s*.61,3.33,1.516,.36)
+  }
+  f.rod([0,.92,3.65],[0,1.77,3.92],.104,gold,.041)
+  star(f,0,1.77,3.92,.25)
+  f.tri([0,5.29,.81],[0,5.96,.81],[1.58,5.69,1.1],'#f53c4e')
+  const hull=ctx.flush(b,'Carvel hull')
+  vessel.add(hull)
+  return vessel
+}
+export function coast(ctx){
+  const {id,scene,rng,b,f,put,anim}=ctx
+  ground(ctx)
+  ocean(ctx)
+  const frost=id==='frost',peace=id==='harbor'
+  const stone=peace?'#b9917b':frost?'#8fb1cd':id==='caldera'?'#473445':'#836660'
+  for(let j=0;j<48;j++){
+    const x=j-23.5
+    f.box(x,-1.9,20.06,.99,1.847,.45,stone)
+    f.box(x,-.164,20.08,.977,.164,.56,frost?'#e4f9ff':'#c0a899')
+    if(j%4===0){
+      f.spire(x,-.81,20.2,.198,1.23,wood,.19)
+      f.spire(x,.42,20.2,.23,.12,gold,.01)
+    }
+    b.sphere(x,-.77,20.6+rng()*.49,.44+rng()*.27,stone,3,6)
+  }
+  planks(f.at(0,22.65),3.65,5.69,false)
+  for(const sign of [-1,1]){
+    lamp(f.at(sign*1.92,20.1,sign>0?PI:0),3.51)
+    for(const z of [21,24.2])f.box(sign*1.82,.038,z,.16,.2,1.442,rail)
+  }
+  const ship=ferry(ctx)
+  scene.userData.ferry=ship
+  scene.add(ship)
+  ship.position.set(3.85,-.5,23.86)
+  anim.push(t=>{ship.rotation.z=.042*sin(t*1.457);ship.rotation.x=.019*cos(t*1.18)})
+  if(peace&&ctx.zone!=='settlement'){
+    planks(f.at(-6,21.4),2.59,4.42)
+    put('Barrel',-7.49,19.63,.941)
+    put('Crate_Wooden',-8.42,19.32,.732)
+    put('pulley-crate',-3.42,19,2.73)
+    put('canoe',-8.76,22.62,.91,-.57,-.68)
+    put('Cart',7,18.47,1.83,0,-.39)
+  }
+  for(let j=0;j<44;j++){
+    const x=(rng()-.5)*120,z=27+rng()*34
+    if(Math.abs(x)<18)continue
+    const R=1.6+rng()*7.53
+    const cliff=frame(b,x,z,rng()*6)
+    cliff.spire(0,-2.06,0,R,R*.44+1.53,stone,R*.598,7)
+    cliff.spire(0,R*.44-.53,0,R*.598,.45,frost?'#eafaef':peace?'#71955d':stone,.012,7)
+  }
+}
