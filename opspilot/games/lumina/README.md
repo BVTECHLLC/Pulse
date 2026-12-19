@@ -1,6 +1,6 @@
-# Realm of Lumina • Honeybell Harbor
+# Realm of Lumina
 
-[Start in Honeybell Harbor](START-HERE.md) with the existing Lumina client and server. The hosted game supports BVTech sign-in, island life and optional Dawnfall expeditions. For a temporary standalone game, run `npm run solo -- Lumina_Honeybell.html` on Node 24. The original Signal game is documented separately below.
+[Enter Lumina](https://portal.bvtech.org/arcade/lumina/) to explore Nine Shores and the Crystal Accord with one traveler. See the [travel guide and build instructions](accord/README.md) and [save migration notes](accord/docs/multiplayer.md). The [Honeybell guide](START-HERE.md) describes island activities and standalone play.
 
 The retained Signal-199X documentation below describes the separate original project. Its launchers, deploy files and `npm start` run that legacy game. Use the Lumina instructions above for BVTech integration.
 

@@ -187,6 +187,14 @@ function initializeStore(db,lock) {
   }
   return {
     atomic,
+    // The marker and all roster changes commit together. On restoration an
+    // already merged backup is self-contained, even without the extinct DB.
+    united:()=>!!query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='lumina_union_v1'").get(),
+    markUnited(){
+      db.exec("CREATE TABLE lumina_union_v1 (completed INTEGER NOT NULL) STRICT");
+      query("INSERT INTO lumina_union_v1 VALUES (?)").run(Date.now());
+    },
+    travelers:()=>query('SELECT p.id,coalesce(c.owner_id,p.id) owner,p.updated_at updated FROM players p LEFT JOIN character_slots c ON p.id=c.character_id').all(),
     create,
     characterIds: owner=>[owner,...sql.slots.all(owner).map(row=>row.character_id)],
     addCharacter(owner,name,look) {
@@ -248,6 +256,13 @@ function initializeStore(db,lock) {
       p.drops=JSON.parse(p.drops);
       p.nodes=JSON.parse(p.nodes);
       p.tasks=JSON.parse(p.tasks);
+      // Never expose the private region extension on a game packet.
+      if(p.tasks.luminaAtlas){
+        p.atlas=p.tasks.luminaAtlas;
+        delete p.tasks.luminaAtlas;
+        p.coast=p.atlas.coast;
+        if(p.atlas.level>20)p.level=p.atlas.level;
+      }
       p.style=cosmetics(p.tasks.outfit);
       delete p.tasks.outfit;
       const {homestead}=p.tasks;
@@ -277,8 +292,9 @@ function initializeStore(db,lock) {
       if (!p.tasks||typeof p.tasks!=='object'||Array.isArray(p.tasks)) throw Error('Invalid missions');
       const at=island?{zone:p.zone,x:p.x,y:p.y}:undefined;
       const tasks={...p.tasks,outfit:cosmetics(p.style)};
+      if(p.atlas)tasks.luminaAtlas={...p.atlas,coast:p.coast,level:p.level};
       if(island||p.farm)tasks.homestead={v:1,farm:p.farm,trail:p.trail,at};
-      sql.save.run(island?0:p.x,island?14:p.y,island?'field':p.zone,p.hp,p.level,p.xp,p.gold,p.quest,p.scale,p.ore,p.fish,p.pearl,
+      sql.save.run(island?0:p.x,island?14:p.y,island?'field':p.zone,p.hp,p.atlas?Math.min(20,p.level):p.level,p.xp,p.gold,p.quest,p.scale,p.ore,p.fish,p.pearl,
         p.mining,p.fishing,p.mineAt,p.fishAt,p.attackedAt,p.spellAt,p.healAt,p.kills,p.drake,p.golem,
         p.essence,p.shard,p.potion,p.gear,p.crafting,p.contract,
         p.keys,+p.prime,p.power,p.powerAt,JSON.stringify(p.drops),JSON.stringify(p.nodes),JSON.stringify(tasks),

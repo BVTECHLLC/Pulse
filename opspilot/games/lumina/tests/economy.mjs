@@ -14,8 +14,10 @@ import {gunzipSync} from 'node:zlib';
 import {setTimeout as delay} from 'node:timers/promises';
 import {openStore} from '../realm/store.mjs';
 import {economy} from '../realm/economy.mjs';
+import {createRealm} from '../realm/rules.mjs';
+import {createFarm,farmAct} from '../vale/hearth.js';
 import {bounty,BUY,SELL} from '../vale/catalog.js';
-import {ZONES} from '../vale/luminaConfig.js';
+import {ZONES,NODES} from '../vale/luminaConfig.js';
 import {CLASSES} from '../vale/classes.js';
 
 function fixture(t) {
@@ -150,6 +152,85 @@ test('full-lot settlement credits one sale exactly once for live and disconnecte
     assert.equal(db.prepare("SELECT sum(price) n FROM listings WHERE status='bought'").get().n,38);
     assert.equal(db.prepare("SELECT count(*) n FROM trade_log WHERE action='take'").get().n,2);
   } finally { db.close(); }
+});
+
+test('shops, crops, quests and mining share one crystal balance across restarts',t=>{
+  const f=fixture(t), s=f.start(), p=f.create('Linnet',{farm:createFarm(),gold:25,coast:'nine',ore:1});
+  assert.ok(f.send(p,'sell',{item:'ore',qty:1}).ok);
+  const balance=25+SELL.ore;
+  assert.equal(p.gold,balance);
+  assert.equal(p.farm.coins,balance);
+  const next=f.start();
+  // This fixture exercises the realm separately from the Portal migration.
+  const read=id=>({...next.player(id),coast:'nine'});
+  const realm=createRealm({...next,player:read});
+  function at(x,y,point,action,item) {
+    next.save({...read(p.id),zone:'harbor',x,y});
+    const wire={send(){}};
+    realm.join(p.id,wire,Date.now()+60000);
+    realm.message(p.id,wire,{type:'farm',point,action,item},Date.now());
+    const live=realm.me(p.id);
+    realm.leave(p.id,wire);
+    assert.equal(live.gold,live.farm.coins);
+    assert.equal(read(p.id).gold,live.gold);
+    assert.equal(read(p.id).farm.coins,live.gold);
+    return live;
+  }
+  const after=at(-6,-3,'pipkin','buy','turnipSeed');
+  assert.equal(after.gold,balance-3);
+  assert.equal(after.farm.bag.turnipSeed,6);
+  assert.equal(at(-11,-8,'mira','story','0').gold,balance-3+10);
+  assert.equal(at(-11,-8,'mira','story','0').gold,balance-3+10);
+  const site=NODES.find(n=>n.zone==='field');
+  next.save({...read(p.id),zone:'field',x:site.x,y:site.y});
+  const wire={send(){}};
+  realm.join(p.id,wire,Date.now()+60000);
+  realm.message(p.id,wire,{type:'action',action:'interact'},Date.now());
+  assert.equal(realm.me(p.id).farm.coins,balance+7+site.amount);
+  realm.leave(p.id,wire);
+  const latest=f.start().player(p.id);
+  assert.equal(latest.farm.coins,balance+7+site.amount);
+  assert.equal(latest.gold,latest.farm.coins);
+});
+
+test('exchange rollback cannot leak a credit to farm wallets or overwrite unconverted shells',t=>{
+  const f=fixture(t), s=f.start();
+  const trader=(name,extra)=>f.create(name,{coast:'nine',farm:createFarm(),gold:25,...extra});
+  const seller=trader('Esther',{ore:2}), buyer=trader('Dillon');
+  assert.ok(f.send(seller,'list',{item:'ore',qty:1,price:10}).ok);
+  const [{id}]=s.market();
+  const record=s.record;
+  s.record=()=>{throw Error('Receipt unavailable');};
+  assert.throws(()=>f.send(buyer,'take',{id}),/Receipt unavailable/);
+  s.record=record;
+  for(const p of [seller,buyer]) {
+    assert.equal(p.farm.coins,25);
+    assert.equal(s.player(p.id).farm.coins,25);
+  }
+  assert.ok(f.send(buyer,'take',{id}).ok);
+  assert.equal(seller.farm.coins,35);
+  assert.equal(buyer.farm.coins,15);
+  assert.equal(s.player(seller.id).farm.coins,35);
+  assert.equal(s.player(buyer.id).farm.coins,15);
+  const old=f.create('Coral',{farm:createFarm(),gold:8,ore:1});
+  assert.ok(f.send(old,'list',{item:'ore',qty:1,price:4}).ok);
+  f.online.delete(old.id);
+  assert.ok(f.send(buyer,'take',{id:s.market()[0].id}).ok);
+  assert.equal(s.player(old.id).gold,12);
+  assert.equal(s.player(old.id).farm.coins,25);
+});
+
+test('a merged wallet above the intake cap still allows spending and farm upkeep',()=>{
+  const f=createFarm();
+  f.coins=1000000009;
+  f.bag.bramble=1000002;
+  assert.ok(farmAct(f,'pipkin','buy','turnipSeed').ok);
+  assert.equal(f.coins,1000000006);
+  assert.ok(farmAct(f,'mira','rest','1').ok);
+  assert.equal(farmAct(f,'mira','story','0').ok,false);
+  assert.equal(farmAct(f,'wild','gather').ok,false);
+  assert.equal(f.bag.bramble,1000002);
+  assert.equal(f.coins,1000000006);
 });
 
 test('invalid scope, malformed requests, remote trades and forged identity never debit a player',t=>{
@@ -359,12 +440,14 @@ test('two live sockets receive the same order book and private settlement balanc
     }
     await wait('both clients',()=>peer.every(c=>c.self));
     const [seller,buyer]=peer;
+    // Each of these first-time farmers receives the 25 starting crystals once.
+    assert.deepEqual(peer.map(c=>[c.self.gold,c.self.farm.coins]),[[25,25],[52,52]]);
     seller.request({op:'list',item:'ore',qty:2,price:13});
     await wait('new lot',()=>peer.every(c=>c.book?.length===1));
     assert.deepEqual(buyer.book,seller.book);
     buyer.request({op:'take',id:buyer.book[0].id});
     await wait('settlement',()=>peer.every(c=>c.book.length===0) &&
-      seller.self.gold===13 && buyer.self.gold===14);
+      seller.self.gold===38 && buyer.self.gold===39);
     assert.deepEqual(peer.map(c=>c.self.inventory.ore),[2,2]);
   } finally {
     for (const c of peer) c.ws.close();

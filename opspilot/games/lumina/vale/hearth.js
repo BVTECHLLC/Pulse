@@ -295,7 +295,7 @@ function shopGoal(f,id){
   if(relic&&!foundPage(f,relic))return {id:relic,detail:'Visit '+pointName(relic)+' to unlock '+farmItems[id].name+'.'}
   const shop=seller(id), cost=shopPrice(f,shop,id)
   if(f.coins<cost){
-    if(Object.keys(f.bag).some(key=>sellPrice(f,key)>0))return {id:'basket',detail:'Ship produce to earn '+quantity(cost-f.coins,'more shell')+'.'}
+    if(Object.keys(f.bag).some(key=>sellPrice(f,key)>0))return {id:'basket',detail:'Ship produce to earn '+quantity(cost-f.coins,'more crystal')+'.'}
     return itemGoal(f,'bramble')
   }
   return {id:shop,detail:'Get '+farmItems[id].name+' from '+pointName(shop)+'.'}
@@ -360,7 +360,7 @@ export function farmTalk(f,id){
     return plant.name+' · '+p.age+'/'+plant.days+' nights · '+(p.water?'Watered. Tap Next day to grow.':'Needs water. Missed days never hurt a crop.')
   }
   if(id==='well')return 'Water all growing crops or gather the ripe ones together.'
-  if(id==='basket')return 'Ship goods for shells. Keep ingredients for your neighbors or take them to Clove’s café.'
+  if(id==='basket')return 'Ship goods for crystals. Keep ingredients for your neighbors or take them to Clove’s café.'
   if(id==='pond'||id==='fishery')return 'Cast into the ripples. '+quantity(fishLimit(f,id)-(f.today[id]||0),'cast')+' left here today.'
   if(Object.hasOwn(sites,id))return f.today[id]?'Come back tomorrow.':'Gather '+farmItems[sites[id]].name+'. This spot replenishes each morning.'
   if(id.startsWith('relic_'))return farmCollection(f).find(r=>r.id===id)?.detail||''
@@ -417,7 +417,7 @@ function pick(f,p){
   const varieties=Object.keys(f.harvests).length
   if(first&&varieties%6===0)f.coins+=varieties*2
   earn(f,'Gardening',3)
-  p.crop='';p.age=0;p.water=false
+  p.crop='';p.age=0;p.water=false;delete p.partial
   return n
 }
 function menu(f,id){
@@ -480,9 +480,9 @@ function menu(f,id){
     for(const [key,n] of Object.entries(f.bag)){
       const value=sellPrice(f,key)
       if(!value)continue
-      const ship=count=>offer('sell',key+'_'+count,'Ship '+count+' × '+farmItems[key].name,'+'+value*count+' shells · '+n+' in bag',false,()=>{
+      const ship=count=>offer('sell',key+'_'+count,'Ship '+count+' × '+farmItems[key].name,'+'+value*count+' crystals · '+n+' in bag',false,()=>{
         add(f,key,-count);f.coins+=count*value
-        return 'Shipped '+count+' × '+farmItems[key].name+' · +'+value*count+' shells.'
+        return 'Shipped '+count+' × '+farmItems[key].name+' · +'+value*count+' crystals.'
       })
       ship(1)
       if(n>1)ship(n)
@@ -515,7 +515,7 @@ function menu(f,id){
       const key=n&&rarity<farmLevel(f.skills.Fishing)?'koi':
         n&&rarity<11?(deep?'skate':'carp'):(deep?'cod':'dace')
       add(f,key);earn(f,'Fishing',2);f.today[id]=n+1
-      return 'Landed a '+farmItems[key].name+' · '+farmItems[key].sell+' shells at the crate.'
+      return 'Landed a '+farmItems[key].name+' · '+farmItems[key].sell+' crystals at the crate.'
     })
   }
   if(Object.hasOwn(neighbors,id))neighborMenu(f,id,offer)
@@ -530,7 +530,7 @@ function neighborMenu(f,id,offer){
     const valid=covers(f,cost)&&(chapter!==8||anyFriend(f))
     const reward=chapter===9?100:10+chapter*3
     const detail=Object.keys(cost).length?'Give '+tradeLabel(cost):step[3]
-    offer('story',String(chapter),title,valid?detail+' · +'+reward+' shells':goal.detail,!valid,()=>{
+    offer('story',String(chapter),title,valid?detail+' · +'+reward+' crystals':goal.detail,!valid,()=>{
       spend(f,cost);f.chapter++;f.coins+=reward;bond(f,id)
       if(f.chapter===story.length){add(f,'beam');f.weapon='beam'}
       return who+' · '+dialogue
@@ -554,9 +554,9 @@ function neighborMenu(f,id,offer){
   }
   if(id==='lark'&&!today.order){
     const key=newOrder(f), reward=farmItems[key].sell*2+10
-    offer('order',key,'Daily order · '+farmItems[key].name,'Deliver one for '+reward+' shells.',!has(f,key),()=>{
+    offer('order',key,'Daily order · '+farmItems[key].name,'Deliver one for '+reward+' crystals.',!has(f,key),()=>{
       add(f,key,-1);f.coins+=reward;today.order=1
-      return 'Order delivered. +'+reward+' shells. A new order comes tomorrow.'
+      return 'Order delivered. +'+reward+' crystals. A new order comes tomorrow.'
     })
   }
   if(id==='lark'&&festivalPending(f)){
@@ -570,32 +570,32 @@ function neighborMenu(f,id,offer){
   const [,title,cost,detail]=errands.find(([npc])=>npc===id)
   if(!f.requests[id]){
     const reward=30+Object.entries(cost).reduce((sum,[key,n])=>sum+n*farmItems[key].sell,0)
-    offer('request',id,title,tradeLabel(cost)+' · +'+reward+' shells',!covers(f,cost),()=>{
+    offer('request',id,title,tradeLabel(cost)+' · +'+reward+' crystals',!covers(f,cost),()=>{
       spend(f,cost);f.requests[id]=1;bond(f,id);f.coins+=reward
-      return who+' · '+detail+' +'+reward+' shells.'
+      return who+' · '+detail+' +'+reward+' crystals.'
     })
   }
   for(const key of shops[id]||[]){
     const it=farmItems[key], price=shopPrice(f,id,key)
     if(seedRelic[key]&&!foundPage(f,seedRelic[key]))continue
     if(it.kind!=='Seed'&&has(f,key))continue
-    offer('buy',key,(price?'Buy ':'Claim free ')+it.name,(price?price+' shells · ':'')+it.detail,price>f.coins,()=>{
+    offer('buy',key,(price?'Buy ':'Claim free ')+it.name,(price?price+' crystals · ':'')+it.detail,price>f.coins,()=>{
       f.coins-=price;add(f,key)
       if(it.kind==='Weapon')f.weapon=key
       return it.name+(it.kind==='Weapon'?' equipped.':' received.')+' '+it.detail
     },{price})
     if(it.kind==='Seed'){
       const bulk=4*(price||it.buy) // The one free rescue seed never applies to a bundle.
-      offer('bundle',key,'Buy 5 × '+it.name,bulk+' shells · five for four',bulk>f.coins,()=>{
+      offer('bundle',key,'Buy 5 × '+it.name,bulk+' crystals · five for four',bulk>f.coins,()=>{
         f.coins-=bulk;add(f,key,5)
-        return '5 × '+it.name+' · '+bulk+' shells spent.'
+        return '5 × '+it.name+' · '+bulk+' crystals spent.'
       },{price:bulk})
     }
   }
   for(const key of recipes[id]||[]){
     const it=farmItems[key], forge=id==='flint', skill=forge?'Crafting':'Cooking', weapon=it.kind==='Weapon'
     if(weapon&&has(f,key))continue
-    const outcome=weapon?it.detail:'Ships for '+sellPrice(f,key)+' shells'
+    const outcome=weapon?it.detail:'Ships for '+sellPrice(f,key)+' crystals'
     offer('craft',key,(forge?'Forge ':'Make ')+it.name,tradeLabel(it.cost)+' · '+outcome,!covers(f,it.cost),()=>{
       spend(f,it.cost);add(f,key);earn(f,skill,weapon?10:4)
       if(weapon)f.weapon=key
@@ -629,10 +629,13 @@ export function farmAct(f,pointId,action,item=''){
   if(!choice||choice.disabled)return denied
   let msg=choice.run()
   if((action==='harvest'||action==='collectAll')&&next.coins>f.coins)
-    msg+=' Album reward · +'+(next.coins-f.coins)+' shells.'
-  if(!Number.isSafeInteger(next.coins)||next.coins<0||next.coins>1e9||
-    !Number.isSafeInteger(next.day)||Object.values(next.bag).some(n=>!Number.isSafeInteger(n)||n<0||n>1e6)){
-    return {ok:false,msg:'No room. Ship a stack or spend some shells first.'}
+    msg+=' Album reward · +'+(next.coins-f.coins)+' crystals.'
+  // Merged inventories can exceed the old trade caps. Honor all existing
+  // stock and allow spending down the excess, without increasing those caps.
+  const invalid=(n,was,cap)=>!Number.isSafeInteger(n)||n<0||(n>cap&&n>(was??0))
+  if(invalid(next.coins,f.coins,1e9)||!Number.isSafeInteger(next.day)||
+    Object.entries(next.bag).some(([id,n])=>invalid(n,f.bag[id],1e6))){
+    return {ok:false,msg:'No room. Ship a stack or spend some crystals first.'}
   }
   Object.assign(f,next)
   return {ok:true,msg}

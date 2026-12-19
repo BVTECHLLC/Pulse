@@ -1,6 +1,7 @@
 import {View} from './view.js'
 import {Profile,read,save} from './device.js'
-import {createWorld,join,persist,snapshot,drain,tick,command,dist,points,indoors,jobs} from './sim.js'
+import {createWorld,join,persist,snapshot,drain,tick,command,dist} from './sim.js'
+import {points,outerPorts} from './passages.js'
 import {audio} from './audio.js'
 import {UI,$,toast} from './ui.js'
 
@@ -13,6 +14,8 @@ class Game{
   this.keys=new Set();this.stick=[0,0];this.pad=[];this.queue=[]
   this.profile=new Profile($('game'))
   this.ui=new UI(this)
+  if(this.portal)this.ui.crossing('Lumina Harbor')
+  else $('title').hidden=false
   if(!this.profile.gl)throw Error('WebGL 2 is unavailable. Enable graphics acceleration and reload.')
   this.view=new View($('game'),this.profile)
   this.events()
@@ -31,28 +34,34 @@ class Game{
     const data=await response.json()
     this.portal=!!data.portal||this.portal
     if(this.portal){
-     this.needsLogin=data.mode==='required'
-     this.slots=Array.from({length:6},(_,i)=>data.slots?.[i]||null)
-     this.slot=Math.min(6,Math.max(1,Number(data.slot)||1))
-     if(!this.slots[this.slot-1]&&data.hero)this.slots[this.slot-1]=data.hero
-     if(!this.slots[this.slot-1]&&this.slots.some(Boolean))this.slot=this.slots.findIndex(Boolean)+1
+     this.needsLogin=!data.signedIn||data.mode==='required'
+     this.slots=data.slots
+     this.slot=data.slot
+     const hero=this.slots?.[this.slot-1]
+     // The parent roster owns selection. Never guess another occupied slot.
+     if(this.needsLogin||!hero?.binding){
+      this.needsLogin=true;this.ui.ready();return
+     }
      this.ui.selectSlot(this.slot)
-     if(this.needsLogin||!this.slots.some(Boolean)){this.ui.ready();return}
     }else if(data.mode==='required')throw Error('Sign in through the Portal first.')
     else if(data.hero){this.ui.name=data.hero.name;this.ui.role=data.hero.job;this.ui.title()}
    }catch(e){
     if(this.portal||e.message.includes('Portal'))throw e
    }
   }
-  await this.view.load();this.ui.ready()
+  await this.view.load()
+  if(this.portal)this.start({name:this.ui.name,job:this.ui.role})
+  else this.ui.ready()
  }
  start(opts){
-  if(this.running)return
+  if(this.running||this.opening||this.departing)return
+  this.opening=true
   const binding=this.slots?.[this.slot-1]?.binding
   this.opts=this.portal?{...opts,slot:this.slot,...(binding?{binding}:{})}:opts
   this.retries=0
   $('start').disabled=true;$('start').textContent='Opening the harbor…'
-  audio.unlock();audio.zone('harbor')
+  if(!this.portal||navigator.userActivation?.isActive)audio.unlock()
+  audio.zone('harbor')
   if(this.offline){
    this.world=createWorld()
    this.world.time=this.saved?.time||0
@@ -76,7 +85,7 @@ class Game{
    if(r.status===401||r.status===403)return false
    if(!r.ok)throw Error('Roster unavailable')
    const data=await r.json()
-   if(!data.portal||!data.signedIn||data.mode==='required'||data.slots?.[slot-1]?.binding!==binding)return false
+   if(!data.portal||!data.signedIn||data.mode==='required'||data.slot!==slot||data.slots?.[slot-1]?.binding!==binding)return false
    this.slots=data.slots
    return true
   }finally{clearTimeout(timeout)}
@@ -103,7 +112,8 @@ class Game{
  }
  endSession(socket,code){
   if(socket!==this.socket)return
-  if(this.portal&&[4003,4004,4010].includes(code)){
+  this.opening=false
+  if(this.portal&&[4001,4003,4004,4010].includes(code)){
    this.needsLogin=true;this.slots=[];this.ui.title()
   }
   this.running=false;cancelAnimationFrame(this.frameToken)
@@ -113,9 +123,9 @@ class Game{
   $('status').textContent=({
    4001:'This hero is open in another tab.',
    4003:'Sign in again through the Portal.',
-   4004:'The hero roster changed. Return to Nine Shores.',
+   4004:'Travelers changed. Open your roster to continue.',
    4010:'Your session changed. Sign in again.',
-   4011:'Could not load this hero. Your original save is unchanged.',
+   4011:'Could not load your traveler. Please try again shortly.',
    4016:'The world is full. Try again shortly.'
   })[code]||'Connection lost. Re-enter when your server is available.'
  }
@@ -123,17 +133,21 @@ class Game{
   const url=new URL('ws',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:'
   let terminal=0
   const socket=this.socket=new WebSocket(url)
+  const wait=setTimeout(()=>{if(this.socket===socket)socket.close()},15000)
   socket.onopen=()=>{if(this.socket===socket)this.send({type:'join',...this.opts})}
   socket.onmessage=({data})=>{
    if(this.socket!==socket||terminal)return
    const packet=JSON.parse(data)
    if(packet.type==='expired'||packet.type==='replaced'){terminal=packet.type==='expired'?4010:4001;return}
    if(packet.type!=='state')return
+   clearTimeout(wait)
    this.state=packet.state
+   if(this.portal&&this.state.self.zone==='sea')this.state.landings=outerPorts
    this.queue.push(...packet.events);this.retries=0
    if(!this.running)this.begin()
   }
   socket.onclose=e=>{
+   clearTimeout(wait)
    if(socket!==this.socket)return
    const code=terminal||e.code
    if(this.running&&![4001,4003,4004,4011,4016].includes(code)&&(code!==4010||this.portal)){
@@ -142,9 +156,51 @@ class Game{
   }
  }
  begin(){
+  this.opening=false
+  if(this.portal){
+   const url=new URL(location.href)
+   if(url.searchParams.get('shore')==='harbor'){
+    url.searchParams.delete('shore')
+    history.replaceState(history.state,'',url)
+   }
+   this.ui.endCrossing()
+  }
   this.running=true;this.last=performance.now();this.debt=0;this.lastSave=this.last;this.lastUI=0;this.lastMove=0
   this.ui.close();$('labels').hidden=false;$('title').hidden=true
   this.frameToken=requestAnimationFrame(t=>this.frame(t))
+ }
+ // Keep the same session and traveler through the crossing. Closing the socket
+ // flushes the last updates, including actions queued immediately before sailing.
+ async depart(landing){
+  if(this.departing||!this.portal||!this.running)return
+  const socket=this.socket
+  if(socket?.readyState!==1)return toast('Wait for your connection to return.')
+  this.departing=true
+  this.ui.close()
+  let sameTraveler
+  try{sameTraveler=await this.checkSlot()}
+  catch{
+   this.departing=false
+   return toast('Could not reach the ferry. Please try again.')
+  }
+  if(!sameTraveler){
+   this.departing=false
+   if(socket===this.socket){this.endSession(socket,4004);socket.close()}
+   return
+  }
+  if(socket!==this.socket||socket.readyState!==1||!this.running){
+   this.departing=false
+   return
+  }
+  this.socket=null
+  this.running=false;cancelAnimationFrame(this.frameToken)
+  this.ui.crossing(landing?.port||'Nine Shores')
+  audio.play('horn')
+  const closed=new Promise(resolve=>socket.addEventListener('close',resolve,{once:true}))
+  socket.close(1000)
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+  await Promise.all([wait(this.profile.reduceMotion?0:650),Promise.race([closed,wait(1800)])])
+  location.replace('../?shore=nine'+(landing?'&port='+encodeURIComponent(landing.id):''))
  }
  checkpoint(){
   if(this.world&&this.state){
@@ -162,7 +218,7 @@ class Game{
   this.lastUI=0
  }
  go(q,activate){
-  if(!q||!this.state)return
+  if(!q||!this.state||this.departing)return
   this.ui.close()
   const p=this.state.self
   if(activate&&q.action&&dist(p,q)<(q.action==='plot'?.7:q.range)){this.ui.interact(q);return}
@@ -184,6 +240,7 @@ class Game{
   const world=$('game'),stick=$('stick')
   window.addEventListener('resize',()=>this.view.resize())
   window.addEventListener('pagehide',()=>this.checkpoint())
+  window.addEventListener('pageshow',e=>{if(e.persisted&&this.portal)location.reload()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden){this.reset();this.checkpoint()}})
   window.addEventListener('blur',()=>this.reset())
   world.addEventListener('webglcontextlost',e=>{e.preventDefault();this.checkpoint();toast('Graphics paused. Restoring the world…')})
@@ -191,6 +248,7 @@ class Game{
   const unlock=()=>audio.unlock()
   window.addEventListener('keydown',unlock,true);window.addEventListener('pointerdown',unlock,true)
   window.addEventListener('keydown',e=>{
+   if(this.departing||this.opening)return
    if(e.code==='Escape'){
     if(this.ui.modal)this.ui.close()
     else if(this.state)this.ui.open('settings')
@@ -229,7 +287,7 @@ class Game{
   }
   window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release)
   world.addEventListener('pointerdown',e=>{
-   if(!this.state)return
+   if(!this.state||this.departing)return
    if(e.button===2){
     if(this.state.self.mode==='fight'){this.guarding=true;this.guardID=e.pointerId;this.act('block')}
     else this.ui.interact()
@@ -256,6 +314,7 @@ class Game{
   stick.onpointermove=e=>{if(e.pointerId===this.stickID)joystick(e)}
  }
  controls(dt,now){
+  if(this.departing)return
   const p=this.state.self,keys=this.keys
   const pad=navigator.getGamepads?.()?.[0]
   const axis=i=>Math.abs(pad?.axes[i]||0)>.19?pad.axes[i]:0
@@ -331,8 +390,12 @@ class Game{
 }
 function failure(e){
  console.error(e)
+ $('crossing').hidden=true
+ $('title').hidden=false
  $('status').textContent=e.message||'Could not load the world.'
- $('start').textContent='Load failed'
+ $('start').textContent='Try again'
+ $('start').disabled=false
+ $('start').onclick=e=>{e.stopPropagation();location.reload()}
 }
 try{
  const game=new Game()

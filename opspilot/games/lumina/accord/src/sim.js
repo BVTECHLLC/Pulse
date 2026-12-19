@@ -140,6 +140,7 @@ export function command(w,id,msg){
  if(a==='pet'&&['Fox','Husky','Deer',''].includes(item)){p.companion=item;return}
  if(a==='job'&&jobs.includes(item)&&p.zone==='harbor'){
   if(p.job!==item){
+   if(p.look)p.look.job=({Knight:1,Mage:0,Rogue:2,Barbarian:1,Ranger:3,Rogue_Hooded:2})[item]
    p.job=item;p.maxHp=(item==='Knight'?140:100)+6*(p.level-1);p.hp=p.maxHp
    stop(p);initFighter(p);emit(w,p,'quest');toast(labels[jobs.indexOf(item)]+' equipped.')
   }

@@ -1,0 +1,335 @@
+// A real split save from the Tidebound storage format, a signed local Portal
+// and both live transports. No production data, browser cookies or keys.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {openStore} from '../realm/store.mjs';
+import {identity,openStore as openTidebound} from '../accord/backend/store.mjs';
+import {convert} from '../accord/backend/convert.mjs';
+import {toHarbor,toShores} from '../accord/backend/garden.mjs';
+import {confluence} from '../realm/confluence.mjs';
+import {createWorld,join as enter,persist,tick} from '../accord/src/sim.js';
+import {createFarm} from '../vale/hearth.js';
+import {DatabaseSync} from 'node:sqlite';
+import {createHash,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawn,execFileSync} from 'node:child_process';
+import {once} from 'node:events';
+import {createServer} from 'node:net';
+
+const issuer='island-test',audience='local-lumina',origin='https://island.test';
+const base='/arcade/lumina/',host='127.0.0.1';
+const {publicKey,privateKey}=generateKeyPairSync('ed25519');
+const encode=part=>Buffer.from(JSON.stringify(part)).toString('base64url');
+const digest=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
+const deadline=()=>({signal:AbortSignal.timeout(6500)});
+function proof(sub,path,method) {
+  const iat=Math.floor(Date.now()/1000);
+  const body=encode({alg:'EdDSA',typ:'vw-portal+jwt'})+'.'+encode({
+    iss:issuer,aud:audience,sub,iat,exp:iat+25,method,path:base+path,jti:randomBytes(18).toString('base64url')
+  });
+  return body+'.'+sign(null,Buffer.from(body),privateKey).toString('base64url');
+}
+function seed(dir) {
+  const old=openStore(dir);
+  const prior=openTidebound(join(dir,'accord'));
+  const account=(sub,name)=>old.linkPortal(issuer,sub,name,randomBytes(64),randomBytes(24),0,Date.now(),{job:1});
+  try {
+    const seller=account('seller','Everbloom');
+    const alt=old.addCharacter(seller,'Northlight',{palette:2,job:3});
+    const buyer=account('buyer','Pinebank');
+    for(const id of [seller,alt,buyer]) {
+      const p=old.player(id);
+      p.farm=createFarm();
+      p.gold=90;p.farm.coins=10;
+      p.x=-2;p.y=14;
+      if(id===seller) {
+        p.level=6;p.gear=2;p.quest=3;p.keys=2;p.kills=121;
+        p.farm.bag.stone=2;p.ore=7;
+        p.farm.skills.Gardening=39;p.farm.bonds.mira=4;
+        p.tasks.tides={bag:{'Star seed':4},book:['Bellfin'],'Moon elk':true};
+        p.tasks.camp={wood:32,meals:4,scrap:6,ammo:8,harvest:19};
+        p.pearl=2;
+      }
+      old.save(p);
+      if(id===buyer)continue;
+      // These saves include a prior copy of the original inventory. In
+      // particular the two stone are already represented in the nine ore.
+      const h=enter(createWorld(),id,convert(old.player(id)));
+      const key=identity('lumina:accord:legacy-slot:v1',seller+'/'+id);
+      if(id===seller) {
+        h.level=8;h.gear=3;h.xp=15;h.inv.crystal=160;
+        h.claims.moon=true;h.bosses.yule=1;h.inv.gift=2;
+        h.fishBook=['Glacier cod'];h.moonElk=false;
+        h.skills.gardening=22;h.bonds.mira=1;
+        h.settlement.lots[0]={kind:'vault',level:2,age:0,batches:0,stock:7,crop:'',water:false};
+      } else {
+        h.inv.crystal=36;h.inv.apple=8;h.level=24;h.xp=27;
+      }
+      assert.equal(prior.importNew(key,persist(h)),true);
+    }
+    // An escrowed pearl is already outside the seller's pack at migration.
+    const listing=old.list(seller,'pearl',1,9,Date.now());
+    return {seller,alt,buyer,listing};
+  }finally{prior.close();old.close();}
+}
+function inspect(path,fn) {
+  const db=new DatabaseSync(path,{readOnly:true});
+  try {
+    assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+    assert.equal(db.prepare('PRAGMA foreign_key_check').get(),undefined);
+    return fn(db);
+  }finally{db.close();}
+}
+
+async function fixture(t) {
+  const dir=mkdtempSync(join(tmpdir(),'lumina-confluence-'));
+  const probe=createServer().listen(0,host);
+  await once(probe,'listening');
+  const port=String(probe.address().port);
+  probe.close();await once(probe,'close');
+  const url='http://'+host+':'+port+base;
+  let child;
+  const sockets=new Set();
+  async function stop(){
+    for(const s of sockets)s.close();
+    if(child?.pid&&child.exitCode===null&&child.signalCode===null){
+      const done=once(child,'exit',deadline());
+      child.kill('SIGTERM');
+      const [code]=await done;
+      assert.equal(code,0);
+    }
+  }
+  t.after(async()=>{try{await stop();}finally{rmSync(dir,{recursive:true,force:true,maxRetries:3});}});
+  async function start() {
+    child=spawn(process.execPath,['realm/server.mjs'],{
+      cwd:new URL('../',import.meta.url),stdio:['ignore','pipe','pipe'],
+      env:{HOST:host,PORT:port,DATA_DIR:dir,BASE_PATH:base,SystemRoot:process.env.SystemRoot,LUMINA_SNAPSHOT:'1',
+        AUTH_MODE:'portal',PUBLIC_ORIGIN:origin,PORTAL_ISSUER:issuer,PORTAL_AUDIENCE:audience,
+        PORTAL_PUBLIC_KEY:publicKey.export({type:'spki',format:'pem'})}
+    });
+    let logs='';
+    const ready=new Promise((resolve,reject)=>{
+      child.stdout.on('data',buf=>{logs+=buf;if(logs.includes('realm_ready'))resolve();});
+      child.stderr.on('data',buf=>{logs+=buf;});
+      child.once('exit',()=>reject(new Error('Realm exited before startup: '+logs)));
+    });
+    await Promise.race([ready,once(deadline().signal,'abort').then(()=>assert.fail('No realm ready event. '+logs))]);
+    const health=await fetch(url+'accord/health',deadline());
+    assert.equal(health.status,200,logs);
+  }
+  function account(sub){
+    let cookie='';
+    const headers=(path,method='GET')=>({Origin:origin,Cookie:cookie,'X-Vesper-Assertion':proof(sub,path,method)});
+    async function request(path='api/portal',body=undefined,status=200){
+      const method=body?'POST':'GET';
+      const res=await fetch(url+path,{method,...deadline(),body:body&&JSON.stringify(body),
+        headers:{...headers(path,method),'Content-Type':'application/json'}});
+      assert.equal(res.status,status,path);
+      cookie=res.headers.get('set-cookie')?.split(';')[0]||cookie;
+      return res.json();
+    }
+    async function connect(path,slot,binding){
+      const ws=new WebSocket(url.replace('http:','ws:')+path,{headers:headers(path)});
+      sockets.add(ws);
+      const closed=once(ws,'close').then(([e])=>{sockets.delete(ws);return e.code;});
+      const send=msg=>ws.send(JSON.stringify(msg));
+      const next=async (accept=()=>true)=>{
+        const options=deadline();
+        for(;;){
+          const [event]=await once(ws,'message',options);
+          const message=JSON.parse(event.data);
+          const p=message.state?.self??message.self??message.player;
+          if(p&&accept(p))return p;
+        }
+      };
+      if(path==='accord/ws'){
+        await once(ws,'open',deadline());
+        send({type:'join',slot,binding,inv:{crystal:999999}});
+      }
+      return {send,next,closed};
+    }
+    return {request,connect};
+  }
+  return {dir,start,stop,account};
+}
+
+test('Both existing save sets merge once. Escrow, purchases, unlocks and slot boundaries survive travel and restart',
+  {timeout:35000},async t=>{
+  const realm=await fixture(t);
+  const {dir}=realm;
+  const {seller,alt,buyer,listing}=seed(dir);
+  const source=join(dir,'accord','accord.sqlite');
+  const oldDigest=digest(source);
+  const archive=join(dir,'snapshot-before-union-v1');
+  const snapshot=()=>['vesper.sqlite','accord.sqlite'].map(file=>digest(join(archive,file)));
+  await realm.start();
+  const before=snapshot();
+  inspect(join(archive,'vesper.sqlite'),db=>{
+    assert.equal(db.prepare('SELECT gold FROM players WHERE id=?').get(seller).gold,90);
+    assert.equal(db.prepare('SELECT status FROM listings WHERE id=?').get(listing).status,'open');
+  });
+  inspect(join(archive,'accord.sqlite'),db=>assert.equal(db.prepare('SELECT COUNT(*) AS n FROM heroes').get().n,2));
+  const a=realm.account('seller'),b=realm.account('buyer');
+  assert.deepEqual((await a.request('api/portal',{})).characters.map(c=>c.id),[seller,alt]);
+  assert.deepEqual((await b.request('api/portal',{})).characters.map(c=>c.id),[buyer]);
+  await b.request('api/portal',{roster:'select',id:alt},404);
+  const binding=(await a.request('accord/api/me')).hero.binding;
+  assert.equal(await (await b.connect('accord/ws',1,binding)).closed,4004);
+  assert.equal(await (await a.connect('accord/ws',2)).closed,4004);
+
+  const harbor=await a.connect('accord/ws',1,binding);
+  const original=await harbor.next();
+  assert.equal(original.name,'Everbloom');
+  assert.deepEqual([original.level,original.xp,original.gear],[8,15,3]);
+  assert.deepEqual([original.inv.crystal,original.inv.potion,original.inv.ore],[160,3,7]);
+  assert.deepEqual([original.skills.gardening,original.bonds.mira],[39,4]);
+  assert.equal(original.settlement.lots[0].stock,7);
+  assert.equal(original.moonElk,true);
+  assert.deepEqual(original.fishBook,['Bellfin','Glacier cod']);
+  assert.equal((await a.request('api/me')).player.coast,'harbor');
+  harbor.send({type:'act',action:'market',item:'buy:potion'});
+  assert.equal((await harbor.next(p=>p.inv.potion===4)).inv.crystal,148);
+
+  const shop=await b.connect('ws');
+  assert.equal((await shop.next()).gold,100);
+  shop.send({type:'economy',op:'take',id:listing,nonce:'one-sale-only'});
+  const receipt=await shop.next(p=>p.gold===91);
+  assert.equal(receipt.inventory.pearl,1);
+  const paid=await harbor.next(p=>p.inv.crystal===157);
+  assert.equal(paid.inv.potion,4);
+  // Observe an actual periodic checkpoint through a second read-only SQLite
+  // connection while the player continues to receive live world updates.
+  const reader=new DatabaseSync(join(dir,'vesper.sqlite'),{readOnly:true});
+  try {
+    const progress=reader.prepare('SELECT gold,potion,updated_at FROM players WHERE id=?');
+    const first=progress.get(seller).updated_at;
+    const saved=await harbor.next(()=>progress.get(seller).updated_at>first);
+    const committed=progress.get(seller);
+    assert.deepEqual([committed.gold,committed.potion,saved.inv.crystal,saved.inv.potion],[157,4,157,4]);
+  }finally{reader.close();}
+
+  // Intentionally cross before closing the other socket. Stale saves must
+  // never replace the purchase or proceeds from the concurrent auction.
+  const out=await a.connect('ws');
+  const dawn=await out.next();
+  await harbor.closed;
+  assert.deepEqual([dawn.name,dawn.gold,dawn.farm.coins,dawn.potion],['Everbloom',157,157,4]);
+  assert.deepEqual([dawn.quest,dawn.keys,dawn.kills,dawn.level,dawn.gear],[3,2,121,8,3]);
+  assert.equal(dawn.farm.bag.stone,2);
+  assert.equal(dawn.tasks.luminaAtlas,undefined);
+  assert.equal(dawn.atlas,undefined);
+  assert.deepEqual([dawn.harbor.quests,dawn.harbor.bosses],[1,1]);
+  assert.equal(dawn.inventory.ore,7);
+  assert.equal((await a.request('api/me')).player.coast,'nine');
+  out.send({type:'economy',op:'buy',qty:1,item:'ore',nonce:'one-ore-only'});
+  const after=await out.next(p=>p.gold===145);
+  assert.equal(after.inventory.ore,8);
+  const back=await a.connect('accord/ws',1,binding);
+  const returned=await back.next();
+  await out.closed;
+  assert.deepEqual([returned.inv.crystal,returned.inv.ore,returned.inv.potion],[145,8,4]);
+  assert.deepEqual([returned.bosses.yule,returned.claims.moon,returned.inv.gift],[1,true,2]);
+  assert.equal(returned.settlement.lots[0].level,2);
+  const selected=await a.request('api/portal',{roster:'select',id:alt});
+  await back.closed;
+  assert.equal(selected.player.id,alt);
+  const alternate=await a.connect('accord/ws',2);
+  const other=await alternate.next();
+  assert.deepEqual([other.name,other.inv.crystal,other.inv.apple],['Northlight',100,8]);
+  assert.equal(other.level,24,'The original SQL level cap must not truncate Harbor levels');
+  const nineAlt=await a.connect('ws');
+  const altInNine=await nineAlt.next();
+  await alternate.closed;
+  assert.deepEqual([altInNine.id,altInNine.level,altInNine.xp,altInNine.gold],[alt,24,27,100]);
+  await realm.stop();
+  assert.equal(digest(source),oldDigest);
+  inspect(join(dir,'vesper.sqlite'),db=>{
+    assert.equal(db.prepare('SELECT status FROM listings WHERE id=?').get(listing).status,'bought');
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM trade_log').get().n,2);
+  });
+  await realm.start();
+  assert.deepEqual(snapshot(),before);
+  const relogin=await a.request('api/portal',{});
+  assert.deepEqual(relogin.characters.map(c=>[c.coast,c.level]),[['harbor',8],['nine',24]]);
+  const resumed=await a.connect('accord/ws',1,binding);
+  const p=await resumed.next();
+  assert.deepEqual([p.name,p.inv.crystal,p.inv.ore,p.inv.potion],['Everbloom',145,8,4]);
+  assert.deepEqual([p.claims.moon,p.bosses.yule,p.settlement.lots[0].stock],[true,1,7]);
+  const again=await a.connect('ws');
+  const q=await again.next();
+  assert.deepEqual([q.gold,q.farm.coins,q.inventory.ore,q.farm.bag.stone],[145,145,8,2]);
+  await realm.stop();
+  assert.equal(digest(source),oldDigest);
+});
+
+test('Unowned historical hero rolls back every traveler and leaves both source stores recoverable',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'lumina-recovery-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:3}));
+  const {seller,alt,buyer}=seed(dir);
+  const previous=openTidebound(join(dir,'accord'));
+  // simulate a header-valid Harbor database from a different roster
+  try {previous.importNew(identity('unrelated','slot'),{name:'Unmatched'});}
+  finally {previous.close();}
+  const file=join(dir,'accord','accord.sqlite'),before=digest(file);
+  const store=openStore(dir);
+  try{
+    const roster=()=>[seller,alt,buyer].map(id=>store.player(id));
+    const expected=roster();
+    await assert.rejects(confluence({dir,store,api:{convert,toHarbor,toShores}}),/Unmatched historical traveler/);
+    assert.equal(store.united(),false);
+    assert.deepEqual(roster(),expected);
+    assert.equal(digest(file),before);
+    assert.equal(store.market().length,1);
+    assert.deepEqual(store.characterIds(seller),[seller,alt]);
+  }finally{store.close();}
+});
+
+test('Late assist rewards combine with local XP once. A single restored database reopens both regions',async t=>{
+  const tmp=mkdtempSync(join(tmpdir(),'lumina-restore-'));
+  t.after(()=>rmSync(tmp,{recursive:true,force:true,maxRetries:3}));
+  const dir=join(tmp,'original'),snapshot=join(tmp,'checkpoint'),restored=join(tmp,'restored');
+  const {seller,alt}=seed(dir);
+  const api={convert,toHarbor,toShores};
+  let store=openStore(dir);
+  try{
+    const ledger=await confluence({dir,store,api});
+    const before=store.player(seller);
+    before.xp=360; // 20 XP from reaching level 9
+    store.save(before);
+    const w=createWorld(),p=enter(w,seller,ledger.hero(seller).saved);
+    p.xp+=8;
+    p.inv.crystal-=8;
+    p.inv.fish++;
+    // A shared monster kill settles after the crossing and grants +30 XP.
+    const credit=store.player(seller);
+    credit.level=9;credit.xp=10;credit.kills++;credit.essence++;
+    credit.gold+=5;credit.farm.coins=credit.gold;
+    store.save(credit);
+    for(let i=0;i<3;i++){
+      ledger.sync(p);
+      tick(w,1/30);
+      ledger.save(seller,persist(p));
+    }
+    assert.deepEqual([p.level,p.xp,p.inv.crystal,p.inv.essence,p.inv.fish,p.shores.kills],[9,18,157,1,1,122]);
+    ledger.close();
+  }finally{store.close();}
+  const run=(op,src,dst)=>execFileSync(process.execPath,['ops/backup.mjs',op,src,dst],
+    {cwd:new URL('../',import.meta.url),stdio:'pipe',timeout:10000});
+  run('backup',dir,snapshot);
+  run('restore',snapshot,restored);
+  store=openStore(restored);
+  try {
+    assert.equal(store.united(),true);
+    const ledger=await confluence({dir:restored,store,api});
+    assert.deepEqual(store.characterIds(seller),[seller,alt]);
+    assert.equal(store.player(alt).level,24);
+    ledger.enterNine(seller);
+    const q=store.player(seller);
+    assert.deepEqual([q.level,q.xp,q.gold,q.essence,q.fish,q.kills],[9,18,157,1,1,122]);
+    const h=ledger.hero(seller).saved;
+    assert.deepEqual([h.level,h.inv.crystal,h.bosses.yule,h.claims.moon,h.settlement.lots[0].stock],[9,157,1,true,7]);
+    ledger.close();
+  }finally{store.close();}
+});

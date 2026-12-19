@@ -179,7 +179,7 @@ export function createTerrace({camera,send,go,sound}){
      if(action==='collectAll')explain('Picked '+before.plots.filter(p=>bedState(p)==='ripe').length+' plots')
      if(action==='waterAll')explain('Garden watered')
      if((action==='collectAll'||action==='harvest')&&f.coins>before.coins)
-       explain('Album · +'+(f.coins-before.coins)+' shells')
+       explain('Album · +'+(f.coins-before.coins)+' crystals')
    }
    draw();dispatch()
  }

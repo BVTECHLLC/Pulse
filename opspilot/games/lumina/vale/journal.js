@@ -95,7 +95,7 @@ function crystal(color) {
   add('M30 24l2 6 6 2-6 2-2 6-2-6-6-2 6-2ZM89 71l3 10 9 3-9 3-3 10-3-10-9-3 9-3ZM94 26l1 4 4 1-4 1-1 4-1-4-4-1 4-1Z','#fff')
   return orb
 }
-function lumens(n) {return format(n)+' Lumen Shard'+(n===1?'':'s')}
+function crystals(n) {return format(n)+' crystal'+(n===1?'':'s')}
 function symbolFor(t) {
   if(t.id==='prime')return 'quest'
   if(t.to)return t.to==='arena'?'arena':'portal'
@@ -169,7 +169,7 @@ function quantity(title,max,initial=1) {
   return {wrap,input,get value(){return input.validity.valid?input.valueAsNumber:0}}
 }
 
-export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}) {
+export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap,passage}) {
   const dialog=el('dialog','jr'), rail=el('nav','jr-rail'), tabs=new Map()
   dialog.setAttribute('aria-labelledby','jr-title')
   rail.setAttribute('aria-label','Journal sections')
@@ -236,7 +236,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
     write(account,p.name)
     write(heroType,'  ·  '+(HEROES[p.hero]?.name||HEROES[0].name)+'  ·  '+(CLASSES[p.job]?.name||CLASSES[0].name))
     write(level,'  ·  Lv. '+p.level)
-    write(gold,lumens(p.gold))
+    write(gold,crystals(p.gold))
     refresh?.(p,world)
   }
   function say(text) {
@@ -450,7 +450,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
         const state=p.tasks?.[t.id]||0
         const n=spares(p,t.item),done=state===2
         const labelHere=state===1?Math.min(n,t.qty)+' / '+t.qty+' '+label(t.item):'Meet '+t.name
-        status(task,done?'✓ Delivered  ·  '+t.name:labelHere+'  ·  '+lumens(t.reward),done||state===1&&n>=t.qty)
+        status(task,done?'✓ Delivered  ·  '+t.name:labelHere+'  ·  '+crystals(t.reward),done||state===1&&n>=t.qty)
         locate.hidden=done
       }
     })
@@ -524,7 +524,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
         costs.append(need)
         return p=>{
           const have=k==='gold'?p.gold:spares(p,k)
-          status(need,(k==='gold'?'Lumen Shards':label(k))+' '+have+'/'+n,have>=n)
+          status(need,(k==='gold'?'Crystals':label(k))+' '+have+'/'+n,have>=n)
           return have>=n
         }
       })
@@ -545,7 +545,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
   }
 
   function shop() {
-    const atShop=locationBanner('shop','Pip’s trading post · Prices are in Lumen Shards.')
+    const atShop=locationBanner('shop','Pip’s trading post · Prices are in crystals.')
     const qty=quantity('Quantity per trade',99),form=el('div','jr-actions')
     const marketLink=button('Player market','jr-small',()=>open('market'),'market')
     form.append(qty.wrap)
@@ -591,7 +591,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
       const option=el('option','',label(key)); option.value=key;select.append(option)
     }
     choose.append(select)
-    const qty=quantity('Quantity',99),price=quantity('Total shards',99999,10)
+    const qty=quantity('Quantity',99),price=quantity('Total crystals',99999,10)
     const post=button('Post lot','jr-main',null)
     post.type='submit'
     const details=note('')
@@ -612,7 +612,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
       for(const lot of listings) {
         if(rows.has(lot.id))continue
         const mine=lot.owner===world.self.id
-        const row=el('div','jr-row'),text=line(label(lot.item)+' × '+lot.qty,(mine?'Your lot':lot.seller)+' · '+lumens(lot.price)+' total')
+        const row=el('div','jr-row'),text=line(label(lot.item)+' × '+lot.qty,(mine?'Your lot':lot.seller)+' · '+crystals(lot.price)+' total')
         const action=button(mine?'Cancel':'Buy · '+format(lot.price),mine?'jr-small':'jr-main',()=>trade(mine?'cancel':'take',{id:lot.id}))
         row.append(seal(lot.item),text,action);list.append(row)
         rows.set(lot.id,{row,action,mine,price:lot.price})
@@ -646,7 +646,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
         current=order.day
         sealSlot.replaceChildren(seal(order.item))
         write(title,order.qty+' × '+label(order.item))
-        write(reward,lumens(order.gold))
+        write(reward,crystals(order.gold))
       }
       const held=spares(p,order.item)
       fill(done?order.qty:held,order.qty)
@@ -705,7 +705,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
       line('Choose your role','Explore the Class tab with L. Switch in Dawnwell, Aurora Quay or Mirrorhaven five seconds after combat.'),
       line('Fight together','Stay within 9 m of a foe and contribute in the last 12 seconds for shared loot. Healing a recent combat wound or guarding an ally against a hit can also count.'),
       line('Prepare for the climb','Fish to the west and mine Gold Ore to the east. Ask Sella to brew tonics or bind your gear.'),
-      line('Chase the light','Harvest crystal clusters with E. Walk close to fallen Lumen Shards to collect them. Spend them at Pip’s stall.'),
+      line('Chase the light','Harvest crystal clusters with E. Walk close to fallen crystals to collect them. Use them at Pip’s stall or to buy seeds at the harbor.'),
       line('Halo Court',offline?'Join a shared realm to duel another traveler.':'Press V on the safe rim to opt in or out. Only willing rivals inside the central ring can hurt each other. Duels grant no loot.'),
       note(offline?'Solo progress lasts for this session. Closing or refreshing the page ends the run.':'Your character saves on the server. The world keeps moving while you read.'))
     cols.append(keys,advice);content.append(cols)
@@ -870,7 +870,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
       else say('Pick a clear spot on the trail.')
     }
     const key=el('div','jr-key')
-    for(const [k,n] of [['self','You'],['friend','Ally'],['pin','Place'],['foe','Foe'],['lumen','Lumen']]){
+    for(const [k,n] of [['self','You'],['friend','Ally'],['pin','Place'],['foe','Foe'],['lumen','Crystals']]){
       if(k==='friend'&&offline||remote&&(k==='friend'||k==='self'))continue
       key.append(el('span','jr-key-'+k,n))
     }
@@ -894,6 +894,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap}
     const gate=nextGate(origin,zone),arrival=nextGate(zone,origin),tip=note('')
     let knownKeys=-1
     tools.append(button('Clear route','jr-small',()=>guideTo(null),'close'))
+    if(passage)legendBox.append(button('Sail to Lumina Harbor','jr-main jr-ship',passage.board,'tide'),note(passage.log()))
     legendBox.append(picker,tip,routeButtons,tools)
     layout.append(sheet,legendBox)
     content.append(layout)

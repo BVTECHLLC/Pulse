@@ -1,7 +1,8 @@
 import {icon,crest} from './icons.js'
 import {profiles,read,save} from './device.js'
 import {townOptions,lore,villagers,crops,journal,dialogue,produceIcon,itemName,questTarget} from './town.js'
-import {jobs,labels,points,closest,indoors,dist,isSafe,xpGoal,voyage} from './sim.js'
+import {points,closest} from './passages.js'
+import {jobs,labels,indoors,dist,isSafe,xpGoal,voyage} from './sim.js'
 import {zones,houses,plots,dock,sites} from './map.js'
 import {abilities} from './combat.js'
 import {audio} from './audio.js'
@@ -20,9 +21,34 @@ const tools=(...args)=>args.map(([k,i,s])=>button(k,i,'','square','aria-label="'
 const jobsIcon=['Shield','WandSparkles','BowArrow','Axe','Swords','Moon']
 const zoneIcon={settlement:'TentTree',arena:'Trophy',sea:'Sailboat',harbor:'Anchor',ember:'Castle',caldera:'Mountain',frost:'Snowflake'}
 const scheduled=()=>['harbor','ember','caldera','frost','settlement'].filter(id=>zones[id])
-const nameOf=id=>zones[id]?.name||({arena:'Duel arena',sea:'Open sea',settlement:'Settlement'})[id]||houses.find(q=>q.id===id)?.name||''
-const headings={roster:'Choose a hero slot',voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Party signals',credits:'Credits',help:'How to play'}
-const actionIcon={boat:'Sailboat',land:'Anchor',settle:'TentTree',arena:'Trophy',fish:'Fish',talk:'MessageCircle',ferry:'Ship',enter:'House',exit:'DoorOpen',plot:'Sprout',gather:'Leaf',rest:'Heart',craft:'Hammer',market:'ShoppingBag',decorate:'Sparkles',lore:'BookMarked'}
+const nameOf=id=>id==='sea'?'Tidebound Passage':zones[id]?.name||houses.find(q=>q.id===id)?.name||''
+const headings={voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Party signals',credits:'Credits',help:'How to play'}
+// The outer coast and the town share one traveler. Keep story progress in
+// the journal even while that traveler is far from Dawnwell.
+const outerCoast={
+ harbor:'Honeybell Harbor',bloom:'Petal Isle',shoal:'Pearl Strand',mist:'Moonpine Isle',sun:'Sunspoke Cay',
+ frost:'Snowbell Reach',willow:'Willowstead',brass:'Brassfall',dusk:'Violet Reach',field:'Dawnwell Vale',
+ mine:'Gilded Deep',caldera:'Ember Crucible',astral:'Skyglass Vault',heart:'Prime Cavern',arena:'Halo Court',coast:'Tideglass Reach'
+}
+function passage(p,route=false){
+ if(p.arena||p.zone==='sea'||indoors(p.zone))return ''
+ const from=outerCoast[p.shores?.zone]||'Honeybell Harbor'
+ return tile('nine','Ship',(route?'N · ':'')+'Nine Shores',isSafe(p)?
+  from+' · Island farms, Dawnwell and the guardian gates':'Follow the path to the ferry dock')
+}
+function shoresJournal(p){
+ const q=p.shores
+ if(!q)return ''
+ const next=['Seek Briarhart north of Dawnwell.','Enter Gilded Deep and track down Vaultheart.',
+  'Find Cinderwing in Ember Crucible.','Follow Veyra into Skyglass Vault.','Claim the Prime Lumina Crystal in Prime Cavern.']
+ const bell=['Speak to Orra in Dawnwell.','Defeat Briarhart.','Bring a scale to Orra.','Dawnwell’s bell rings again.']
+ const objective=q.prime?'The Heart shines again.':next[q.keys]
+ return '<h3>Nine Shores</h3><details><summary>'+icon(q.prime?'Check':'Gem')+
+  '<span>The Heart of Lumina<small>'+esc(q.keys)+' / 4 keystones · '+esc(objective)+'</small></span></summary><article>'+
+  '<div class="task"><span>Foes defeated on the shores</span><b>'+esc(q.kills)+'</b></div>'+
+  '<p><b>Dawnwell’s bell</b> · '+esc(bell[q.quest])+'</p>'+passage(p)+'</article></details>'
+}
+const actionIcon={cross:'Ship',boat:'Sailboat',land:'Anchor',settle:'TentTree',arena:'Trophy',fish:'Fish',talk:'MessageCircle',ferry:'Ship',enter:'House',exit:'DoorOpen',plot:'Sprout',gather:'Leaf',rest:'Heart',craft:'Hammer',market:'ShoppingBag',decorate:'Sparkles',lore:'BookMarked'}
 const sprite=item=>Object.hasOwn(crops,item)?produceIcon(item):''
 function art(a){return sprite(String(a).split(':').pop().replace(/Seed$/,''))}
 const same=(node,text)=>{if(node.last!==text){node.innerHTML=text;node.last=text}}
@@ -73,22 +99,35 @@ export class UI{
   const i=jobs.indexOf(this.role)
   $('device').innerHTML=this.selector()
   const g=this.game
-  $('original').hidden=!g.portal
+  $('travelers').hidden=!g.portal||!!g.needsLogin
   document.querySelector('.studio').hidden=g.portal
   if(g.portal){
-   $('original').innerHTML=icon('ChevronLeft',17)+'Nine Shores'
-   $('roles').dataset.go='roster'
-   $('roles').hidden=!!g.needsLogin
-   $('roles').innerHTML=icon('UsersRound',20)+'<span>'+(g.slots?.[g.slot-1]?'Slot '+g.slot+' · '+esc(this.name):'Choose hero slot')+'</span>'+icon('ChevronRight',17)
+   document.querySelector('.edition').textContent='Lumina Harbor'
+   $('travelers').innerHTML=icon('ChevronLeft',17)+'Travelers'
+   $('roles').hidden=true
    return
   }
   $('roles').innerHTML=icon(jobsIcon[i])+`<span>${esc(this.name)} <b>·</b> ${labels[i]}</span>`+icon('ChevronRight',17)
  }
+ crossing(destination){
+  $('title').hidden=$('hud').hidden=$('labels').hidden=true
+  const panel=$('crossing')
+  panel.classList.add('passage')
+  same(panel,'<div>'+icon('Ship',42)+'<small>UNDER SAIL</small>'+esc(destination)+'<progress></progress></div>')
+  panel.hidden=false
+ }
+ endCrossing(){
+  $('crossing').hidden=true
+  $('crossing').classList.remove('passage')
+ }
  ready(){
+  this.endCrossing()
+  $('title').hidden=false
   $('start').disabled=false
-  if(this.game.portal&&(this.game.needsLogin||!this.game.slots?.some(Boolean))){
-   $('start').innerHTML=icon('UserRound',20)+(this.game.needsLogin?'Sign in to play':'Create a hero')+icon('ArrowRight',21)
-   $('status').textContent=this.game.needsLogin?'Sign in through Nine Shores.':'Create your first hero in the Nine Shores roster.'
+  if(this.game.portal&&this.game.needsLogin){
+   this.title()
+   $('start').innerHTML=icon('UserRound',20)+'Sign in to play'+icon('ArrowRight',21)
+   $('status').textContent='Choose your traveler to enter the realm.'
    return
   }
   $('start').innerHTML=icon('Play',20)+'Enter Lumina'+icon('ArrowRight',21)
@@ -116,7 +155,7 @@ export class UI{
  }
  go(k){
   const g=this.game,p=this.p
-  if(!k)return
+  if(!k||g.departing||g.opening)return
   if(!['attack','roll','skill','block','support','ultimate','bomb'].includes(k))audio.play('ui')
   if(k==='sound')return this.setSound()
   if(k==='full'){
@@ -125,13 +164,8 @@ export class UI{
    else toast('Add Lumina to your Home Screen for full screen.')
    return
   }
-  if(k==='original'&&g.portal){location.assign('../');return}
-  if(k.startsWith('slot-')&&!p&&g.portal){
-   const slot=Number(k.slice(5))
-   if(!g.slots?.[slot-1])return this.go('original')
-   this.selectSlot(slot);this.close();return
-  }
-  if(k==='start'&&g.portal&&(g.needsLogin||!g.slots?.[g.slot-1]))return this.go('original')
+  if(k==='travelers'&&g.portal){location.replace('../');return}
+  if(k==='start'&&g.portal&&(g.needsLogin||!g.slots?.[g.slot-1]))return this.go('travelers')
   if(k==='start'){g.start({job:this.role,name:this.name});return}
   if(k==='close')return this.close()
   if(k==='leave'){g.checkpoint();location.reload();return}
@@ -145,6 +179,12 @@ export class UI{
   }
   if(!p&&Object.hasOwn(headings,k))return this.open(k)
   if(!p)return
+  if(k==='nine'&&g.portal){
+   if(p.travel||p.hp<=0)return
+   if(p.arena)return this.open('arena')
+   if(!isSafe(p)||p.zone==='sea'||indoors(p.zone))return this.go('dock')
+   return g.depart()
+  }
   if(k==='interact'){
    if(p.arena)return this.open('arena')
    if(p.zone==='sea'&&(p.fishing||!closest(this.s)))return this.go('line')
@@ -229,6 +269,12 @@ export class UI{
    this.open('map');return
   }
   const a=q.action
+  if(a==='cross'){
+   const port=this.s.landings?.find(v=>v.id===q.id)
+   if(!port||dist(this.p,port)>port.range+.12)return toast('Sail closer to the pilot lights.')
+   if(this.p.fishing)return toast('Reel in before docking.')
+   return this.game.depart(port)
+  }
   if(a==='fish'&&this.p.zone==='sea'){
    if(this.p.fishing&&this.p.fishing.bite>this.s.time)return toast('Wait until the float dips.')
    this.game.act('fish','shoal',this.p.fishing?'reel':'cast');return
@@ -252,15 +298,7 @@ export class UI{
   const q=this.subject||{action:key},main=root.querySelector('main')
   let html='',heading=headings[key],intro=''
   this.options=[]
-  if(key==='roster'){
-   html='<p>Select a hero to play in the Accord. Create new heroes in Nine Shores.</p>'
-   for(let i=0;i<6;i++){
-    const hero=g.slots?.[i]
-    html+=tile('slot-'+(i+1),'UserRound',(i+1)+' · '+(hero?.name||'Empty slot'),hero?
-     (labels[jobs.indexOf(hero.job)]||hero.job||'Adventurer')+(hero.level?' · Level '+hero.level:'')+(i+1===g.slot?' · Selected':''):'Create in Nine Shores',false,hero?portrait(hero.job):'')
-   }
-   html+=tile('original','ChevronLeft','Return to Nine Shores')
-  }else if(key==='role'){
+  if(key==='role'){
    if(!p)html=`<label class="name">Traveler name<input id="name" maxlength="18" autocomplete="off" value="${esc(this.name)}"></label>`
    else html='<p>Change your calling at Lumina Harbor. Your level, gear and pack stay with you.</p>'
    html+=jobs.map((j,i)=>tile('hero-'+i,jobsIcon[i],labels[i]+(j===(p?.job||this.role)?' ✓':''),j.replace('_',' ')+' · '+abilities(j)[0].detail,p&&p.zone!=='harbor',portrait(j))).join('')
@@ -269,8 +307,9 @@ export class UI{
     tile('sound',this.muted?'VolumeX':'Volume2',this.muted?'Turn sound on':'Mute audio')+
     tile('full','Maximize2','Full screen')+tile('role','Shirt','Change hero',p?.job?.replace('_',' '))+
     tile('help','Gamepad2','Controls and abilities')+tile('credits','Star','Credits')
-   if(p)html+='<h3>Travel companion</h3><div class="flex">'+['Fox','Husky','Deer',''].map(v=>button('opt-'+(this.options.push({action:'pet',item:v})-1),p.companion===v?'Check':'',v||'None','mini')).join('')+'</div>'+tile('leave','DoorOpen','Return to title',g.offline?'Save your journey on this device.':'Disconnect from the shared world.')
-   if(g.portal)html+=tile('original','ChevronLeft','Return to Nine Shores','Open the original game and manage all six hero slots.')
+   if(p)html+='<h3>Travel companion</h3><div class="flex">'+['Fox','Husky','Deer',''].map(v=>button('opt-'+(this.options.push({action:'pet',item:v})-1),p.companion===v?'Check':'',v||'None','mini')).join('')+'</div>'
+   if(!g.portal&&p)html+=tile('leave','DoorOpen','Return to title',g.offline?'Save your journey on this device.':'Disconnect from the shared world.')
+   if(g.portal)html+=tile('travelers','UsersRound','Change traveler','Go to your six traveler slots.')
   }else if(key==='help'){
    html='<h3>In the harbor</h3><p>Tap the map to walk to a house, garden, fishing pier or ferry. Tap a name to walk over and interact. Plant a turnip, water it, then take your harvest to Mira. Craft equipment and trade at the market.</p>'+
     '<h3>Adventures</h3><p>Tap Journey or press V. Ride a stag or wolf in Explore mode with R. Launch a boat at the dock, sail between ports and cast anywhere at sea with L. Find shoals for a bonus. Collect six species to unlock the Moon Elk.</p>'+
@@ -279,18 +318,20 @@ export class UI{
     '<h3>Movement</h3><p>WASD or arrows to walk, Shift to run. Drag to orbit, wheel to zoom. Tap ground to walk. On touch, use the left stick and drag the world to look around.</p>'+
     '<h3>Shortcuts</h3><p>F changes stance. E interacts. Tab cycles enemies. Space strikes. Right mouse guards or interacts. Q rolls. 1, 2 and 3 cast abilities. B throws a flask. H heals. T switches auto-strike. M opens the map, I the pack, J the journal and Esc the menu.</p>'+
     '<p>Controller · Left stick moves, right stick orbits. A interacts or strikes, B rolls, X changes stance, Y casts, left trigger guards and Start opens settings.</p>'
+   if(g.portal)html+='<h3>Nine Shores</h3><p>Choose Nine Shores from Journey, the map or a ferry dock. Explore Honeybell Harbor, then take the wilds gate to Dawnwell. Your traveler carries the same pack, crystals and experience across the sea.</p>'
    if(p)html+='<h3>Your abilities</h3>'+abilities(p.job).map((a,i)=>'<p><b>'+(i+1)+' · '+a.name+'</b> '+a.detail+'</p>').join('')
   }else if(key==='credits'){
    html='<h3>Realm of Lumina</h3><p>BVTech Arcade · The Crystal Accord</p><p class="copy">'+esc(credits)+'</p>'
   }else if(key==='voyages'){
    const onFoot=ports.some(d=>d.id===p.zone)
    if(p.arena)html=tile('arena','Trophy','Duel options','Match status and return to harbor')
-   else if(p.zone==='sea')html=tile('map','Sailboat','Nautical chart','Set a course for a port or shoal')+tile('line','Fish','Fish here','Stay still until you see the bite')
+   else if(p.zone==='sea')html=tile('map','Sailboat','Nautical chart',g.portal?'Set a course for Nine Shores, a port or shoal':'Set a course for a port or shoal')+tile('line','Fish','Fish here','Stay still until you see the bite')
    else if(indoors(p.zone))html=tile('dock','DoorOpen','Leave house','Return to the harbor to begin an adventure.')
    else{
     if(onFoot)html+=tile('ride','Footprints',p.mount?'Dismount':'Ride a mount','Forest stag, timber wolf and Moon elk')+
-      tile('boat','Sailboat','Launch your skiff','Walk to the dock, then sail freely between four ports.')
-    html+=tile('dock','Ship','Ferry routes','Harbor, three battle islands and Willowstead')
+      tile('boat','Sailboat','Launch your skiff',g.portal?'Sail to ten ports across Lumina and Nine Shores.':'Walk to the dock, then sail freely between four ports.')
+    if(g.portal)html+=passage(p)
+    html+=tile('dock','Ship','Ferry routes',g.portal?'Lumina Harbor, Nine Shores, Willowstead and three battle islands':'Harbor, three battle islands and Willowstead')
     if(p.zone==='settlement')html+=tile('settle','TentTree','Visit the village board','Trade supplies and visit other settlements')
     else html+=tile('willow','TentTree','Build at Willowstead','Choose the settlement on the ferry map.')
     html+=tile('arena','Trophy','Sunspire Arena',p.zone==='harbor'?'Train or challenge a player':'Enter from Lumina Harbor')
@@ -329,8 +370,11 @@ export class UI{
    for(const a of settlementOptions(s,q))html+=this.option(a,a.label,a.detail,a.item.startsWith('visit:')?'UsersRound':q.id.startsWith('plot')?'Hammer':'Package',a.disabled)
    html+=tile('map','Map','Village map','Find more plots and gathering sites')
   }else if(key==='ferry'){
-   html=`<div class="routes"><svg aria-hidden="true" viewBox="0 0 320 146"><path d="M42 85Q108 -4 169 35T273 57M42 85Q128 137 210 110T273 57M42 85Q82 120 169 35M42 85Q73 138 106 118" stroke="#cfae6e" fill="none" stroke-dasharray="4 5"/><path d="M12 62l39-30 31 21-8 41-43 15zM150 17l20-15 33 21-28 29-30-9zM252 45l36-25 17 62-27 8-28-13zM81 117l16-15 31 8-8 21-33 4zM174 125l16-27 36-8 20 19-29 26z" fill="#508692" opacity=".48"/></svg>${scheduled().map((id,i)=>`<span style="left:${[15,54,87,65,33][i]}%;top:${[51,20,39,77,81][i]}%" class="${p.zone===id?'here':''}">${icon(zoneIcon[id],22)}${zones[id].route}</span>`).join('')}</div>`
+   const north=g.portal?'<path d="M42 85Q54 26 104 30" stroke="#ffdc96" fill="none" stroke-dasharray="4 5"/>':''
+   const pin=g.portal?'<span class="northern">'+icon('Ship',21)+'N</span>':''
+   html=`<div class="routes"><svg aria-hidden="true" viewBox="0 0 320 146"><path d="M42 85Q108 -4 169 35T273 57M42 85Q128 137 210 110T273 57M42 85Q82 120 169 35M42 85Q73 138 106 118" stroke="#cfae6e" fill="none" stroke-dasharray="4 5"/><path d="M12 62l39-30 31 21-8 41-43 15zM150 17l20-15 33 21-28 29-30-9zM252 45l36-25 17 62-27 8-28-13zM81 117l16-15 31 8-8 21-33 4zM174 125l16-27 36-8 20 19-29 26z" fill="#508692" opacity=".48"/>${north}</svg>${pin}${scheduled().map((id,i)=>`<span style="left:${[15,54,87,65,33][i]}%;top:${[51,20,39,77,81][i]}%" class="${p.zone===id?'here':''}">${icon(zoneIcon[id],22)}${zones[id].route}</span>`).join('')}</div>`
    html+='<p>Moored at '+zones[p.zone].name+'. Choose your next stop.</p>'
+   if(g.portal)html+=passage(p,true)
    for(const [id,z] of Object.entries(zones))if(id!==p.zone&&scheduled().includes(id))
     html+=this.option({action:'ferry',id:'dock',item:id},z.route+' · '+z.name,(z.rating?'Danger '+z.rating+'/4':'Sanctuary')+' · '+z.description,zoneIcon[id])
    if(ports.some(d=>d.id===p.zone))html+=this.option({action:'boat',id:'dock'},'Pilot your skiff','Free sailing · Fish from your own boat','Sailboat')
@@ -340,12 +384,17 @@ export class UI{
    const add=q=>tile('walk-'+this.destinations.indexOf(q),actionIcon[q.action],q.name,Math.round(dist(q,p))+' m')
    if(!indoors(p.zone)){
     html='<canvas id="chart" width="480" height="400"></canvas>'
-    if(p.zone==='sea')html+='<p>Gold ports let you dock. Blue shoals double the catch. Tap a point or choose a destination below.</p>'+tile('fishBook','FishSymbol','Angler’s log','Record all six catches')
+    if(p.zone==='sea'){
+     html+='<p>Tap a port to sail there. '+(s.landings?'Turquoise pilot lights lead to Nine Shores. Gold marks local docks. ':'')+'Blue shoals double the catch.</p>'
+     if(s.landings)html+='<h3>Nine Shores</h3>'+s.landings.map(add).join('')
+     html+=tile('fishBook','FishSymbol','Angler’s log','Record all six catches')
+    }
     else if(p.arena)html+=tile('arena','Trophy','Duel options')
     else {
      html+='<p>Select a destination to walk there.</p>'
      if(p.zone==='settlement')html+='<p>'+esc(settlementSummary(s))+'</p>'
-     html+=tile('voyages','Compass','Adventures','Mounts, sailing, duels and settlements')+tile('dock','Ship','Harbor ferry','Travel between the five ferry docks')
+     if(g.portal)html+=passage(p)
+     html+=tile('voyages','Compass','Adventures','Mounts, sailing, duels and settlements')+tile('dock','Ship','Harbor ferry','Choose a port or board a skiff')
      if(p.zone==='harbor')html+=tile('garden','Sprout','Garden','Tend the twelve beds')
     }
    }
@@ -361,7 +410,8 @@ export class UI{
    }
   }else if(key==='journal'){
    const quests=journal(p)
-   html='<p>'+quests.filter(q=>q.done).length+' / '+quests.length+' completed · Select a quest to track it.</p>'+tile('lore','BookMarked','The Crystal Accord','History and the four factions')
+   html=(g.portal?shoresJournal(p)+'<h3>Lumina Harbor</h3>':'')+
+    '<p>'+quests.filter(q=>q.done).length+' / '+quests.length+' completed · Select a quest to track it.</p>'+tile('lore','BookMarked','The Crystal Accord','History and the four factions')
    for(const a of quests.sort((a,b)=>(a.done-b.done)||(b.ready-a.ready)||((b.id===this.tracked)-(a.id===this.tracked)))){
     html+=`<details ${a.id===this.tracked?'open':''}><summary>${icon(a.done?'Check':a.ready?'Star':'ScrollText')}<span>${a.title}<small>${a.done?'Complete':a.detail}</small></span></summary><article><b>${a.faction} · ${villagers[a.npc].name}</b><p>${a.story}</p>${a.steps.map(r=>'<div class="task"><span>'+r.label+'</span><b>'+r.n+'/'+r.goal+'</b></div>').join('')}<p>Reward · ${a.reward}</p>${a.done?'':button('pin-'+a.id,'Navigation','Track quest','mini')}</article></details>`
    }
@@ -433,6 +483,10 @@ export class UI{
    for(const h of hotspots){
     dot(h,2.4,'#2e789a');dot(h,1.15,'#a1f2ff')
     if(large)caption(h.name,h.x,h.z+5,'#97e5ff',2.98)
+   }
+   for(const a of s.landings||[]){
+    dot(a,2.5,'#144445');dot(a,1.8,'#72ffe2')
+    if(large)caption(a.port.split(' ')[0],a.x,a.z+(a.id==='harbor'?-3.4:4.9),'#afffed',3)
    }
    for(const a of ports){
     dot(a,2.5,'#aa7848');dot(a,1.76,'#ffde8e')
@@ -545,7 +599,7 @@ export class UI{
   const q=duel?null:closest(s),skills=abilities(p.job)
   let text=q?.name
   if(q?.action==='fish')text=sea&&!p.fishing?'Cast here · ×2':reel
-  if(q?.action==='land'&&p.fishing)text=reel
+  if(['land','cross'].includes(q?.action)&&p.fishing)text=reel
   if(q?.action==='talk')text='Talk to '+q.name
   $('interact').hidden=!q
   if(q)same($('interact'),icon(sea&&p.fishing?'Fish':actionIcon[q.action],19)+esc(text)+'<kbd>E</kbd>')

@@ -1,5 +1,8 @@
 // Embedded in the existing Lumina HTTP server. This entry opens no listener,
-// creates no sessions, and exposes no path for writes to the original game.
+// creates no sessions, and delegates persistence to the parent when embedded.
+export {toHarbor,toShores} from './garden.mjs';
+export {convert} from './convert.mjs';
+export {outerPorts} from '../src/passages.js';
 import {realpathSync,mkdirSync} from 'node:fs';
 import {resolve,sep} from 'node:path';
 import {createHost} from './host.mjs';
@@ -16,7 +19,7 @@ const binding=key=>identity('lumina:accord:preview:v1',key).slice(0,32);
 
 export function mountAccord({
   base='/arcade/lumina/accord/',dist,dataDir,origin=process.env.PUBLIC_ORIGIN||'',
-  authenticate,characterIds,loadCharacter,readLots=()=>[],flushCharacter
+  authenticate,characterIds,loadCharacter,readLots=()=>[],flushCharacter,unified,away
 }) {
   if(!dist || !dataDir || !/^\/(?:[\w-]+\/)+$/.test(base) ||
     ![authenticate,characterIds,loadCharacter,readLots].every(fn=>typeof fn==='function'))
@@ -43,7 +46,7 @@ export function mountAccord({
     const current=authenticate(req);
     if(!current || !positive(current.accountId)|| !positive(current.id) ||
        !Number.isSafeInteger(current.expires)||current.expires<=Date.now())return null;
-    return {owner:current.accountId,active:current.id,mode:current.mode==='mail'?'mail':'portal',
+    return {owner:current.accountId,active:current.id,valid:current.valid,mode:current.mode==='mail'?'mail':'portal',
       expires:Math.min(current.expires,Date.now()+15*60*1000)};
   }
   function read(id) {
@@ -62,18 +65,23 @@ export function mountAccord({
       const slots=Array(6).fill(null);
       for(const [i,id] of ids.entries()) {
         const key=saveKey(owner,id);
-        const profile=preview(owner,key)??profileOf(read(id));
+        const profile=preview(owner,unified?id:key)??profileOf(read(id));
         slots[i]={...profile,binding:binding(key)};
       }
       return {portal:true,signedIn:true,mode,slot,slots,hero:slots[slot-1]};
     },
-    select({owner,active},msg) {
+    select({owner,active,valid},msg) {
       const ids=roster(owner);
       if(!ids.includes(active))return;
       const slot=Object.hasOwn(msg,'slot')?msg.slot:ids.indexOf(active)+1;
       if(!Number.isInteger(slot)||slot<1||slot>ids.length)return;
       const id=ids[slot-1],key=saveKey(owner,id);
       if(Object.hasOwn(msg,'binding')&&msg.binding!==binding(key))return;
+      if(unified){
+        // Late join frames cannot revive a previous selection or signed-out session.
+        if(active!==id||!valid?.())return;
+        return {key:id,claim:()=>flushCharacter(owner)};
+      }
       return {key,load(){
         flushCharacter?.(id);
         const row=read(id);
@@ -83,7 +91,7 @@ export function mountAccord({
       }};
     }
   };
-  const db=openStore(dataDir);
-  try {return createHost({base,dist,origin,bridge},db);}
+  const db=unified||openStore(dataDir);
+  try {return createHost({base,dist,origin,bridge,away},db);}
   catch(err){db.close();throw err;}
 }

@@ -134,7 +134,7 @@ test('separate accounts, signed profile, refreshed socket, replay refusal and lo
   assert.equal(created.data.player.name,character.username);
   for(const [field,value] of Object.entries(look))assert.equal(created.data.player[field],value);
   assert.deepEqual(Object.keys(created.data.player).sort(),
-    ['id','name','hero','hair','skin','palette','job','level','zone','region','hp','maxHp','keys','prime'].sort());
+    ['id','name','hero','hair','skin','palette','job','level','zone','region','hp','maxHp','keys','prime','coast'].sort());
   assert.ok(created.secure && created.cookie.startsWith('vw_portal='));
   const read=proof=>f.request(profile,null,proof,created.cookie);
   assert.equal((await read('')).data.player,null);
@@ -154,7 +154,7 @@ test('separate accounts, signed profile, refreshed socket, replay refusal and lo
   ws.addEventListener('message',e=>handover.push(JSON.parse(e.data).type));
   const refreshed=await f.request(route,{hero:1,job:1},ticket(route));
   assert.equal(refreshed.status,200);
-  assert.deepEqual(refreshed.data.player,created.data.player);
+  assert.deepEqual(refreshed.data.player,{...created.data.player,coast:'nine'});
   assert.equal((await closing)[0].code,4001);
   assert.equal(handover.at(-1),'replaced','the old browser stops even if a proxy normalizes the close code');
   assert.equal((await read(ticket(profile))).data.player,null);

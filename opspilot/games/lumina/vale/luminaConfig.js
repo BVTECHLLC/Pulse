@@ -73,7 +73,7 @@ export const NODES=Object.entries({
  field:[[-3,3],[6,-10],[3,-22],[18,2],[42,2],[3,27],[32,23],[5,-47],[-2,-58]],
  mine:[[-3,1],[4,-24]],caldera:[[-5,-11],[4,-23]],astral:[[-5,-11],[4,-23]],
  coast:[[4,5],[12,7],[0,-29],[29,-14],[44,-1],[5,33],[39,30],[2,-58]]
-}).flatMap(([zone,coords])=>coords.map(([x,y],i)=>({id:'vein_'+zone+'_'+i,zone,x,y,name:'Lumen cluster',verb:'Harvest Lumen Shards',range:2.15,amount:5+ZONES[zone].required*3,cooldown:30000})))
+}).flatMap(([zone,coords])=>coords.map(([x,y],i)=>({id:'vein_'+zone+'_'+i,zone,x,y,name:'Crystal cluster',verb:'Harvest crystals',range:2.15,amount:5+ZONES[zone].required*3,cooldown:30000})))
 export const POWERS=[
  {id:'flare',damage:60,reach:7,duelDamage:34,name:'Solar Flare',color:'#ffbe45',cooldown:7500,required:0,detail:'Burn nearby foes in a golden nova.'},
  {id:'shield',duration:3000,name:'Prism Shield',color:'#43eaff',cooldown:11000,required:1,detail:'Wrap yourself in protective light.'},
