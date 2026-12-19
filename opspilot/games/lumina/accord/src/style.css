@@ -380,3 +380,45 @@ button.row[data-go="nine"] svg:first-child{color:#9deced}
  @view-transition{navigation:auto}
  ::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
 }
+
+/* Fishing reads as one touch target. The center matches the server's gold window. */
+#reel{position:absolute;left:50%;bottom:calc(var(--south) + 94px);transform:translateX(-50%);width:clamp(206px,27vw,302px);background:linear-gradient(#133f55f7,#071e36f7);color:#e1faff;border:1px solid #95e4f4b3;box-shadow:var(--shadow);display:grid;grid-template-columns:1fr;gap:8px;padding:10px 17px 13px;font-size:14px;letter-spacing:.015em}
+#reel i{display:block;position:relative;height:10px;border-radius:9px;background:linear-gradient(90deg,#3b8097 29%,#ffcf6b 29%,#ffedba 50%,#ffcf6b 71%,#3b8097 71%)}
+#reel b{position:absolute;height:19px;width:6px;top:50%;transform:translate(-50%,-50%);background:white;border-radius:6px;box-shadow:0 0 0 2px #051a37,0 0 8px #fff}
+#reel.perfect{border-color:#ffda8a;color:#ffe4ab;box-shadow:0 0 18px #fdd75166,inset 0 0 10px #f8b44444}
+#reel.waiting i{background:#408e9b}
+.tag.angler{background:linear-gradient(130deg,#0d1e38f5,#174c60ef);border:1px solid #8bebfd;color:#fff5db;border-radius:10px;box-shadow:var(--shadow);padding:5px 10px}
+.tag.angler.gold{color:#ffde8a;border-color:#ffd166}
+.touch #reel{bottom:calc(var(--south) + 150px)}
+@media (max-height:540px){.touch #reel,#reel{bottom:var(--south);padding:7px 15px 11px;width:200px;font-size:12px}}
+@media(max-width:540px) and (orientation:portrait){.touch #reel{bottom:calc(var(--south) + 142px)}}
+
+/* Glasswake chart, reticles and paired travelers */
+.stat-actions{display:flex;gap:7px;align-items:center;justify-content:space-between}
+.meters .crew{color:#ffe09a;padding:0 4px;white-space:nowrap}
+.meters .crew.invitation{border-radius:8px;background:#b9ffda;color:#0e2433}
+.stat-actions .crew svg{width:14px;height:14px}
+#boss small{color:#ffdc87;line-height:1.15}
+#labels .tag.paired{border-color:#64e9ba;color:#a8ffdc}
+#labels .tag.paired i{background:linear-gradient(90deg,#5fe8b1 var(--life),#0d1b31 var(--life))}
+.tag.foe.locked:before,.tag.foe.locked:after{content:"";width:6px;height:6px;position:absolute;top:40%;background:#ffe292;transform:rotate(45deg);box-shadow:0 0 8px #ffbb40}
+.tag.foe.locked:before{left:-4px}.tag.foe.locked:after{right:-4px}
+.ferry-lines{position:relative;aspect-ratio:360/200;overflow:hidden;margin:10px 0 16px;background:radial-gradient(ellipse,#24637e,#0f2d46);border:1px solid #e7cd9152;border-radius:14px}
+.ferry-lines>svg{width:100%;height:100%}
+.ferry-lines button{position:absolute;transform:translate(-50%,-50%);gap:4px;padding:5px 8px;background:#112445;box-shadow:var(--shadow);color:#ffe7ab;border:1px solid #e2be7da8;border-radius:30px;font-size:13px}
+.ferry-lines .here{background:#efd893;color:#122741}
+.ferry-lines button svg{width:17px}
+.row[data-go="atlas"]{background:radial-gradient(ellipse at 92% 130%,#8a66bc85,transparent 60%),linear-gradient(110deg,#125363,#142949);border:1px solid #acdfdc63;box-shadow:inset 0 1px #fcfffc1c}
+.row[data-go="atlas"]>svg:first-child{width:34px;height:34px;color:#ffe5a7}
+.expedition{--accent:#92fbed;--tint:#175872;position:relative;border-radius:18px;overflow:hidden;padding:0 16px 16px;margin-bottom:16px;background:linear-gradient(162deg,var(--tint),#0a1d38 62%);border:1px solid #95d7ef44}
+.expedition.orchid{--accent:#ffceea;--tint:#703873}
+.expedition.gale{--accent:#ffe2a3;--tint:#764638}
+.expedition header{position:relative;padding:17px 0 12px;justify-content:flex-start;border:none;color:var(--accent)}
+.expedition header svg{border-radius:50%;padding:10px;width:54px;height:54px;background:#071a304f;border:1px solid currentColor}
+.expedition header:after{content:'';position:absolute;width:150px;height:150px;right:-80px;top:-56px;border-radius:50%;background:repeating-conic-gradient(currentColor 0 1deg,transparent 1deg 12deg);mask:radial-gradient(circle,transparent 42%,black 43% 59%,transparent 60%);opacity:.4}
+.expedition header small{letter-spacing:.18em;font-weight:800;font-size:10px;color:inherit}
+.expedition strong{display:block;font:700 clamp(17px,4vw,22px) Cinzel;color:white}
+.expedition p{font-size:14px;margin:4px 0 6px;line-height:1.4}
+.expedition .loot{display:flex;align-items:center;gap:10px;background:#000d2059;border-radius:10px;color:var(--accent);padding:9px 10px;margin:11px 0}
+.expedition .mini{margin-top:12px;width:100%;border-color:#ffde9059}
+@media(max-width:480px){.ferry-lines button{font-size:12px;gap:5px}.ferry-lines button svg{width:17px}.stat-actions{gap:2px}.stat-actions button{font-size:11px}}

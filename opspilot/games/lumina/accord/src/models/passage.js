@@ -1,4 +1,4 @@
-import * as T from 'three'
+import {seaSurface} from './tidewater.js'
 import {bounds,islands,ports,hotspots} from '../sea.js'
 import {lantern} from './honeybell/village.js'
 import {beacon,lodge,styles} from './honeybell/harbor.js'
@@ -11,41 +11,156 @@ const cream='#fff2ce',teal='#195977',wood='#955740',gold='#ffb04b',fire=[1.45,.3
 const light=[1.54,1.29,.61],foam=[.73,1.26,1.14],ice=[.34,1.36,1.65]
 const dyes=['#ffb54c','#8ce673','#fb7996','#c29eff','#8eeeff']
 
-// The depth gradient is evaluated at vertices. It follows the same circular
-// coastlines as the navigator and costs no distance loop per fragment.
-function seaSurface({scene,anim,quality}){
-  const geom=new T.PlaneGeometry(328,328,quality>.63?187:121,quality>.63?187:121)
-  geom.rotateX(-PI/2);geom.translate(0,-.21,-24)
-  const pos=geom.attributes.position
-  const edge=new Float32Array(pos.count)
-  for(let i=0;i<edge.length;i++){
-    let d=32
-    for(const q of islands)d=Math.min(d,Math.hypot(pos.getX(i)-q.x,pos.getZ(i)-q.z)-q.r)
-    edge[i]=d
+// Identifiable port silhouettes are the same navigation landmarks that
+// travelers find on foot. Each static skyline compiles into one mesh.
+function brassTower(g,h,r,flag){
+  g.spire(0,0,0,r,h,'#ebcca6',r*.85,8)
+  g.spire(0,h,0,r*1.14,.22,gold,r*1.14,8)
+  g.spire(0,h+.22,0,r*1.14,r*1.85,'#176979',r*.18,8)
+  g.jewel(0,h+.22+r*1.85,0,.22,.54,gold)
+  for(let i=0;i<8;i++){
+    const m=g.rotate(i*PI/4)
+    for(let j=1;j<h-1;j+=1.45){
+      m.box(0,j,r*(.964-.15*j/h),r*.37,.87,.13,teal)
+      m.box(0,j+.15,r*(.964-.15*j/h)+.068,r*.19,.57,.014,light)
+    }
   }
-  geom.setAttribute('depthBelow',new T.BufferAttribute(edge,1))
-  const t={value:0}
-  const mat=new T.MeshBasicMaterial({color:0x2885a9})
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.time=t
-    shader.vertexShader='uniform float time; attribute float depthBelow; varying vec3 water; varying float shoal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-      vec3 transformed=position;
-      transformed.y+=.064*sin(position.z*1.1+position.x*.6+time*1.72)+.048*sin(position.x*.81-time*1.2);
-      water=transformed;shoal=depthBelow;
-    `)
-    shader.fragmentShader='uniform float time; varying vec3 water; varying float shoal;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      float swell=sin(water.x*.7+water.z*.32-time*.81)+sin(water.z*.68-time*.65);
-      float depth=shoal-swell*.36;
-      vec3 azure=mix(vec3(.038,.69,.66),vec3(.012,.13,.36),smoothstep(-1.,14.,depth));
-      float edge=abs(depth-.79+.39*sin(time+water.z*2.+water.x));
-      float shimmer=sin(water.x*2.8+sin(3.*water.z)+time*.9)+sin(water.z*7.+time*1.23);
-      float spark=smoothstep(1.75,2.,shimmer)*smoothstep(.06,.4,swell);
-      float stripe=pow(max(0.,sin(depth*3.1-time*2.52+swell)),12.)*(1.-smoothstep(.67,2.9,depth));
-      diffuseColor.rgb=azure*(.94+swell*.047)+(.42*spark+.61*stripe+.61*(1.-smoothstep(.06,.31,edge)))*vec3(.87,1.,1.);
-    `)
+  if(flag){
+    const y=h+.41+r*1.85
+    g.rod([0,y,0],[0,y+1.34,0],.04,gold)
+    g.tri([0,y+1.34,0],[0,y+.61,0],[1.93,y+1.13,-.22],'#db294b')
   }
-  const mesh=new T.Mesh(geom,mat);mesh.name='Tidebound waters';scene.add(mesh)
-  anim.push(s=>t.value=s)
+}
+function roseBower(g,x,z,h,r,col){
+  g.chain([[x*.45,0,z*.45],[x*.64,h*.54,z*.56],[x,h,z]],.16,'#278469')
+  const flower=g.at(x,z)
+  for(let i=0;i<8;i++){
+    const p=flower.rotate(i*PI/4)
+    const a=[0,h,.13],b=[r*.32,h+.15,r*.57],c=[0,h+r*(.55+.26*sin(i)),r],d=[-r*.32,h+.15,r*.57]
+    p.tri(a,b,c,col);p.tri(a,c,d,i%2?'#cf337b':'#ff991c')
+    p.jewel(0,h+.35,r*.25,.11,.54,light)
+  }
+  flower.jewel(0,h+.07,0,r*.33,r*.36,light)
+}
+function haven(g,id){
+  if(id==='gale'){
+    brassTower(g.at(0,-.34),6.81,1.43,true)
+    for(let i=0;i<7;i++){
+      const t=g.rotate((i+.5)*tau/7)
+      brassTower(t.at(0,2.62),2.11+(i%3)*.76,.73,i%2===1)
+    }
+  }else if(id==='orchid'){
+    for(let j=0;j<5;j++){
+      const t=g.rotate(j*tau/5)
+      roseBower(t,0,1.94,1.87+.59*j,1.14,j%2?'#ff5db8':'#ffb4cb')
+      for(const k of [-1,1]){
+        const a=t.at(.38*k,1.65,.51*k)
+        a.tri([0,0,0],[k*.61,1.36,.29],[0,2.56,1.27],'#69c857')
+        a.tri([0,0,0],[0,2.56,1.27],[-k*.53,1.36,.29],'#22865e')
+      }
+    }
+    roseBower(g,0,0,5.42,2.07,'#ff94d8')
+  }else if(id==='lagoon'){
+    for(const s of [-1,1]){
+      const p=g.at(2.16*s,0)
+      p.spire(0,0,0,.76,4.47,'#497c97',.47)
+      p.spire(0,4.47,0,.75,.35,gold,.75)
+      p.jewel(0,5.5,0,.48,1.54,ice)
+      for(let i=0;i<5;i++){
+        const t=p.rotate(i*2.4).at(0,1.1)
+        const coral=i%2?'#fc638c':'#a16ed4'
+        t.chain([[0,0,0],[0,1.52,.13],[.22,2.84,.32]],.18,coral)
+        t.chain([[0,1.43,.13],[-.51,1.92,.22],[-.57,2.57,.32]],.13,coral)
+        t.jewel(-.57,2.61,.32,.12,.3,foam)
+      }
+    }
+    g.ring(0,3.13,0,2.32,.26,'#555d94',32)
+    g.ring(0,3.13,.05,2.21,.063,foam,32)
+  }
+}
+function portMagic({part,anim},{id,x,z}){
+  if(id==='gale'){
+    const cog=part('The great escapement',x,z+1.11,g=>{
+      g.ring(0,0,0,1.26,.29,gold,24)
+      g.ring(0,0,.07,.91,.09,light,24)
+      g.ring(0,0,.03,.44,.44,teal,16)
+      g.jewel(0,0,.11,.26,.61,fire)
+      for(let j=0;j<12;j++){
+        const a=j*PI/6,xy=(r,d)=>[r*sin(a+d),r*cos(a+d),.035]
+        g.quad(xy(1.19,-.149),xy(1.55,-.098),xy(1.55,.098),xy(1.19,.149),gold,[0,0,1])
+        if(!(j%2))g.rod(xy(.25,0),xy(1.14,0),.071,gold)
+      }
+    },1,1,1,5.91)
+    anim.push(t=>cog.rotation.z=.23*t)
+  }else if(id==='lagoon'){
+    const pearl=part('Oracle of the Gate',x,z,g=>{
+      g.jewel(0,0,0,.77,2.56,ice,9)
+      for(let i=0;i<9;i++)g.rotate(i*tau/9).jewel(0,.41*sin(i*2),1.18,.15,.41,foam)
+    })
+    anim.push(t=>{pearl.rotation.y=t;pearl.position.y=3.85+.26*sin(t*2)})
+  }else if(id==='orchid'){
+    const seeds=part('Lantern seeds',x,z,g=>{
+      for(let i=0;i<32;i++)g.rotate(i*2.41).jewel(0,1.43+5.1*i/32,3+.51*sin(2*i),.069,.19,light)
+    },1,1,1,0,0,false)
+    anim.push(t=>{seeds.rotation.y=.44*t;seeds.position.y=.15*cos(2*t)})
+  }
+}
+
+function seaLife({part,anim,quality}){
+  // A few shoals of silver dolphins trace fixed runs between the ports.
+  // The shape, tail stock and dorsal fin are one silhouette, animated on a
+  // ballistic arc. No hitbox or movement interaction on a navigable route.
+  const schools=[[0,4],[-18,-20],[22,-19],[1,-48]]
+  for(const [x,z] of schools){
+    const pod=part('Silverback dolphins',x,z,g=>{
+      for(let j=0;j<(quality>.62?3:2);j++){
+        const f=g.at(j*1.35,cos(j*2)*.91)
+        const blue='#236199',pale='#89dbed'
+        f.rod([0,0,-.73],[0,0,.19],.089,blue,.28,8)
+        f.rod([0,0,.19],[0,.02,.67],.28,blue,.14,8)
+        f.rod([0,.02,.67],[0,.011,.744],.14,blue,.005,8)
+        f.rod([0,0,-.73],[0,.02,-.83],.089,blue,.012,5)
+        f.rod([0,-.04,.63],[0,-.022,.98],.093,pale,.049)
+        f.rod([0,-.124,-.41],[0,-.061,.566],.092,pale,.164,6)
+        f.rod([0,.054,.02],[0,.52,-.21],.13,blue,.002,5)
+        f.tri([0,.18,.21],[0,.52,-.21],[0,.12,-.28],blue)
+        for(const k of [-1,1]){
+          f.jewel(k*.188,.037,.463,.043,.087,'#0c213c')
+          f.tri([0,0,-.68],[.39*k,.071,-.99],[.08*k,0,-.86],blue)
+          f.tri([.17*k,-.04,.11],[.55*k,-.28,-.42],[.15*k,-.04,-.21],pale)
+        }
+      }
+    },1,1,1,0,0,false)
+    anim.push((t,dt,p)=>{
+      const a=t*.39+x*.73+PI*.55,phase=(t*.48+Math.abs(z)*.23)%1
+      pod.visible=phase<.8&&(!p||Math.hypot(x-p.x,z-p.z)<38)
+      if(!pod.visible)return
+      pod.position.set(x+7*cos(a),2.17*sin(phase*PI/.8)-.96,z+5*sin(a))
+      if(p&&Math.hypot(p.x-pod.position.x,p.z-pod.position.z)<2.7)pod.visible=false
+      pod.rotation.order='YXZ'
+      pod.rotation.y=Math.atan2(-7*sin(a),5*cos(a))
+      pod.rotation.x=-.77*cos(phase*PI/.8)
+    })
+  }
+  for(const [x,z] of [[2,7],[-26,-33],[30,-26]]){
+    const flock=part('Windriders',x,z,g=>{
+      for(let i=0;i<7;i++){
+        const f=g.at(7*sin(i)*i/7,i*1.36)
+        const y=1.57*sin(4*i)
+        for(const k of [-1,1]){
+          f.tri([0,y,.24],[k*.48,y+.17,0],[0,y,-.18],cream)
+          f.tri([k*.39,y+.13,.045],[k*.97,y+.04,-.23],[k*.24,y+.09,-.1],cream)
+          f.tri([k*.76,y+.066,-.13],[k*1.03,y+.02,-.26],[k*.65,y+.079,-.183],teal)
+        }
+        f.rod([0,y,-.16],[0,y,.23],.08,cream,.047)
+      }
+    },1,1,1,0,0,false)
+    anim.push(t=>{
+      const a=t*.21+z
+      flock.position.set(x+13*cos(a),6.6+.41*sin(2*t),z+13*sin(a))
+      flock.rotation.y=-a;flock.rotation.z=.17+.16*sin(a*3)
+    })
+  }
 }
 function palm(f,h){
   const p=t=>[h*.19*t*t,h*t,.1*sin(5*t)]
@@ -65,7 +180,7 @@ function body(w,q,index){
   const {rng,part,put,anim}=w
   const {x,z,id,r}=q
   const snow=['frost','seals'].includes(id),hot=id==='ember',rock=['caldera','spire'].includes(id)
-  const cap=snow?'#e6f6ff':rock?'#634373':hot?'#744544':id==='bloom'?'#93ce71':'#92be57'
+  const cap=id==='gale'?'#7f7882':id==='lagoon'?'#588eb5':id==='orchid'?'#2b956c':snow?'#e6f6ff':rock?'#634373':hot?'#744544':id==='bloom'?'#93ce71':'#92be57'
   const side=snow?'#7fcde0':rock?'#4a345c':hot?'#5a3943':'#d3936a'
   part(q.name,x,z,g=>{
     const layers=[[-1.4,1.07,side],[-.16,1.018,side],[.246,.944,snow?cream:rock?'#9a5ba5':hot?'#cb6e46':'#f6cf85'],[.641,.782,cap],[.82,.62,cap],[.82,0,cap]]
@@ -77,15 +192,50 @@ function body(w,q,index){
       const a=layers[i],d=layers[i+1]
       g.quad(pt(j,a),pt(j+1,a),pt(j+1,d),pt(j,d),a[2])
     }
-    for(let j=0;j<13;j++){
-      const a=j*tau/13
-      const t=g.rotate(a),R=r*(.672+rng()*.231)
-      t.spire(0,.231,R,.391,.283+rng()*.52,j%3===0?side:cap,.217,6)
-      if(!hot&&!rock&&j%2===1)t.jewel(.24,.841,R-.389,.152,.232,j%3===0?'#ff7d84':cream,5)
+    // Break the circular collision shore with low tide pools, outcrops,
+    // layered undergrowth and banks of flowers facing the shipping lanes.
+    const green=!hot&&!rock&&!snow&&id!=='gale'&&id!=='lagoon'
+    const bud=id==='bloom'||id==='orchid'?'#ff6da4':'#ffd346'
+    for(let j=0;j<17;j++){
+      const t=g.rotate(j*tau/17+.075*sin(j))
+      const R=r*(.601+rng()*.14),h=.28+rng()*.82
+      if(j%3!==2){
+        const crag=snow?'#a6dbec':hot||rock?side:j%2?'#8b7875':'#a58772'
+        const size=(.36+rng()*.51)*r/7
+        t.spire(0,-.28,r*.923,size,h+.23,crag,size*.74,5)
+        t.spire(0,h-.05,r*.923,size*.74,.27,snow?cream:crag,.013,5)
+        t.spire(.51,-.2,r*.95,size*.61,h*.48,side,.019,5)
+      }
+      if(green){
+        const b=t.at(0,R)
+        b.spire(0,.514,0,.62,h*.71,'#268359',.79,5)
+        b.spire(0,.514+h*.71,0,.79,.51,j%2?'#6ac657':'#98d346',.091,5)
+        for(let i=-1;i<=1;i++){
+          const d=b.rotate(i*.47)
+          d.tri([-.17,.38,.71],[.17,.38,.71],[i*.23,1.03+.32*sin(j+i),1.1],'#238257')
+          if(!i||j%3===0)d.jewel(0,1.03+.32*h,.52,.181,.39,i===0?bud:cream,4)
+        }
+      }else if(j%2)t.jewel(0,.971,R,.51,h*2.1,snow?ice:hot?fire:rock?'#b23be0':side,5)
+    }
+    if(id==='bloom'||id==='shoal'||id==='sun'){
+      // A tucked-away fisher's hut stands opposite the arrival channel.
+      const hut=g.rotate(id==='shoal'?-.64:.64).at(0,r*.47)
+      hut.box(0,.74,0,1.79,1.52,1.6,cream)
+      hut.box(0,.78,.816,.56,1.21,.08,teal)
+      for(const k of [-1,1]){
+        hut.box(k*.59,1.42,.827,.31,.37,.067,light)
+        hut.box(k*.79,.771,.857,.131,1.55,.14,wood)
+      }
+      hut.spire(0,2.08,0,1.71,1.39,id==='bloom'?'#a43754':'#157f82',.12,7)
+      hut.jewel(0,3.49,0,.133,.48,gold)
+      hut.rod([.81,2.2,.96],[2.11,1.72,1.16],.022,wood)
+      lantern(hut,1.77,1.66,1.1,.91)
+      hut.rod([2.11,.64,1.16],[2.11,1.84,1.16],.056,wood)
     }
   })
   part(q.name+' skyline',x,z,g=>{
-    if(id==='harbor')beacon(g,false,styles[0])
+    if(id==='gale'||id==='lagoon'||id==='orchid')haven(g,id)
+    else if(id==='harbor')beacon(g,false,styles[0])
     else if(id==='frost')lodge(g)
     else if(rock){
       crystals(g,r*.67,r*1.28,3)
@@ -107,7 +257,7 @@ function body(w,q,index){
     }else if(id==='mist'){
       for(let j=0;j<7;j++)pine(g.rotate(j*1.037).at(0,j===6?0:3.103),j===6?7.322:3.744+rng()*2)
       crystals(g,1.291,3.71)
-    }else if(id==='bloom'||id==='orchid'){
+    }else if(id==='bloom'){
       for(let j=0;j<8;j++){
         const t=g.rotate(j*.773)
         t.rod([0,0,0],[0,3.7,1.867],.361,wood,.133,6)
@@ -121,6 +271,7 @@ function body(w,q,index){
     }
     if(snow||id==='harbor')for(const s of [-1,1])pine(g.at(s*r*.54,-.249),4.084+rng()*3.64,snow)
   },1,1,1,.821)
+  portMagic(w,q)
   if(id==='frost')put('tree-decorated-snow',x+3.42,z+2.251,5.13,.683)
   if(id==='harbor')put('Stable',x+4.176,z-1.69,2.394,.796)
   if(id==='sun')put('chest',x-1.2,z+2.684,.966,.866)
@@ -130,7 +281,7 @@ function body(w,q,index){
   }
 }
 function pier(w,p){
-  const harbor=p.id==='harbor',style=harbor?teal:p.id==='frost'?'#64bddb':p.id==='ember'?'#a92837':'#7a4fb6'
+  const harbor=p.id==='harbor',style=p.id==='orchid'?'#ce2c74':p.id==='lagoon'?'#1fa4af':p.id==='gale'?'#b84739':harbor?teal:p.id==='frost'?'#64bddb':p.id==='ember'?'#a92837':'#7a4fb6'
   w.part(p.name+' landing',p.x,p.z,g=>{
     for(let i=0;i<13;i++){
       const d=-2.313-i*.371
@@ -151,7 +302,7 @@ function pier(w,p){
 function fishSchool(w,q,index){
   const {part,anim,rng}=w
   const school=part(q.name,q.x,q.z,g=>{
-    const c=dyes[index]
+    const c=cOrGold(index)
     for(let j=0;j<9;j++){
       const a=tau*j/9,r=1.47+.847*rng()
       const t=g.rotate(a).at(0,r)
@@ -182,6 +333,7 @@ function fishSchool(w,q,index){
 }
 export function passage(w,landings=[]){
   seaSurface(w)
+  seaLife(w)
   islands.forEach((q,i)=>body(w,q,i))
   ports.forEach(p=>pier(w,p))
   hotspots.forEach((q,i)=>fishSchool(w,q,i))

@@ -3,9 +3,13 @@ import {assetURL} from '../asset-url.js'
 import {builder} from './honeybell/geometry.js'
 import {frame,lantern} from './honeybell/village.js'
 import {star} from './honeybell/winter.js'
+import {scenery} from '../landmarks.js'
 const {PI,sin,cos}=Math, tau=PI*2
 const wood='#7e4843',gold='#efb756',brass='#bb702c',cream='#fff1c5',rail='#553743',teal='#0c5e65'
 const terrain={
+  orchid:['#418063','#84be70','#429576','#679054','#a2bc79'],
+  gale:['#766b66','#778292','#838a91','#887d71','#917f6c'],
+  lagoon:['#467d97','#367798','#439093','#4f7f9d','#436888'],
   harbor:['#67aa66','#a1c563','#82be79','#9dc867','#81c681'],
   caldera:['#302d46','#463346','#4e495b','#655469','#352849'],
   ember:['#685464','#765968','#94726a','#795d5d','#a97866'],
@@ -15,19 +19,30 @@ const palette={
   harbor:[0x19bdbb,0x096092],caldera:[0xe5673b,0x691d43],
   ember:[0x678f8b,0x324c72],frost:[0x65d6e7,0x215499]
 }
-function ground({scene,id,rng,quality,anim}){
+function ground({scene,id,zone,rng,quality,anim}){
   const geom=new T.PlaneGeometry(49,44,46,40)
   geom.rotateX(-PI/2)
   geom.translate(0,-.03,-1.7)
   const pos=geom.attributes.position
-  const colors=[],tints=terrain[id].map(x=>new T.Color(x))
+  const colors=[],tints=(terrain[zone]||terrain[id]).map(x=>new T.Color(x))
   for(let i=0;i<pos.count;i++){
     let x=pos.getX(i),z=pos.getZ(i)
     if(Math.abs(x)<24)x+=.55*(rng()-.5)
     if(z<20&&z>-23)z+=.55*(rng()-.5)
     pos.setXYZ(i,x,-.018-.03*rng(),z)
     const phase=(sin(x*.48)+sin(z*.37)+sin(x*.31+z*.42))*1.3
-    const col=tints[Math.floor(phase+20+rng()*.8)%5]
+    const col=tints[Math.floor(phase+20+rng()*.8)%5].clone()
+    if(terrain[zone]&&zone!==id){
+      // Bake broad contact shadows into the floor. Flat terrain stays legible
+      // when mobile quality disables the dynamic shadow map.
+      let shade=1
+      for(const [,cx,cz,w,d] of scenery[zone]){
+        const u=(x-cx-.34)/(w*.58+.84),v=(z-cz+.28)/(d*.58+.84)
+        shade=Math.min(shade,.45+.39*(u*u+v*v))
+      }
+      const edge=Math.max(Math.abs(x)-19,-z-17)
+      col.multiplyScalar(shade*Math.max(.52,1-Math.max(0,edge)*.088))
+    }
     colors.push(col.r,col.g,col.b)
   }
   geom.setAttribute('color',new T.Float32BufferAttribute(colors,3))
@@ -44,7 +59,24 @@ function ground({scene,id,rng,quality,anim}){
   const m=quality>=.72?new T.MeshStandardMaterial({map:tex,vertexColors:true,roughness:1,
     roughnessMap:detail('-Rough'),normalMap:detail('-nor_gl'),normalScale:new T.Vector2(.38,.38)
   }):new T.MeshLambertMaterial({map:tex,vertexColors:true})
+  const deep=zone==='lagoon',clock={value:0}
+  if(deep)anim.push(t=>clock.value=t)
+  m.customProgramCacheKey=()=>deep?'sunken-floor':'coast-floor'
   m.onBeforeCompile=shader=>{
+    if(deep){
+      // A shallow, drifting caustic field. Sample the swell at mesh vertices
+      // so a phone pays the same cost no matter how close the camera moves.
+      shader.uniforms.tideTime=clock
+      shader.vertexShader='uniform float tideTime; varying float caustic;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 r=position.xz;
+        float f=sin(r.x*1.7+sin(r.y*1.3+tideTime*.8)+tideTime*.42);
+        float g=cos(r.y*1.3+r.x*.67+sin(r.x*.91-tideTime*.63));
+        caustic=f*.52+g*.48;`)
+      shader.fragmentShader='varying float caustic;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        diffuseColor.rgb+=vec3(.017,.135,.152)*(1.0-smoothstep(.01,.18,abs(caustic)));`)
+    }
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
     vec3 groundTex=texture2D(map,vMapUv).rgb;
     float contrast=dot(groundTex,vec3(.29,.55,.16));
@@ -164,7 +196,7 @@ export function coast(ctx){
   const {id,scene,rng,b,f,put,anim}=ctx
   ground(ctx)
   ocean(ctx)
-  const frost=id==='frost',peace=id==='harbor'
+  const frost=id==='frost'&&ctx.zone!=='lagoon',peace=id==='harbor'
   const stone=peace?'#b9917b':frost?'#8fb1cd':id==='caldera'?'#473445':'#836660'
   for(let j=0;j<48;j++){
     const x=j-23.5
@@ -186,7 +218,7 @@ export function coast(ctx){
   scene.add(ship)
   ship.position.set(3.85,-.5,23.86)
   anim.push(t=>{ship.rotation.z=.042*sin(t*1.457);ship.rotation.x=.019*cos(t*1.18)})
-  if(peace&&ctx.zone!=='settlement'){
+  if(ctx.zone==='harbor'){
     planks(f.at(-6,21.4),2.59,4.42)
     put('Barrel',-7.49,19.63,.941)
     put('Crate_Wooden',-8.42,19.32,.732)

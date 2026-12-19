@@ -1,10 +1,13 @@
 // Distances in metres. North = −Z. Coordinates are used by both the navigator and the simulation.
 export const zones={
  harbor:{name:'Lumina Harbor',sub:'Honeybell village',rating:0,route:'H',description:'Tend the garden, visit friends and furnish your cottage.'},
+ orchid:{name:'Orchid Wilds',sub:'The pollinator’s road',rating:1,route:'G',description:'Follow the moths to the Petal Sigil. Hunt the Briar Matriarch.'},
  ember:{name:'Emberblast Citadel',sub:'Powder district',rating:2,route:'A',description:'Chain powder kegs to break the siege. Watch the rooftops.'},
  caldera:{name:'Shattered Caldera',sub:'The Ruinlands',rating:4,route:'B',description:'Cross the lava rifts. Challenge the crystal wing and the demolisher.'},
  frost:{name:'Frostpine Outpost',sub:'Snowbell Reach',rating:3,route:'C',description:'Shatter the ice and seek the winter guardian for holiday loot.'},
- sea:{name:'Nine Shores',sub:'The Tidebound Passage',rating:0,route:'D',description:'Pilot a skiff, fish five shoals and moor at four island ports.'},
+ gale:{name:'Galehaven',sub:'The clockwork city',rating:3,route:'I',description:'Buy explosives on the quay. Raid the Brass Admiral’s vaults and recover the Brass Sigil.'},
+ lagoon:{name:'Starling Depths',sub:'The drowned choir',rating:4,route:'J',description:'Find the Star Sigil beyond the coral. Face the Sunken Oracle beneath the bells.'},
+ sea:{name:'Nine Shores',sub:'The Tidebound Passage',rating:0,route:'D',description:'Pilot a skiff, fish the shoals and moor at seven island ports.'},
  arena:{name:'Sunspire Arena',sub:'The dueling circle',rating:1,route:'E',description:'Meet a sparring partner for an opt-in duel. Spectators stay safe.'},
  settlement:{name:'Willowstead',sub:'The founders’ strand',rating:0,route:'F',description:'Gather supplies, build a homestead and visit other settlements.'}
 }
@@ -20,7 +23,8 @@ export const dock={x:0,z:22}
 export const entrance=h=>({x:h.x,z:h.z+h.d/2+.8})
 export const exit={x:0,z:4}
 
-export const terrainMap=id=>id==='sea'||id==='settlement'?'harbor':id==='arena'?'ember':id
+const terrain={sea:'harbor',settlement:'harbor',orchid:'harbor',arena:'ember',gale:'ember',lagoon:'frost'}
+export const terrainMap=id=>terrain[id]||id
 export const settlementPlots=Array.from({length:8},(_,id)=>({id,x:id%2?10:-10,z:-17+9*Math.floor(id/2)}))
 export const settlementSites=[
  ['pine',-18,-11,'Timber grove'],['quarry',18,-11,'Stone quarry'],

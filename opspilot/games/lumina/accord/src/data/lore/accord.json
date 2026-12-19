@@ -5,7 +5,10 @@
     "When Emberblast dug below the sea floor, it found a second vein. Void-Crystal remembers sound. The first powder charge rang for three days. The last one taught the stone to repeat it.",
     "Nine bells answered across the water. A furnace walked out of the Citadel on iron legs. A winged thing rose through the glass roof of the Caldera, and every sled bell on Snowbell Reach began to toll.",
     "The night the beacon went dark, Finch rowed four strangers into Honeybell Harbor. They signed the Accord on a sailcloth table. A lamp for every crossing. A tree for every mine. No locked door during a winter storm.",
-    "The original sail hangs in Stonewake Manor. One line remains blank. Lark keeps a pen ready for the first person to bring all four voices home."
+    "The original sail hangs in Stonewake Manor. One line remains blank. Lark keeps a pen ready for the first person to bring all four voices home.",
+    "When Lark turned the sail over, the salt had dried into a second chart. Three small islands appeared in the seams. The first was embroidered in a strand of living root.",
+    "The clock in Galehaven loses a quarter of an hour each time the Admiral rings the bell. Fleets sink. Towers fall. Then masons wake with clean hands beside walls they swear they saw come down.",
+    "In the Starling Depths, children once fed their secrets to the moon rays. The Oracle knows every one. Bring back the three sigils to read what the children left for the sailors above."
   ],
   "factions": [
     {"id":"harbor","name":"Harbor Crafters","detail":"Keep the seed library open and feed the ferry crews. Our sign is a white turnip stamped into beeswax."},
@@ -14,6 +17,9 @@
     {"id":"frost","name":"Frostpine Rangers","detail":"One ranger breaks the trail. A second walks it backward, checking that every cabin has smoke above it."}
   ],
   "bosses": {
+    "briar":"Mira found fresh petals inside a sealed jar of honey. She is keeping one for the Matriarch’s return.",
+    "admiral":"The Admiralty struck our names from the ship’s register. Mara says that makes us free to sail.",
+    "oracle":"Every mirror in the inn shows a staircase leading down into blue water. Nobody knows where it ends.",
     "colossus":"The Citadel’s bells are quiet. I can hear a blackbird nesting in the furnace.",
     "wyvern":"A blue feather washed up this morning. The little ones pass it around to see their faces in it.",
     "breaker":"The tremors stopped. Last night the cups stayed on their hooks for the first time all winter.",

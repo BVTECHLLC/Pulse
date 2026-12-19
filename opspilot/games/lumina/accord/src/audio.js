@@ -73,13 +73,16 @@ const scenes = {
   sea: [['water_babbling_loop',.25,.69],['ambient_wind',.15,1.1],['harborSong',.18,.94]],
   settlement: [['ambient_wind',.11,.82],['harborSong',.17,.91],['iceSong',.04,.94]],
   arena: [['warSong',.22,1.10],['embers',.1,.8]],
+  orchid: [['ambient_wind',.11,.79],['water_babbling_loop',.14,1.22],['harborSong',.16,1.12]],
+  gale: [['ambient_wind',.13,1.34],['embers',.12,1.05],['warSong',.18,1.04]],
+  lagoon: [['water_babbling_loop',.21,.51],['iceSong',.14,.81],['ambient_wind',.09,.45]],
   harbor:   [['water_babbling_loop', .135, .83], ['ambient_wind', .07, .91], ['harborSong', .19, 1]],
   interior: [['embers', .15, .96], ['harborSong', .18, .89], ['iceSong', .048, .89]],
   frost:    [['ambient_wind', .20, 1.17], ['iceSong', .15, 1], ['warSong', .08, 1]],
   ember:    [['embers', .23, 1.21], ['ambient_wind', .10, .63], ['warSong', .16, 1]],
   caldera:  [['ambient_wind', .17, .54], ['embers', .20, .7], ['warSong', .19, .79]],
 };
-const terrain = { settlement:'grass',arena:'concrete',sea:'wood',harbor:'grass', interior:'wood', frost:'snow', ember:'concrete', caldera:'concrete' };
+const terrain = { orchid:'grass',gale:'concrete',lagoon:'concrete', settlement:'grass',arena:'concrete',sea:'wood',harbor:'grass', interior:'wood', frost:'snow', ember:'concrete', caldera:'concrete' };
 const spacing = { step:.17, attack:.065, hit:.065, block:.12, parry:.14, explosion:.09,
   shatter:.09, danger:.4, horn:1.2, boss:1.5, travel:.75, death:.5 };
 const last = new Map();

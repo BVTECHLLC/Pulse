@@ -318,7 +318,162 @@ function wisp(root){
   return 2.21
 }
 
-const generators={brawler:soldier,sapper:soldier,archer:soldier,wisp,wolf:quadruped,
+// The three new rulers have different windup silhouettes. The flower fans
+// open, the admiral levels his cannons and the Oracle lifts its tidal crown.
+const leaf=0x298566,lime=0x92da48,petal=0xe52879,rose=0xff8ac7,plum=0x5a1b54
+const midnight=0x172850,sea=0x16656f,pearl=0xcefbff,indigo=0x5240af,aqua=0x16bdca
+function briar(root){
+  const body=joint(root,'body',0,1.24,0),head=joint(body,'head',0,.97,.23)
+  orb(body,leaf,0,-.24,0,.94,.64,.76)
+  pipe(body,leaf,[0,-.13,0],[0,.92,.09],.62,.39)
+  for(let i=0;i<10;i++){
+    const a=i*PI/5,t=i%2?1.37:1.19
+    const A=[0,-.14,0],B=[t*sin(a),-.24,t*cos(a)]
+    pipe(body,i%2?leaf:lime,A,B,.24,.009,5)
+    gem(body,rose,B[0]*.75,-.16,B[2]*.75,.116,.224,.116)
+  }
+  // Bell-shaped calyx and snapping jaws.
+  orb(head,plum,0,.24,.07,.77,.69,.69)
+  orb(head,red,0,.03,.52,.56,.41,.36)
+  const jaw=joint(head,'jaw',0,-.11,.35)
+  orb(jaw,petal,0,-.16,.24,.64,.22,.47)
+  orb(head,petal,0,.17,.58,.66,.16,.45)
+  for(let i=-2;i<=2;i++){
+    const z=.95-.042*i*i
+    pipe(head,bone,[i*.19,.14,z],[i*.183,-.07,z+.03],.087,0,5)
+    pipe(jaw,cream,[i*.18,-.14,z-.33],[i*.181,.013,z-.34],.067,0,5)
+  }
+  for(const k of side){
+    orb(head,slate,k*.32,.49,.58,.23,.22,.14)
+    gem(head,gold,k*.32,.49,.69,.087,.188,.066)
+    for(const j of side){
+      const rootlet=joint(body,'leg'+k+'_'+j,k*.53,-.08,.36*j)
+      pipe(rootlet,leaf,[0,0,0],[k*.54,-.41,.41*j],.27,.21,6)
+      pipe(rootlet,leaf,[k*.54,-.41,.41*j],[.68*k,-1.12,.63*j],.21,.027,6)
+      gem(rootlet,lime,k*.54,-.36,j*.41,.24,.32,.24)
+    }
+    const wing=joint(head,'wing'+k,.12*k,.31,-.39)
+    for(let i=0;i<5;i++){
+      const a=.18+.59*i
+      const pt=(r,t,z)=>[k*r*sin(a+t),r*cos(a+t),z]
+      const tip=pt(1.65,0,.03),mid=pt(.97,0,.32)
+      for(const j of side){
+        const rim=pt(1.2,j*.33,.19)
+        face(wing,j===1?petal:plum,[0,0,0],rim,mid)
+        face(wing,j===1?rose:petal,mid,rim,tip)
+      }
+      pipe(wing,rose,pt(.46,0,.27),mid,.072,.013,5)
+      gem(wing,gold,...tip,.073,.113,.073)
+    }
+    const arm=joint(body,'arm'+k,.39*k,.52,0)
+    pipe(arm,leaf,[0,0,0],[.78*k,.34,.23],.18,.13)
+    pipe(arm,leaf,[.78*k,.34,.23],[1.24*k,-.24,.85],.13,.113)
+    gem(arm,petal,1.24*k,-.24,.85,.24,.46,.23)
+    for(const j of side)pipe(arm,lime,[1.24*k,-.23,.85],[1.32*k,j*.23-.27,1.35],.12,.01)
+  }
+  return 4.21
+}
+function admiral(root){
+  const body=joint(root,'body',0,1.81,0),head=joint(body,'head',0,.72,.05)
+  pipe(body,midnight,[0,-.86,0],[0,-.22,0],1.02,.71,10)
+  pipe(body,sea,[0,-.33,0],[0,.68,0],.69,1.01,10)
+  pipe(body,red,[0,-.41,0],[0,-.18,0],.78,.73,10)
+  seal(body,0,.18,.86,.36,cyan)
+  pipe(head,steel,[0,0,0],[0,.85,0],.42,.61,10)
+  box(head,slate,0,.41,.45,.94,.26,.23)
+  box(head,ember,0,.42,.575,.76,.081,.038)
+  pipe(head,gold,[0,.77,0],[0,.86,0],.8,1.16,10)
+  pipe(head,midnight,[0,.86,0],[0,1.32,0],1.16,.53,10)
+  seal(head,0,1,.98,.213,ember)
+  for(const k of side){
+    pipe(head,gold,[0,.77,1],[1.14*k,1.23,.39],.048,.039)
+    pipe(head,midnight,[0,.92,.82],[1.14*k,1.23,.39],.23,.08)
+    for(let i=0;i<3;i++){
+      box(body,gold,k*.47,.37-.23*i,.68,.084,.084,.14)
+      pipe(head,i===1?rose:red,[0,1.17,0],[k*(.57+i*.19),1.92-i*.171,-.29],.126,.006)
+    }
+    const leg=joint(root,'leg'+k,.44*k,1.16,0)
+    pipe(leg,iron,[0,0,0],[0,-.76,0],.35,.29)
+    pipe(leg,brass,[0,-.91,0],[0,-.51,0],.37,.41)
+    box(leg,slate,0,-.94,.12,.76,.43,.91)
+    box(leg,gold,0,-.94,.587,.71,.105,.049)
+    const arm=joint(body,'arm'+k,1.07*k,.39,0)
+    orb(arm,steel,0,.06,0,.56,.56,.56)
+    pipe(arm,brass,[0,.12,0],[0,.34,0],.61,.51,10)
+    for(let i=-2;i<=2;i++)pipe(arm,gold,[.22*i,.16,.5-.063*i*i],[.23*i,-.24,.51-.061*i*i],.048,.088,5)
+    // Twin broadside pieces with heat glowing inside the recessed bores.
+    const cannon=joint(arm,'cannon'+k,.2*k,-.64,.16)
+    pipe(cannon,iron,[0,0,-.61],[0,0,1.56],.47,.34,10)
+    for(const j of [-.45,.37,1.36])pipe(cannon,brass,[0,0,j],[0,0,j+.18],.49-j*.064,.51-j*.064,10)
+    pipe(cannon,brass,[0,0,1.49],[0,0,1.63],.43,.45,10)
+    pipe(cannon,slate,[0,0,1.63],[0,0,1.65],.34,.34,10)
+    gem(cannon,ember,0,0,1.66,.22,.22,.064)
+    seal(arm,k*.191,-.59,.28,.29,ember)
+  }
+  return 4.57
+}
+function ray(root){
+  const body=joint(root,'body',0,1.01,0),head=joint(body,'head',0,0,.49)
+  orb(body,indigo,0,0,0,.55,.26,.82)
+  orb(head,midnight,0,.013,.12,.54,.25,.33)
+  orb(head,pearl,0,-.084,.16,.41,.14,.31)
+  for(const k of side){
+    orb(head,cyan,k*.27,.08,.37,.071)
+    pipe(head,aqua,[k*.31,0,.18],[k*.59,.22,.67],.144,0)
+    const wing=joint(body,'wing'+k,.32*k,0,.06)
+    const tip=joint(wing,'tip'+k,.79*k,.02,-.14)
+    for(let i=0;i<5;i++){
+      const z=.41-i*.216
+      const a=[0,.11,z],b=[0,.11,z-.216],c=[k*.79,.02,z*.5-.14],d=[k*.79,.02,z*.5-.248]
+      face(wing,i%2?indigo:sea,a,b,c);face(wing,i%2?sea:indigo,c,d,b)
+      face(tip,i===0||i===4?cyan:aqua,[0,0,z*.5],[0,0,z*.5-.108],[k*.71,.11,-.47])
+      gem(wing,cyan,k*.53,.07,z*.62-.097,.038,.045,.048)
+    }
+  }
+  let tail=body
+  for(let i=0;i<5;i++){
+    tail=joint(tail,'tail'+i,0,0,i===0?-.56:-.34)
+    pipe(tail,i===4?cyan:midnight,[0,0,0],[0,0,-.36],.086-i*.013,.071-i*.015,5)
+  }
+  return 1.96
+}
+function oracle(root){
+  // A floating nautilus priestess with a crown of satellites, split veil
+  // and eight phosphorescent tendrils.
+  const body=joint(root,'body',0,1.79,0),head=joint(body,'head',0,.4,.03)
+  pipe(body,sea,[0,-.27,0],[0,.48,0],.62,1.01,10)
+  orb(head,midnight,0,.41,0,.97,.91,.83)
+  orb(head,indigo,0,.7,-.11,1.22,.99,.92)
+  orb(head,midnight,0,.52,.64,.74,.56,.39)
+  seal(head,0,.56,1,.344,cyan)
+  pipe(head,aqua,[0,1.08,-.07],[0,1.69,-.07],1.17,.34,10)
+  pipe(head,gold,[0,1.08,-.07],[0,1.22,-.07],1.19,1.05,10)
+  const halo=joint(head,'halo',0,1.82,-.07)
+  for(let i=0;i<12;i++){
+    const a=i*PI/6
+    gem(halo,i%2?gold:cyan,.91*sin(a),0,.91*cos(a),.098,i%2?.22:.39,.098)
+  }
+  for(let i=0;i<8;i++){
+    const a=i*PI/4,x=sin(a),z=cos(a)
+    const curl=joint(body,'curl'+i,.53*x,-.09,.53*z)
+    const bend=[x*.68,-.59,z*.68],tip=[x*.98,-1.35,z*.98]
+    pipe(curl,indigo,[0,0,0],bend,.24,.17,6)
+    pipe(curl,aqua,bend,tip,.17,.093,6)
+    pipe(curl,pearl,tip,[x*.99+.243*z,-1.46,z*.99-.243*x],.094,0,6)
+    gem(curl,cyan,...bend,.19,.21,.19)
+  }
+  for(const k of side){
+    const wing=joint(body,'wing'+k,.82*k,.41,-.11)
+    for(let i=0;i<4;i++){
+      const tip=[k*(1.44-i*.156),1.23-i*.49,-.31]
+      face(wing,i%2?indigo:sea,[0,.51,.06],[0,-.34,.06],tip)
+      pipe(wing,i%2?cyan:pearl,[0,.21,0],tip,.101,.004,6)
+    }
+  }
+  return 4.54
+}
+
+const generators={ray,briar,oracle,admiral,brawler:soldier,sapper:soldier,archer:soldier,wisp,wolf:quadruped,
   yule:quadruped,wyvern,colossus,breaker}
 const skinHeights={Skeleton_Warrior:1.83,Skeleton_Mage:1.86,Wasp:.95,Spider:.56,Frog:.55,Snake:.96}
 
@@ -403,6 +558,23 @@ export function creature(kind,skin){
       joints.heart.rotation.y=t*1.87
       joints.heart.position.y=1.93+.09*sin(4*t)+.41*lift
     }
+    if(kind==='briar'){
+      joints.jaw.rotation.x=.11+.21*sin(t*3)+lift*.71
+      head.rotation.x+=.28*swing
+      body.position.y+=.26*lift-.24*swing
+    }
+    if(kind==='ray'||kind==='oracle'){
+      body.position.y+=.147*sin(t*2.7)+.36*lift-.33*swing
+      if(kind==='oracle'){
+        joints.halo.rotation.y=t*1.2+.83*lift
+        joints.halo.position.y=1.81+.093*sin(4*t)+.12*lift
+        for(let i=0;i<8;i++){
+          const curl=joints['curl'+i],a=i*PI/4
+          curl.rotation.x=.14*sin(3*t+a)+.33*lift*cos(a)
+          curl.rotation.z=.14*cos(3*t+a)-.33*lift*sin(a)
+        }
+      }
+    }
     if(kind==='wisp'){
       joints.halo.rotation.y=t*2.6
       joints.halo.rotation.z=.25*sin(2*t)
@@ -410,11 +582,17 @@ export function creature(kind,skin){
     for(const k of side){
       const wing=joints['wing'+k], tip=joints['tip'+k]
       if(wing)wing.rotation.z=k*(.29*sin(5*t)+.36*lift-.44*swing)
+      if(kind==='briar')wing.rotation.z=k*(-.14-.36*lift+.58*swing+.062*sin(2.1*t))
       if(tip)tip.rotation.z=k*(.39*sin(5*t-.77)+.23*lift)
       const arm=joints['arm'+k], fist=joints['fist'+k]
       if(arm){
         arm.rotation.x=-k*.34*stride-lift*1.98-.54*swing
         if(kind==='archer')arm.rotation.x=-1.13-lift*.46+.18*k
+        if(kind==='admiral'){
+          arm.rotation.x=.29-.44*lift+.19*swing
+          joints['cannon'+k].position.z=.16-.43*swing
+        }
+        if(kind==='briar')arm.rotation.x=-.76*lift+.27*swing
         if(kind==='breaker')arm.rotation.x=-.82*lift+.36*swing
         arm.rotation.z=k*.24*lift
       }

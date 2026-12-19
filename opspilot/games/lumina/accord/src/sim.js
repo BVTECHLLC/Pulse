@@ -3,7 +3,10 @@ import {initSettlement,tickSettlement,settlementPoints,settlementAct,settlementV
 import {arenaAct,tickArena,arenaLeave,arenaPeer,arenaSafe,arenaPersist} from './arena.js'
 import {zones, houses, plots, sites, dock, entrance, exit} from './map.js'
 import {valid,solids,path} from './navigation.js'
-import {initFighter, initCombat, combatAct, tickCombat, blockedByProp} from './combat.js'
+import {crewAct,crewView,disband} from './crew.js'
+import {initSiege,siegeView,siegePoints,siegeAct,tickSiege} from './siege.js'
+import {surveyPoints,surveyAct} from './surveys.js'
+import {bossKinds,siegeBlast,initFighter, initCombat, combatAct, tickCombat, blockedByProp} from './combat.js'
 import {npcList, initTown, tickTown, townAct, progress} from './town.js'
 
 export const jobs=['Knight','Mage','Ranger','Barbarian','Rogue','Rogue_Hooded']
@@ -16,7 +19,7 @@ export const voyage=3.6
 export {valid}
 export function createWorld(){
  const w={players:[],time:0,events:[]}
- initCombat(w)
+ initCombat(w);initSiege(w)
  return w
 }
 const walks=new WeakMap()
@@ -32,7 +35,7 @@ function context(w){
  return {...clock(w),move:(p,dx,dz)=>move(w,p,dx,dz),emit:e=>w.events.push(e),
   progress(p,type,item,n=1) {
    const message=progress(p,type,item,n)
-   if(type==='kill') p.xp+=['colossus','wyvern','breaker','yule'].includes(item)?95:22
+   if(type==='kill') p.xp+=(bossKinds.includes(item)?95:22)+(p.inv.deepEye?5:0)
    return message
   }}
 }
@@ -48,7 +51,7 @@ export function join(w,id,saved,opts={}){
  w.players.push(p)
  return p
 }
-export function leave(w,id){arenaLeave(w,w.players.find(p=>p.id===id));w.players=w.players.filter(p=>p.id!==id)}
+export function leave(w,id){const p=w.players.find(a=>a.id===id);disband(w,p);arenaLeave(w,p);w.players=w.players.filter(p=>p.id!==id)}
 export function persist(p){
  const saved={...p}
  for(const key of ['id','walkDistance','travel','fishing','input','target','cd','order','dx','dz','vx','vz','block','attack','roll','moving','ward','actionAt','dead','hit','sprint','doorAt','shield','invuln','parry','parryCD','combo','charge','buffUntil','action','lastEmote','gesture','gestureUntil','lastChat','pathAt'])delete saved[key]
@@ -60,7 +63,7 @@ export function snapshot(w,id){
  if(!p)return null
  const here=a=>a.zone===p.zone
  const players=p.zone==='arena'?arenaPeer(w,p):w.players.filter(q=>q!==p&&here(q)).map(({id,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone})=>({id,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone}))
- return {...clock(w),...settlementView(w,p),self:p,players,online:w.players.length,
+ return {...clock(w),...settlementView(w,p),...siegeView(w,p),...crewView(w,p),self:p,players,online:w.players.length,
    enemies:w.enemies.filter(here).map(({hits,sequence,taunt,stagger,seed,rest,...e})=>e),
    props:w.props.filter(here),hazards:w.hazards.filter(here),shots:w.shots.filter(here)}
 }
@@ -73,6 +76,8 @@ export function points(s){
   return [{...exit,action:'exit',name:'Leave house',range:1.95,id:'out'},{x:0,z:-.8,action,name,id:'inside',range:3}]
  }
  const list=[{...dock,action:'ferry',name:'Board ferry',range:3.3,id:'dock'}]
+ if(p.zone==='gale')list.push(...siegePoints(s))
+ list.push(...surveyPoints(s))
  if(p.zone==='settlement')list.push(...settlementPoints(s))
  if(p.zone==='harbor')list.push(...houses.map(h=>({...entrance(h),name:h.name,action:'enter',range:2.25,id:h.id})),
    ...sites.map(q=>({...q,range:2.4,action:q.id==='pond'?'fish':'gather'})),
@@ -104,7 +109,7 @@ export function command(w,id,msg){
   if(!Number.isFinite(msg.x)||!Number.isFinite(msg.z)||Math.abs(msg.x)>limit||Math.abs(msg.z)>limit||w.time<(p.pathAt||0))return
   p.pathAt=w.time+.15
   const steps=path(p,{x:msg.x,z:msg.z,range:Math.min(2,Math.max(.3,Number(msg.range)||.3))},w.props.filter(q=>q.zone===p.zone))
-  if(steps.length)walks.set(p,{steps,until:w.time+17})
+  if(steps.length)walks.set(p,{steps,until:w.time+(p.zone==='sea'?45:17)})
   return
  }
  if(msg.type==='move'){
@@ -127,6 +132,8 @@ export function command(w,id,msg){
  p.actionAt=w.time+.065
  const toast=msg=>notice(w,p,msg)
  const ctx=context(w)
+ if(a==='crew')return toast(crewAct(w,p,msg))
+ if(a==='siege')return toast(siegeAct(w,p,msg))
  if(rideAct(p,msg,ctx,{stop,go:(zone,x,z)=>relocate(w,p,zone,x,z),toast}))return
  if(a==='settle')return toast(settlementAct(w,p,msg))
  if(a==='mode'){
@@ -150,8 +157,8 @@ export function command(w,id,msg){
   if(w.time<(p.gestureUntil||0)-1.2)return
   p.gesture=item;p.gestureUntil=w.time+2.6;emit(w,p,'ui');return
  }
- if(['attack','roll','cycle','reverse','skill','support','ultimate','bomb','potion'].includes(a)){
-  toast(combatAct(w,p,a,ctx));return
+ if(['lock','attack','roll','cycle','reverse','skill','support','ultimate','bomb','potion'].includes(a)){
+  toast(combatAct(w,p,a,ctx,msg.id));return
  }
  if(w.time<(p.doorAt||0))return
  if(['craft','market','seed'].includes(a)){
@@ -160,6 +167,7 @@ export function command(w,id,msg){
  }
  const q=points({self:p,...ctx}).find(v=>v.action===a&&(v.id===key||v.id==='inside'||a==='exit'||a==='ferry'))
  if(!q||dist(p,q)>q.range+.2)return toast('Move closer to interact.')
+ if(a==='survey')return toast(surveyAct(w,p,msg,ctx))
  if(a==='enter'){
   relocate(w,p,key,0,2.6);progress(p,'enter',key);emit(w,p,'door');return
  }
@@ -226,6 +234,7 @@ export function tick(w,dt){
   }
  }
  tickCombat(w,dt,ctx)
+ tickSiege(w,dt,ctx,siegeBlast)
  tickArena(w,dt,ctx)
 }
 

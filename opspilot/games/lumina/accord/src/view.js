@@ -1,3 +1,4 @@
+import {Angling} from './models/angling.js'
 import * as T from 'three'
 import {createTraveler,travelerKey} from './models/traveler.js'
 import {rider} from './models/riding.js'
@@ -21,6 +22,7 @@ const cameraPoint=new T.Vector3(), v=new T.Vector3(), matrix=new T.Matrix4()
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
 const ray=new T.Raycaster(),floor=new T.Plane(vec(0,1,0),0)
 const colors={sea:'#78eae9',arena:'#f8a577',settlement:'#ffdda0',harbor:'#ffe99b',ember:'#ff7666',caldera:'#c695fc',frost:'#75edff'}
+import {SiegeLayer} from './models/siege.js'
 export class View{
  constructor(canvas,profile){
   window.addEventListener('pagehide',e=>{if(!e.persisted)this.traveler?.dispose()})
@@ -39,6 +41,7 @@ export class View{
   this.float=new T.Mesh(new T.SphereGeometry(.12,8,6),new T.MeshBasicMaterial({color:0xf74928}))
   this.line=new T.Line(new T.BufferGeometry().setFromPoints([vec(0,0,0),vec(0,0,0)]),new T.LineBasicMaterial({color:0xfff6d9}))
   this.scene.add(this.float,this.line)
+  this.angling=new Angling(this.scene)
   this.resize()
  }
  load(){return loadAssets()}
@@ -54,14 +57,15 @@ export class View{
   if(this.world){
    this.lots?.dispose();this.lots=null;this.world.userData.dispose?.();this.scene.remove(this.world,this.fieldRoot)
    for(const g of this.actors.values()){g.userData.dispose?.();this.scene.remove(g)}
-   this.actors.clear();this.fx.clear();this.hits.length=0
+   this.actors.clear();this.fx.clear();this.angling.clear();this.hits.length=0
   }
   this.inside=indoors(id);this.id=id;this.sky.set(id)
   this.world=buildWorld(id,this.profile.q,this.state.landings)
   this.fieldRoot=new T.Group();this.field=new Field(this.fieldRoot);this.scene.add(this.world,this.fieldRoot)
+  if(id==='gale')this.lots=new SiegeLayer(this.fieldRoot)
   if(id==='settlement')this.lots=new SettlementLayer(this.fieldRoot)
   audio.zone(this.inside?'interior':id)
-  this.angle=0;this.tilt=.622;this.zoom=1;this.first=true;this.shake=0;this.freeze=0
+  this.angle=0;this.tilt=id==='sea'?.45:.622;this.zoom=1;this.first=true;this.shake=0;this.freeze=0
   const ship=this.world.userData.ferry
   if(ship)this.moored=ship.position.clone()
  }
@@ -106,6 +110,7 @@ export class View{
   else u.play('idle')
   if(a.gestureUntil>this.state.time&&a.gesture==='Cheer')g.position.y+=.25*Math.abs(sin(this.state.time*8))
   if(localLook)u.update(dt,gap*k,a.gestureUntil>this.state.time&&a.gesture==='Wave')
+  else if(a.zone==='sea')u.update(dt,this.state.time)
   else u.update(dt)
   if(g.visible&&a.zone!=='sea')this.shadow(g.position.x,g.position.z)
   return g
@@ -114,6 +119,7 @@ export class View{
   if(!Number.isFinite(e.x)||e.zone!==this.id)return
   const d=dist(e,this.state.self)
   if(d>30&&!e.boss)return
+  if(e.type==='landed'){this.angling.land(e,this.state,this.profile);return}
   this.fx.event(e)
   if(d<17||e.boss)audio.play(({phase:'boss',block:'block'})[e.type]||e.type)
   const self=this.state.self.id===e.who, actor=this.actors.get(e.who)
@@ -133,6 +139,21 @@ export class View{
   v.set(x,y,z).project(this.camera)
   if(v.z>1||v.z<0||Math.abs(v.x)>1.1||Math.abs(v.y)>1.1)return null
   return {x:(v.x*.5+.5)*innerWidth,y:(.5-v.y*.5)*innerHeight}
+ }
+ // Test the projected body as well as the nameplate. Ground-plane
+ // picking alone misses a sentry standing three metres above the road.
+ foeAt(x,y,s){
+  let best=null,distance=Infinity
+  for(const m of s.enemies){
+   if(!m.hp||dist(s.self,m)>18)continue
+   const height=this.actors.get(m.id)?.userData.height||2
+   const a=this.project(m.x,(m.y||0)+height*.53,m.z),b=this.project(m.x,m.y||0,m.z)
+   if(!a||!b)continue
+   const r=T.MathUtils.clamp(Math.abs(a.y-b.y),20,m.boss?105:53)
+   const d=Math.hypot((a.x-x)/(r*.84),(a.y-y)/(r*1.22))
+   if(d<=1&&d<distance){best=m;distance=d}
+  }
+  return best
  }
  pick(x,y){
   ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},this.camera)
@@ -159,12 +180,15 @@ export class View{
  annotate(s,dt){
   const p=s.self, mobile=innerWidth<700
   this.used=0
+  this.angling.update(this,s,dt)
+  const landed=this.angling.entries.some(c=>c.e.who===p.id)
   if(!p.travel){
    for(const q of points(s)){
+    if(landed&&(p.zone==='sea'||q.action==='fish'))continue
     const d=dist(q,p)
     if(q.action==='plot'&&!p.plots[q.id].ready&&(!p.plots[q.id].crop||d>4.5))continue
     const person=q.action==='talk',door=q.action==='enter',bed=q.action==='plot'
-    const main=q.action==='ferry', tagDist=main?25:q.action==='cross'?14:door?13:bed?6:person?9:6
+    const main=q.action==='ferry', tagDist=main?25:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
     if(d>(mobile&&!main?tagDist*.73:tagDist))continue
     if(this.inside&&d<q.range)continue
     const y=person?2.06:door?2.5:bed?1:1.75
@@ -177,22 +201,22 @@ export class View{
    for(const a of [p,...s.players]){
     if(a.travel)continue
     const active=a.gestureUntil>s.time
-    if(a.id!==p.id||active)this.tag(this.project(a.x,a.mount?3.25:a.zone==='sea'?2.75:2.3,a.z),active?a.gesture:a.name,active?'speech':p.zone==='arena'?'foe locked':'peer','',p.zone==='arena'?a.hp/a.maxHp:null)
+    if(a.id!==p.id||active)this.tag(this.project(a.x,a.mount?3.25:a.zone==='sea'?2.75:2.3,a.z),active?a.gesture:a.name,active?'speech':p.zone==='arena'?'foe locked':s.mate?.id===a.id?'peer paired':'peer','',p.zone==='arena'||s.mate?.id===a.id?a.hp/a.maxHp:null)
    }
    for(const m of s.enemies){
-    if(m.hp<=0||dist(m,p)>15||m.boss&&dist(m,p)<11)continue
+    if(m.hp<=0||dist(m,p)>16)continue
     const lock=m.id===p.target
-    if(mobile&&!lock&&!m.boss&&dist(m,p)>6)continue
+    if(mobile&&!lock&&!m.boss&&dist(m,p)>(m.kind==='archer'?12:7))continue
     const height=this.actors.get(m.id)?.userData.height||2
     const at=this.project(m.x,(m.y||0)+height+.23,m.z)
     if(!at||at.y<82&&Math.abs(at.x-innerWidth/2)<170||at.x>innerWidth-155&&at.y<205)continue
     this.tag(at,m.name.split(' · ')[0],
-     'foe'+(lock?' locked':''),m.boss?'Phase '+m.phase:'',m.hp/m.maxHp)
+     'foe'+(lock?' locked':''),m.kind==='archer'?(dist(p,m)>12?'Close to 12 m':'Skyhook'):m.boss?'Phase '+m.phase:'',m.hp/m.maxHp,p.mode==='fight'?{action:'lock',id:m.id}:null)
    }
    for(const n of this.hits){
     n.life-=dt
     this.tag(this.project(n.x+n.off,(n.y||0)+2.15+(1-n.life)*1.65,n.z),
-      n.type==='parry'?'Parry':(n.type==='heal'?'+':'−')+n.amount,'number '+(n.type==='heal'?'good':n.ally?'ouch':''))
+      n.type==='parry'?(n.dodge?'Dodge':'Parry'):(n.type==='heal'?'+':'−')+n.amount,'number '+(n.type==='heal'?'good':n.ally?'ouch':''))
    }
    this.hits=this.hits.filter(e=>e.life>0)
   }
@@ -254,13 +278,13 @@ export class View{
   const u=main.position,look=vec(u.x,p.mount?1.45:.9,u.z)
   const narrow=cam.aspect<1
   const boss=fight&&s.enemies.find(a=>a.hp&&a.boss&&dist(p,a)<11)
-  const radius=(p.zone==='sea'?21:p.mount?18:inside?12.6:fight?(boss?14.5:target?12.1:11.4):15.5)*(narrow?1.18:1)*this.zoom
-  if(fight){look.y=boss?1.66:1.08
+  const radius=(p.zone==='sea'?17.8:p.mount?18:inside?12.6:fight?(boss?14.5:target?12.1:11.4):15.5)*(narrow?1.18:1)*this.zoom
+  if(fight){look.y=target?.y>1?2.15:boss?1.66:1.08
    look.x+=cos(this.angle)*(narrow?.34:1.14)
    look.z-=sin(this.angle)*(narrow?.34:1.14)
   }
   const pitch=inside?.77:Math.max(.23,this.tilt-(fight?.078:0))
-  const lead=inside?0:fight?2.3:1.15
+  const lead=inside?0:p.zone==='sea'?2.1:fight?2.3:1.15
   look.x-=sin(this.angle)*lead;look.z-=cos(this.angle)*lead
   if(inside){look.set(u.x*.44,.67,u.z*.44-.5)}
   const dest=vec(look.x+sin(this.angle)*radius*cos(pitch),look.y+radius*sin(pitch),look.z+cos(this.angle)*radius*cos(pitch))

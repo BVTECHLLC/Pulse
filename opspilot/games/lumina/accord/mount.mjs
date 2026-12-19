@@ -3662,13 +3662,112 @@ var require_websocket_server = __commonJS({
   }
 });
 
+// src/sea.js
+var bounds = { left: -52, right: 52, top: -72, bottom: 24 };
+var islands = [
+  ["harbor", "Honeybell Roads", 0, 34, 9],
+  ["ember", "Emberbreak", -33, -47, 9],
+  ["caldera", "The Violet Teeth", 30, -48, 10],
+  ["frost", "Snowbell Light", 0, -68, 8],
+  ["bloom", "Petal Isle", -16, -1, 7],
+  ["shoal", "Pearl Strand", 16, -2, 7],
+  ["mist", "Moonpine Isle", -4, -24, 7],
+  ["sun", "Sunspoke Cay", -40, -11, 6],
+  ["gale", "Galehaven", 42, -14, 5],
+  ["seals", "Seal Banks", -24, -65, 4],
+  ["spire", "Storm Crown", 14, -50, 4],
+  ["orchid", "Orchid Wilds", -41, 13, 4],
+  ["lagoon", "Starling Depths", 33, 12, 5]
+].map(([id, name, x, z, r]) => ({ id, name, x, z, r }));
+var ports = [
+  ["harbor", "Lumina Harbor", 0, 22],
+  ["orchid", "Orchid Wilds", -41, 19],
+  ["ember", "Emberblast Citadel", -33, -35],
+  ["gale", "Galehaven", 42, -6],
+  ["lagoon", "Starling Depths", 33, 19],
+  ["caldera", "Shattered Caldera", 30, -35],
+  ["frost", "Frostpine Outpost", 0, -57]
+].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }));
+var hotspots = [
+  ["pearl", "Pearl shallows", 0, 6],
+  ["kelp", "Honeykelp beds", -24, -18],
+  ["reef", "Coral shelf", 24, -18],
+  ["lantern", "Lantern trench", -6, -43],
+  ["ice", "Glacier run", 40, -53]
+].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }));
+function isOpenSea(x, z) {
+  if (!Number.isFinite(x + z) || x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
+  if (x > 2.1 && x < 5.9 && z > 19.4) return false;
+  for (const p of ports) {
+    const inland = (z - p.z) * (p.id === "harbor" ? 1 : -1);
+    if (inland > 1.36 && inland < 7 && Math.abs(x - p.x) < 2.12) return false;
+  }
+  for (const i of islands) {
+    const dx = x - i.x, dz = z - i.z;
+    if (dx * dx + dz * dz < (i.r + 0.82) ** 2) return false;
+  }
+  return true;
+}
+
+// src/angling.js
+var fish = [
+  ["Bellfin", 19, 44, ""],
+  ["Rose carp", 31, 88, "kelp"],
+  ["Pearl skate", 54, 148, "pearl"],
+  ["Lantern eel", 65, 169, "lantern"],
+  ["Solar marlin", 128, 296, "reef"],
+  ["Glacier cod", 40, 109, "ice"],
+  ["Orchid oarfish", 184, 455, "orchid"],
+  ["Thunder sailfish", 132, 326, "gale"],
+  ["Sunburst manta", 217, 489, "lagoon"],
+  ["Honeybell trout", 22, 56, "pond"]
+].map(([name, min5, max5, id]) => ({ name, min: min5, max: max5, id }));
+var rareFish = [6, 7, 8];
+var ground = (i) => i === 0 ? { x: 0, z: 15, range: 1.8, name: "Open water" } : (rareFish.includes(i) ? ports : hotspots).find((q) => q.id === fish[i].id);
+function tideAt(p) {
+  return rareFish.find((i) => {
+    const q = ground(i);
+    return q && Math.hypot(q.x - p.x, q.z - p.z) <= 6;
+  });
+}
+function gauge(line2, time) {
+  const age = time - line2.bite;
+  const position = age < 0 ? 0 : 1 - Math.abs(age / 1.35 % 2 - 1);
+  return { position, perfect: age >= 0 && time <= line2.end && Math.abs(position - 0.5) <= 0.21 };
+}
+function landFish(p, line2, ctx, base, random = Math.random) {
+  const { perfect } = gauge(line2, ctx.time);
+  const target = p.zone === "sea" && tideAt(p) === line2.tide ? line2.tide : void 0;
+  const log = p.angling ??= { best: {}, attempts: {} };
+  let kind = base, reward = perfect ? 2 : 0;
+  if (perfect && rareFish.includes(target)) {
+    const n = (log.attempts[target] || 0) + 1;
+    if (n >= 4 || random() < 0.25) {
+      kind = target;
+      reward += 12;
+      log.attempts[target] = 0;
+    } else log.attempts[target] = n;
+  }
+  const { name, min: min5, max: max5 } = fish[kind];
+  const cm = min5 + Math.round((max5 - min5) * (perfect ? 0.45 + 0.55 * random() : 0.82 * random()));
+  const best2 = cm > (log.best[kind] || 0);
+  if (best2) log.best[kind] = cm;
+  if (reward) p.inv.crystal = (p.inv.crystal || 0) + reward;
+  ctx.emit?.({ type: "landed", who: p.id, zone: p.zone, x: line2.x ?? -6, z: line2.z ?? 25.36, kind, cm, perfect, best: best2 });
+  const notice2 = (kind === base ? "" : "Rare \xB7 ") + name + " \xB7 " + cm + " cm" + (best2 ? " \u2605" : "") + (reward ? " \xB7 Perfect +" + reward + " crystals" : "");
+  return { kind, notice: notice2 };
+}
+
 // src/map.js
 var zones = {
   harbor: { name: "Lumina Harbor", sub: "Honeybell village", rating: 0, route: "H", description: "Tend the garden, visit friends and furnish your cottage." },
+  orchid: { name: "Orchid Wilds", sub: "The pollinator\u2019s road", rating: 1, route: "G", description: "Follow the moths to the Petal Sigil. Hunt the Briar Matriarch." },
   ember: { name: "Emberblast Citadel", sub: "Powder district", rating: 2, route: "A", description: "Chain powder kegs to break the siege. Watch the rooftops." },
   caldera: { name: "Shattered Caldera", sub: "The Ruinlands", rating: 4, route: "B", description: "Cross the lava rifts. Challenge the crystal wing and the demolisher." },
   frost: { name: "Frostpine Outpost", sub: "Snowbell Reach", rating: 3, route: "C", description: "Shatter the ice and seek the winter guardian for holiday loot." },
-  sea: { name: "Nine Shores", sub: "The Tidebound Passage", rating: 0, route: "D", description: "Pilot a skiff, fish five shoals and moor at four island ports." },
+  gale: { name: "Galehaven", sub: "The clockwork city", rating: 3, route: "I", description: "Buy explosives on the quay. Raid the Brass Admiral\u2019s vaults and recover the Brass Sigil." },
+  lagoon: { name: "Starling Depths", sub: "The drowned choir", rating: 4, route: "J", description: "Find the Star Sigil beyond the coral. Face the Sunken Oracle beneath the bells." },
+  sea: { name: "Nine Shores", sub: "The Tidebound Passage", rating: 0, route: "D", description: "Pilot a skiff, fish the shoals and moor at seven island ports." },
   arena: { name: "Sunspire Arena", sub: "The dueling circle", rating: 1, route: "E", description: "Meet a sparring partner for an opt-in duel. Spectators stay safe." },
   settlement: { name: "Willowstead", sub: "The founders\u2019 strand", rating: 0, route: "F", description: "Gather supplies, build a homestead and visit other settlements." }
 };
@@ -5089,7 +5188,10 @@ var accord_default = {
     "When Emberblast dug below the sea floor, it found a second vein. Void-Crystal remembers sound. The first powder charge rang for three days. The last one taught the stone to repeat it.",
     "Nine bells answered across the water. A furnace walked out of the Citadel on iron legs. A winged thing rose through the glass roof of the Caldera, and every sled bell on Snowbell Reach began to toll.",
     "The night the beacon went dark, Finch rowed four strangers into Honeybell Harbor. They signed the Accord on a sailcloth table. A lamp for every crossing. A tree for every mine. No locked door during a winter storm.",
-    "The original sail hangs in Stonewake Manor. One line remains blank. Lark keeps a pen ready for the first person to bring all four voices home."
+    "The original sail hangs in Stonewake Manor. One line remains blank. Lark keeps a pen ready for the first person to bring all four voices home.",
+    "When Lark turned the sail over, the salt had dried into a second chart. Three small islands appeared in the seams. The first was embroidered in a strand of living root.",
+    "The clock in Galehaven loses a quarter of an hour each time the Admiral rings the bell. Fleets sink. Towers fall. Then masons wake with clean hands beside walls they swear they saw come down.",
+    "In the Starling Depths, children once fed their secrets to the moon rays. The Oracle knows every one. Bring back the three sigils to read what the children left for the sailors above."
   ],
   factions: [
     { id: "harbor", name: "Harbor Crafters", detail: "Keep the seed library open and feed the ferry crews. Our sign is a white turnip stamped into beeswax." },
@@ -5098,6 +5200,9 @@ var accord_default = {
     { id: "frost", name: "Frostpine Rangers", detail: "One ranger breaks the trail. A second walks it backward, checking that every cabin has smoke above it." }
   ],
   bosses: {
+    briar: "Mira found fresh petals inside a sealed jar of honey. She is keeping one for the Matriarch\u2019s return.",
+    admiral: "The Admiralty struck our names from the ship\u2019s register. Mara says that makes us free to sail.",
+    oracle: "Every mirror in the inn shows a staircase leading down into blue water. Nobody knows where it ends.",
     colossus: "The Citadel\u2019s bells are quiet. I can hear a blackbird nesting in the furnace.",
     wyvern: "A blue feather washed up this morning. The little ones pass it around to see their faces in it.",
     breaker: "The tremors stopped. Last night the cups stayed on their hooks for the first time all winter.",
@@ -5293,6 +5398,21 @@ fig.boat = line("M32 5V40", wood, 4) + path("M32 4L46 8L32 13Z", "#ff6251", wood
 fig.compass = dot(32, 8, 6, "#573c31", sun, 3) + dot(32, 35, 26, "#d48534", wood) + dot(32, 33, 24, "#ffdf83") + dot(32, 34, 20, "#135173", wood) + dot(32, 34, 16, "#1e767f") + repeat(8, (i) => place(32, 34, i * 45, 1, line("M0-18V-14", cream, 2.4))) + place(32, 34, 31, 1, path("M0-23L8 0L0 23L-8 0Z", "#fff6d8", ink) + path("M0-21L7 0H-7Z", "#fd5e47") + path("M0-21L7 0L0 21Z", "#30173649") + dot(0, 0, 4, sun, wood)) + star(13, 17, 0.65);
 fig.boot = path("M25 9H53L47 37L51 50Q51 59 41 58H13Q1 58 5 46Q6 38 17 38L26 32Z", "#d96b31", wood) + path("M36 15H51L46 38L49 50H38Q42 37 36 15", "#a44b2d") + path("M21 6L56 6L54 17L22 16Z", "#fcb638", wood) + path("M5 49L32 49L38 46L50 46L52 55L49 59H37L33 56L28 59H10Q4 59 5 49Z", "#473537", ink) + line("M10 45Q14 40 20 41M28 21L34 24M27 28L34 31", cream, 3) + star(42, 25, 0.75, sun);
 
+// src/relics.js
+var expeditions = {
+  orchid: { boss: "briar", name: "Briar Matriarch", relic: "roseheart", title: "Roseheart", power: "Recover 4 HP on each defeat of a foe.", tactic: "Roll through the gap between petal fans. Leave the blossoms before they open.", loot: "Honey and briar scales" },
+  gale: { boss: "admiral", name: "The Brass Admiral", relic: "fuse", title: "Shipwright\u2019s fuse", power: "Recover a fire flask every fourth kill.", tactic: "Buy mortars from Mara. Move across the broadside lanes and attack between volleys.", loot: "Fire flasks and gold ore" },
+  lagoon: { boss: "oracle", name: "The Sunken Oracle", relic: "deepEye", title: "Eye of the deep", power: "Gain 5 extra XP per kill.", tactic: "Dodge out of the vortex. Save a guard for the pulse that follows.", loot: "Moon pearls and wild essence" }
+};
+var byBoss = Object.fromEntries(Object.values(expeditions).map((a) => [a.boss, a]));
+function relicDrop(p, kind, roll = Math.random) {
+  const spec = byBoss[kind];
+  if (!spec || p.inv[spec.relic]) return "";
+  if (p.bosses[kind] % 5 !== 0 && roll() >= 0.2) return "";
+  p.inv[spec.relic] = 1;
+  return "Rare find \xB7 " + spec.title + " \xB7 " + spec.power;
+}
+
 // src/town.js
 var own = (obj, id) => typeof id === "string" && Object.hasOwn(obj, id);
 var keys = Object.keys;
@@ -5306,18 +5426,23 @@ var rare = {
   snowdrop: "yule"
 };
 var champions = {
+  ...Object.fromEntries(Object.values(expeditions).map((d) => [d.boss, d.name])),
   colossus: "Vaultheart",
   wyvern: "Cinderwing",
   breaker: "Riftbreaker",
   yule: "Briarhart"
 };
 var wards = {
+  briar: { crystal: 24, shard: 1, honey: 2, scale: 3, potion: 1 },
+  admiral: { crystal: 36, shard: 2, bomb: 3, ore: 3 },
+  oracle: { crystal: 44, shard: 3, pearl: 2, essence: 4 },
   colossus: { crystal: 32, shard: 2, sunflowerSeed: 2, ironSeal: 1 },
   wyvern: { crystal: 38, shard: 2, orchidSeed: 2, feather: 1 },
   breaker: { crystal: 42, shard: 2, starfruitSeed: 2, crownstone: 1 },
   yule: { crystal: 30, shard: 2, snowdropSeed: 2, gift: 2 }
 };
 var drops = {
+  ray: { crystal: 7, fish: 2, essence: 1 },
   brawler: { ore: 1, crystal: 5 },
   archer: { essence: 1, crystal: 6 },
   sapper: { bomb: 1, crystal: 5 },
@@ -5333,6 +5458,11 @@ var forage = {
 };
 var items = {};
 for (const [id, name, sell] of [
+  ...Object.values(expeditions).map((e) => [e.relic, e.title, 0]),
+  ["deckMortar", "Brass deck mortar", 0],
+  ["broadside", "Thunder broadside", 0],
+  ["tideCog", "Tide cog", 0],
+  ["starLens", "Starfall lens", 0],
   ["crystal", "Lumen crystal", 0],
   ["fish", "River fish", 3],
   ["ore", "Gold ore", 5],
@@ -5429,9 +5559,13 @@ function progress(p, type, item, count3 = 1) {
   if (type !== "kill" || !own(drops, item)) return "";
   const loot = drops[item];
   change(p, loot);
+  if (p.inv.roseheart && p.hp > 0) p.hp = min(p.maxHp, p.hp + 4);
+  if (p.inv.fuse && p.counts["kill:*"] % 4 === 0) change(p, { bomb: 1 });
   if (own(wards, item)) {
     p.bosses[item] = (p.bosses[item] || 0) + 1;
     p.lastBoss = item;
+    const found = relicDrop(p, item);
+    if (found) return found + " \xB7 +" + label(loot);
   }
   return "+" + label(loot);
 }
@@ -5646,19 +5780,19 @@ function choices(p, { action, id }, ctx = {}) {
     if (!p.fishing || p.fishing.end < t) {
       offer("cast", "Cast line", "Wait for the float to dip, then reel.", false, () => {
         const bite = t + 1.5 + p.skills.fishing * 7 % 13 / 8;
-        p.fishing = { bite, end: bite + 4 };
+        p.fishing = { start: t, bite, end: bite + 4 };
         return "Line cast \xB7 Reel in " + ceil(bite - t) + "s";
       });
     } else {
       const wait = ceil(p.fishing.bite - t), left = ceil(p.fishing.end - t);
       offer("reel", wait > 0 ? "Wait for a bite" : "Reel now", wait > 0 ? wait + "s to bite" : left + "s left", wait > 0, () => {
-        const loot = { fish: p.town >= 3 ? 2 : 1 };
+        const loot = { fish: p.town >= 3 ? 2 : 1 }, line2 = p.fishing;
         gain("fishing", 4);
         if (p.skills.fishing % 4 === 0) loot.pearl = 1;
         change(p, loot);
         p.fishing = null;
         progress(p, "fish", "fish", loot.fish);
-        return "+" + label(loot);
+        return (p.zone === "harbor" ? landFish(p, line2, ctx, 9).notice + " \xB7 " : "") + "+" + label(loot);
       });
     }
   }
@@ -5739,52 +5873,8 @@ function townAct(p, msg, ctx) {
   return row.run();
 }
 
-// src/sea.js
-var bounds = { left: -52, right: 52, top: -72, bottom: 24 };
-var islands = [
-  ["harbor", "Honeybell Roads", 0, 34, 9],
-  ["ember", "Emberbreak", -33, -47, 9],
-  ["caldera", "The Violet Teeth", 30, -48, 10],
-  ["frost", "Snowbell Light", 0, -68, 8],
-  ["bloom", "Petal Isle", -16, -1, 7],
-  ["shoal", "Pearl Strand", 16, -2, 7],
-  ["mist", "Moonpine Isle", -4, -24, 7],
-  ["sun", "Sunspoke Cay", -40, -11, 6],
-  ["gale", "Gullwatch Reef", 42, -14, 5],
-  ["seals", "Seal Banks", -24, -65, 4],
-  ["spire", "Storm Crown", 14, -50, 4],
-  ["orchid", "Orchid Reef", -41, 13, 4],
-  ["lagoon", "Starling Lagoon", 33, 12, 5]
-].map(([id, name, x, z, r]) => ({ id, name, x, z, r }));
-var ports = [
-  ["harbor", "Lumina Harbor", 0, 22],
-  ["ember", "Emberblast Citadel", -33, -35],
-  ["caldera", "Shattered Caldera", 30, -35],
-  ["frost", "Frostpine Outpost", 0, -57]
-].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }));
-var hotspots = [
-  ["pearl", "Pearl shallows", 0, 6],
-  ["kelp", "Honeykelp beds", -24, -18],
-  ["reef", "Coral shelf", 24, -18],
-  ["lantern", "Lantern trench", -6, -43],
-  ["ice", "Glacier run", 40, -53]
-].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }));
-function isOpenSea(x, z) {
-  if (!Number.isFinite(x + z) || x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
-  if (x > 2.1 && x < 5.9 && z > 19.4) return false;
-  for (const p of ports) {
-    const inland = (z - p.z) * (p.id === "harbor" ? 1 : -1);
-    if (inland > 1.36 && inland < 7 && Math.abs(x - p.x) < 2.12) return false;
-  }
-  for (const i of islands) {
-    const dx = x - i.x, dz = z - i.z;
-    if (dx * dx + dz * dz < (i.r + 0.82) ** 2) return false;
-  }
-  return true;
-}
-
 // src/riding.js
-var catchList = ["Bellfin", "Rose carp", "Pearl skate", "Lantern eel", "Solar marlin", "Glacier cod"];
+var catchList = fish.slice(0, 6).map((f) => f.name);
 var mounts = { stag: "Forest stag", wolf: "Timber wolf", elk: "Moon elk" };
 var speeds = { stag: 11, wolf: 11, elk: 14 };
 var dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -5829,9 +5919,10 @@ function cast(p, msg, ctx, stop2) {
         break;
       }
     }
-    Object.assign(p.fishing, { fromX: p.x, fromZ: p.z, x, z, spot: spot?.id || "" });
+    const tide = tideAt(p);
+    Object.assign(p.fishing, { tide, fromX: p.x, fromZ: p.z, x, z, spot: spot?.id || "" });
     event(p, ctx, "fish");
-    return response2 + (spot ? " \xB7 " + spot.name : "");
+    return tide !== void 0 ? "Rare waters \xB7 Reel on gold for a chance at the " + fish[tide].name : response2 + (spot ? " \xB7 " + spot.name : "");
   }
   const line2 = p.fishing;
   if (Math.hypot(p.x - line2.fromX, p.z - line2.fromZ) > 2) {
@@ -5840,7 +5931,7 @@ function cast(p, msg, ctx, stop2) {
   }
   if (ctx.time < line2.bite || msg.item === "cast") return "Hold the line \xB7 " + Math.max(0, Math.ceil(line2.bite - ctx.time)) + "s";
   const rich = hotspots.find((s) => s.id === line2.spot && dist(p, s) <= s.range);
-  const species = catchList[rich ? habitat[rich.id] : 0];
+  const kind = rich ? habitat[rich.id] : 0, species = catchList[kind];
   const before = p.inv.fish || 0, pearls = p.inv.pearl || 0;
   const message = townAct(p, { action: "fish", id: "pond", item: "reel" }, ctx);
   if (p.fishing || !(p.inv.fish > before)) return message;
@@ -5852,13 +5943,14 @@ function cast(p, msg, ctx, stop2) {
   }
   const rare2 = p.skills.fishing % (rich ? 6 : 30) === 0;
   if (rare2) p.inv.shard = (p.inv.shard || 0) + 1;
-  const fresh2 = !p.fishBook.includes(species);
+  const result = landFish(p, line2, ctx, kind);
+  const fresh2 = result.kind === kind && !p.fishBook.includes(species);
   if (fresh2) p.fishBook.push(species);
   const unlock = !p.moonElk && p.fishBook.length === catchList.length;
   if (unlock) p.moonElk = true;
   event(p, ctx, unlock ? "quest" : "fish");
   const change2 = (p.inv.pearl || 0) - pearls;
-  return species + " \xD7" + (p.inv.fish - before) + (change2 ? " \xB7 +" + change2 + " pearl" : "") + (rare2 ? " \xB7 +1 shard" : "") + (unlock ? " \xB7 Moon elk unlocked!" : fresh2 ? " \xB7 Catch book " + p.fishBook.length + "/6" : "");
+  return result.notice + " \xB7 +" + (p.inv.fish - before) + " fish" + (change2 ? " \xB7 +" + change2 + " pearl" : "") + (rare2 ? " \xB7 +1 shard" : "") + (unlock ? " \xB7 Moon elk unlocked!" : fresh2 ? " \xB7 Catch book " + p.fishBook.length + "/6" : "");
 }
 function rideAct(p, msg, ctx, { stop: stop2, go, toast }) {
   const { action, item } = msg, atSea = p.zone === "sea";
@@ -6160,7 +6252,7 @@ var view = (s) => s.estate || { name: s.self.name, owner: s.self.id, lots: s.sel
 var siteKey = (q) => q.kind === "dock" ? "nets" : q.id;
 function settlementPoints(s) {
   const lots = view(s).lots;
-  const point = (x, z, id, name, range = 2.6) => ({ x, z, id, name, range, action: "settle" });
+  const point = (x, z, id, name, range2 = 2.6) => ({ x, z, id, name, range: range2, action: "settle" });
   return [
     point(0, 13, "board", "Village board"),
     ...settlementPlots.map(({ x, z, id }) => {
@@ -6344,7 +6436,7 @@ var aliases = {
   cap: "essence",
   ice: "essence"
 };
-var fish = ["Bellfin", "Rose carp", "Pearl skate", "Lantern eel", "Solar marlin", "Glacier cod"];
+var fish2 = ["Bellfin", "Rose carp", "Pearl skate", "Lantern eel", "Solar marlin", "Glacier cod"];
 function profileOf(row) {
   if (!row || !Number.isSafeInteger(row.id) || row.id < 1) throw Error("Missing historical traveler");
   const name = row.name ?? row.username;
@@ -6366,7 +6458,7 @@ function convert(row, pieces = []) {
     if (Object.hasOwn(aliases, key2)) add(aliases[key2], n);
     else if (Object.hasOwn(items, key2)) add(key2, n);
   }
-  for (const kind of fish) add("fish", tides[kind]);
+  for (const kind of fish2) add("fish", tides[kind]);
   add("fir", tides.Cedar);
   add("ore", tides.Obsidian);
   add("shard", tides.Prism);
@@ -6383,9 +6475,155 @@ function convert(row, pieces = []) {
   }
   p.moonElk = !!tasks?.tides?.["Moon elk"];
   p.mount = row.ride ? p.moonElk ? "elk" : "stag" : "";
-  p.fishBook = fish.filter((name) => Array.isArray(tasks?.tides?.book) && tasks.tides.book.includes(name));
+  p.fishBook = fish2.filter((name) => Array.isArray(tasks?.tides?.book) && tasks.tides.book.includes(name));
   importSettlement(p, tasks?.camp || {}, pieces);
   return p;
+}
+
+// src/siege.js
+var cart = { id: "cart", x: 4, z: 17, action: "siege", name: "Mara\u2019s powder cart", range: 2.4 };
+var quarters = [
+  ["mint", "Tide Mint", -9, 8, 6, "ore", "gold ore"],
+  ["armory", "Sky Arsenal", 9, 8, 6, "bomb", "fire flask"],
+  ["bell", "Salt Chapel", -9, -3, 8, "potion", "healing tonic"],
+  ["forge", "Boilerworks", 9, -3, 8, "essence", "wild essence"],
+  ["observatory", "Pilot House", -9, -14, 10, "pearl", "moon pearl"],
+  ["tower", "Clock Vault", 9, -14, 10, "shard", "crown shard"]
+].map(([id, name, x, z, hp, item, label2], i) => ({ id, name, x, z, hp, item, label: label2, i, front: x - Math.sign(x) * 3.25 }));
+var range = (p, x, z) => Math.hypot(p.x - x, p.z - z);
+var roundTime = 900;
+var gun = (p) => p.inv.broadside ? "Broadside" : p.inv.deckMortar ? "Mortar" : "Sling";
+var upgrades = [
+  { item: "deckMortar", label: "Brass deck mortar", cost: 12, cogs: 0, desc: "Double damage to buildings. Unlimited shells." },
+  { item: "broadside", label: "Thunder broadside", cost: 20, cogs: 2, desc: "Twice the mortar\u2019s power. Blast a wider circle." }
+];
+function initSiege(w) {
+  w.siege = { left: 0, hp: quarters.map((q) => q.hp), claimed: quarters.map(() => /* @__PURE__ */ new Set()), salvos: [], struck: quarters.map(() => -10) };
+}
+function advanceSiege(w, seconds) {
+  const c = w.siege;
+  if (!w.players.length && c?.salvos.length) c.salvos.length = 0;
+  if (!c?.left) return;
+  if ((c.left -= seconds) <= 1e-6) {
+    initSiege(w);
+    if (w.players.some((p) => p.zone === "gale")) w.events.push({ type: "notice", zone: "gale", msg: "The clock strikes. Galehaven rises from the ashes!" });
+  }
+}
+function siegeView(w, p) {
+  if (p.zone !== "gale") return {};
+  const { hp, left, claimed, salvos, struck } = w.siege;
+  return { siege: {
+    hp: [...hp],
+    left: Math.ceil(left),
+    struck: [...struck],
+    opened: claimed.map((a) => a.has(p.id)),
+    salvos: salvos.map(({ i, x, z, at, power }) => ({ i, x, z, at, power }))
+  } };
+}
+function siegePoints(s) {
+  const { self: p, siege: c } = s;
+  if (p.zone !== "gale") return [];
+  const reload = p.nodeTimers?.siege || 0;
+  return [cart, ...quarters.map(({ id, i, name, front, z, hp: max5 }) => {
+    const hp = c?.hp[i] ?? max5, opened = c?.opened[i];
+    const label2 = hp ? reload ? "Reload " + reload.toFixed(1) + "s" : gun(p) + " \xB7 " + name + " " + hp + "/" + max5 : opened ? "Salvaged \xB7 " + name : "Loot \xB7 " + name;
+    return { id, x: front, z, action: "siege", name: label2, range: hp ? 6.3 : 2.6 };
+  })];
+}
+function siegeOptions({ self: p }) {
+  return upgrades.map(({ item, label: label2, cost, cogs, desc }) => {
+    const owned = !!p.inv[item], locked = cogs && !p.inv.deckMortar;
+    const price = cost + " crystals" + (cogs ? " + " + cogs + " tide cogs" : "");
+    return {
+      id: cart.id,
+      item,
+      label: label2,
+      action: "siege",
+      disabled: !!(owned || locked || (p.inv.crystal || 0) < cost || (p.inv.tideCog || 0) < cogs),
+      detail: owned ? "Owned \xB7 " + desc : locked ? "Buy the deck mortar first. Collect a cog at each ruin." : price + " \xB7 " + desc
+    };
+  });
+}
+function purchase(w, p, msg) {
+  if (range(p, cart.x, cart.z) > cart.range + 0.2) return "Visit Mara beside the pier.";
+  const u = upgrades.find((a) => a.item === msg.item);
+  if (!u || siegeOptions({ self: p }).find((a) => a.item === msg.item).disabled) return "Check your supplies at the cart.";
+  p.inv.crystal -= u.cost;
+  if (u.cogs) p.inv.tideCog -= u.cogs;
+  p.inv[u.item] = 1;
+  w.events.push({ type: "craft", zone: "gale", x: p.x, z: p.z, who: p.id });
+  return u.label + " ready \xB7 At a gate, interact to fire.";
+}
+function salvage(w, p, q) {
+  const claims = w.siege.claimed[q.i];
+  if (claims.has(p.id)) return "Already salvaged. Visit another gate.";
+  if (range(p, q.front, q.z) > 2.8) return "Move closer to the gilded chest.";
+  if (w.time - w.siege.struck[q.i] < 1.25) return "Wait for the dust to settle.";
+  claims.add(p.id);
+  const give = (key2, n) => {
+    const old = p.inv[key2] || 0;
+    p.inv[key2] = Math.min(Math.max(1e9, old), old + n);
+  };
+  give("crystal", q.hp);
+  give("tideCog", 1);
+  give(q.item, 1);
+  p.xp += q.hp;
+  p.counts.galeLoot = (p.counts.galeLoot || 0) + 1;
+  let bonus = "";
+  if (!p.inv.starLens && (p.counts.galeLoot >= 12 || Math.random() < 0.08)) {
+    give("starLens", 1);
+    bonus = " \xB7 Rare! Starfall lens grants +1 siege power";
+  }
+  w.events.push({ type: "quest", zone: "gale", x: q.front, z: q.z, who: p.id });
+  return "+" + q.hp + " crystals \xB7 tide cog \xB7 " + q.label + bonus;
+}
+function siegeAct(w, p, msg) {
+  if (p.zone !== "gale" || p.travel || !(p.hp > 0)) return;
+  if (msg.id === cart.id) return purchase(w, p, msg);
+  const q = quarters.find((a) => a.id === msg.id);
+  if (!q || msg.item !== "breach") return;
+  if (!w.siege.hp[q.i]) return salvage(w, p, q);
+  if (p.z > 15 || p.mode !== "fight" || p.mount) return "Cross the line on foot in combat mode.";
+  if (range(p, q.front, q.z) > 6.5) return "Approach the gate to fire.";
+  if (p.roll || p.block) return "Release your guard first.";
+  if (p.nodeTimers.siege > 0) return "Reloading\u2026";
+  const power = (p.inv.broadside ? 4 : p.inv.deckMortar ? 2 : 1) + (p.inv.starLens ? 1 : 0);
+  p.nodeTimers.siege = p.inv.broadside ? 1.15 : 1.45;
+  p.yaw = Math.atan2(q.front - p.x, q.z - p.z);
+  p.attack = 0.31;
+  p.cd.attack = Math.max(p.cd.attack, 0.26);
+  p.alert = 4;
+  w.siege.salvos.push({ i: q.i, x: p.x, z: p.z, at: w.time, power, who: p.id });
+  w.events.push({ type: "attack", x: p.x, z: p.z, who: p.id, zone: "gale", yaw: p.yaw });
+}
+function strike(w, q, power) {
+  const c = w.siege;
+  if (!c.hp[q.i]) return false;
+  c.hp[q.i] = Math.max(0, c.hp[q.i] - power);
+  c.struck[q.i] = w.time;
+  if (!c.left) c.left = roundTime;
+  if (!c.hp[q.i]) w.events.push({ type: "notice", zone: "gale", msg: q.name + " has fallen! Every traveler can loot the chest." });
+  return true;
+}
+function siegeBomb(w, p, x, z) {
+  if (!w.siege || p.zone !== "gale" || p.z > 15 || p.travel || p.hp <= 0) return;
+  for (const q of quarters) {
+    if (range({ x, z }, q.x, q.z) <= 5 && strike(w, q, 2) && !w.siege.hp[q.i])
+      w.events.push({ type: "explosion", kind: "wall", x: q.x, z: q.z, zone: "gale", r: 5 });
+  }
+}
+var flight = 0.53;
+function tickSiege(w, dt, ctx, siegeBlast2) {
+  advanceSiege(w, dt);
+  const c = w.siege;
+  while (c.salvos.length && w.time - c.salvos[0].at >= flight) {
+    const shot = c.salvos.shift(), q = quarters[shot.i];
+    if (!strike(w, q, shot.power)) continue;
+    const p = w.players.find((a) => a.id === shot.who && a.zone === "gale" && a.hp > 0 && !a.travel && a.z <= 15);
+    const x = q.x - Math.sign(q.x) * 2.28, z = q.z, r = c.hp[q.i] ? 2.7 + shot.power * 0.4 : 5;
+    w.events.push({ type: "explosion", kind: "wall", x, z, r, zone: "gale" });
+    if (p) siegeBlast2(w, x, z, p, ctx, r);
+  }
 }
 
 // src/combat.js
@@ -6393,7 +6631,7 @@ var { sin, cos: cos2, min: min3, max: max3, hypot, atan2, round } = Math;
 var dist2 = (a, b) => hypot(b.x - a.x, b.z - a.z);
 var angle = (a, b) => atan2(b.x - a.x, b.z - a.z);
 var clamp = (v, a, b) => max3(a, min3(v, b));
-var basis = (name, boss, speed, radius, range, windup, rest, aggro = 8) => ({ name, speed, radius, range, windup, rest, aggro, boss });
+var basis = (name, boss, speed, radius, range2, windup, rest, aggro = 8) => ({ name, speed, radius, range: range2, windup, rest, aggro, boss });
 var types = {
   brawler: basis("Brass knuckle", false, 2.5, 0.52, 1.9, 0.83, 1.12),
   archer: basis("Roofbow", false, 0, 0.5, 10.5, 1.2, 1.7, 10.5),
@@ -6403,8 +6641,14 @@ var types = {
   colossus: basis("Vaultheart \xB7 Iron Marshal", true, 2.42, 1.42, 3.9, 1.29, 1.35, 10),
   wyvern: basis("Cinderwing \xB7 Prismatic Gale", true, 4.5, 1.12, 5.8, 1.15, 1.12, 9),
   breaker: basis("Riftbreaker \xB7 Hollow Titan", true, 1.95, 1.5, 4.5, 1.48, 1.54, 9),
-  yule: basis("Briarhart \xB7 Winter King", true, 3.05, 1.02, 5.3, 1.18, 1.3, 10)
+  yule: basis("Briarhart \xB7 Winter King", true, 3.05, 1.02, 5.3, 1.18, 1.3, 10),
+  ray: basis("Moonveil ray", false, 3.7, 0.83, 4.35, 1.14, 1.35),
+  briar: basis("Briar Matriarch", true, 2.38, 1.13, 5.1, 1.42, 1.58, 8),
+  admiral: basis("The Brass Admiral", true, 2.6, 1.3, 6.15, 1.25, 1.34, 8),
+  oracle: basis("The Sunken Oracle", true, 2.84, 1.45, 6.42, 1.29, 1.3, 8)
 };
+var bossKinds = Object.keys(types).filter((id) => types[id].boss);
+var towerRange = 12;
 var encounters = {
   ember: [
     ["brawler", -1, 8],
@@ -6417,7 +6661,32 @@ var encounters = {
     ["colossus", 0, -15]
   ],
   caldera: [["wisp", -4, 9, 0, "Wasp", "Glass wasp"], ["wolf", 3, 9, 0, "Spider", "Crag spider"], ["wyvern", -2, 1], ["wisp", 6, -6, 0, "Skeleton_Mage", "Shard caller"], ["breaker", 0, -15]],
-  frost: [["wolf", 1, 8], ["wolf", -1.5, 7, 0, "Frog", "Snowcap hopper"], ["wisp", -5, 1], ["wolf", 4, -2, 0, "Snake", "Rime adder"], ["wisp", 3, -8], ["yule", 0, -15]]
+  frost: [["wolf", 1, 8], ["wolf", -1.5, 7, 0, "Frog", "Snowcap hopper"], ["wisp", -5, 1], ["wolf", 4, -2, 0, "Snake", "Rime adder"], ["wisp", 3, -8], ["yule", 0, -15]],
+  orchid: [
+    ["wolf", 1, 9, 0, "Frog", "Orchid hopper"],
+    ["wisp", -4, 3, 0, "Wasp", "Roseglass wasp"],
+    ["wolf", 4, 0, 0, "Snake", "Thorncoil"],
+    ["wolf", -2, -5, 0, "Spider", "Silkweaver"],
+    ["briar", 0, -15, 0, "briar"]
+  ],
+  gale: [
+    ["brawler", -1.5, 9, 0, null, "Harbor watch"],
+    ["brawler", 1, 9, 0, null, "Gate sergeant"],
+    ["sapper", -4, 4, 0, null, "Brass bombardier"],
+    ["archer", 4, 2, 0, null, "Quayside bow"],
+    ["brawler", -3, -3, 0, null, "Vault marshal"],
+    ["sapper", 5, -7, 0, null, "Fusekeeper"],
+    ["brawler", 0, -7, 0, null, "Admiral\u2019s guard"],
+    ["admiral", 0, -15, 0, "admiral"]
+  ],
+  lagoon: [
+    ["ray", -2, 9, 0, "ray"],
+    ["wolf", 4, 6, 0, "Snake", "Reef viper"],
+    ["ray", 5, 0, 0, "ray", "Abyssal ray"],
+    ["wisp", -4, -2, 0, "Skeleton_Mage", "Drowned cantor"],
+    ["brawler", -1, -6, 0, "Skeleton_Warrior", "Coral revenant"],
+    ["oracle", 0, -15, 0, "oracle"]
+  ]
 };
 var props = {
   ember: [
@@ -6438,14 +6707,31 @@ var props = {
     ["barrel", 4, -16]
   ],
   caldera: [["pylon", 5, 6], ["pylon", -5, 3], ["pylon", -6, -1], ["wall", 3, -6], ["pylon", -4, -11], ["pylon", 4, -15]],
-  frost: [["ice", -2.5, 10], ["ice", -5, 8], ["ice", 4, 5], ["ice", 4, 2], ["ice", -4, -3], ["ice", -5, -6], ["ice", 4, -11], ["ice", -3, -14]]
+  frost: [["ice", -2.5, 10], ["ice", -5, 8], ["ice", 4, 5], ["ice", 4, 2], ["ice", -4, -3], ["ice", -5, -6], ["ice", 4, -11], ["ice", -3, -14]],
+  orchid: [["pylon", -5, 7], ["pylon", 4, 3], ["pylon", -4, -8], ["pylon", 4, -13]],
+  gale: [
+    ["barrel", -5, 9],
+    ["keg", -5, 6],
+    ["barrel", 5, 5],
+    ["keg", 5, 1],
+    ["barrel", 5, -3],
+    ["keg", -5, -3],
+    ["barrel", -5, -7],
+    ["barrel", 5, -11],
+    ["keg", 5, -14],
+    ["keg", -5, -15]
+  ],
+  lagoon: [["ice", -5, 11], ["pylon", -3, 7], ["ice", 3, 3], ["pylon", 4, -4], ["pylon", -4, -11], ["ice", 5, -12]]
 };
 var toughness = { colossus: 2.16, wyvern: 2.8, breaker: 3.1, yule: 2.38, brawler: 1, archer: 1.1, wolf: 1.2, wisp: 1.27, sapper: 1.1 };
-var health = (kind) => round(templates[kind].hp * toughness[kind]);
+var frontier = { ray: { hp: 82, damage: 13 }, briar: { hp: 560, damage: 14 }, admiral: { hp: 960, damage: 21 }, oracle: { hp: 1180, damage: 23 } };
+var health = (kind) => frontier[kind]?.hp ?? round(templates[kind].hp * toughness[kind]);
 function engage(w, m) {
   if (!m.boss || m.party) return;
-  m.party = max3(1, w.players.filter((p) => vulnerable(p) && p.zone === m.zone && dist2(p, m) <= 14).length);
-  m.hp = m.maxHp = round(health(m.kind) * (1 + 0.64 * (m.party - 1)));
+  const party = w.players.filter((p) => p.mode === "fight" && vulnerable(p) && p.zone === m.zone && dist2(p, m) <= 14);
+  m.party = max3(1, party.length);
+  const bindings = frontier[m.kind] ? party.reduce((n, p) => n + clamp(p.gear || 0, 0, 3), 0) / m.party : 0;
+  m.hp = m.maxHp = round(health(m.kind) * (1 + 0.64 * (m.party - 1)) * (1 + 0.1 * bindings));
 }
 var explosives = {
   barrel: { hp: 12, r: 3.8, damage: 46 },
@@ -6454,7 +6740,7 @@ var explosives = {
   ice: { hp: 16, r: 4.1, damage: 48 },
   wall: { hp: 34, r: 2.35, damage: 34 }
 };
-var spell = (name, element, detail, cooldown, range, radius, damage, options) => ({ name, element, detail, cooldown, range, radius, damage, ...options });
+var spell = (name, element, detail, cooldown, range2, radius, damage, options) => ({ name, element, detail, cooldown, range: range2, radius, damage, ...options });
 var mage = [
   spell("Starfall", "storm", "Blast a cluster around your target.", 4.5, 9, 4, 34, { splash: true }),
   spell("Stillstorm", "frost", "Interrupt nearby enemy attacks.", 9.5, 7, 7, 24, { interrupt: 2 }),
@@ -6577,6 +6863,20 @@ function cycle(w, p, dir) {
   p.target = n ? p.order[i < 0 ? dir === 1 ? 0 : n - 1 : (i + dir + n) % n] : null;
   return n ? void 0 : "No enemies in view.";
 }
+function lock(w, p, id) {
+  if (p.target && p.target === id) {
+    p.target = null;
+    p.order = [];
+    return;
+  }
+  const ordered = targets(w, p, 18);
+  const m = ordered.find((m2) => m2.id === id);
+  if (!m) return "That foe is out of sight.";
+  p.target = m.id;
+  p.order = ordered.map((m2) => m2.id);
+  p.yaw = angle(p, m);
+  if (m.kind === "archer") return "Skyhook \xB7 Strike reaches sentries up to " + towerRange + " m.";
+}
 function select(w, p, r, allowProps) {
   if (p.target) return w.enemies.find((m) => m.id === p.target && nearby(p, m, r));
   const enemy = targets(w, p, r)[0];
@@ -6592,6 +6892,12 @@ function heal(ctx, p, n) {
   emit(ctx, p, "heal", { who: p.id, amount: round(amount2) });
   return amount2;
 }
+function aidCredit(w, p, q) {
+  if (!w.enemies || p === q || q.alert <= 0 || p.zone !== q.zone || !battle(p) || !battle(q)) return;
+  for (const m of targets(w, q, 14)) {
+    if (m.target === q.id || w.time - m.hits[q.id] <= 25) m.hits[p.id] = w.time;
+  }
+}
 function push(q, from, speed) {
   const a = angle(from, q);
   q.vx = sin(a) * speed;
@@ -6599,21 +6905,35 @@ function push(q, from, speed) {
 }
 function moveMob(w, m, x, z) {
   if (m.y > 0) return;
-  const limit = m.boss ? 7.7 : 8.5;
+  const limit = m.zone === "gale" ? 5.85 : m.boss ? 7.7 : 8.5;
   x = clamp(x, -limit, limit);
   z = clamp(z, -20, 14.75);
   if (!blockedByProp(w, m.zone, x, m.z)) m.x = x;
   if (!blockedByProp(w, m.zone, m.x, z)) m.z = z;
 }
+var poise = /* @__PURE__ */ new WeakMap();
 function interrupt(w, m, time) {
   if (m.hp <= 0 || m.state === "transition" || m.state === "enrage") return;
+  if (m.boss && m.party > 1 && time > 0) {
+    if (poise.get(m) > w.time) return;
+    poise.set(m, w.time + time + min3(3, 0.75 + 0.2 * m.party));
+  }
   m.state = "stagger";
   m.timer = time;
   m.rest = 0.55;
   for (const h of w.hazards) if (h.mob === m.id) h.cancelled = true;
 }
+var dodges = /* @__PURE__ */ new WeakSet();
 function hurt(w, p, power, source, ctx, m) {
-  if (!vulnerable(p) || p.invuln > 0) return;
+  if (!vulnerable(p)) return;
+  if (p.invuln > 0) {
+    if (m && p.roll > 0 && p.mode === "fight" && !dodges.has(p)) {
+      dodges.add(p);
+      p.charge = min3(100, p.charge + 10);
+      emit(ctx, p, "parry", { who: p.id, yaw: p.yaw, dodge: true });
+    }
+    return;
+  }
   const defending = p.mode === "fight" && p.block;
   if (defending && p.parry > 0 && m?.hp > 0) {
     interrupt(w, m, m.boss ? 0.8 : 1.4);
@@ -6649,7 +6969,7 @@ function wound(w, m, p, power, ctx, source, impact2 = 1) {
     m.death = 0;
     for (const h of w.hazards) if (h.mob === m.id) h.cancelled = true;
     emit(ctx, m, "death", { who: m.id, boss: m.boss, kind: m.kind, y: m.y });
-    for (const q of w.players) if (q.zone === m.zone && m.hits[q.id] != null && ctx.time - m.hits[q.id] <= 12 && dist2(q, m) <= 18) {
+    for (const q of w.players) if (q.zone === m.zone && m.hits[q.id] != null && ctx.time - m.hits[q.id] <= (m.boss ? 25 : 12) && dist2(q, m) <= 18) {
       if (q.target === m.id) q.target = null;
       const msg = ctx.progress(q, "kill", m.kind);
       if (msg) ctx.emit({ type: "notice", to: q.id, msg });
@@ -6667,7 +6987,7 @@ function wound(w, m, p, power, ctx, source, impact2 = 1) {
       m.timer = 0.84;
       m.stagger = 0;
       emit(ctx, m, "phase", { who: m.id, phase, name: m.name, r: 4 });
-    } else if (impact2 >= 2 && (m.stagger += impact2) >= 11) {
+    } else if (impact2 >= 2 && (m.stagger += impact2) >= 11 + 2 * (m.party - 1)) {
       m.stagger = 0;
       interrupt(w, m, 0.72);
     }
@@ -6690,10 +7010,16 @@ function explode(w, q, ctx) {
   q.fuse = 0;
   q.respawn = 46;
   if (p) ctx.progress(p, "explode", q.kind);
+  if (p && q.zone === "gale") siegeBomb(w, p, q.x, q.z);
   emit(ctx, q, q.kind === "ice" || q.kind === "pylon" ? "shatter" : "explosion", { r, kind: q.kind });
   for (const m of w.enemies) if (nearby(q, m, r)) wound(w, m, p, damage, ctx, q, 3);
   for (const hero of w.players) if (nearby(q, hero, r)) hurt(w, hero, damage * 0.32, q, ctx);
   for (const other2 of w.props) if (other2 !== q && nearby(q, other2, r + 0.1)) light(other2, q.by, damage, 0.14 + 0.027 * dist2(q, other2));
+}
+function siegeBlast(w, x, z, p, ctx, r = 4) {
+  if (!p || p.zone !== "gale" || !Number.isFinite(x + z + r)) return;
+  const shell = { x, z, zone: "gale" };
+  for (const m of w.enemies) if (nearby(shell, m, r)) wound(w, m, p, 30, ctx, shell, 3);
 }
 function propsTick(w, dt, ctx) {
   for (const q of w.props) {
@@ -6741,14 +7067,15 @@ function impact(w, h, ctx) {
   const p = h.by == null ? null : w.players.find((q) => q.id === h.by && q.zone === h.zone);
   if (kind === "dive" && m) moveMob(w, m, h.x, h.z);
   if (h.by != null) {
+    if (p && kind === "bomb" && h.zone === "gale") siegeBomb(w, p, h.x, h.z);
     for (const enemy of w.enemies) if (nearby(h, enemy, r)) wound(w, enemy, p, power, ctx, h, 3);
   } else {
     for (const hero of w.players) if (nearby(h, hero, r)) hurt(w, hero, power, m || h, ctx, m);
   }
-  if (["frost", "hail", "volley"].includes(kind)) emit(ctx, h, "shatter", { r, kind });
+  if (["frost", "hail", "volley", "tide", "vortex", "petal", "bloom"].includes(kind)) emit(ctx, h, "shatter", { r, kind });
   else if (kind === "storm") emit(ctx, h, "skill", { who: h.by, element: "storm", r });
   else if (kind !== "arrow" && (kind !== "slam" || m?.boss)) emit(ctx, h, "explosion", { r, kind });
-  if (!["arrow", "slam", "dive", "frost"].includes(kind)) {
+  if (!["arrow", "slam", "dive", "frost", "petal", "bloom", "tide", "vortex"].includes(kind)) {
     for (const q of w.props) if (nearby(h, q, r)) light(q, h.by, max3(power, 24));
   }
 }
@@ -6773,32 +7100,61 @@ function hazardsTick(w, dt, ctx) {
     }
   }
 }
+var resonance = /* @__PURE__ */ new WeakMap();
+function duet(w, p, m, ctx) {
+  const mark = resonance.get(m);
+  if (mark && ctx.time < mark.ready) return false;
+  if (mark && mark.by !== p && ctx.time - mark.time <= 2.4 && w.players.includes(mark.by) && vulnerable(mark.by) && nearby(m, mark.by, 12)) {
+    resonance.set(m, { ready: ctx.time + 5 });
+    for (const q of [p, mark.by]) q.charge = min3(100, q.charge + 8);
+    emit(ctx, m, "skill", { who: p.id, r: 2.8, element: "storm", duet: true });
+    return true;
+  }
+  resonance.set(m, { by: p, time: ctx.time, ready: 0 });
+  return false;
+}
 function basic(w, p, ctx, auto = false) {
-  const target = select(w, p, basicRange(p), !auto);
+  const range2 = basicRange(p);
+  let target = select(w, p, range2, !auto);
+  if (!target) {
+    let best2 = towerRange;
+    for (const m of w.enemies) {
+      if (m.kind !== "archer" || m.hp <= 0 || m.zone !== p.zone || p.target && m.id !== p.target) continue;
+      const d = dist2(p, m);
+      if (d <= best2) {
+        target = m;
+        best2 = d;
+      }
+    }
+  }
   if (!target && auto) return;
-  if (p.target && !target) return "Locked target is out of range.";
+  if (p.target && !target) return "Move closer or tap the target again to release it.";
+  const skyhook = target?.kind === "archer";
   if (target) p.yaw = angle(p, target);
   p.combo = target ? p.combo % 3 + 1 : 0;
   p.comboWindow = abilities(p.job) === rogue ? 6 : 1.45;
-  p.cd.attack = p.combo === 3 ? 0.59 : 0.38;
+  p.cd.attack = (p.combo === 3 ? 0.59 : 0.38) + (skyhook ? 0.15 : 0);
   p.attack = 0.3;
   p.alert = 4;
   const event3 = { who: p.id, yaw: p.yaw, combo: p.combo };
-  if (target && (p.job === "Ranger" || p.job === "Mage")) {
+  if (target && (skyhook || p.job === "Ranger" || p.job === "Mage")) {
     event3.bolt = p.job === "Ranger" ? "bolt" : "star";
+    if (skyhook) event3.skyhook = true;
     event3.tx = target.x;
     event3.tz = target.z;
     event3.ty = (target.y || 0) + (target.boss ? 1.61 : target.skin === "Frog" || target.skin === "Spider" ? 0.42 : 1);
   }
   emit(ctx, p, "attack", event3);
   if (!target) return;
-  const power = boosted(p, basicPower(p) * [0, 1, 1.22, 1.67][p.combo]);
+  const linked = target.boss && p.combo === 3 && duet(w, p, target, ctx);
+  const power = boosted(p, basicPower(p) * [0, 1, 1.22, 1.67][p.combo] * (skyhook ? 0.82 : 1)) + (linked ? 24 : 0);
   if (target.fuse !== void 0) {
     light(target, p.id, power);
     return;
   }
+  if (skyhook && p.combo === 3) emit(ctx, target, "skill", { who: p.id, element: "storm", r: 1.45, y: target.y });
   wound(w, target, p, power, ctx, p, p.combo === 3 ? 2 : 1);
-  if (p.combo === 3 && basicRange(p) < 4) {
+  if (p.combo === 3 && range2 < 4 && !skyhook) {
     for (const other2 of targets(w, p, 2.65)) if (other2 !== target && cos2(angle(p, other2) - p.yaw) > 0.26) wound(w, other2, p, power * 0.52, ctx, p, 2);
   }
   if (p.job === "Ranger") heal(ctx, p, 4);
@@ -6807,8 +7163,8 @@ function basic(w, p, ctx, auto = false) {
 function cast2(w, p, action, ctx) {
   const ability = abilities(p.job)[slots.indexOf(action)];
   if (action === "ultimate" && p.charge < 100) return "Land attacks or parry to build 100 charge.";
-  const { range, radius, damage, element } = ability;
-  const target = damage ? select(w, p, range, true) : null;
+  const { range: range2, radius, damage, element } = ability;
+  const target = damage ? select(w, p, range2, true) : null;
   if (!target && (ability.single || ability.splash)) return "Move into range of your target.";
   if (target) p.yaw = angle(p, target);
   const center = ability.splash || ability.single ? target : p;
@@ -6820,9 +7176,7 @@ function cast2(w, p, action, ctx) {
         q.shield = ability.shield;
         q.ward = p.id;
       }
-      if (ability.heal && heal(ctx, q, ability.heal) > 0 && q !== p && q.alert > 0) {
-        for (const m of targets(w, q, 9)) if (m.hits[q.id] != null) m.hits[p.id] = ctx.time;
-      }
+      if (ability.heal && heal(ctx, q, ability.heal) > 0) aidCredit(w, p, q);
     }
   }
   if (damage) {
@@ -6851,7 +7205,7 @@ function cast2(w, p, action, ctx) {
   p.cd.attack = max3(0.25, p.cd.attack);
   emit(ctx, center, "skill", { who: p.id, r: ability.single ? 1.35 : radius, element });
 }
-function combatAct(w, p, action, ctx) {
+function combatAct(w, p, action, ctx, targetId) {
   if (p.zone === "arena") return;
   if (action === "unblock") {
     p.block = false;
@@ -6870,6 +7224,7 @@ function combatAct(w, p, action, ctx) {
   if (p.mode !== "fight") return "Draw your weapon to fight.";
   if (!battle(p)) return "Sanctuary \xB7 Follow the road north to fight.";
   if (p.roll > 0) return;
+  if (action === "lock") return lock(w, p, targetId);
   if (action === "cycle" || action === "reverse") return cycle(w, p, action === "cycle" ? 1 : -1);
   if (p.cd[action] > 0) return;
   if (action === "block") {
@@ -6882,6 +7237,7 @@ function combatAct(w, p, action, ctx) {
     return;
   }
   if (action === "roll") {
+    dodges.delete(p);
     p.rollYaw = hypot(p.dx || 0, p.dz || 0) > 0.05 ? atan2(p.dx || 0, p.dz || 0) : p.yaw;
     p.yaw = p.rollYaw;
     p.block = false;
@@ -6912,7 +7268,7 @@ function combatAct(w, p, action, ctx) {
 function plan(w, m, target, ctx) {
   const def = types[m.kind], p = m.phase;
   const t = def.windup * (p === 3 ? 0.79 : 1);
-  const n = round(templates[m.kind].damage * (1 + 0.13 * (p - 1)));
+  const n = round((frontier[m.kind] ?? templates[m.kind]).damage * (1 + 0.13 * (p - 1)));
   const k = m.sequence++;
   m.yaw = angle(m, target);
   m.state = "windup";
@@ -6941,15 +7297,67 @@ function plan(w, m, target, ctx) {
     case "wisp":
       ring2("frost", target, 1.92, 1.5);
       break;
+    case "ray":
+      if (k % 2) ring2("dive", target, 1.75);
+      else ring2("tide", target, 1.82, 1.5);
+      break;
+    case "briar":
+      if (k % 2 === 0) {
+        m.tell = "Petal fan \xB7 step back";
+        fan("petal", target, 2 * p - 1, 2.6, 1.52, 2.45);
+      } else {
+        m.tell = "Bloom \xB7 move out";
+        ring2("bloom", m, 3.42);
+        if (p > 1) for (let i = 0; i < p + 1; i++) {
+          const a = m.yaw + Math.PI * (2 * i + 1) / (p + 1);
+          ring2("petal", { x: m.x + sin(a) * 4.8, z: m.z + cos2(a) * 4.8 }, 1.32, 1.45, t + 0.48);
+        }
+      }
+      break;
+    case "admiral":
+      if (k % 3 === 0) {
+        m.tell = "Broadside \xB7 leave the line";
+        fan("cannon", target, p === 1 ? 3 : 5, 2.6, 1.74, 10.4);
+      } else if (k % 3 === 1) {
+        m.tell = "Iron bell \xB7 back away";
+        ring2("slam", m, 3.72);
+        if (p === 3) ring2("cannon", target, 2, 9.6, t + 0.55);
+      } else {
+        m.tell = "Raking fire \xB7 sidestep";
+        for (let i = 0; i <= p; i++) {
+          const d = 2.45 * i;
+          ring2("cannon", { x: target.x + sin(m.yaw) * d, z: target.z + cos2(m.yaw) * d }, 1.81, 9.8, t + i * 0.27);
+        }
+      }
+      break;
+    case "oracle":
+      if (k % 2 === 0) {
+        m.tell = "Vortex \xB7 spread out";
+        const peers = w.players.filter((q) => q !== target && vulnerable(q) && nearby(m, q, 10)).sort((a, b) => dist2(target, b) - dist2(target, a));
+        for (const q of [target, ...peers.slice(0, p - 1)]) ring2("vortex", q, 2.48, 2.2);
+        if (p === 3) ring2("tide", m, 3.34, 0, t + 0.59);
+      } else {
+        m.tell = "Tidal pulse \xB7 out then in";
+        ring2("tide", m, 3.94);
+        const count3 = 2 + p * 2;
+        for (let i = 0; i < count3; i++) {
+          const a = m.yaw + Math.PI * (2 * i + 1) / count3;
+          ring2("tide", { x: m.x + sin(a) * 5.2, z: m.z + cos2(a) * 5.2 }, 1.64, 0, t + 0.68);
+        }
+      }
+      break;
     case "colossus":
+      m.tell = k % 2 === 0 ? "Vault slam \xB7 move out" : "Barrage \xB7 leave the line";
       if (k % 2 === 0) ring2("slam", m, 4.26);
       else fan("artillery", target, 2 * p - 1, 2.7, 1.9, 12);
       break;
     case "wyvern":
+      m.tell = k % 2 === 0 ? "Dive \xB7 sidestep" : "Volley \xB7 step back";
       if (k % 2 === 0) ring2("dive", target, 2 + p * 0.28);
       else fan("volley", target, p === 1 ? 1 : 3, 2.45, 1.64, 1.65);
       break;
     case "breaker":
+      m.tell = p > 1 ? "Rupture \xB7 find a gap" : "Quake \xB7 move out";
       ring2("quake", m, 4.8);
       if (p > 1) {
         for (let i = 0; i < p * 2; i++) {
@@ -6959,6 +7367,7 @@ function plan(w, m, target, ctx) {
       }
       break;
     case "yule":
+      m.tell = k % 2 === 0 ? "Rime \xB7 sidestep" : "Hail \xB7 leave the line";
       if (k % 2 === 0) ring2("frost", target, 2.62);
       else fan("hail", target, 3, 2.2, 1.48, 9.8);
       if (p === 3) ring2("frost", m, 3.25, 0, t + 0.66, n + elements.frost.power);
@@ -6979,6 +7388,8 @@ function seek(w, m, to, speed, dt) {
   }
 }
 function resetMob(m) {
+  resonance.delete(m);
+  poise.delete(m);
   Object.assign(m, {
     party: 0,
     hp: health(m.kind),
@@ -7277,7 +7688,7 @@ function heal2(m, p, power) {
     event2(m, p, "heal", { amount: amount2 });
   }
 }
-function strike(m, p, action) {
+function strike2(m, p, action) {
   const q = other(m, p);
   if (!inside(q) || !inside(p) || m.state !== "fight" || p.hp <= 0 || q.hp <= 0) return;
   if (action === "unblock") {
@@ -7321,8 +7732,8 @@ function strike(m, p, action) {
   if (action !== "attack" && slot < 0) return;
   if (p.block || slot < 0 && p.cd.attack > 0 || m.pending.has(p)) return;
   const spell2 = abilities(p.job)[slot];
-  const range = spell2?.range ?? reach(p);
-  if (spell2?.damage !== 0 && distance(p, q) > range) return "Opponent out of range.";
+  const range2 = spell2?.range ?? reach(p);
+  if (spell2?.damage !== 0 && distance(p, q) > range2) return "Opponent out of range.";
   if (action === "ultimate" && p.charge < 100) return "Build 100 charge first.";
   p.yaw = facing(p, q);
   p.attack = 0.37;
@@ -7339,7 +7750,7 @@ function strike(m, p, action) {
     if (reach(p) > 4) Object.assign(e, { bolt: p.job === "Ranger" ? "bolt" : "star", tx: q.x, tz: q.z, ty: 1.1 });
     event2(m, p, "attack", e);
   }
-  m.pending.set(p, { slot, range, t: spell2 ? 0.31 : 0.235, spell: spell2 });
+  m.pending.set(p, { slot, range: range2, t: spell2 ? 0.31 : 0.235, spell: spell2 });
 }
 function resolve(m, p, s) {
   const q = other(m, p);
@@ -7388,7 +7799,7 @@ function arenaAct(w, p, msg, ctx) {
   const m = data(w).pair.get(p);
   if (!m || m.state !== "fight") return;
   if (msg.action === "block" && !p.block) p.input = w.time;
-  return strike(m, p, msg.action);
+  return strike2(m, p, msg.action);
 }
 function guide(m, dt) {
   const p = m.b, q = m.a, d = distance(p, q);
@@ -7406,10 +7817,10 @@ function guide(m, dt) {
   if (d > 3.5) return;
   m.turn++;
   if (m.turn % 6 === 0) {
-    strike(m, p, "block");
+    strike2(m, p, "block");
     m.think = 0.44;
-  } else if (m.turn % 5 === 0) strike(m, p, "roll");
-  else strike(m, p, m.turn % 4 === 0 ? "skill" : "attack");
+  } else if (m.turn % 5 === 0) strike2(m, p, "roll");
+  else strike2(m, p, m.turn % 4 === 0 ? "skill" : "attack");
 }
 function advance(m, dt, ctx) {
   const { a, b } = m;
@@ -7444,7 +7855,7 @@ function advance(m, dt, ctx) {
       p.vx *= Math.exp(-dt * 10);
       p.vz *= Math.exp(-dt * 10);
     }
-    if (p.auto && distance(p, other(m, p)) <= reach(p)) strike(m, p, "attack");
+    if (p.auto && distance(p, other(m, p)) <= reach(p)) strike2(m, p, "attack");
   }
   if (m.state !== "fight") return;
   if (m.training) guide(m, dt);
@@ -7487,9 +7898,79 @@ function tickArena(w, dt, ctx) {
   }
 }
 
+// src/surveys.js
+var surveys = {
+  petal: {
+    zone: "orchid",
+    x: -16,
+    z: -7,
+    name: "Petal Sigil",
+    story: "A moth came aboard with pollen on its wings. We followed its sisters to the island that blooms at dusk."
+  },
+  brass: {
+    zone: "gale",
+    x: 17,
+    z: 2,
+    name: "Brass Sigil",
+    story: "The Admiral stole our flowers. Now each turn of his great clock returns this city to the hour of the theft."
+  },
+  star: {
+    zone: "lagoon",
+    x: 15,
+    z: -16,
+    name: "Star Sigil",
+    story: "We dropped the last seed into the sea. The Oracle taught it to sing. Even here, we can hear the bells of home."
+  }
+};
+var stations = Object.entries(surveys).map(([id, d]) => Object.assign(d, { id, action: "survey", range: 2.6 }));
+var surveyCount = (p) => stations.filter((q) => p.sigils?.[q.id] === true).length;
+function surveyPoints({ self: p }) {
+  const q = stations.find((q2) => q2.zone === p.zone);
+  return q ? [{ ...q, name: (p.sigils?.[q.id] ? "Read " : "Trace ") + q.name }] : [];
+}
+function surveyAct(w, p, msg, ctx) {
+  const q = stations.find((q2) => q2.zone === p.zone && q2.id === msg.id);
+  if (!q || msg.action !== "survey" || p.hp <= 0 || p.travel || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.2)) return "Move closer to the sigil.";
+  if (p.sigils?.[q.id]) return q.story;
+  p.sigils = { ...p.sigils, [q.id]: true };
+  const count3 = surveyCount(p), bonus = count3 === stations.length;
+  p.inv.shard = (p.inv.shard || 0) + (bonus ? 6 : 1);
+  p.xp += 15;
+  ctx.emit({ type: "quest", x: q.x, z: q.z, zone: q.zone, who: p.id });
+  return q.name + " \xB7 " + count3 + "/3 \xB7 +15 XP \xB7 " + (bonus ? "Set complete! +6 Crown shards" : "+1 Crown shard");
+}
+
 // src/landmarks.js
+var sigil = (q) => ["sigil", q.x, q.z, 1.6, 1.6];
 var scenery = {
   sea: [],
+  orchid: [
+    ["bloom", -13, 8, 3.2, 3],
+    ["bloom", 14, -9, 3.3, 3.2],
+    ["bloom", -18, -17, 3.8, 3.8],
+    ["fig", -13, -1, 3, 3],
+    ["fig", 18, 7, 3.1, 3.1],
+    ["fig", -11, -14, 2.6, 2.6],
+    ["fig", 12, 1, 2.6, 2.6],
+    ["bloom", 19, -18, 3.1, 3.1],
+    ["bloom", -20, 2, 3.3, 3.2],
+    sigil(surveys.petal)
+  ],
+  gale: [
+    ...[-9, 9].flatMap((x) => [8, -3, -14].map((z) => ["compound", x, z, 5, 5])),
+    sigil(surveys.brass)
+  ],
+  lagoon: [
+    ["fan", -14, 7, 3.1, 3.1],
+    ["fan", 13, -5, 3.4, 3.4],
+    ["fan", -18, -15, 3, 3],
+    ["bell", -13, -4, 3.8, 3.8],
+    ["bell", 15, 9, 3.8, 3.8],
+    ["bell", -11, -17, 3.8, 3.8],
+    ["fan", 19, 2, 2.9, 2.9],
+    ["fan", -20, -5, 2.9, 2.9],
+    sigil(surveys.star)
+  ],
   arena: [
     ...Array.from({ length: 12 }, (_, j) => {
       const t = (j + 0.5) * Math.PI / 6;
@@ -7620,6 +8101,74 @@ function path2(p, end, props2 = []) {
   return steps.reverse();
 }
 
+// src/crew.js
+var mates = /* @__PURE__ */ new WeakMap();
+var invitations = /* @__PURE__ */ new WeakMap();
+var nextOffer = /* @__PURE__ */ new WeakMap();
+var notify = (w, p, msg) => w.events.push({ type: "notice", to: p.id, msg });
+var card = (p) => ({ id: p.id, name: p.name, job: p.job });
+function pending(w, p) {
+  const i = invitations.get(p);
+  return i && i.expires > w.time && w.players.includes(i.from) && !mates.has(i.from) && !mates.has(p) ? i.from : null;
+}
+function crewView(w, p) {
+  const q = mates.get(p), offer = pending(w, p);
+  if (q) return { mate: { ...card(q), zone: q.zone, hp: q.hp, maxHp: q.maxHp, heading: q.travel?.to } };
+  return offer ? { invite: card(offer) } : {};
+}
+function disband(w, p) {
+  if (!p) return;
+  const q = mates.get(p);
+  invitations.delete(p);
+  for (const a of w.players) if (invitations.get(a)?.from === p) invitations.delete(a);
+  if (q) {
+    mates.delete(p);
+    mates.delete(q);
+    notify(w, q, p.name + " left the crew.");
+  }
+}
+function crewAct(w, p, { id, item }) {
+  const mate = mates.get(p);
+  if (item === "leave") {
+    disband(w, p);
+    return "Crew disbanded.";
+  }
+  if (item === "decline") {
+    invitations.delete(p);
+    return "Invitation dismissed.";
+  }
+  if (mate) {
+    if (item !== "aid" || mate.id !== id) return "You already have a sailing partner.";
+    if (mate.zone !== p.zone || mate.travel || mate.hp <= 0 || Math.hypot(p.x - mate.x, p.z - mate.z) > 7) return "Move within 7 m of your partner.";
+    if (!p.inv.potion || p.cd.potion > 0 || mate.hp >= mate.maxHp) return "Check your tonics, cooldown and partner\u2019s health.";
+    const amount2 = Math.min(35, mate.maxHp - mate.hp);
+    p.inv.potion--;
+    p.cd.potion = 8;
+    mate.hp += amount2;
+    aidCredit(w, p, mate);
+    w.events.push({ type: "heal", zone: p.zone, x: mate.x, z: mate.z, who: mate.id, amount: Math.ceil(amount2) });
+    notify(w, mate, p.name + " shared a tonic.");
+    return "Tonic shared with " + mate.name;
+  }
+  const q = w.players.find((a) => a.id === id && a !== p);
+  if (!q || q.zone !== p.zone || q.travel || q.hp <= 0 || mates.has(q)) return "Meet an available player on the same shore.";
+  if (item === "accept") {
+    if (pending(w, p) !== q) return "That invitation expired.";
+    invitations.delete(p);
+    invitations.delete(q);
+    mates.set(p, q);
+    mates.set(q, p);
+    notify(w, q, p.name + " joined your crew.");
+    return "You joined " + q.name + "\u2019s crew.";
+  }
+  if (item !== "invite") return;
+  if ((nextOffer.get(p) || 0) > w.time || pending(w, q)) return "Give them a moment to answer.";
+  invitations.set(q, { from: p, expires: w.time + 40 });
+  nextOffer.set(p, w.time + 12);
+  notify(w, q, p.name + " invited you to a crew. Tap Crew or press G.");
+  return "Invitation sent \xB7 40 seconds to accept";
+}
+
 // src/sim.js
 var jobs = ["Knight", "Mage", "Ranger", "Barbarian", "Rogue", "Rogue_Hooded"];
 var labels = ["Bastion", "Arcanist", "Lifebinder", "Firebrand", "Nightblade", "Shade"];
@@ -7631,6 +8180,7 @@ var voyage = 3.6;
 function createWorld() {
   const w = { players: [], time: 0, events: [] };
   initCombat(w);
+  initSiege(w);
   return w;
 }
 var walks2 = /* @__PURE__ */ new WeakMap();
@@ -7651,7 +8201,7 @@ function context(w) {
     emit: (e) => w.events.push(e),
     progress(p, type, item, n = 1) {
       const message = progress(p, type, item, n);
-      if (type === "kill") p.xp += ["colossus", "wyvern", "breaker", "yule"].includes(item) ? 95 : 22;
+      if (type === "kill") p.xp += (bossKinds.includes(item) ? 95 : 22) + (p.inv.deepEye ? 5 : 0);
       return message;
     }
   };
@@ -7697,8 +8247,10 @@ function join(w, id, saved2, opts = {}) {
   return p;
 }
 function leave(w, id) {
-  arenaLeave(w, w.players.find((p) => p.id === id));
-  w.players = w.players.filter((p) => p.id !== id);
+  const p = w.players.find((a) => a.id === id);
+  disband(w, p);
+  arenaLeave(w, p);
+  w.players = w.players.filter((p2) => p2.id !== id);
 }
 function persist(p) {
   const saved2 = { ...p };
@@ -7716,6 +8268,8 @@ function snapshot(w, id) {
   return {
     ...clock(w),
     ...settlementView(w, p),
+    ...siegeView(w, p),
+    ...crewView(w, p),
     self: p,
     players,
     online: w.players.length,
@@ -7734,6 +8288,8 @@ function points(s) {
     return [{ ...exit, action: "exit", name: "Leave house", range: 1.95, id: "out" }, { x: 0, z: -0.8, action, name, id: "inside", range: 3 }];
   }
   const list = [{ ...dock, action: "ferry", name: "Board ferry", range: 3.3, id: "dock" }];
+  if (p.zone === "gale") list.push(...siegePoints(s));
+  list.push(...surveyPoints(s));
   if (p.zone === "settlement") list.push(...settlementPoints(s));
   if (p.zone === "harbor") list.push(
     ...houses.map((h) => ({ ...entrance(h), name: h.name, action: "enter", range: 2.25, id: h.id })),
@@ -7768,7 +8324,7 @@ function command(w, id, msg) {
     if (!Number.isFinite(msg.x) || !Number.isFinite(msg.z) || Math.abs(msg.x) > limit || Math.abs(msg.z) > limit || w.time < (p.pathAt || 0)) return;
     p.pathAt = w.time + 0.15;
     const steps = path2(p, { x: msg.x, z: msg.z, range: Math.min(2, Math.max(0.3, Number(msg.range) || 0.3)) }, w.props.filter((q2) => q2.zone === p.zone));
-    if (steps.length) walks2.set(p, { steps, until: w.time + 17 });
+    if (steps.length) walks2.set(p, { steps, until: w.time + (p.zone === "sea" ? 45 : 17) });
     return;
   }
   if (msg.type === "move") {
@@ -7800,6 +8356,8 @@ function command(w, id, msg) {
   p.actionAt = w.time + 0.065;
   const toast = (msg2) => notice(w, p, msg2);
   const ctx = context(w);
+  if (a === "crew") return toast(crewAct(w, p, msg));
+  if (a === "siege") return toast(siegeAct(w, p, msg));
   if (rideAct(p, msg, ctx, { stop, go: (zone, x, z) => relocate(w, p, zone, x, z), toast })) return;
   if (a === "settle") return toast(settlementAct(w, p, msg));
   if (a === "mode") {
@@ -7839,8 +8397,8 @@ function command(w, id, msg) {
     emit2(w, p, "ui");
     return;
   }
-  if (["attack", "roll", "cycle", "reverse", "skill", "support", "ultimate", "bomb", "potion"].includes(a)) {
-    toast(combatAct(w, p, a, ctx));
+  if (["lock", "attack", "roll", "cycle", "reverse", "skill", "support", "ultimate", "bomb", "potion"].includes(a)) {
+    toast(combatAct(w, p, a, ctx, msg.id));
     return;
   }
   if (w.time < (p.doorAt || 0)) return;
@@ -7852,6 +8410,7 @@ function command(w, id, msg) {
   }
   const q = points({ self: p, ...ctx }).find((v) => v.action === a && (v.id === key2 || v.id === "inside" || a === "exit" || a === "ferry"));
   if (!q || dist4(p, q) > q.range + 0.2) return toast("Move closer to interact.");
+  if (a === "survey") return toast(surveyAct(w, p, msg, ctx));
   if (a === "enter") {
     relocate(w, p, key2, 0, 2.6);
     progress(p, "enter", key2);
@@ -7957,6 +8516,7 @@ function tick(w, dt) {
     }
   }
   tickCombat(w, dt, ctx);
+  tickSiege(w, dt, ctx, siegeBlast);
   tickArena(w, dt, ctx);
 }
 
@@ -8008,7 +8568,7 @@ function openStore(directory = process.env.LUMINA_DATA_DIR || join2(root, ".lumi
   mkdirSync(directory, { recursive: true, mode: 448 });
   directory = realpathSync(directory);
   if (inside2(directory)) throw Error("Keep LUMINA_DATA_DIR outside dist.");
-  const lock = new DatabaseSync(join2(directory, "accord.lock.sqlite"));
+  const lock2 = new DatabaseSync(join2(directory, "accord.lock.sqlite"));
   let db;
   try {
     let atomic = function(f) {
@@ -8022,7 +8582,7 @@ function openStore(directory = process.env.LUMINA_DATA_DIR || join2(root, ".lumi
         throw err;
       }
     };
-    lock.exec("PRAGMA busy_timeout=0; BEGIN EXCLUSIVE");
+    lock2.exec("PRAGMA busy_timeout=0; BEGIN EXCLUSIVE");
     db = new DatabaseSync(join2(directory, "accord.sqlite"));
     const app = db.prepare("PRAGMA application_id").get().application_id;
     if (app !== 1280658753 && (app !== 0 || db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()))
@@ -8107,12 +8667,12 @@ function openStore(directory = process.env.LUMINA_DATA_DIR || join2(root, ".lumi
       },
       close() {
         db.close();
-        lock.close();
+        lock2.close();
       }
     };
   } catch (e) {
     db?.close();
-    lock.close();
+    lock2.close();
     throw e;
   }
 }
@@ -8555,6 +9115,7 @@ function createHost(config, store) {
     debt += Math.min(0.2, (now - last) / 1e3);
     last = now;
     if (!players.size) {
+      advanceSiege(world, debt);
       debt = 0;
       return;
     }

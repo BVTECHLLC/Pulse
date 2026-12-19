@@ -4,6 +4,7 @@ import {lodge} from './honeybell/harbor.js'
 import {star,garland,evergreen,canopy} from './honeybell/winter.js'
 import {ridge,cobble,crystals,pine,rosette} from './detail.js'
 import {lamp} from './coast.js'
+import {isleScene} from './isles.js'
 
 const {sin,cos,PI,abs}=Math,tau=2*PI
 const iron='#30263d',gold='#df9f52',wood='#683a40',slate='#454562',snow='#ecf9fc',ice='#84bcdf'
@@ -335,6 +336,7 @@ function frostpine(w){
   put('tree-decorated-snow',0,-24,8.721)
 }
 export function battleground(w){
+  if(isleScene(w))return
   ridge(w)
   w.flush(w.b,'Boundary cliffs',false)
   fenceLine(w)

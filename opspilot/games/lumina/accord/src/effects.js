@@ -5,6 +5,7 @@ import * as T from 'three';
 const TAU = Math.PI*2, {sin, cos, max, min, random, sqrt, floor} = Math;
 const clamp = n => min(1, max(0, n));
 const hue = {
+  petal:0xff7cbc, bloom:0xf947a8, tide:0x3eeeff, vortex:0x938cff, cannon:0xffb345,
   sun:0xffd462, frost:0x7fe9ff, storm:0x83bfff, void:0xc388ff,
   leaf:0x89ffaf, fire:0xff8536, hostile:0xff482c, safe:0x56ffe1,
   ice:0xb3f8ff, pylon:0xd49cff, gold:0xffcd68, white:0xfffbe1,
@@ -101,13 +102,22 @@ const floorShader = header + `
       float glint=band(p.y-.28*p.x-sin(phase*3.)*.98,.13,aa);
       c=mix(c,vec3(1.),rim*.71);
       alpha=(.16+.20*glint+.32*edge)*step(edge,.84)+rim+seam*.7;
-    } else {
+    } else if(k<6.5) {
       // Spell circle with counter-rotating triangular sigils.
       float q=abs(fract(angle*6.+phase*.12)-.5);
       float runes=band(abs(d-.7)+q*.86-.14,.015,aa);
       float star=band(d-.47-.135*cos(theta*6.-phase),.016,aa);
       float arc=step(.15,fract(angle*12.-phase*.07));
       alpha=band(d-.955,.022,aa)+arc*band(d-.886,.013,aa)+runes+star;
+    } else {
+      // Secondary motifs stay within the red damage warning. Distinct petal,
+      // whirlpool and sight shapes also differentiate attacks without color.
+      float petals=band(d-.49-.25*cos(theta*6.+phase),.039,aa);
+      float spiral=band(sin(theta*2.+phase*4.+d*10.)*.21,.055,aa);
+      float sight=band(min(abs(p.x),abs(p.y)),.033,aa)+band(d-.46,.031,aa);
+      float icon=k<7.5?petals:(k<8.5?spiral:sight);
+      alpha=icon*smoothstep(.03,.22,d)*(1.-smoothstep(.65,.83,d));
+      c=mix(c,vec3(1.),.17+.56*u);
     }
   ` + footer;
 const spriteShader = header + `
@@ -269,7 +279,14 @@ export class Effects {
       case 'attack': {
         if(e.bolt && Number.isFinite(e.tx+e.ty+e.tz)){
           const star=e.bolt==='star', bolt=this.tracers.take(star?.25:.19);
-          bolt.c=star?hue.storm:hue.leaf;
+          bolt.hook=!!e.skyhook;
+          bolt.c=bolt.hook?hue.gold:star?hue.storm:hue.leaf;
+          if(bolt.hook){
+            // Let a melee strike read clearly even when its target is high
+            // above the floor and the contact point is against a parapet.
+            this.mark(e.tx,e.ty,e.tz,6,.96,hue.frost,.48,yaw,0,1,18);
+            this.spray(e.tx,e.ty,e.tz,'spark',11,hue.gold,2.54,2.1,.113,.51,8);
+          }
           bolt.x=frontX; bolt.y=y+(star?1.38:1.16); bolt.z=frontZ;
           bolt.dx=e.tx-bolt.x; bolt.dy=e.ty-bolt.y; bolt.dz=e.tz-bolt.z;
           const planar=sqrt(bolt.dx*bolt.dx+bolt.dz*bolt.dz);
@@ -300,23 +317,37 @@ export class Effects {
         break;
       }
       case 'explosion': case 'shatter': {
-        const frozen=type==='shatter', color=frozen?(e.kind==='pylon'?hue.pylon:hue.ice):0xff9737;
+        const frozen=type==='shatter', color=hue[e.kind]||(frozen?hue.ice:0xff9737);
+        const floral=e.kind==='petal'||e.kind==='bloom', tidal=e.kind==='tide'||e.kind==='vortex';
         const wall=e.kind==='wall';
         this.mark(x,FLOOR,z,2,r,color,.58,0,Math.PI/2,1,75);
-        this.mark(x,.08,z,0,r*.78,frozen?0x75bfef:0x211224,frozen?2.6:12,random()*TAU);
+        this.mark(x,.08,z,0,r*.78,frozen?color:0x211224,frozen?2.6:12,random()*TAU);
         this.spray(x,.62,z,'glow',5,color,r*.46,3.3,min(r*.59,2.1),.5,1.4);
         this.spray(x,.41,z,'shard',wall?27:17,frozen?color:0x5f4550,r*1.25,7.5,wall?.29:.18,1.3,17);
         this.spray(x,.49,z,'spark',22,frozen?hue.white:hue.gold,r*1.58,6,.14,.81,14);
-        this.spray(x,.61,z,'smoke',7,frozen?0xb3f4ff:0x513848,r*.57,2.5,.85,1.49,.5);
+        if(floral||tidal){
+          this.spray(x,.22,z,'ribbon',21,color,r*.88,4.5,.154,1.25,4.7);
+          this.spray(x,.32,z,'ribbon',13,floral?hue.leaf:hue.ice,r*.48,3.6,.116,.94,3.9);
+        }else{
+          this.spray(x,.61,z,'smoke',7,frozen?0xb3f4ff:0x513848,r*.57,2.5,.85,1.49,.5);
+          if(!frozen){
+            this.spray(x,.23,z,'fireball',9,hue.fire,r*.79,4.5,.73,.72,3.6);
+            this.spray(x,.46,z,'spark',9,0xff5c24,r*.64,7.2,.119,1.4,9);
+          }
+        }
         break;
       }
       case 'skill': case 'phase': {
         const c=type==='phase'?0xff417a:hue[e.element]||hue.storm;
-        this.mark(x,FLOOR,z,6,r,c,.89,0,Math.PI/2,1,33);
-        this.mark(x,FLOOR,z,2,r,c,.44);
-        this.spray(x,.68,z,'glow',3,c,.72,2.9,1.22,.55,0);
-        this.spray(x,.2,z,'spark',27,c,r*1.8,4,.16,.82,5);
-        if(e.element==='storm'||type==='phase') this.spray(x,.15,z,'pillar',10,c,1,0,.36,.68,0);
+        this.mark(x,y+FLOOR,z,6,r,c,.89,0,Math.PI/2,1,33);
+        this.mark(x,y+FLOOR,z,2,r,c,.44);
+        this.spray(x,y+.68,z,'glow',3,c,.72,2.9,1.22,.55,0);
+        this.spray(x,y+.2,z,'spark',27,c,r*1.8,4,.16,.82,5);
+        if(e.duet){
+          this.mark(x,y+FLOOR,z,6,r*1.46,hue.gold,1.21,0,Math.PI/2,1,57);
+          this.spray(x,y+.2,z,'helix',28,hue.gold,r,0,.12,1.26,0);
+          this.spray(x,y+.2,z,'helix',28,hue.frost,r,0,.12,1.26,0);
+        }else if(e.element==='storm'||type==='phase') this.spray(x,y+.15,z,'pillar',10,c,1,0,.36,.68,0);
         break;
       }
       case 'heal':
@@ -355,12 +386,17 @@ export class Effects {
       this.glyphs.put(h.x,FLOOR+.01,h.z,h.r,h.r,1,c,Math.PI/2,0,0,1,u,1,time);
       this.flights.set(h.id,h);
     }
+    if(q>.4)for(const h of this.flights.values()){
+      const motif=h.kind==='bloom'||h.kind==='petal'?7:h.kind==='tide'||h.kind==='vortex'?8:h.kind==='cannon'?9:0;
+      if(!motif)continue;
+      this.glyphs.put(h.x,FLOOR+.014,h.z,h.r,h.r,1,hue[h.kind],Math.PI/2,0,0,motif,clamp(1-h.t/max(.001,h.delay)),.81,time);
+    }
     for(const shot of s?.shots||empty) {
       if(shot.zone && shot.zone!==zone)continue;
       const h=this.flights.get(shot.id), u=h?clamp(1-h.t/max(.001,h.delay)):0;
-      const c=shot.kind==='hail'||shot.kind==='volley'?hue.ice:
-        shot.kind==='storm'||shot.kind==='bomb'?hue.safe:hue.fire;
-      const arrow=shot.kind==='arrow', size=arrow?.058:.167;
+      const c=hue[shot.kind]|| (shot.kind==='hail'||shot.kind==='volley'?hue.ice:
+        shot.kind==='storm'||shot.kind==='bomb'?hue.safe:hue.fire);
+      const arrow=shot.kind==='arrow', size=arrow?.058:shot.kind==='cannon'?.26:.167;
       let yaw=0, pitch=0;
       if(h && Number.isFinite(shot.x0)){
         const dx=h.x-shot.x0, dz=h.z-shot.z0, dy=-shot.y0+(h.arc>7?0:4*h.arc*(1-2*u));
@@ -391,6 +427,15 @@ export class Effects {
       const left=(1-u)**2, t=1-left*.5, w=bolt.width*(1-u*.68);
       this.shards.put(bolt.x+t*bolt.dx,bolt.y+t*bolt.dy,bolt.z+t*bolt.dz,
         w,left*bolt.length*.5,w,bolt.c,bolt.pitch,bolt.yaw);
+      if(bolt.hook){
+        const length=6+floor(13*this.quality);
+        for(let j=0;j<length;j++){
+          const f=j/length, a=f*TAU*2.5+u*1.8, r=.28*sin(f*Math.PI);
+          const x=bolt.x+f*bolt.dx+r*cos(bolt.yaw)*cos(a);
+          const z=bolt.z+f*bolt.dz-r*sin(bolt.yaw)*cos(a);
+          this.lightSprites.put(x,bolt.y+f*bolt.dy+r*sin(a),z,.16,.16,1,hue.frost,0,0,0,3,u,1-u);
+        }
+      }
       const dots=2+floor(6*this.quality);
       for(let i=0;i<dots;i++){
         const f=1-left*i/dots, r=w*(3-i/dots);
@@ -452,7 +497,18 @@ export class Effects {
       const x=p.x+p.vx*t, y=p.y+p.vy*t-.5*p.g*t*t, z=p.z+p.vz*t;
       if(y<0){p.life=0;continue;}
       const r=p.size*(1-u*.78);
-      if(p.kind==='shard'){
+      if(p.kind==='ribbon'){
+        const a=p.a+u*2.86;
+        const radius=sqrt(p.vx*p.vx+p.vz*p.vz)*t;
+        this.shards.put(p.x+radius*cos(a),y,p.z+radius*sin(a),r*.68,r*1.76,r*.24,p.c,t*p.spin,a,1.21);
+      }else if(p.kind==='helix'){
+        const k=(u+.19*p.a)%1,a=k*TAU*1.16+(p.c===hue.gold?0:Math.PI);
+        const radius=1.87-.93*k;
+        this.lightSprites.put(p.x+radius*cos(a),p.y+4.16*k,p.z+radius*sin(a),r*2.4,r*2.4,1,p.c,0,0,0,3,u,1-u);
+      }else if(p.kind==='fireball'){
+        const w=p.size*Math.sin(Math.PI*u);
+        this.lightSprites.put(x,y,z,w,w,1,u<.38?hue.gold:u<.69?hue.fire:0xc64e2d,0,0,0,1,u,.93-u*.69,p.a);
+      }else if(p.kind==='shard'){
         this.shards.put(x,y,z,r*.79,r*1.82,r*.83,p.c,t*p.spin,p.a,t*p.spin*.72);
       }else if(p.kind==='pillar'){
         const w=r*.53, h=3.7*sin(u*Math.PI);

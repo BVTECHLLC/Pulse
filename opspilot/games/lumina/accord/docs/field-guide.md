@@ -1,5 +1,25 @@
 # Lumina field guide
 
+## The Glasswake Isles
+
+From Lumina Harbor, select **Journey → The Glasswake Isles**. Each entry shows a guardian, its rare relic and a ferry shortcut. You can also launch your skiff and tap a destination on the chart. Return from Nine Shores using **Lumina Harbor**.
+
+* **Orchid Wilds** is the easiest crossing. Dodge the Briar Matriarch’s petal fans. Her Roseheart restores four health per kill.
+* **Galehaven** is a city raid. Meet Mara beside the pier. A sling is free, a deck mortar costs 12 crystals, and the broadside upgrade costs 20 crystals and two tide cogs. Cross the line in Fight mode, tap a gate label or use E, then fire again after reloading. Approach the rubble to salvage it. Each traveler gets one claim per ruin. The first hit starts the shared 15-minute clock. The buildings return together, including when the server sits empty. A server restart also restores the city. This raid leaves player homes intact.
+* **Starling Depths** is the toughest of the three. Watch for the Sunken Oracle’s vortex. Its relic adds five experience points to each kill.
+
+Every credited guardian victory rolls separately for each traveler. Each of the three relics has a 20% chance to drop, guaranteed on the fifth victory. Relics equip automatically. Collect the sigil on each island for the captains’ story and eight Crown shards in total.
+
+### Fighting as a pair
+
+Meet in the same place and open **Crew** with G. Invite your partner and have them accept within 40 seconds. Crew members can see each other’s health and current shore, find one another on the map and share a tonic within seven metres. A crew ends when either player disconnects or crosses to Nine Shores. You can still fight together and earn rewards without pairing up.
+
+Tap a foe to lock on, tap its name again to release or use Tab to cycle. Strike from within 12 metres of an archer to fire Skyhook with any class. A well-timed roll builds charge. Land the third hits of two different players’ combos within 2.4 seconds on a guardian to trigger a Duet. Watch the guardian’s health bar for warnings.
+
+### Trophy fishing
+
+Open the Angler’s log to pick a fishing ground. Stop the skiff, cast with L and reel once the float dips. Aim for the gold section for bonus crystals. A perfect reel near one of the three new ports has a one-in-four chance of landing its rare fish, guaranteed on your fourth perfect reel there. The six original species still unlock the Moon elk.
+
 ## First crossing
 
 Plant a turnip, water it and gather wild berries. Combine a turnip and brambles for a healing tonic. A turnip, one gold ore and a silver fir tip make a fire flask. Save a carrot and ore for your first permanent weapon upgrade. If you have fish, Lighthouse chowder grants a full minute of extra damage.
