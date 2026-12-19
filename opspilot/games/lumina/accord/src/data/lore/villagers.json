@@ -1,0 +1,308 @@
+{
+  "mira": {
+    "name": "Mira",
+    "role": "Homesteader",
+    "color": "#e4b17f",
+    "hat": "bonnet",
+    "faction": "harbor",
+    "gift": "rose",
+    "greeting": "The kettle’s on. Have you found the garden by my gate?",
+    "tales": [
+      "The little gate sticks. Lift it gently. My boy painted the latch the year he turned six.",
+      "Your pillow is full of lavender. Tell me if you dream in purple.",
+      "There’s a line on my kitchen wall for each of the big tides. That top one? I was in a rowboat, indoors.",
+      "This place is yours now. You’ll find your name on the good mug."
+    ],
+    "fight": "Draw your sword if it helps. The wards keep our little garden safe.",
+    "weather": "Put your boots by the stove. I’ll fetch a towel.",
+    "night": "The kettle’s still warm. I left the latch up.",
+    "tip": "Plant at the raised beds. A second visit with the watering can speeds things up. The well tends every row.",
+    "decision": {
+      "question": "The ferry is bringing a family tonight. Where would you put them?",
+      "answers": [
+        {
+          "text": "Give them my room",
+          "reply": "I’ll turn down the quilt and leave you the blue chair by the fire.",
+          "gift": "carrotSeed"
+        },
+        {
+          "text": "Warm up the chalet",
+          "reply": "I’ll ask the children to hang a stocking for each one.",
+          "gift": "fir"
+        }
+      ]
+    }
+  },
+  "pipkin": {
+    "name": "Pipkin",
+    "role": "Seed counter",
+    "color": "#9eca76",
+    "hat": "straw",
+    "faction": "harbor",
+    "gift": "pea",
+    "greeting": "Turnips on the left, tomatoes on the right. Mind the sleeping cat.",
+    "tales": [
+      "I saved you the crooked row. Straight rows make the snails too confident.",
+      "Seeds keep a promise even if you forget a day. No crop withers here.",
+      "I’ve planted a sundial in radishes. Ask me the time next spring.",
+      "I put aside the seed packet with the nicest drawing. It’s a tiny portrait of us."
+    ],
+    "fight": "If you’re off to the Citadel, save a turnip for a tonic.",
+    "weather": "Seed packets go inside your coat in this weather.",
+    "night": "The cat has appointed herself night watchman.",
+    "tip": "Each guardian wakes a rare seed at the market. Your ordinary turnip always has a free refill if you run out.",
+    "decision": {
+      "question": "We have one empty bed left at the school. What should we grow?",
+      "answers": [
+        {
+          "text": "A row of red radishes",
+          "reply": "They’ll be ready by the first picnic. You should come.",
+          "gift": "radishSeed"
+        },
+        {
+          "text": "A pumpkin big enough for a boat",
+          "reply": "I’ve always wanted to see a pumpkin with a sail.",
+          "gift": "pumpkinSeed"
+        }
+      ]
+    }
+  },
+  "clove": {
+    "name": "Clove",
+    "role": "Café",
+    "color": "#d3857a",
+    "hat": "chef",
+    "faction": "frost",
+    "gift": "tomato",
+    "greeting": "Grab an apron. What’s in that basket?",
+    "tales": [
+      "A gull once stole my best pastry. Every morning he comes in, looks at the menu and leaves.",
+      "I judge a good stew by how long the room stays quiet after the first spoonful.",
+      "I keep the cracked cups. Each one whistles a different note when you pour.",
+      "I named the table by the window after you. Pull up a chair."
+    ],
+    "fight": "Take some chowder. A warm meal makes every strike count.",
+    "weather": "Today’s soup is whatever the storm blew in.",
+    "night": "There’s a late table by the fire.",
+    "tip": "Fish and a turnip make chowder. Eat it before boarding for a minute of stronger attacks.",
+    "decision": {
+      "question": "The rescue crew gets one more supper before they sail. What goes on the menu?",
+      "answers": [
+        {
+          "text": "Grill lake fish",
+          "reply": "I’ll wrap each one in a leaf so they can eat on the way.",
+          "gift": "fish"
+        },
+        {
+          "text": "Serve something sweet",
+          "reply": "I’ll bake the names of their ships into the crust.",
+          "gift": "honey"
+        }
+      ]
+    }
+  },
+  "flint": {
+    "name": "Flint",
+    "role": "Forge",
+    "color": "#a9bfd6",
+    "hat": "cap",
+    "faction": "ember",
+    "gift": "ore",
+    "greeting": "Set your tools on the bench. I’ll get the fire going.",
+    "tales": [
+      "Hear that little ping? Moonstone sings as it cools. My apprentice thinks I’m humming.",
+      "I mend kettles on Thursdays. Most of them just miss their lids.",
+      "A ship’s nail has a hard life. Hot birth, cold feet, years of travel.",
+      "I stamped a bell on your tools. I’ll know my work when your grandkids bring them back."
+    ],
+    "fight": "Easy on the blade. Let me fit you a better binding.",
+    "weather": "Rain on hot iron sounds just like my mother frying onions.",
+    "night": "One more horseshoe before I bank the coals.",
+    "tip": "Mine the Lumen vein by the market. Add a carrot and crystals for a permanent copper binding.",
+    "decision": {
+      "question": "My apprentice made a bell that only rings underwater. What use is that?",
+      "answers": [
+        {
+          "text": "Call the divers home",
+          "reply": "I’ve been sending the child out for more coal. I ought to be listening.",
+          "gift": "ore"
+        },
+        {
+          "text": "Ask the fish to supper",
+          "reply": "You’ve given me an idea for a lure. Here, try the prototype.",
+          "gift": "fish"
+        }
+      ]
+    }
+  },
+  "lark": {
+    "name": "Lark",
+    "role": "Mayor",
+    "color": "#bd86cb",
+    "hat": "crown",
+    "faction": "harbor",
+    "gift": "turnip",
+    "greeting": "Come on up the steps. I’ve got the market list right here.",
+    "tales": [
+      "I ask every new neighbor the same question. Do you prefer a parade with or without ducks?",
+      "The council moved to the orchard. We get more done when our mouths are full.",
+      "In this town we measure distance in pies. The ferry is half a pie from here.",
+      "If you ever need a witness, a ribbon cut, or a second spoon, you know where to find me."
+    ],
+    "fight": "No duels in the village. The ducks have complained.",
+    "weather": "The parade will proceed with umbrellas.",
+    "night": "Council adjourned when the owls began voting.",
+    "tip": "Bring guardian shards home for harbor projects. The first improves crops, the next foraging and the last fishing.",
+    "decision": {
+      "question": "Should the lantern parade include ducks?",
+      "answers": [
+        {
+          "text": "Give them the front row",
+          "reply": "Excellent. I’ve already stitched tiny sashes.",
+          "gift": "peaSeed"
+        },
+        {
+          "text": "Save them seats on the ferry",
+          "reply": "The captain will be delighted. I’ll order little life jackets.",
+          "gift": "lettuceSeed"
+        }
+      ]
+    }
+  },
+  "finch": {
+    "name": "Finch",
+    "role": "Harbor tackle",
+    "color": "#488cae",
+    "hat": "sailor",
+    "faction": "ember",
+    "gift": "fish",
+    "greeting": "A spool of line, a new oar, or just a fishing story?",
+    "tales": [
+      "Red float, black stripe. That’s my missing tackle. The fish seem to collect it.",
+      "Cast into the quiet patch beside the pier. The daring ones swim right up to your shoes.",
+      "There’s a letter behind every stamp in my tackle box. I’m waiting to have something nice to write back.",
+      "I sent my first letter home. I wrote about the day you turned up."
+    ],
+    "fight": "The southern dock is warded. Ready your gear there before heading inland.",
+    "weather": "Silver ripples under the rain mean the fish are feeding.",
+    "night": "Follow the lamp at the end of the pier.",
+    "tip": "Cast at the west pier. Wait for a bite and reel before the line goes slack. Every fourth catch brings a pearl.",
+    "decision": {
+      "question": "My brother left me a map with one corner torn away. Should I trust it?",
+      "answers": [
+        {
+          "text": "Compare it with the stars",
+          "reply": "I’ll take it to Ivo tonight. He can find anything by moonlight.",
+          "gift": "essence"
+        },
+        {
+          "text": "Ask the old ferry crew",
+          "reply": "They’d know the course by the taste of the spray.",
+          "gift": "fish"
+        }
+      ]
+    }
+  },
+  "rosie": {
+    "name": "Rosie",
+    "role": "Orchard keeper",
+    "color": "#cc7169",
+    "hat": "flower",
+    "faction": "frost",
+    "gift": "apple",
+    "greeting": "Here for the orchard? Look for the apple tree by the old path.",
+    "tales": [
+      "The bees follow the lunch bell. They’re punctual about dessert.",
+      "A storm took half the old apple tree. The other half bears twice as much fruit.",
+      "Petal Isle has three seasons. Blossom, pie, and waiting.",
+      "The bees have learned your footstep. See how they leave a little path?"
+    ],
+    "fight": "Watch the snowfield. It looks so gentle until the wolves come.",
+    "weather": "The bees stay dry inside the tree. Clever things.",
+    "night": "My apples shine like little moons from here.",
+    "tip": "The apple grove yields honey as well as fruit. The berries grow farther west.",
+    "decision": {
+      "question": "The apple tree split in the storm. Should I cut it down?",
+      "answers": [
+        {
+          "text": "Save the living half",
+          "reply": "I’ll prop the trunk against the wall and put a bench in the shade.",
+          "gift": "apple"
+        },
+        {
+          "text": "Take cuttings for the neighbors",
+          "reply": "One tree in every garden. We’ll need a bigger cider press.",
+          "gift": "honey"
+        }
+      ]
+    }
+  },
+  "pearl": {
+    "name": "Pearl",
+    "role": "Lightkeeper",
+    "color": "#8cd5e9",
+    "hat": "hood",
+    "faction": "caldera",
+    "gift": "pearl",
+    "greeting": "Step out of the wind. Can you see the beacon from here?",
+    "tales": [
+      "I polish the lamp on foggy days. That way someone always knows I’m awake.",
+      "The tide leaves presents in the pools. Today I found one left shoe and a tiny blue teacup.",
+      "A deep-water fish will always pull twice. Once for itself, once for the tale you’ll tell.",
+      "On the way home, look back. Three flashes mean I’m glad you came."
+    ],
+    "fight": "A wing casts a shadow just before it dives. Move as the warning fills.",
+    "weather": "One flash for rain, two for fog. I’ve almost run out of flashes.",
+    "night": "The lens is turning. See it paint the waves?",
+    "tip": "The Caldera has two guardians. Each leaves its own trophy and seed.",
+    "decision": {
+      "question": "Two bells mean fog, three mean trouble. What should four mean?",
+      "answers": [
+        {
+          "text": "Everyone made it home",
+          "reply": "I’ll stay up late tonight in case I get to ring them.",
+          "gift": "bramble"
+        },
+        {
+          "text": "Make room at the table",
+          "reply": "Good. People can always find one extra chair.",
+          "gift": "turnipSeed"
+        }
+      ]
+    }
+  },
+  "ivo": {
+    "name": "Ivo",
+    "role": "Moon gardener",
+    "color": "#9584d0",
+    "hat": "wizard",
+    "faction": "caldera",
+    "gift": "lily",
+    "greeting": "Walk softly. The seedlings are still asleep.",
+    "tales": [
+      "I draw maps for moths. They only ever ask where the moon is.",
+      "The mushroom ring moves a little every winter. I leave its old address on a sign.",
+      "We once grew a lily so bright the owls put themselves to bed.",
+      "That patch of moonlight beside the door is yours. Nobody else may stand in it."
+    ],
+    "fight": "I hear the stones singing in your blade.",
+    "weather": "Every drop makes a ring. So does every tremor.",
+    "night": "The moon is up. Shall we count its gardeners?",
+    "tip": "Winter gifts grow from guardian seeds. Watch for a parcel when the Frostpine guardian falls.",
+    "decision": {
+      "question": "If a moth could make one wish, what would it ask for?",
+      "answers": [
+        {
+          "text": "A closer moon",
+          "reply": "I’ll put a mirror in the orchard and invite it over.",
+          "gift": "lilySeed"
+        },
+        {
+          "text": "A darker night",
+          "reply": "I’ll leave my lamp unlit tonight and listen for wings.",
+          "gift": "berrySeed"
+        }
+      ]
+    }
+  }
+}

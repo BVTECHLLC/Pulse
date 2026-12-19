@@ -49,7 +49,7 @@ AUDIENCE = os.environ.get("LUMINA_PORTAL_AUDIENCE", "lumina-prod")
 
 # Routes whose upstream call must carry a signed assertion (everything else —
 # the static client, fonts, images — is proxied unsigned).
-_AUTH_ROUTES = {"api/portal", "api/me", "ws"}
+_AUTH_ROUTES = {"api/portal", "api/me", "ws", "accord/api/me", "accord/ws"}
 
 # Request headers we relay upstream (never Host/Origin/Cookie verbatim — those are
 # set/filtered below; never any client-supplied x-vesper-assertion/x-forwarded-*).
@@ -217,7 +217,7 @@ async def _mail_login(request: Request, db=Depends(get_db)) -> Response:
                   include_in_schema=False)
 async def _lumina_proxy(path: str, request: Request,
                         user: User | None = Depends(optional_user)) -> Response:
-    if path == "ws":  # the WebSocket is handled by the ws route, never proxied here
+    if path in ("ws", "accord/ws"):  # the WebSocket is handled by the ws route, never proxied here
         return Response(status_code=426, content="Upgrade Required")
 
     if (request.method == "POST" and path in ("api/traveler", "api/portal", "api/logout")
@@ -258,18 +258,20 @@ async def _lumina_proxy(path: str, request: Request,
     return out
 
 
+@router.websocket(BASE + "accord/ws")
 @router.websocket(BASE + "ws")
 async def _lumina_ws(ws: WebSocket) -> None:
     # Resolve the portal session manually from the handshake headers — robust for
     # WebSockets (mirrors the other game proxies, which read headers directly
     # rather than via Depends).
     from ...core.db import SessionLocal
+    realm_path = BASE + ("accord/ws" if ws.url.path.endswith("/accord/ws") else "ws")
     _db = SessionLocal()
     try:
         _u = optional_user(db=_db, access_token=ws.cookies.get("access_token"),
                            authorization=ws.headers.get("authorization"),
                            x_api_key=ws.headers.get("x-api-key"))
-        assertion = _mint_assertion(_u, "GET", BASE + "ws") if _u is not None else None
+        assertion = _mint_assertion(_u, "GET", realm_path) if _u is not None else None
     finally:
         _db.close()
     # A game-only session must be verified by the realm before accepting.
@@ -293,7 +295,7 @@ async def _lumina_ws(ws: WebSocket) -> None:
         return
     try:
         upstream = await websockets.connect(
-            f"{_LUMINA_WS}{BASE}ws", additional_headers=headers,
+            f"{_LUMINA_WS}{realm_path}", additional_headers=headers,
             open_timeout=10, max_size=2 ** 20, ping_interval=20, ping_timeout=20)
     except Exception:  # realm down, full (503), or refused → let the client fall back
         try:

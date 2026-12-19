@@ -1,0 +1,8571 @@
+/* ws
+Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
+Copyright (c) 2013 Arnout Kazemier and contributors
+Copyright (c) 2016 Luigi Pinca and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+*/
+import {createRequire as nodeRequire} from "node:module";const require=nodeRequire(import.meta.url);
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
+  get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
+}) : x)(function(x) {
+  if (typeof require !== "undefined") return require.apply(this, arguments);
+  throw Error('Dynamic require of "' + x + '" is not supported');
+});
+var __commonJS = (cb, mod) => function __require2() {
+  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key2 of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key2) && key2 !== except)
+        __defProp(to, key2, { get: () => from[key2], enumerable: !(desc = __getOwnPropDesc(from, key2)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+
+// node_modules/ws/lib/constants.js
+var require_constants = __commonJS({
+  "node_modules/ws/lib/constants.js"(exports, module) {
+    "use strict";
+    var BINARY_TYPES = ["nodebuffer", "arraybuffer", "fragments"];
+    var hasBlob = typeof Blob !== "undefined";
+    if (hasBlob) BINARY_TYPES.push("blob");
+    module.exports = {
+      BINARY_TYPES,
+      EMPTY_BUFFER: Buffer.alloc(0),
+      GUID: "258EAFA5-E914-47DA-95CA-C5AB0DC85B11",
+      hasBlob,
+      kForOnEventAttribute: Symbol("kIsForOnEventAttribute"),
+      kListener: Symbol("kListener"),
+      kStatusCode: Symbol("status-code"),
+      kWebSocket: Symbol("websocket"),
+      NOOP: () => {
+      }
+    };
+  }
+});
+
+// node_modules/ws/lib/buffer-util.js
+var require_buffer_util = __commonJS({
+  "node_modules/ws/lib/buffer-util.js"(exports, module) {
+    "use strict";
+    var { EMPTY_BUFFER } = require_constants();
+    var FastBuffer = Buffer[Symbol.species];
+    function concat(list, totalLength) {
+      if (list.length === 0) return EMPTY_BUFFER;
+      if (list.length === 1) return list[0];
+      const target = Buffer.allocUnsafe(totalLength);
+      let offset = 0;
+      for (let i = 0; i < list.length; i++) {
+        const buf = list[i];
+        target.set(buf, offset);
+        offset += buf.length;
+      }
+      if (offset < totalLength) {
+        return new FastBuffer(target.buffer, target.byteOffset, offset);
+      }
+      return target;
+    }
+    function _mask(source, mask, output, offset, length) {
+      for (let i = 0; i < length; i++) {
+        output[offset + i] = source[i] ^ mask[i & 3];
+      }
+    }
+    function _unmask(buffer, mask) {
+      for (let i = 0; i < buffer.length; i++) {
+        buffer[i] ^= mask[i & 3];
+      }
+    }
+    function toArrayBuffer(buf) {
+      if (buf.length === buf.buffer.byteLength) {
+        return buf.buffer;
+      }
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
+    }
+    function toBuffer(data2) {
+      toBuffer.readOnly = true;
+      if (Buffer.isBuffer(data2)) return data2;
+      let buf;
+      if (data2 instanceof ArrayBuffer) {
+        buf = new FastBuffer(data2);
+      } else if (ArrayBuffer.isView(data2)) {
+        buf = new FastBuffer(data2.buffer, data2.byteOffset, data2.byteLength);
+      } else {
+        buf = Buffer.from(data2);
+        toBuffer.readOnly = false;
+      }
+      return buf;
+    }
+    module.exports = {
+      concat,
+      mask: _mask,
+      toArrayBuffer,
+      toBuffer,
+      unmask: _unmask
+    };
+    if (!process.env.WS_NO_BUFFER_UTIL) {
+      try {
+        const bufferUtil = __require("bufferutil");
+        module.exports.mask = function(source, mask, output, offset, length) {
+          if (length < 48) _mask(source, mask, output, offset, length);
+          else bufferUtil.mask(source, mask, output, offset, length);
+        };
+        module.exports.unmask = function(buffer, mask) {
+          if (buffer.length < 32) _unmask(buffer, mask);
+          else bufferUtil.unmask(buffer, mask);
+        };
+      } catch (e) {
+      }
+    }
+  }
+});
+
+// node_modules/ws/lib/limiter.js
+var require_limiter = __commonJS({
+  "node_modules/ws/lib/limiter.js"(exports, module) {
+    "use strict";
+    var kDone = Symbol("kDone");
+    var kRun = Symbol("kRun");
+    var Limiter = class {
+      /**
+       * Creates a new `Limiter`.
+       *
+       * @param {Number} [concurrency=Infinity] The maximum number of jobs allowed
+       *     to run concurrently
+       */
+      constructor(concurrency) {
+        this[kDone] = () => {
+          this.pending--;
+          this[kRun]();
+        };
+        this.concurrency = concurrency || Infinity;
+        this.jobs = [];
+        this.pending = 0;
+      }
+      /**
+       * Adds a job to the queue.
+       *
+       * @param {Function} job The job to run
+       * @public
+       */
+      add(job) {
+        this.jobs.push(job);
+        this[kRun]();
+      }
+      /**
+       * Removes a job from the queue and runs it if possible.
+       *
+       * @private
+       */
+      [kRun]() {
+        if (this.pending === this.concurrency) return;
+        if (this.jobs.length) {
+          const job = this.jobs.shift();
+          this.pending++;
+          job(this[kDone]);
+        }
+      }
+    };
+    module.exports = Limiter;
+  }
+});
+
+// node_modules/ws/lib/permessage-deflate.js
+var require_permessage_deflate = __commonJS({
+  "node_modules/ws/lib/permessage-deflate.js"(exports, module) {
+    "use strict";
+    var zlib = __require("zlib");
+    var bufferUtil = require_buffer_util();
+    var Limiter = require_limiter();
+    var { kStatusCode } = require_constants();
+    var FastBuffer = Buffer[Symbol.species];
+    var TRAILER = Buffer.from([0, 0, 255, 255]);
+    var kPerMessageDeflate = Symbol("permessage-deflate");
+    var kTotalLength = Symbol("total-length");
+    var kCallback = Symbol("callback");
+    var kBuffers = Symbol("buffers");
+    var kError = Symbol("error");
+    var zlibLimiter;
+    var PerMessageDeflate = class {
+      /**
+       * Creates a PerMessageDeflate instance.
+       *
+       * @param {Object} [options] Configuration options
+       * @param {(Boolean|Number)} [options.clientMaxWindowBits] Advertise support
+       *     for, or request, a custom client window size
+       * @param {Boolean} [options.clientNoContextTakeover=false] Advertise/
+       *     acknowledge disabling of client context takeover
+       * @param {Number} [options.concurrencyLimit=10] The number of concurrent
+       *     calls to zlib
+       * @param {(Boolean|Number)} [options.serverMaxWindowBits] Request/confirm the
+       *     use of a custom server window size
+       * @param {Boolean} [options.serverNoContextTakeover=false] Request/accept
+       *     disabling of server context takeover
+       * @param {Number} [options.threshold=1024] Size (in bytes) below which
+       *     messages should not be compressed if context takeover is disabled
+       * @param {Object} [options.zlibDeflateOptions] Options to pass to zlib on
+       *     deflate
+       * @param {Object} [options.zlibInflateOptions] Options to pass to zlib on
+       *     inflate
+       * @param {Boolean} [isServer=false] Create the instance in either server or
+       *     client mode
+       * @param {Number} [maxPayload=0] The maximum allowed message length
+       */
+      constructor(options, isServer, maxPayload) {
+        this._maxPayload = maxPayload | 0;
+        this._options = options || {};
+        this._threshold = this._options.threshold !== void 0 ? this._options.threshold : 1024;
+        this._isServer = !!isServer;
+        this._deflate = null;
+        this._inflate = null;
+        this.params = null;
+        if (!zlibLimiter) {
+          const concurrency = this._options.concurrencyLimit !== void 0 ? this._options.concurrencyLimit : 10;
+          zlibLimiter = new Limiter(concurrency);
+        }
+      }
+      /**
+       * @type {String}
+       */
+      static get extensionName() {
+        return "permessage-deflate";
+      }
+      /**
+       * Create an extension negotiation offer.
+       *
+       * @return {Object} Extension parameters
+       * @public
+       */
+      offer() {
+        const params = {};
+        if (this._options.serverNoContextTakeover) {
+          params.server_no_context_takeover = true;
+        }
+        if (this._options.clientNoContextTakeover) {
+          params.client_no_context_takeover = true;
+        }
+        if (this._options.serverMaxWindowBits) {
+          params.server_max_window_bits = this._options.serverMaxWindowBits;
+        }
+        if (this._options.clientMaxWindowBits) {
+          params.client_max_window_bits = this._options.clientMaxWindowBits;
+        } else if (this._options.clientMaxWindowBits == null) {
+          params.client_max_window_bits = true;
+        }
+        return params;
+      }
+      /**
+       * Accept an extension negotiation offer/response.
+       *
+       * @param {Array} configurations The extension negotiation offers/reponse
+       * @return {Object} Accepted configuration
+       * @public
+       */
+      accept(configurations) {
+        configurations = this.normalizeParams(configurations);
+        this.params = this._isServer ? this.acceptAsServer(configurations) : this.acceptAsClient(configurations);
+        return this.params;
+      }
+      /**
+       * Releases all resources used by the extension.
+       *
+       * @public
+       */
+      cleanup() {
+        if (this._inflate) {
+          this._inflate.close();
+          this._inflate = null;
+        }
+        if (this._deflate) {
+          const callback = this._deflate[kCallback];
+          this._deflate.close();
+          this._deflate = null;
+          if (callback) {
+            callback(
+              new Error(
+                "The deflate stream was closed while data was being processed"
+              )
+            );
+          }
+        }
+      }
+      /**
+       *  Accept an extension negotiation offer.
+       *
+       * @param {Array} offers The extension negotiation offers
+       * @return {Object} Accepted configuration
+       * @private
+       */
+      acceptAsServer(offers) {
+        const opts = this._options;
+        const accepted = offers.find((params) => {
+          if (opts.serverNoContextTakeover === false && params.server_no_context_takeover || params.server_max_window_bits && (opts.serverMaxWindowBits === false || typeof opts.serverMaxWindowBits === "number" && opts.serverMaxWindowBits > params.server_max_window_bits) || typeof opts.clientMaxWindowBits === "number" && !params.client_max_window_bits) {
+            return false;
+          }
+          return true;
+        });
+        if (!accepted) {
+          throw new Error("None of the extension offers can be accepted");
+        }
+        if (opts.serverNoContextTakeover) {
+          accepted.server_no_context_takeover = true;
+        }
+        if (opts.clientNoContextTakeover) {
+          accepted.client_no_context_takeover = true;
+        }
+        if (typeof opts.serverMaxWindowBits === "number") {
+          accepted.server_max_window_bits = opts.serverMaxWindowBits;
+        }
+        if (typeof opts.clientMaxWindowBits === "number") {
+          accepted.client_max_window_bits = opts.clientMaxWindowBits;
+        } else if (accepted.client_max_window_bits === true || opts.clientMaxWindowBits === false) {
+          delete accepted.client_max_window_bits;
+        }
+        return accepted;
+      }
+      /**
+       * Accept the extension negotiation response.
+       *
+       * @param {Array} response The extension negotiation response
+       * @return {Object} Accepted configuration
+       * @private
+       */
+      acceptAsClient(response2) {
+        const params = response2[0];
+        if (this._options.clientNoContextTakeover === false && params.client_no_context_takeover) {
+          throw new Error('Unexpected parameter "client_no_context_takeover"');
+        }
+        if (!params.client_max_window_bits) {
+          if (typeof this._options.clientMaxWindowBits === "number") {
+            params.client_max_window_bits = this._options.clientMaxWindowBits;
+          }
+        } else if (this._options.clientMaxWindowBits === false || typeof this._options.clientMaxWindowBits === "number" && params.client_max_window_bits > this._options.clientMaxWindowBits) {
+          throw new Error(
+            'Unexpected or invalid parameter "client_max_window_bits"'
+          );
+        }
+        return params;
+      }
+      /**
+       * Normalize parameters.
+       *
+       * @param {Array} configurations The extension negotiation offers/reponse
+       * @return {Array} The offers/response with normalized parameters
+       * @private
+       */
+      normalizeParams(configurations) {
+        configurations.forEach((params) => {
+          Object.keys(params).forEach((key2) => {
+            let value = params[key2];
+            if (value.length > 1) {
+              throw new Error(`Parameter "${key2}" must have only a single value`);
+            }
+            value = value[0];
+            if (key2 === "client_max_window_bits") {
+              if (value !== true) {
+                const num = +value;
+                if (!Number.isInteger(num) || num < 8 || num > 15) {
+                  throw new TypeError(
+                    `Invalid value for parameter "${key2}": ${value}`
+                  );
+                }
+                value = num;
+              } else if (!this._isServer) {
+                throw new TypeError(
+                  `Invalid value for parameter "${key2}": ${value}`
+                );
+              }
+            } else if (key2 === "server_max_window_bits") {
+              const num = +value;
+              if (!Number.isInteger(num) || num < 8 || num > 15) {
+                throw new TypeError(
+                  `Invalid value for parameter "${key2}": ${value}`
+                );
+              }
+              value = num;
+            } else if (key2 === "client_no_context_takeover" || key2 === "server_no_context_takeover") {
+              if (value !== true) {
+                throw new TypeError(
+                  `Invalid value for parameter "${key2}": ${value}`
+                );
+              }
+            } else {
+              throw new Error(`Unknown parameter "${key2}"`);
+            }
+            params[key2] = value;
+          });
+        });
+        return configurations;
+      }
+      /**
+       * Decompress data. Concurrency limited.
+       *
+       * @param {Buffer} data Compressed data
+       * @param {Boolean} fin Specifies whether or not this is the last fragment
+       * @param {Function} callback Callback
+       * @public
+       */
+      decompress(data2, fin, callback) {
+        zlibLimiter.add((done) => {
+          this._decompress(data2, fin, (err, result) => {
+            done();
+            callback(err, result);
+          });
+        });
+      }
+      /**
+       * Compress data. Concurrency limited.
+       *
+       * @param {(Buffer|String)} data Data to compress
+       * @param {Boolean} fin Specifies whether or not this is the last fragment
+       * @param {Function} callback Callback
+       * @public
+       */
+      compress(data2, fin, callback) {
+        zlibLimiter.add((done) => {
+          this._compress(data2, fin, (err, result) => {
+            done();
+            callback(err, result);
+          });
+        });
+      }
+      /**
+       * Decompress data.
+       *
+       * @param {Buffer} data Compressed data
+       * @param {Boolean} fin Specifies whether or not this is the last fragment
+       * @param {Function} callback Callback
+       * @private
+       */
+      _decompress(data2, fin, callback) {
+        const endpoint = this._isServer ? "client" : "server";
+        if (!this._inflate) {
+          const key2 = `${endpoint}_max_window_bits`;
+          const windowBits = typeof this.params[key2] !== "number" ? zlib.Z_DEFAULT_WINDOWBITS : this.params[key2];
+          this._inflate = zlib.createInflateRaw({
+            ...this._options.zlibInflateOptions,
+            windowBits
+          });
+          this._inflate[kPerMessageDeflate] = this;
+          this._inflate[kTotalLength] = 0;
+          this._inflate[kBuffers] = [];
+          this._inflate.on("error", inflateOnError);
+          this._inflate.on("data", inflateOnData);
+        }
+        this._inflate[kCallback] = callback;
+        this._inflate.write(data2);
+        if (fin) this._inflate.write(TRAILER);
+        this._inflate.flush(() => {
+          const err = this._inflate[kError];
+          if (err) {
+            this._inflate.close();
+            this._inflate = null;
+            callback(err);
+            return;
+          }
+          const data3 = bufferUtil.concat(
+            this._inflate[kBuffers],
+            this._inflate[kTotalLength]
+          );
+          if (this._inflate._readableState.endEmitted) {
+            this._inflate.close();
+            this._inflate = null;
+          } else {
+            this._inflate[kTotalLength] = 0;
+            this._inflate[kBuffers] = [];
+            if (fin && this.params[`${endpoint}_no_context_takeover`]) {
+              this._inflate.reset();
+            }
+          }
+          callback(null, data3);
+        });
+      }
+      /**
+       * Compress data.
+       *
+       * @param {(Buffer|String)} data Data to compress
+       * @param {Boolean} fin Specifies whether or not this is the last fragment
+       * @param {Function} callback Callback
+       * @private
+       */
+      _compress(data2, fin, callback) {
+        const endpoint = this._isServer ? "server" : "client";
+        if (!this._deflate) {
+          const key2 = `${endpoint}_max_window_bits`;
+          const windowBits = typeof this.params[key2] !== "number" ? zlib.Z_DEFAULT_WINDOWBITS : this.params[key2];
+          this._deflate = zlib.createDeflateRaw({
+            ...this._options.zlibDeflateOptions,
+            windowBits
+          });
+          this._deflate[kTotalLength] = 0;
+          this._deflate[kBuffers] = [];
+          this._deflate.on("data", deflateOnData);
+        }
+        this._deflate[kCallback] = callback;
+        this._deflate.write(data2);
+        this._deflate.flush(zlib.Z_SYNC_FLUSH, () => {
+          if (!this._deflate) {
+            return;
+          }
+          let data3 = bufferUtil.concat(
+            this._deflate[kBuffers],
+            this._deflate[kTotalLength]
+          );
+          if (fin) {
+            data3 = new FastBuffer(data3.buffer, data3.byteOffset, data3.length - 4);
+          }
+          this._deflate[kCallback] = null;
+          this._deflate[kTotalLength] = 0;
+          this._deflate[kBuffers] = [];
+          if (fin && this.params[`${endpoint}_no_context_takeover`]) {
+            this._deflate.reset();
+          }
+          callback(null, data3);
+        });
+      }
+    };
+    module.exports = PerMessageDeflate;
+    function deflateOnData(chunk) {
+      this[kBuffers].push(chunk);
+      this[kTotalLength] += chunk.length;
+    }
+    function inflateOnData(chunk) {
+      this[kTotalLength] += chunk.length;
+      if (this[kPerMessageDeflate]._maxPayload < 1 || this[kTotalLength] <= this[kPerMessageDeflate]._maxPayload) {
+        this[kBuffers].push(chunk);
+        return;
+      }
+      this[kError] = new RangeError("Max payload size exceeded");
+      this[kError].code = "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH";
+      this[kError][kStatusCode] = 1009;
+      this.removeListener("data", inflateOnData);
+      this.reset();
+    }
+    function inflateOnError(err) {
+      this[kPerMessageDeflate]._inflate = null;
+      if (this[kError]) {
+        this[kCallback](this[kError]);
+        return;
+      }
+      err[kStatusCode] = 1007;
+      this[kCallback](err);
+    }
+  }
+});
+
+// node_modules/ws/lib/validation.js
+var require_validation = __commonJS({
+  "node_modules/ws/lib/validation.js"(exports, module) {
+    "use strict";
+    var { isUtf8 } = __require("buffer");
+    var { hasBlob } = require_constants();
+    var tokenChars = [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      // 0 - 15
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      // 16 - 31
+      0,
+      1,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      // 32 - 47
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      // 48 - 63
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      // 64 - 79
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      // 80 - 95
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      // 96 - 111
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+      // 112 - 127
+    ];
+    function isValidStatusCode(code) {
+      return code >= 1e3 && code <= 1014 && code !== 1004 && code !== 1005 && code !== 1006 || code >= 3e3 && code <= 4999;
+    }
+    function _isValidUTF8(buf) {
+      const len = buf.length;
+      let i = 0;
+      while (i < len) {
+        if ((buf[i] & 128) === 0) {
+          i++;
+        } else if ((buf[i] & 224) === 192) {
+          if (i + 1 === len || (buf[i + 1] & 192) !== 128 || (buf[i] & 254) === 192) {
+            return false;
+          }
+          i += 2;
+        } else if ((buf[i] & 240) === 224) {
+          if (i + 2 >= len || (buf[i + 1] & 192) !== 128 || (buf[i + 2] & 192) !== 128 || buf[i] === 224 && (buf[i + 1] & 224) === 128 || // Overlong
+          buf[i] === 237 && (buf[i + 1] & 224) === 160) {
+            return false;
+          }
+          i += 3;
+        } else if ((buf[i] & 248) === 240) {
+          if (i + 3 >= len || (buf[i + 1] & 192) !== 128 || (buf[i + 2] & 192) !== 128 || (buf[i + 3] & 192) !== 128 || buf[i] === 240 && (buf[i + 1] & 240) === 128 || // Overlong
+          buf[i] === 244 && buf[i + 1] > 143 || buf[i] > 244) {
+            return false;
+          }
+          i += 4;
+        } else {
+          return false;
+        }
+      }
+      return true;
+    }
+    function isBlob(value) {
+      return hasBlob && typeof value === "object" && typeof value.arrayBuffer === "function" && typeof value.type === "string" && typeof value.stream === "function" && (value[Symbol.toStringTag] === "Blob" || value[Symbol.toStringTag] === "File");
+    }
+    module.exports = {
+      isBlob,
+      isValidStatusCode,
+      isValidUTF8: _isValidUTF8,
+      tokenChars
+    };
+    if (isUtf8) {
+      module.exports.isValidUTF8 = function(buf) {
+        return buf.length < 24 ? _isValidUTF8(buf) : isUtf8(buf);
+      };
+    } else if (!process.env.WS_NO_UTF_8_VALIDATE) {
+      try {
+        const isValidUTF8 = __require("utf-8-validate");
+        module.exports.isValidUTF8 = function(buf) {
+          return buf.length < 32 ? _isValidUTF8(buf) : isValidUTF8(buf);
+        };
+      } catch (e) {
+      }
+    }
+  }
+});
+
+// node_modules/ws/lib/receiver.js
+var require_receiver = __commonJS({
+  "node_modules/ws/lib/receiver.js"(exports, module) {
+    "use strict";
+    var { Writable } = __require("stream");
+    var PerMessageDeflate = require_permessage_deflate();
+    var {
+      BINARY_TYPES,
+      EMPTY_BUFFER,
+      kStatusCode,
+      kWebSocket
+    } = require_constants();
+    var { concat, toArrayBuffer, unmask } = require_buffer_util();
+    var { isValidStatusCode, isValidUTF8 } = require_validation();
+    var FastBuffer = Buffer[Symbol.species];
+    var GET_INFO = 0;
+    var GET_PAYLOAD_LENGTH_16 = 1;
+    var GET_PAYLOAD_LENGTH_64 = 2;
+    var GET_MASK = 3;
+    var GET_DATA = 4;
+    var INFLATING = 5;
+    var DEFER_EVENT = 6;
+    var Receiver2 = class extends Writable {
+      /**
+       * Creates a Receiver instance.
+       *
+       * @param {Object} [options] Options object
+       * @param {Boolean} [options.allowSynchronousEvents=true] Specifies whether
+       *     any of the `'message'`, `'ping'`, and `'pong'` events can be emitted
+       *     multiple times in the same tick
+       * @param {String} [options.binaryType=nodebuffer] The type for binary data
+       * @param {Object} [options.extensions] An object containing the negotiated
+       *     extensions
+       * @param {Boolean} [options.isServer=false] Specifies whether to operate in
+       *     client or server mode
+       * @param {Number} [options.maxPayload=0] The maximum allowed message length
+       * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
+       *     not to skip UTF-8 validation for text and close messages
+       */
+      constructor(options = {}) {
+        super();
+        this._allowSynchronousEvents = options.allowSynchronousEvents !== void 0 ? options.allowSynchronousEvents : true;
+        this._binaryType = options.binaryType || BINARY_TYPES[0];
+        this._extensions = options.extensions || {};
+        this._isServer = !!options.isServer;
+        this._maxPayload = options.maxPayload | 0;
+        this._skipUTF8Validation = !!options.skipUTF8Validation;
+        this[kWebSocket] = void 0;
+        this._bufferedBytes = 0;
+        this._buffers = [];
+        this._compressed = false;
+        this._payloadLength = 0;
+        this._mask = void 0;
+        this._fragmented = 0;
+        this._masked = false;
+        this._fin = false;
+        this._opcode = 0;
+        this._totalPayloadLength = 0;
+        this._messageLength = 0;
+        this._fragments = [];
+        this._errored = false;
+        this._loop = false;
+        this._state = GET_INFO;
+      }
+      /**
+       * Implements `Writable.prototype._write()`.
+       *
+       * @param {Buffer} chunk The chunk of data to write
+       * @param {String} encoding The character encoding of `chunk`
+       * @param {Function} cb Callback
+       * @private
+       */
+      _write(chunk, encoding, cb) {
+        if (this._opcode === 8 && this._state == GET_INFO) return cb();
+        this._bufferedBytes += chunk.length;
+        this._buffers.push(chunk);
+        this.startLoop(cb);
+      }
+      /**
+       * Consumes `n` bytes from the buffered data.
+       *
+       * @param {Number} n The number of bytes to consume
+       * @return {Buffer} The consumed bytes
+       * @private
+       */
+      consume(n) {
+        this._bufferedBytes -= n;
+        if (n === this._buffers[0].length) return this._buffers.shift();
+        if (n < this._buffers[0].length) {
+          const buf = this._buffers[0];
+          this._buffers[0] = new FastBuffer(
+            buf.buffer,
+            buf.byteOffset + n,
+            buf.length - n
+          );
+          return new FastBuffer(buf.buffer, buf.byteOffset, n);
+        }
+        const dst = Buffer.allocUnsafe(n);
+        do {
+          const buf = this._buffers[0];
+          const offset = dst.length - n;
+          if (n >= buf.length) {
+            dst.set(this._buffers.shift(), offset);
+          } else {
+            dst.set(new Uint8Array(buf.buffer, buf.byteOffset, n), offset);
+            this._buffers[0] = new FastBuffer(
+              buf.buffer,
+              buf.byteOffset + n,
+              buf.length - n
+            );
+          }
+          n -= buf.length;
+        } while (n > 0);
+        return dst;
+      }
+      /**
+       * Starts the parsing loop.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      startLoop(cb) {
+        this._loop = true;
+        do {
+          switch (this._state) {
+            case GET_INFO:
+              this.getInfo(cb);
+              break;
+            case GET_PAYLOAD_LENGTH_16:
+              this.getPayloadLength16(cb);
+              break;
+            case GET_PAYLOAD_LENGTH_64:
+              this.getPayloadLength64(cb);
+              break;
+            case GET_MASK:
+              this.getMask();
+              break;
+            case GET_DATA:
+              this.getData(cb);
+              break;
+            case INFLATING:
+            case DEFER_EVENT:
+              this._loop = false;
+              return;
+          }
+        } while (this._loop);
+        if (!this._errored) cb();
+      }
+      /**
+       * Reads the first two bytes of a frame.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      getInfo(cb) {
+        if (this._bufferedBytes < 2) {
+          this._loop = false;
+          return;
+        }
+        const buf = this.consume(2);
+        if ((buf[0] & 48) !== 0) {
+          const error = this.createError(
+            RangeError,
+            "RSV2 and RSV3 must be clear",
+            true,
+            1002,
+            "WS_ERR_UNEXPECTED_RSV_2_3"
+          );
+          cb(error);
+          return;
+        }
+        const compressed = (buf[0] & 64) === 64;
+        if (compressed && !this._extensions[PerMessageDeflate.extensionName]) {
+          const error = this.createError(
+            RangeError,
+            "RSV1 must be clear",
+            true,
+            1002,
+            "WS_ERR_UNEXPECTED_RSV_1"
+          );
+          cb(error);
+          return;
+        }
+        this._fin = (buf[0] & 128) === 128;
+        this._opcode = buf[0] & 15;
+        this._payloadLength = buf[1] & 127;
+        if (this._opcode === 0) {
+          if (compressed) {
+            const error = this.createError(
+              RangeError,
+              "RSV1 must be clear",
+              true,
+              1002,
+              "WS_ERR_UNEXPECTED_RSV_1"
+            );
+            cb(error);
+            return;
+          }
+          if (!this._fragmented) {
+            const error = this.createError(
+              RangeError,
+              "invalid opcode 0",
+              true,
+              1002,
+              "WS_ERR_INVALID_OPCODE"
+            );
+            cb(error);
+            return;
+          }
+          this._opcode = this._fragmented;
+        } else if (this._opcode === 1 || this._opcode === 2) {
+          if (this._fragmented) {
+            const error = this.createError(
+              RangeError,
+              `invalid opcode ${this._opcode}`,
+              true,
+              1002,
+              "WS_ERR_INVALID_OPCODE"
+            );
+            cb(error);
+            return;
+          }
+          this._compressed = compressed;
+        } else if (this._opcode > 7 && this._opcode < 11) {
+          if (!this._fin) {
+            const error = this.createError(
+              RangeError,
+              "FIN must be set",
+              true,
+              1002,
+              "WS_ERR_EXPECTED_FIN"
+            );
+            cb(error);
+            return;
+          }
+          if (compressed) {
+            const error = this.createError(
+              RangeError,
+              "RSV1 must be clear",
+              true,
+              1002,
+              "WS_ERR_UNEXPECTED_RSV_1"
+            );
+            cb(error);
+            return;
+          }
+          if (this._payloadLength > 125 || this._opcode === 8 && this._payloadLength === 1) {
+            const error = this.createError(
+              RangeError,
+              `invalid payload length ${this._payloadLength}`,
+              true,
+              1002,
+              "WS_ERR_INVALID_CONTROL_PAYLOAD_LENGTH"
+            );
+            cb(error);
+            return;
+          }
+        } else {
+          const error = this.createError(
+            RangeError,
+            `invalid opcode ${this._opcode}`,
+            true,
+            1002,
+            "WS_ERR_INVALID_OPCODE"
+          );
+          cb(error);
+          return;
+        }
+        if (!this._fin && !this._fragmented) this._fragmented = this._opcode;
+        this._masked = (buf[1] & 128) === 128;
+        if (this._isServer) {
+          if (!this._masked) {
+            const error = this.createError(
+              RangeError,
+              "MASK must be set",
+              true,
+              1002,
+              "WS_ERR_EXPECTED_MASK"
+            );
+            cb(error);
+            return;
+          }
+        } else if (this._masked) {
+          const error = this.createError(
+            RangeError,
+            "MASK must be clear",
+            true,
+            1002,
+            "WS_ERR_UNEXPECTED_MASK"
+          );
+          cb(error);
+          return;
+        }
+        if (this._payloadLength === 126) this._state = GET_PAYLOAD_LENGTH_16;
+        else if (this._payloadLength === 127) this._state = GET_PAYLOAD_LENGTH_64;
+        else this.haveLength(cb);
+      }
+      /**
+       * Gets extended payload length (7+16).
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      getPayloadLength16(cb) {
+        if (this._bufferedBytes < 2) {
+          this._loop = false;
+          return;
+        }
+        this._payloadLength = this.consume(2).readUInt16BE(0);
+        this.haveLength(cb);
+      }
+      /**
+       * Gets extended payload length (7+64).
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      getPayloadLength64(cb) {
+        if (this._bufferedBytes < 8) {
+          this._loop = false;
+          return;
+        }
+        const buf = this.consume(8);
+        const num = buf.readUInt32BE(0);
+        if (num > Math.pow(2, 53 - 32) - 1) {
+          const error = this.createError(
+            RangeError,
+            "Unsupported WebSocket frame: payload length > 2^53 - 1",
+            false,
+            1009,
+            "WS_ERR_UNSUPPORTED_DATA_PAYLOAD_LENGTH"
+          );
+          cb(error);
+          return;
+        }
+        this._payloadLength = num * Math.pow(2, 32) + buf.readUInt32BE(4);
+        this.haveLength(cb);
+      }
+      /**
+       * Payload length has been read.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      haveLength(cb) {
+        if (this._payloadLength && this._opcode < 8) {
+          this._totalPayloadLength += this._payloadLength;
+          if (this._totalPayloadLength > this._maxPayload && this._maxPayload > 0) {
+            const error = this.createError(
+              RangeError,
+              "Max payload size exceeded",
+              false,
+              1009,
+              "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH"
+            );
+            cb(error);
+            return;
+          }
+        }
+        if (this._masked) this._state = GET_MASK;
+        else this._state = GET_DATA;
+      }
+      /**
+       * Reads mask bytes.
+       *
+       * @private
+       */
+      getMask() {
+        if (this._bufferedBytes < 4) {
+          this._loop = false;
+          return;
+        }
+        this._mask = this.consume(4);
+        this._state = GET_DATA;
+      }
+      /**
+       * Reads data bytes.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      getData(cb) {
+        let data2 = EMPTY_BUFFER;
+        if (this._payloadLength) {
+          if (this._bufferedBytes < this._payloadLength) {
+            this._loop = false;
+            return;
+          }
+          data2 = this.consume(this._payloadLength);
+          if (this._masked && (this._mask[0] | this._mask[1] | this._mask[2] | this._mask[3]) !== 0) {
+            unmask(data2, this._mask);
+          }
+        }
+        if (this._opcode > 7) {
+          this.controlMessage(data2, cb);
+          return;
+        }
+        if (this._compressed) {
+          this._state = INFLATING;
+          this.decompress(data2, cb);
+          return;
+        }
+        if (data2.length) {
+          this._messageLength = this._totalPayloadLength;
+          this._fragments.push(data2);
+        }
+        this.dataMessage(cb);
+      }
+      /**
+       * Decompresses data.
+       *
+       * @param {Buffer} data Compressed data
+       * @param {Function} cb Callback
+       * @private
+       */
+      decompress(data2, cb) {
+        const perMessageDeflate = this._extensions[PerMessageDeflate.extensionName];
+        perMessageDeflate.decompress(data2, this._fin, (err, buf) => {
+          if (err) return cb(err);
+          if (buf.length) {
+            this._messageLength += buf.length;
+            if (this._messageLength > this._maxPayload && this._maxPayload > 0) {
+              const error = this.createError(
+                RangeError,
+                "Max payload size exceeded",
+                false,
+                1009,
+                "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH"
+              );
+              cb(error);
+              return;
+            }
+            this._fragments.push(buf);
+          }
+          this.dataMessage(cb);
+          if (this._state === GET_INFO) this.startLoop(cb);
+        });
+      }
+      /**
+       * Handles a data message.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      dataMessage(cb) {
+        if (!this._fin) {
+          this._state = GET_INFO;
+          return;
+        }
+        const messageLength = this._messageLength;
+        const fragments = this._fragments;
+        this._totalPayloadLength = 0;
+        this._messageLength = 0;
+        this._fragmented = 0;
+        this._fragments = [];
+        if (this._opcode === 2) {
+          let data2;
+          if (this._binaryType === "nodebuffer") {
+            data2 = concat(fragments, messageLength);
+          } else if (this._binaryType === "arraybuffer") {
+            data2 = toArrayBuffer(concat(fragments, messageLength));
+          } else if (this._binaryType === "blob") {
+            data2 = new Blob(fragments);
+          } else {
+            data2 = fragments;
+          }
+          if (this._allowSynchronousEvents) {
+            this.emit("message", data2, true);
+            this._state = GET_INFO;
+          } else {
+            this._state = DEFER_EVENT;
+            setImmediate(() => {
+              this.emit("message", data2, true);
+              this._state = GET_INFO;
+              this.startLoop(cb);
+            });
+          }
+        } else {
+          const buf = concat(fragments, messageLength);
+          if (!this._skipUTF8Validation && !isValidUTF8(buf)) {
+            const error = this.createError(
+              Error,
+              "invalid UTF-8 sequence",
+              true,
+              1007,
+              "WS_ERR_INVALID_UTF8"
+            );
+            cb(error);
+            return;
+          }
+          if (this._state === INFLATING || this._allowSynchronousEvents) {
+            this.emit("message", buf, false);
+            this._state = GET_INFO;
+          } else {
+            this._state = DEFER_EVENT;
+            setImmediate(() => {
+              this.emit("message", buf, false);
+              this._state = GET_INFO;
+              this.startLoop(cb);
+            });
+          }
+        }
+      }
+      /**
+       * Handles a control message.
+       *
+       * @param {Buffer} data Data to handle
+       * @return {(Error|RangeError|undefined)} A possible error
+       * @private
+       */
+      controlMessage(data2, cb) {
+        if (this._opcode === 8) {
+          if (data2.length === 0) {
+            this._loop = false;
+            this.emit("conclude", 1005, EMPTY_BUFFER);
+            this.end();
+          } else {
+            const code = data2.readUInt16BE(0);
+            if (!isValidStatusCode(code)) {
+              const error = this.createError(
+                RangeError,
+                `invalid status code ${code}`,
+                true,
+                1002,
+                "WS_ERR_INVALID_CLOSE_CODE"
+              );
+              cb(error);
+              return;
+            }
+            const buf = new FastBuffer(
+              data2.buffer,
+              data2.byteOffset + 2,
+              data2.length - 2
+            );
+            if (!this._skipUTF8Validation && !isValidUTF8(buf)) {
+              const error = this.createError(
+                Error,
+                "invalid UTF-8 sequence",
+                true,
+                1007,
+                "WS_ERR_INVALID_UTF8"
+              );
+              cb(error);
+              return;
+            }
+            this._loop = false;
+            this.emit("conclude", code, buf);
+            this.end();
+          }
+          this._state = GET_INFO;
+          return;
+        }
+        if (this._allowSynchronousEvents) {
+          this.emit(this._opcode === 9 ? "ping" : "pong", data2);
+          this._state = GET_INFO;
+        } else {
+          this._state = DEFER_EVENT;
+          setImmediate(() => {
+            this.emit(this._opcode === 9 ? "ping" : "pong", data2);
+            this._state = GET_INFO;
+            this.startLoop(cb);
+          });
+        }
+      }
+      /**
+       * Builds an error object.
+       *
+       * @param {function(new:Error|RangeError)} ErrorCtor The error constructor
+       * @param {String} message The error message
+       * @param {Boolean} prefix Specifies whether or not to add a default prefix to
+       *     `message`
+       * @param {Number} statusCode The status code
+       * @param {String} errorCode The exposed error code
+       * @return {(Error|RangeError)} The error
+       * @private
+       */
+      createError(ErrorCtor, message, prefix, statusCode, errorCode) {
+        this._loop = false;
+        this._errored = true;
+        const err = new ErrorCtor(
+          prefix ? `Invalid WebSocket frame: ${message}` : message
+        );
+        Error.captureStackTrace(err, this.createError);
+        err.code = errorCode;
+        err[kStatusCode] = statusCode;
+        return err;
+      }
+    };
+    module.exports = Receiver2;
+  }
+});
+
+// node_modules/ws/lib/sender.js
+var require_sender = __commonJS({
+  "node_modules/ws/lib/sender.js"(exports, module) {
+    "use strict";
+    var { Duplex } = __require("stream");
+    var { randomFillSync } = __require("crypto");
+    var PerMessageDeflate = require_permessage_deflate();
+    var { EMPTY_BUFFER, kWebSocket, NOOP } = require_constants();
+    var { isBlob, isValidStatusCode } = require_validation();
+    var { mask: applyMask, toBuffer } = require_buffer_util();
+    var kByteLength = Symbol("kByteLength");
+    var maskBuffer = Buffer.alloc(4);
+    var RANDOM_POOL_SIZE = 8 * 1024;
+    var randomPool;
+    var randomPoolPointer = RANDOM_POOL_SIZE;
+    var DEFAULT = 0;
+    var DEFLATING = 1;
+    var GET_BLOB_DATA = 2;
+    var Sender2 = class _Sender {
+      /**
+       * Creates a Sender instance.
+       *
+       * @param {Duplex} socket The connection socket
+       * @param {Object} [extensions] An object containing the negotiated extensions
+       * @param {Function} [generateMask] The function used to generate the masking
+       *     key
+       */
+      constructor(socket, extensions, generateMask) {
+        this._extensions = extensions || {};
+        if (generateMask) {
+          this._generateMask = generateMask;
+          this._maskBuffer = Buffer.alloc(4);
+        }
+        this._socket = socket;
+        this._firstFragment = true;
+        this._compress = false;
+        this._bufferedBytes = 0;
+        this._queue = [];
+        this._state = DEFAULT;
+        this.onerror = NOOP;
+        this[kWebSocket] = void 0;
+      }
+      /**
+       * Frames a piece of data according to the HyBi WebSocket protocol.
+       *
+       * @param {(Buffer|String)} data The data to frame
+       * @param {Object} options Options object
+       * @param {Boolean} [options.fin=false] Specifies whether or not to set the
+       *     FIN bit
+       * @param {Function} [options.generateMask] The function used to generate the
+       *     masking key
+       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
+       *     `data`
+       * @param {Buffer} [options.maskBuffer] The buffer used to store the masking
+       *     key
+       * @param {Number} options.opcode The opcode
+       * @param {Boolean} [options.readOnly=false] Specifies whether `data` can be
+       *     modified
+       * @param {Boolean} [options.rsv1=false] Specifies whether or not to set the
+       *     RSV1 bit
+       * @return {(Buffer|String)[]} The framed data
+       * @public
+       */
+      static frame(data2, options) {
+        let mask;
+        let merge = false;
+        let offset = 2;
+        let skipMasking = false;
+        if (options.mask) {
+          mask = options.maskBuffer || maskBuffer;
+          if (options.generateMask) {
+            options.generateMask(mask);
+          } else {
+            if (randomPoolPointer === RANDOM_POOL_SIZE) {
+              if (randomPool === void 0) {
+                randomPool = Buffer.alloc(RANDOM_POOL_SIZE);
+              }
+              randomFillSync(randomPool, 0, RANDOM_POOL_SIZE);
+              randomPoolPointer = 0;
+            }
+            mask[0] = randomPool[randomPoolPointer++];
+            mask[1] = randomPool[randomPoolPointer++];
+            mask[2] = randomPool[randomPoolPointer++];
+            mask[3] = randomPool[randomPoolPointer++];
+          }
+          skipMasking = (mask[0] | mask[1] | mask[2] | mask[3]) === 0;
+          offset = 6;
+        }
+        let dataLength;
+        if (typeof data2 === "string") {
+          if ((!options.mask || skipMasking) && options[kByteLength] !== void 0) {
+            dataLength = options[kByteLength];
+          } else {
+            data2 = Buffer.from(data2);
+            dataLength = data2.length;
+          }
+        } else {
+          dataLength = data2.length;
+          merge = options.mask && options.readOnly && !skipMasking;
+        }
+        let payloadLength = dataLength;
+        if (dataLength >= 65536) {
+          offset += 8;
+          payloadLength = 127;
+        } else if (dataLength > 125) {
+          offset += 2;
+          payloadLength = 126;
+        }
+        const target = Buffer.allocUnsafe(merge ? dataLength + offset : offset);
+        target[0] = options.fin ? options.opcode | 128 : options.opcode;
+        if (options.rsv1) target[0] |= 64;
+        target[1] = payloadLength;
+        if (payloadLength === 126) {
+          target.writeUInt16BE(dataLength, 2);
+        } else if (payloadLength === 127) {
+          target[2] = target[3] = 0;
+          target.writeUIntBE(dataLength, 4, 6);
+        }
+        if (!options.mask) return [target, data2];
+        target[1] |= 128;
+        target[offset - 4] = mask[0];
+        target[offset - 3] = mask[1];
+        target[offset - 2] = mask[2];
+        target[offset - 1] = mask[3];
+        if (skipMasking) return [target, data2];
+        if (merge) {
+          applyMask(data2, mask, target, offset, dataLength);
+          return [target];
+        }
+        applyMask(data2, mask, data2, 0, dataLength);
+        return [target, data2];
+      }
+      /**
+       * Sends a close message to the other peer.
+       *
+       * @param {Number} [code] The status code component of the body
+       * @param {(String|Buffer)} [data] The message component of the body
+       * @param {Boolean} [mask=false] Specifies whether or not to mask the message
+       * @param {Function} [cb] Callback
+       * @public
+       */
+      close(code, data2, mask, cb) {
+        let buf;
+        if (code === void 0) {
+          buf = EMPTY_BUFFER;
+        } else if (typeof code !== "number" || !isValidStatusCode(code)) {
+          throw new TypeError("First argument must be a valid error code number");
+        } else if (data2 === void 0 || !data2.length) {
+          buf = Buffer.allocUnsafe(2);
+          buf.writeUInt16BE(code, 0);
+        } else {
+          const length = Buffer.byteLength(data2);
+          if (length > 123) {
+            throw new RangeError("The message must not be greater than 123 bytes");
+          }
+          buf = Buffer.allocUnsafe(2 + length);
+          buf.writeUInt16BE(code, 0);
+          if (typeof data2 === "string") {
+            buf.write(data2, 2);
+          } else {
+            buf.set(data2, 2);
+          }
+        }
+        const options = {
+          [kByteLength]: buf.length,
+          fin: true,
+          generateMask: this._generateMask,
+          mask,
+          maskBuffer: this._maskBuffer,
+          opcode: 8,
+          readOnly: false,
+          rsv1: false
+        };
+        if (this._state !== DEFAULT) {
+          this.enqueue([this.dispatch, buf, false, options, cb]);
+        } else {
+          this.sendFrame(_Sender.frame(buf, options), cb);
+        }
+      }
+      /**
+       * Sends a ping message to the other peer.
+       *
+       * @param {*} data The message to send
+       * @param {Boolean} [mask=false] Specifies whether or not to mask `data`
+       * @param {Function} [cb] Callback
+       * @public
+       */
+      ping(data2, mask, cb) {
+        let byteLength;
+        let readOnly;
+        if (typeof data2 === "string") {
+          byteLength = Buffer.byteLength(data2);
+          readOnly = false;
+        } else if (isBlob(data2)) {
+          byteLength = data2.size;
+          readOnly = false;
+        } else {
+          data2 = toBuffer(data2);
+          byteLength = data2.length;
+          readOnly = toBuffer.readOnly;
+        }
+        if (byteLength > 125) {
+          throw new RangeError("The data size must not be greater than 125 bytes");
+        }
+        const options = {
+          [kByteLength]: byteLength,
+          fin: true,
+          generateMask: this._generateMask,
+          mask,
+          maskBuffer: this._maskBuffer,
+          opcode: 9,
+          readOnly,
+          rsv1: false
+        };
+        if (isBlob(data2)) {
+          if (this._state !== DEFAULT) {
+            this.enqueue([this.getBlobData, data2, false, options, cb]);
+          } else {
+            this.getBlobData(data2, false, options, cb);
+          }
+        } else if (this._state !== DEFAULT) {
+          this.enqueue([this.dispatch, data2, false, options, cb]);
+        } else {
+          this.sendFrame(_Sender.frame(data2, options), cb);
+        }
+      }
+      /**
+       * Sends a pong message to the other peer.
+       *
+       * @param {*} data The message to send
+       * @param {Boolean} [mask=false] Specifies whether or not to mask `data`
+       * @param {Function} [cb] Callback
+       * @public
+       */
+      pong(data2, mask, cb) {
+        let byteLength;
+        let readOnly;
+        if (typeof data2 === "string") {
+          byteLength = Buffer.byteLength(data2);
+          readOnly = false;
+        } else if (isBlob(data2)) {
+          byteLength = data2.size;
+          readOnly = false;
+        } else {
+          data2 = toBuffer(data2);
+          byteLength = data2.length;
+          readOnly = toBuffer.readOnly;
+        }
+        if (byteLength > 125) {
+          throw new RangeError("The data size must not be greater than 125 bytes");
+        }
+        const options = {
+          [kByteLength]: byteLength,
+          fin: true,
+          generateMask: this._generateMask,
+          mask,
+          maskBuffer: this._maskBuffer,
+          opcode: 10,
+          readOnly,
+          rsv1: false
+        };
+        if (isBlob(data2)) {
+          if (this._state !== DEFAULT) {
+            this.enqueue([this.getBlobData, data2, false, options, cb]);
+          } else {
+            this.getBlobData(data2, false, options, cb);
+          }
+        } else if (this._state !== DEFAULT) {
+          this.enqueue([this.dispatch, data2, false, options, cb]);
+        } else {
+          this.sendFrame(_Sender.frame(data2, options), cb);
+        }
+      }
+      /**
+       * Sends a data message to the other peer.
+       *
+       * @param {*} data The message to send
+       * @param {Object} options Options object
+       * @param {Boolean} [options.binary=false] Specifies whether `data` is binary
+       *     or text
+       * @param {Boolean} [options.compress=false] Specifies whether or not to
+       *     compress `data`
+       * @param {Boolean} [options.fin=false] Specifies whether the fragment is the
+       *     last one
+       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
+       *     `data`
+       * @param {Function} [cb] Callback
+       * @public
+       */
+      send(data2, options, cb) {
+        const perMessageDeflate = this._extensions[PerMessageDeflate.extensionName];
+        let opcode = options.binary ? 2 : 1;
+        let rsv1 = options.compress;
+        let byteLength;
+        let readOnly;
+        if (typeof data2 === "string") {
+          byteLength = Buffer.byteLength(data2);
+          readOnly = false;
+        } else if (isBlob(data2)) {
+          byteLength = data2.size;
+          readOnly = false;
+        } else {
+          data2 = toBuffer(data2);
+          byteLength = data2.length;
+          readOnly = toBuffer.readOnly;
+        }
+        if (this._firstFragment) {
+          this._firstFragment = false;
+          if (rsv1 && perMessageDeflate && perMessageDeflate.params[perMessageDeflate._isServer ? "server_no_context_takeover" : "client_no_context_takeover"]) {
+            rsv1 = byteLength >= perMessageDeflate._threshold;
+          }
+          this._compress = rsv1;
+        } else {
+          rsv1 = false;
+          opcode = 0;
+        }
+        if (options.fin) this._firstFragment = true;
+        const opts = {
+          [kByteLength]: byteLength,
+          fin: options.fin,
+          generateMask: this._generateMask,
+          mask: options.mask,
+          maskBuffer: this._maskBuffer,
+          opcode,
+          readOnly,
+          rsv1
+        };
+        if (isBlob(data2)) {
+          if (this._state !== DEFAULT) {
+            this.enqueue([this.getBlobData, data2, this._compress, opts, cb]);
+          } else {
+            this.getBlobData(data2, this._compress, opts, cb);
+          }
+        } else if (this._state !== DEFAULT) {
+          this.enqueue([this.dispatch, data2, this._compress, opts, cb]);
+        } else {
+          this.dispatch(data2, this._compress, opts, cb);
+        }
+      }
+      /**
+       * Gets the contents of a blob as binary data.
+       *
+       * @param {Blob} blob The blob
+       * @param {Boolean} [compress=false] Specifies whether or not to compress
+       *     the data
+       * @param {Object} options Options object
+       * @param {Boolean} [options.fin=false] Specifies whether or not to set the
+       *     FIN bit
+       * @param {Function} [options.generateMask] The function used to generate the
+       *     masking key
+       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
+       *     `data`
+       * @param {Buffer} [options.maskBuffer] The buffer used to store the masking
+       *     key
+       * @param {Number} options.opcode The opcode
+       * @param {Boolean} [options.readOnly=false] Specifies whether `data` can be
+       *     modified
+       * @param {Boolean} [options.rsv1=false] Specifies whether or not to set the
+       *     RSV1 bit
+       * @param {Function} [cb] Callback
+       * @private
+       */
+      getBlobData(blob, compress, options, cb) {
+        this._bufferedBytes += options[kByteLength];
+        this._state = GET_BLOB_DATA;
+        blob.arrayBuffer().then((arrayBuffer) => {
+          if (this._socket.destroyed) {
+            const err = new Error(
+              "The socket was closed while the blob was being read"
+            );
+            process.nextTick(callCallbacks, this, err, cb);
+            return;
+          }
+          this._bufferedBytes -= options[kByteLength];
+          const data2 = toBuffer(arrayBuffer);
+          if (!compress) {
+            this._state = DEFAULT;
+            this.sendFrame(_Sender.frame(data2, options), cb);
+            this.dequeue();
+          } else {
+            this.dispatch(data2, compress, options, cb);
+          }
+        }).catch((err) => {
+          process.nextTick(onError, this, err, cb);
+        });
+      }
+      /**
+       * Dispatches a message.
+       *
+       * @param {(Buffer|String)} data The message to send
+       * @param {Boolean} [compress=false] Specifies whether or not to compress
+       *     `data`
+       * @param {Object} options Options object
+       * @param {Boolean} [options.fin=false] Specifies whether or not to set the
+       *     FIN bit
+       * @param {Function} [options.generateMask] The function used to generate the
+       *     masking key
+       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
+       *     `data`
+       * @param {Buffer} [options.maskBuffer] The buffer used to store the masking
+       *     key
+       * @param {Number} options.opcode The opcode
+       * @param {Boolean} [options.readOnly=false] Specifies whether `data` can be
+       *     modified
+       * @param {Boolean} [options.rsv1=false] Specifies whether or not to set the
+       *     RSV1 bit
+       * @param {Function} [cb] Callback
+       * @private
+       */
+      dispatch(data2, compress, options, cb) {
+        if (!compress) {
+          this.sendFrame(_Sender.frame(data2, options), cb);
+          return;
+        }
+        const perMessageDeflate = this._extensions[PerMessageDeflate.extensionName];
+        this._bufferedBytes += options[kByteLength];
+        this._state = DEFLATING;
+        perMessageDeflate.compress(data2, options.fin, (_, buf) => {
+          if (this._socket.destroyed) {
+            const err = new Error(
+              "The socket was closed while data was being compressed"
+            );
+            callCallbacks(this, err, cb);
+            return;
+          }
+          this._bufferedBytes -= options[kByteLength];
+          this._state = DEFAULT;
+          options.readOnly = false;
+          this.sendFrame(_Sender.frame(buf, options), cb);
+          this.dequeue();
+        });
+      }
+      /**
+       * Executes queued send operations.
+       *
+       * @private
+       */
+      dequeue() {
+        while (this._state === DEFAULT && this._queue.length) {
+          const params = this._queue.shift();
+          this._bufferedBytes -= params[3][kByteLength];
+          Reflect.apply(params[0], this, params.slice(1));
+        }
+      }
+      /**
+       * Enqueues a send operation.
+       *
+       * @param {Array} params Send operation parameters.
+       * @private
+       */
+      enqueue(params) {
+        this._bufferedBytes += params[3][kByteLength];
+        this._queue.push(params);
+      }
+      /**
+       * Sends a frame.
+       *
+       * @param {(Buffer | String)[]} list The frame to send
+       * @param {Function} [cb] Callback
+       * @private
+       */
+      sendFrame(list, cb) {
+        if (list.length === 2) {
+          this._socket.cork();
+          this._socket.write(list[0]);
+          this._socket.write(list[1], cb);
+          this._socket.uncork();
+        } else {
+          this._socket.write(list[0], cb);
+        }
+      }
+    };
+    module.exports = Sender2;
+    function callCallbacks(sender, err, cb) {
+      if (typeof cb === "function") cb(err);
+      for (let i = 0; i < sender._queue.length; i++) {
+        const params = sender._queue[i];
+        const callback = params[params.length - 1];
+        if (typeof callback === "function") callback(err);
+      }
+    }
+    function onError(sender, err, cb) {
+      callCallbacks(sender, err, cb);
+      sender.onerror(err);
+    }
+  }
+});
+
+// node_modules/ws/lib/event-target.js
+var require_event_target = __commonJS({
+  "node_modules/ws/lib/event-target.js"(exports, module) {
+    "use strict";
+    var { kForOnEventAttribute, kListener } = require_constants();
+    var kCode = Symbol("kCode");
+    var kData = Symbol("kData");
+    var kError = Symbol("kError");
+    var kMessage = Symbol("kMessage");
+    var kReason = Symbol("kReason");
+    var kTarget = Symbol("kTarget");
+    var kType = Symbol("kType");
+    var kWasClean = Symbol("kWasClean");
+    var Event = class {
+      /**
+       * Create a new `Event`.
+       *
+       * @param {String} type The name of the event
+       * @throws {TypeError} If the `type` argument is not specified
+       */
+      constructor(type) {
+        this[kTarget] = null;
+        this[kType] = type;
+      }
+      /**
+       * @type {*}
+       */
+      get target() {
+        return this[kTarget];
+      }
+      /**
+       * @type {String}
+       */
+      get type() {
+        return this[kType];
+      }
+    };
+    Object.defineProperty(Event.prototype, "target", { enumerable: true });
+    Object.defineProperty(Event.prototype, "type", { enumerable: true });
+    var CloseEvent = class extends Event {
+      /**
+       * Create a new `CloseEvent`.
+       *
+       * @param {String} type The name of the event
+       * @param {Object} [options] A dictionary object that allows for setting
+       *     attributes via object members of the same name
+       * @param {Number} [options.code=0] The status code explaining why the
+       *     connection was closed
+       * @param {String} [options.reason=''] A human-readable string explaining why
+       *     the connection was closed
+       * @param {Boolean} [options.wasClean=false] Indicates whether or not the
+       *     connection was cleanly closed
+       */
+      constructor(type, options = {}) {
+        super(type);
+        this[kCode] = options.code === void 0 ? 0 : options.code;
+        this[kReason] = options.reason === void 0 ? "" : options.reason;
+        this[kWasClean] = options.wasClean === void 0 ? false : options.wasClean;
+      }
+      /**
+       * @type {Number}
+       */
+      get code() {
+        return this[kCode];
+      }
+      /**
+       * @type {String}
+       */
+      get reason() {
+        return this[kReason];
+      }
+      /**
+       * @type {Boolean}
+       */
+      get wasClean() {
+        return this[kWasClean];
+      }
+    };
+    Object.defineProperty(CloseEvent.prototype, "code", { enumerable: true });
+    Object.defineProperty(CloseEvent.prototype, "reason", { enumerable: true });
+    Object.defineProperty(CloseEvent.prototype, "wasClean", { enumerable: true });
+    var ErrorEvent = class extends Event {
+      /**
+       * Create a new `ErrorEvent`.
+       *
+       * @param {String} type The name of the event
+       * @param {Object} [options] A dictionary object that allows for setting
+       *     attributes via object members of the same name
+       * @param {*} [options.error=null] The error that generated this event
+       * @param {String} [options.message=''] The error message
+       */
+      constructor(type, options = {}) {
+        super(type);
+        this[kError] = options.error === void 0 ? null : options.error;
+        this[kMessage] = options.message === void 0 ? "" : options.message;
+      }
+      /**
+       * @type {*}
+       */
+      get error() {
+        return this[kError];
+      }
+      /**
+       * @type {String}
+       */
+      get message() {
+        return this[kMessage];
+      }
+    };
+    Object.defineProperty(ErrorEvent.prototype, "error", { enumerable: true });
+    Object.defineProperty(ErrorEvent.prototype, "message", { enumerable: true });
+    var MessageEvent = class extends Event {
+      /**
+       * Create a new `MessageEvent`.
+       *
+       * @param {String} type The name of the event
+       * @param {Object} [options] A dictionary object that allows for setting
+       *     attributes via object members of the same name
+       * @param {*} [options.data=null] The message content
+       */
+      constructor(type, options = {}) {
+        super(type);
+        this[kData] = options.data === void 0 ? null : options.data;
+      }
+      /**
+       * @type {*}
+       */
+      get data() {
+        return this[kData];
+      }
+    };
+    Object.defineProperty(MessageEvent.prototype, "data", { enumerable: true });
+    var EventTarget = {
+      /**
+       * Register an event listener.
+       *
+       * @param {String} type A string representing the event type to listen for
+       * @param {(Function|Object)} handler The listener to add
+       * @param {Object} [options] An options object specifies characteristics about
+       *     the event listener
+       * @param {Boolean} [options.once=false] A `Boolean` indicating that the
+       *     listener should be invoked at most once after being added. If `true`,
+       *     the listener would be automatically removed when invoked.
+       * @public
+       */
+      addEventListener(type, handler, options = {}) {
+        for (const listener of this.listeners(type)) {
+          if (!options[kForOnEventAttribute] && listener[kListener] === handler && !listener[kForOnEventAttribute]) {
+            return;
+          }
+        }
+        let wrapper;
+        if (type === "message") {
+          wrapper = function onMessage(data2, isBinary) {
+            const event3 = new MessageEvent("message", {
+              data: isBinary ? data2 : data2.toString()
+            });
+            event3[kTarget] = this;
+            callListener(handler, this, event3);
+          };
+        } else if (type === "close") {
+          wrapper = function onClose(code, message) {
+            const event3 = new CloseEvent("close", {
+              code,
+              reason: message.toString(),
+              wasClean: this._closeFrameReceived && this._closeFrameSent
+            });
+            event3[kTarget] = this;
+            callListener(handler, this, event3);
+          };
+        } else if (type === "error") {
+          wrapper = function onError(error) {
+            const event3 = new ErrorEvent("error", {
+              error,
+              message: error.message
+            });
+            event3[kTarget] = this;
+            callListener(handler, this, event3);
+          };
+        } else if (type === "open") {
+          wrapper = function onOpen() {
+            const event3 = new Event("open");
+            event3[kTarget] = this;
+            callListener(handler, this, event3);
+          };
+        } else {
+          return;
+        }
+        wrapper[kForOnEventAttribute] = !!options[kForOnEventAttribute];
+        wrapper[kListener] = handler;
+        if (options.once) {
+          this.once(type, wrapper);
+        } else {
+          this.on(type, wrapper);
+        }
+      },
+      /**
+       * Remove an event listener.
+       *
+       * @param {String} type A string representing the event type to remove
+       * @param {(Function|Object)} handler The listener to remove
+       * @public
+       */
+      removeEventListener(type, handler) {
+        for (const listener of this.listeners(type)) {
+          if (listener[kListener] === handler && !listener[kForOnEventAttribute]) {
+            this.removeListener(type, listener);
+            break;
+          }
+        }
+      }
+    };
+    module.exports = {
+      CloseEvent,
+      ErrorEvent,
+      Event,
+      EventTarget,
+      MessageEvent
+    };
+    function callListener(listener, thisArg, event3) {
+      if (typeof listener === "object" && listener.handleEvent) {
+        listener.handleEvent.call(listener, event3);
+      } else {
+        listener.call(thisArg, event3);
+      }
+    }
+  }
+});
+
+// node_modules/ws/lib/extension.js
+var require_extension = __commonJS({
+  "node_modules/ws/lib/extension.js"(exports, module) {
+    "use strict";
+    var { tokenChars } = require_validation();
+    function push2(dest, name, elem) {
+      if (dest[name] === void 0) dest[name] = [elem];
+      else dest[name].push(elem);
+    }
+    function parse(header) {
+      const offers = /* @__PURE__ */ Object.create(null);
+      let params = /* @__PURE__ */ Object.create(null);
+      let mustUnescape = false;
+      let isEscaping = false;
+      let inQuotes = false;
+      let extensionName;
+      let paramName;
+      let start2 = -1;
+      let code = -1;
+      let end = -1;
+      let i = 0;
+      for (; i < header.length; i++) {
+        code = header.charCodeAt(i);
+        if (extensionName === void 0) {
+          if (end === -1 && tokenChars[code] === 1) {
+            if (start2 === -1) start2 = i;
+          } else if (i !== 0 && (code === 32 || code === 9)) {
+            if (end === -1 && start2 !== -1) end = i;
+          } else if (code === 59 || code === 44) {
+            if (start2 === -1) {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+            if (end === -1) end = i;
+            const name = header.slice(start2, end);
+            if (code === 44) {
+              push2(offers, name, params);
+              params = /* @__PURE__ */ Object.create(null);
+            } else {
+              extensionName = name;
+            }
+            start2 = end = -1;
+          } else {
+            throw new SyntaxError(`Unexpected character at index ${i}`);
+          }
+        } else if (paramName === void 0) {
+          if (end === -1 && tokenChars[code] === 1) {
+            if (start2 === -1) start2 = i;
+          } else if (code === 32 || code === 9) {
+            if (end === -1 && start2 !== -1) end = i;
+          } else if (code === 59 || code === 44) {
+            if (start2 === -1) {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+            if (end === -1) end = i;
+            push2(params, header.slice(start2, end), true);
+            if (code === 44) {
+              push2(offers, extensionName, params);
+              params = /* @__PURE__ */ Object.create(null);
+              extensionName = void 0;
+            }
+            start2 = end = -1;
+          } else if (code === 61 && start2 !== -1 && end === -1) {
+            paramName = header.slice(start2, i);
+            start2 = end = -1;
+          } else {
+            throw new SyntaxError(`Unexpected character at index ${i}`);
+          }
+        } else {
+          if (isEscaping) {
+            if (tokenChars[code] !== 1) {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+            if (start2 === -1) start2 = i;
+            else if (!mustUnescape) mustUnescape = true;
+            isEscaping = false;
+          } else if (inQuotes) {
+            if (tokenChars[code] === 1) {
+              if (start2 === -1) start2 = i;
+            } else if (code === 34 && start2 !== -1) {
+              inQuotes = false;
+              end = i;
+            } else if (code === 92) {
+              isEscaping = true;
+            } else {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+          } else if (code === 34 && header.charCodeAt(i - 1) === 61) {
+            inQuotes = true;
+          } else if (end === -1 && tokenChars[code] === 1) {
+            if (start2 === -1) start2 = i;
+          } else if (start2 !== -1 && (code === 32 || code === 9)) {
+            if (end === -1) end = i;
+          } else if (code === 59 || code === 44) {
+            if (start2 === -1) {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+            if (end === -1) end = i;
+            let value = header.slice(start2, end);
+            if (mustUnescape) {
+              value = value.replace(/\\/g, "");
+              mustUnescape = false;
+            }
+            push2(params, paramName, value);
+            if (code === 44) {
+              push2(offers, extensionName, params);
+              params = /* @__PURE__ */ Object.create(null);
+              extensionName = void 0;
+            }
+            paramName = void 0;
+            start2 = end = -1;
+          } else {
+            throw new SyntaxError(`Unexpected character at index ${i}`);
+          }
+        }
+      }
+      if (start2 === -1 || inQuotes || code === 32 || code === 9) {
+        throw new SyntaxError("Unexpected end of input");
+      }
+      if (end === -1) end = i;
+      const token = header.slice(start2, end);
+      if (extensionName === void 0) {
+        push2(offers, token, params);
+      } else {
+        if (paramName === void 0) {
+          push2(params, token, true);
+        } else if (mustUnescape) {
+          push2(params, paramName, token.replace(/\\/g, ""));
+        } else {
+          push2(params, paramName, token);
+        }
+        push2(offers, extensionName, params);
+      }
+      return offers;
+    }
+    function format(extensions) {
+      return Object.keys(extensions).map((extension) => {
+        let configurations = extensions[extension];
+        if (!Array.isArray(configurations)) configurations = [configurations];
+        return configurations.map((params) => {
+          return [extension].concat(
+            Object.keys(params).map((k) => {
+              let values = params[k];
+              if (!Array.isArray(values)) values = [values];
+              return values.map((v) => v === true ? k : `${k}=${v}`).join("; ");
+            })
+          ).join("; ");
+        }).join(", ");
+      }).join(", ");
+    }
+    module.exports = { format, parse };
+  }
+});
+
+// node_modules/ws/lib/websocket.js
+var require_websocket = __commonJS({
+  "node_modules/ws/lib/websocket.js"(exports, module) {
+    "use strict";
+    var EventEmitter = __require("events");
+    var https = __require("https");
+    var http = __require("http");
+    var net = __require("net");
+    var tls = __require("tls");
+    var { randomBytes: randomBytes2, createHash: createHash2 } = __require("crypto");
+    var { Duplex, Readable } = __require("stream");
+    var { URL: URL2 } = __require("url");
+    var PerMessageDeflate = require_permessage_deflate();
+    var Receiver2 = require_receiver();
+    var Sender2 = require_sender();
+    var { isBlob } = require_validation();
+    var {
+      BINARY_TYPES,
+      EMPTY_BUFFER,
+      GUID,
+      kForOnEventAttribute,
+      kListener,
+      kStatusCode,
+      kWebSocket,
+      NOOP
+    } = require_constants();
+    var {
+      EventTarget: { addEventListener, removeEventListener }
+    } = require_event_target();
+    var { format, parse } = require_extension();
+    var { toBuffer } = require_buffer_util();
+    var closeTimeout = 30 * 1e3;
+    var kAborted = Symbol("kAborted");
+    var protocolVersions = [8, 13];
+    var readyStates = ["CONNECTING", "OPEN", "CLOSING", "CLOSED"];
+    var subprotocolRegex = /^[!#$%&'*+\-.0-9A-Z^_`|a-z~]+$/;
+    var WebSocket2 = class _WebSocket extends EventEmitter {
+      /**
+       * Create a new `WebSocket`.
+       *
+       * @param {(String|URL)} address The URL to which to connect
+       * @param {(String|String[])} [protocols] The subprotocols
+       * @param {Object} [options] Connection options
+       */
+      constructor(address, protocols, options) {
+        super();
+        this._binaryType = BINARY_TYPES[0];
+        this._closeCode = 1006;
+        this._closeFrameReceived = false;
+        this._closeFrameSent = false;
+        this._closeMessage = EMPTY_BUFFER;
+        this._closeTimer = null;
+        this._errorEmitted = false;
+        this._extensions = {};
+        this._paused = false;
+        this._protocol = "";
+        this._readyState = _WebSocket.CONNECTING;
+        this._receiver = null;
+        this._sender = null;
+        this._socket = null;
+        if (address !== null) {
+          this._bufferedAmount = 0;
+          this._isServer = false;
+          this._redirects = 0;
+          if (protocols === void 0) {
+            protocols = [];
+          } else if (!Array.isArray(protocols)) {
+            if (typeof protocols === "object" && protocols !== null) {
+              options = protocols;
+              protocols = [];
+            } else {
+              protocols = [protocols];
+            }
+          }
+          initAsClient(this, address, protocols, options);
+        } else {
+          this._autoPong = options.autoPong;
+          this._isServer = true;
+        }
+      }
+      /**
+       * For historical reasons, the custom "nodebuffer" type is used by the default
+       * instead of "blob".
+       *
+       * @type {String}
+       */
+      get binaryType() {
+        return this._binaryType;
+      }
+      set binaryType(type) {
+        if (!BINARY_TYPES.includes(type)) return;
+        this._binaryType = type;
+        if (this._receiver) this._receiver._binaryType = type;
+      }
+      /**
+       * @type {Number}
+       */
+      get bufferedAmount() {
+        if (!this._socket) return this._bufferedAmount;
+        return this._socket._writableState.length + this._sender._bufferedBytes;
+      }
+      /**
+       * @type {String}
+       */
+      get extensions() {
+        return Object.keys(this._extensions).join();
+      }
+      /**
+       * @type {Boolean}
+       */
+      get isPaused() {
+        return this._paused;
+      }
+      /**
+       * @type {Function}
+       */
+      /* istanbul ignore next */
+      get onclose() {
+        return null;
+      }
+      /**
+       * @type {Function}
+       */
+      /* istanbul ignore next */
+      get onerror() {
+        return null;
+      }
+      /**
+       * @type {Function}
+       */
+      /* istanbul ignore next */
+      get onopen() {
+        return null;
+      }
+      /**
+       * @type {Function}
+       */
+      /* istanbul ignore next */
+      get onmessage() {
+        return null;
+      }
+      /**
+       * @type {String}
+       */
+      get protocol() {
+        return this._protocol;
+      }
+      /**
+       * @type {Number}
+       */
+      get readyState() {
+        return this._readyState;
+      }
+      /**
+       * @type {String}
+       */
+      get url() {
+        return this._url;
+      }
+      /**
+       * Set up the socket and the internal resources.
+       *
+       * @param {Duplex} socket The network socket between the server and client
+       * @param {Buffer} head The first packet of the upgraded stream
+       * @param {Object} options Options object
+       * @param {Boolean} [options.allowSynchronousEvents=false] Specifies whether
+       *     any of the `'message'`, `'ping'`, and `'pong'` events can be emitted
+       *     multiple times in the same tick
+       * @param {Function} [options.generateMask] The function used to generate the
+       *     masking key
+       * @param {Number} [options.maxPayload=0] The maximum allowed message size
+       * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
+       *     not to skip UTF-8 validation for text and close messages
+       * @private
+       */
+      setSocket(socket, head, options) {
+        const receiver = new Receiver2({
+          allowSynchronousEvents: options.allowSynchronousEvents,
+          binaryType: this.binaryType,
+          extensions: this._extensions,
+          isServer: this._isServer,
+          maxPayload: options.maxPayload,
+          skipUTF8Validation: options.skipUTF8Validation
+        });
+        const sender = new Sender2(socket, this._extensions, options.generateMask);
+        this._receiver = receiver;
+        this._sender = sender;
+        this._socket = socket;
+        receiver[kWebSocket] = this;
+        sender[kWebSocket] = this;
+        socket[kWebSocket] = this;
+        receiver.on("conclude", receiverOnConclude);
+        receiver.on("drain", receiverOnDrain);
+        receiver.on("error", receiverOnError);
+        receiver.on("message", receiverOnMessage);
+        receiver.on("ping", receiverOnPing);
+        receiver.on("pong", receiverOnPong);
+        sender.onerror = senderOnError;
+        if (socket.setTimeout) socket.setTimeout(0);
+        if (socket.setNoDelay) socket.setNoDelay();
+        if (head.length > 0) socket.unshift(head);
+        socket.on("close", socketOnClose);
+        socket.on("data", socketOnData);
+        socket.on("end", socketOnEnd);
+        socket.on("error", socketOnError);
+        this._readyState = _WebSocket.OPEN;
+        this.emit("open");
+      }
+      /**
+       * Emit the `'close'` event.
+       *
+       * @private
+       */
+      emitClose() {
+        if (!this._socket) {
+          this._readyState = _WebSocket.CLOSED;
+          this.emit("close", this._closeCode, this._closeMessage);
+          return;
+        }
+        if (this._extensions[PerMessageDeflate.extensionName]) {
+          this._extensions[PerMessageDeflate.extensionName].cleanup();
+        }
+        this._receiver.removeAllListeners();
+        this._readyState = _WebSocket.CLOSED;
+        this.emit("close", this._closeCode, this._closeMessage);
+      }
+      /**
+       * Start a closing handshake.
+       *
+       *          +----------+   +-----------+   +----------+
+       *     - - -|ws.close()|-->|close frame|-->|ws.close()|- - -
+       *    |     +----------+   +-----------+   +----------+     |
+       *          +----------+   +-----------+         |
+       * CLOSING  |ws.close()|<--|close frame|<--+-----+       CLOSING
+       *          +----------+   +-----------+   |
+       *    |           |                        |   +---+        |
+       *                +------------------------+-->|fin| - - - -
+       *    |         +---+                      |   +---+
+       *     - - - - -|fin|<---------------------+
+       *              +---+
+       *
+       * @param {Number} [code] Status code explaining why the connection is closing
+       * @param {(String|Buffer)} [data] The reason why the connection is
+       *     closing
+       * @public
+       */
+      close(code, data2) {
+        if (this.readyState === _WebSocket.CLOSED) return;
+        if (this.readyState === _WebSocket.CONNECTING) {
+          const msg = "WebSocket was closed before the connection was established";
+          abortHandshake(this, this._req, msg);
+          return;
+        }
+        if (this.readyState === _WebSocket.CLOSING) {
+          if (this._closeFrameSent && (this._closeFrameReceived || this._receiver._writableState.errorEmitted)) {
+            this._socket.end();
+          }
+          return;
+        }
+        this._readyState = _WebSocket.CLOSING;
+        this._sender.close(code, data2, !this._isServer, (err) => {
+          if (err) return;
+          this._closeFrameSent = true;
+          if (this._closeFrameReceived || this._receiver._writableState.errorEmitted) {
+            this._socket.end();
+          }
+        });
+        setCloseTimer(this);
+      }
+      /**
+       * Pause the socket.
+       *
+       * @public
+       */
+      pause() {
+        if (this.readyState === _WebSocket.CONNECTING || this.readyState === _WebSocket.CLOSED) {
+          return;
+        }
+        this._paused = true;
+        this._socket.pause();
+      }
+      /**
+       * Send a ping.
+       *
+       * @param {*} [data] The data to send
+       * @param {Boolean} [mask] Indicates whether or not to mask `data`
+       * @param {Function} [cb] Callback which is executed when the ping is sent
+       * @public
+       */
+      ping(data2, mask, cb) {
+        if (this.readyState === _WebSocket.CONNECTING) {
+          throw new Error("WebSocket is not open: readyState 0 (CONNECTING)");
+        }
+        if (typeof data2 === "function") {
+          cb = data2;
+          data2 = mask = void 0;
+        } else if (typeof mask === "function") {
+          cb = mask;
+          mask = void 0;
+        }
+        if (typeof data2 === "number") data2 = data2.toString();
+        if (this.readyState !== _WebSocket.OPEN) {
+          sendAfterClose(this, data2, cb);
+          return;
+        }
+        if (mask === void 0) mask = !this._isServer;
+        this._sender.ping(data2 || EMPTY_BUFFER, mask, cb);
+      }
+      /**
+       * Send a pong.
+       *
+       * @param {*} [data] The data to send
+       * @param {Boolean} [mask] Indicates whether or not to mask `data`
+       * @param {Function} [cb] Callback which is executed when the pong is sent
+       * @public
+       */
+      pong(data2, mask, cb) {
+        if (this.readyState === _WebSocket.CONNECTING) {
+          throw new Error("WebSocket is not open: readyState 0 (CONNECTING)");
+        }
+        if (typeof data2 === "function") {
+          cb = data2;
+          data2 = mask = void 0;
+        } else if (typeof mask === "function") {
+          cb = mask;
+          mask = void 0;
+        }
+        if (typeof data2 === "number") data2 = data2.toString();
+        if (this.readyState !== _WebSocket.OPEN) {
+          sendAfterClose(this, data2, cb);
+          return;
+        }
+        if (mask === void 0) mask = !this._isServer;
+        this._sender.pong(data2 || EMPTY_BUFFER, mask, cb);
+      }
+      /**
+       * Resume the socket.
+       *
+       * @public
+       */
+      resume() {
+        if (this.readyState === _WebSocket.CONNECTING || this.readyState === _WebSocket.CLOSED) {
+          return;
+        }
+        this._paused = false;
+        if (!this._receiver._writableState.needDrain) this._socket.resume();
+      }
+      /**
+       * Send a data message.
+       *
+       * @param {*} data The message to send
+       * @param {Object} [options] Options object
+       * @param {Boolean} [options.binary] Specifies whether `data` is binary or
+       *     text
+       * @param {Boolean} [options.compress] Specifies whether or not to compress
+       *     `data`
+       * @param {Boolean} [options.fin=true] Specifies whether the fragment is the
+       *     last one
+       * @param {Boolean} [options.mask] Specifies whether or not to mask `data`
+       * @param {Function} [cb] Callback which is executed when data is written out
+       * @public
+       */
+      send(data2, options, cb) {
+        if (this.readyState === _WebSocket.CONNECTING) {
+          throw new Error("WebSocket is not open: readyState 0 (CONNECTING)");
+        }
+        if (typeof options === "function") {
+          cb = options;
+          options = {};
+        }
+        if (typeof data2 === "number") data2 = data2.toString();
+        if (this.readyState !== _WebSocket.OPEN) {
+          sendAfterClose(this, data2, cb);
+          return;
+        }
+        const opts = {
+          binary: typeof data2 !== "string",
+          mask: !this._isServer,
+          compress: true,
+          fin: true,
+          ...options
+        };
+        if (!this._extensions[PerMessageDeflate.extensionName]) {
+          opts.compress = false;
+        }
+        this._sender.send(data2 || EMPTY_BUFFER, opts, cb);
+      }
+      /**
+       * Forcibly close the connection.
+       *
+       * @public
+       */
+      terminate() {
+        if (this.readyState === _WebSocket.CLOSED) return;
+        if (this.readyState === _WebSocket.CONNECTING) {
+          const msg = "WebSocket was closed before the connection was established";
+          abortHandshake(this, this._req, msg);
+          return;
+        }
+        if (this._socket) {
+          this._readyState = _WebSocket.CLOSING;
+          this._socket.destroy();
+        }
+      }
+    };
+    Object.defineProperty(WebSocket2, "CONNECTING", {
+      enumerable: true,
+      value: readyStates.indexOf("CONNECTING")
+    });
+    Object.defineProperty(WebSocket2.prototype, "CONNECTING", {
+      enumerable: true,
+      value: readyStates.indexOf("CONNECTING")
+    });
+    Object.defineProperty(WebSocket2, "OPEN", {
+      enumerable: true,
+      value: readyStates.indexOf("OPEN")
+    });
+    Object.defineProperty(WebSocket2.prototype, "OPEN", {
+      enumerable: true,
+      value: readyStates.indexOf("OPEN")
+    });
+    Object.defineProperty(WebSocket2, "CLOSING", {
+      enumerable: true,
+      value: readyStates.indexOf("CLOSING")
+    });
+    Object.defineProperty(WebSocket2.prototype, "CLOSING", {
+      enumerable: true,
+      value: readyStates.indexOf("CLOSING")
+    });
+    Object.defineProperty(WebSocket2, "CLOSED", {
+      enumerable: true,
+      value: readyStates.indexOf("CLOSED")
+    });
+    Object.defineProperty(WebSocket2.prototype, "CLOSED", {
+      enumerable: true,
+      value: readyStates.indexOf("CLOSED")
+    });
+    [
+      "binaryType",
+      "bufferedAmount",
+      "extensions",
+      "isPaused",
+      "protocol",
+      "readyState",
+      "url"
+    ].forEach((property) => {
+      Object.defineProperty(WebSocket2.prototype, property, { enumerable: true });
+    });
+    ["open", "error", "close", "message"].forEach((method) => {
+      Object.defineProperty(WebSocket2.prototype, `on${method}`, {
+        enumerable: true,
+        get() {
+          for (const listener of this.listeners(method)) {
+            if (listener[kForOnEventAttribute]) return listener[kListener];
+          }
+          return null;
+        },
+        set(handler) {
+          for (const listener of this.listeners(method)) {
+            if (listener[kForOnEventAttribute]) {
+              this.removeListener(method, listener);
+              break;
+            }
+          }
+          if (typeof handler !== "function") return;
+          this.addEventListener(method, handler, {
+            [kForOnEventAttribute]: true
+          });
+        }
+      });
+    });
+    WebSocket2.prototype.addEventListener = addEventListener;
+    WebSocket2.prototype.removeEventListener = removeEventListener;
+    module.exports = WebSocket2;
+    function initAsClient(websocket, address, protocols, options) {
+      const opts = {
+        allowSynchronousEvents: true,
+        autoPong: true,
+        protocolVersion: protocolVersions[1],
+        maxPayload: 100 * 1024 * 1024,
+        skipUTF8Validation: false,
+        perMessageDeflate: true,
+        followRedirects: false,
+        maxRedirects: 10,
+        ...options,
+        socketPath: void 0,
+        hostname: void 0,
+        protocol: void 0,
+        timeout: void 0,
+        method: "GET",
+        host: void 0,
+        path: void 0,
+        port: void 0
+      };
+      websocket._autoPong = opts.autoPong;
+      if (!protocolVersions.includes(opts.protocolVersion)) {
+        throw new RangeError(
+          `Unsupported protocol version: ${opts.protocolVersion} (supported versions: ${protocolVersions.join(", ")})`
+        );
+      }
+      let parsedUrl;
+      if (address instanceof URL2) {
+        parsedUrl = address;
+      } else {
+        try {
+          parsedUrl = new URL2(address);
+        } catch (e) {
+          throw new SyntaxError(`Invalid URL: ${address}`);
+        }
+      }
+      if (parsedUrl.protocol === "http:") {
+        parsedUrl.protocol = "ws:";
+      } else if (parsedUrl.protocol === "https:") {
+        parsedUrl.protocol = "wss:";
+      }
+      websocket._url = parsedUrl.href;
+      const isSecure = parsedUrl.protocol === "wss:";
+      const isIpcUrl = parsedUrl.protocol === "ws+unix:";
+      let invalidUrlMessage;
+      if (parsedUrl.protocol !== "ws:" && !isSecure && !isIpcUrl) {
+        invalidUrlMessage = `The URL's protocol must be one of "ws:", "wss:", "http:", "https:", or "ws+unix:"`;
+      } else if (isIpcUrl && !parsedUrl.pathname) {
+        invalidUrlMessage = "The URL's pathname is empty";
+      } else if (parsedUrl.hash) {
+        invalidUrlMessage = "The URL contains a fragment identifier";
+      }
+      if (invalidUrlMessage) {
+        const err = new SyntaxError(invalidUrlMessage);
+        if (websocket._redirects === 0) {
+          throw err;
+        } else {
+          emitErrorAndClose(websocket, err);
+          return;
+        }
+      }
+      const defaultPort = isSecure ? 443 : 80;
+      const key2 = randomBytes2(16).toString("base64");
+      const request = isSecure ? https.request : http.request;
+      const protocolSet = /* @__PURE__ */ new Set();
+      let perMessageDeflate;
+      opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect);
+      opts.defaultPort = opts.defaultPort || defaultPort;
+      opts.port = parsedUrl.port || defaultPort;
+      opts.host = parsedUrl.hostname.startsWith("[") ? parsedUrl.hostname.slice(1, -1) : parsedUrl.hostname;
+      opts.headers = {
+        ...opts.headers,
+        "Sec-WebSocket-Version": opts.protocolVersion,
+        "Sec-WebSocket-Key": key2,
+        Connection: "Upgrade",
+        Upgrade: "websocket"
+      };
+      opts.path = parsedUrl.pathname + parsedUrl.search;
+      opts.timeout = opts.handshakeTimeout;
+      if (opts.perMessageDeflate) {
+        perMessageDeflate = new PerMessageDeflate(
+          opts.perMessageDeflate !== true ? opts.perMessageDeflate : {},
+          false,
+          opts.maxPayload
+        );
+        opts.headers["Sec-WebSocket-Extensions"] = format({
+          [PerMessageDeflate.extensionName]: perMessageDeflate.offer()
+        });
+      }
+      if (protocols.length) {
+        for (const protocol of protocols) {
+          if (typeof protocol !== "string" || !subprotocolRegex.test(protocol) || protocolSet.has(protocol)) {
+            throw new SyntaxError(
+              "An invalid or duplicated subprotocol was specified"
+            );
+          }
+          protocolSet.add(protocol);
+        }
+        opts.headers["Sec-WebSocket-Protocol"] = protocols.join(",");
+      }
+      if (opts.origin) {
+        if (opts.protocolVersion < 13) {
+          opts.headers["Sec-WebSocket-Origin"] = opts.origin;
+        } else {
+          opts.headers.Origin = opts.origin;
+        }
+      }
+      if (parsedUrl.username || parsedUrl.password) {
+        opts.auth = `${parsedUrl.username}:${parsedUrl.password}`;
+      }
+      if (isIpcUrl) {
+        const parts = opts.path.split(":");
+        opts.socketPath = parts[0];
+        opts.path = parts[1];
+      }
+      let req;
+      if (opts.followRedirects) {
+        if (websocket._redirects === 0) {
+          websocket._originalIpc = isIpcUrl;
+          websocket._originalSecure = isSecure;
+          websocket._originalHostOrSocketPath = isIpcUrl ? opts.socketPath : parsedUrl.host;
+          const headers = options && options.headers;
+          options = { ...options, headers: {} };
+          if (headers) {
+            for (const [key3, value] of Object.entries(headers)) {
+              options.headers[key3.toLowerCase()] = value;
+            }
+          }
+        } else if (websocket.listenerCount("redirect") === 0) {
+          const isSameHost = isIpcUrl ? websocket._originalIpc ? opts.socketPath === websocket._originalHostOrSocketPath : false : websocket._originalIpc ? false : parsedUrl.host === websocket._originalHostOrSocketPath;
+          if (!isSameHost || websocket._originalSecure && !isSecure) {
+            delete opts.headers.authorization;
+            delete opts.headers.cookie;
+            if (!isSameHost) delete opts.headers.host;
+            opts.auth = void 0;
+          }
+        }
+        if (opts.auth && !options.headers.authorization) {
+          options.headers.authorization = "Basic " + Buffer.from(opts.auth).toString("base64");
+        }
+        req = websocket._req = request(opts);
+        if (websocket._redirects) {
+          websocket.emit("redirect", websocket.url, req);
+        }
+      } else {
+        req = websocket._req = request(opts);
+      }
+      if (opts.timeout) {
+        req.on("timeout", () => {
+          abortHandshake(websocket, req, "Opening handshake has timed out");
+        });
+      }
+      req.on("error", (err) => {
+        if (req === null || req[kAborted]) return;
+        req = websocket._req = null;
+        emitErrorAndClose(websocket, err);
+      });
+      req.on("response", (res) => {
+        const location = res.headers.location;
+        const statusCode = res.statusCode;
+        if (location && opts.followRedirects && statusCode >= 300 && statusCode < 400) {
+          if (++websocket._redirects > opts.maxRedirects) {
+            abortHandshake(websocket, req, "Maximum redirects exceeded");
+            return;
+          }
+          req.abort();
+          let addr;
+          try {
+            addr = new URL2(location, address);
+          } catch (e) {
+            const err = new SyntaxError(`Invalid URL: ${location}`);
+            emitErrorAndClose(websocket, err);
+            return;
+          }
+          initAsClient(websocket, addr, protocols, options);
+        } else if (!websocket.emit("unexpected-response", req, res)) {
+          abortHandshake(
+            websocket,
+            req,
+            `Unexpected server response: ${res.statusCode}`
+          );
+        }
+      });
+      req.on("upgrade", (res, socket, head) => {
+        websocket.emit("upgrade", res);
+        if (websocket.readyState !== WebSocket2.CONNECTING) return;
+        req = websocket._req = null;
+        const upgrade = res.headers.upgrade;
+        if (upgrade === void 0 || upgrade.toLowerCase() !== "websocket") {
+          abortHandshake(websocket, socket, "Invalid Upgrade header");
+          return;
+        }
+        const digest2 = createHash2("sha1").update(key2 + GUID).digest("base64");
+        if (res.headers["sec-websocket-accept"] !== digest2) {
+          abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
+          return;
+        }
+        const serverProt = res.headers["sec-websocket-protocol"];
+        let protError;
+        if (serverProt !== void 0) {
+          if (!protocolSet.size) {
+            protError = "Server sent a subprotocol but none was requested";
+          } else if (!protocolSet.has(serverProt)) {
+            protError = "Server sent an invalid subprotocol";
+          }
+        } else if (protocolSet.size) {
+          protError = "Server sent no subprotocol";
+        }
+        if (protError) {
+          abortHandshake(websocket, socket, protError);
+          return;
+        }
+        if (serverProt) websocket._protocol = serverProt;
+        const secWebSocketExtensions = res.headers["sec-websocket-extensions"];
+        if (secWebSocketExtensions !== void 0) {
+          if (!perMessageDeflate) {
+            const message = "Server sent a Sec-WebSocket-Extensions header but no extension was requested";
+            abortHandshake(websocket, socket, message);
+            return;
+          }
+          let extensions;
+          try {
+            extensions = parse(secWebSocketExtensions);
+          } catch (err) {
+            const message = "Invalid Sec-WebSocket-Extensions header";
+            abortHandshake(websocket, socket, message);
+            return;
+          }
+          const extensionNames = Object.keys(extensions);
+          if (extensionNames.length !== 1 || extensionNames[0] !== PerMessageDeflate.extensionName) {
+            const message = "Server indicated an extension that was not requested";
+            abortHandshake(websocket, socket, message);
+            return;
+          }
+          try {
+            perMessageDeflate.accept(extensions[PerMessageDeflate.extensionName]);
+          } catch (err) {
+            const message = "Invalid Sec-WebSocket-Extensions header";
+            abortHandshake(websocket, socket, message);
+            return;
+          }
+          websocket._extensions[PerMessageDeflate.extensionName] = perMessageDeflate;
+        }
+        websocket.setSocket(socket, head, {
+          allowSynchronousEvents: opts.allowSynchronousEvents,
+          generateMask: opts.generateMask,
+          maxPayload: opts.maxPayload,
+          skipUTF8Validation: opts.skipUTF8Validation
+        });
+      });
+      if (opts.finishRequest) {
+        opts.finishRequest(req, websocket);
+      } else {
+        req.end();
+      }
+    }
+    function emitErrorAndClose(websocket, err) {
+      websocket._readyState = WebSocket2.CLOSING;
+      websocket._errorEmitted = true;
+      websocket.emit("error", err);
+      websocket.emitClose();
+    }
+    function netConnect(options) {
+      options.path = options.socketPath;
+      return net.connect(options);
+    }
+    function tlsConnect(options) {
+      options.path = void 0;
+      if (!options.servername && options.servername !== "") {
+        options.servername = net.isIP(options.host) ? "" : options.host;
+      }
+      return tls.connect(options);
+    }
+    function abortHandshake(websocket, stream, message) {
+      websocket._readyState = WebSocket2.CLOSING;
+      const err = new Error(message);
+      Error.captureStackTrace(err, abortHandshake);
+      if (stream.setHeader) {
+        stream[kAborted] = true;
+        stream.abort();
+        if (stream.socket && !stream.socket.destroyed) {
+          stream.socket.destroy();
+        }
+        process.nextTick(emitErrorAndClose, websocket, err);
+      } else {
+        stream.destroy(err);
+        stream.once("error", websocket.emit.bind(websocket, "error"));
+        stream.once("close", websocket.emitClose.bind(websocket));
+      }
+    }
+    function sendAfterClose(websocket, data2, cb) {
+      if (data2) {
+        const length = isBlob(data2) ? data2.size : toBuffer(data2).length;
+        if (websocket._socket) websocket._sender._bufferedBytes += length;
+        else websocket._bufferedAmount += length;
+      }
+      if (cb) {
+        const err = new Error(
+          `WebSocket is not open: readyState ${websocket.readyState} (${readyStates[websocket.readyState]})`
+        );
+        process.nextTick(cb, err);
+      }
+    }
+    function receiverOnConclude(code, reason) {
+      const websocket = this[kWebSocket];
+      websocket._closeFrameReceived = true;
+      websocket._closeMessage = reason;
+      websocket._closeCode = code;
+      if (websocket._socket[kWebSocket] === void 0) return;
+      websocket._socket.removeListener("data", socketOnData);
+      process.nextTick(resume, websocket._socket);
+      if (code === 1005) websocket.close();
+      else websocket.close(code, reason);
+    }
+    function receiverOnDrain() {
+      const websocket = this[kWebSocket];
+      if (!websocket.isPaused) websocket._socket.resume();
+    }
+    function receiverOnError(err) {
+      const websocket = this[kWebSocket];
+      if (websocket._socket[kWebSocket] !== void 0) {
+        websocket._socket.removeListener("data", socketOnData);
+        process.nextTick(resume, websocket._socket);
+        websocket.close(err[kStatusCode]);
+      }
+      if (!websocket._errorEmitted) {
+        websocket._errorEmitted = true;
+        websocket.emit("error", err);
+      }
+    }
+    function receiverOnFinish() {
+      this[kWebSocket].emitClose();
+    }
+    function receiverOnMessage(data2, isBinary) {
+      this[kWebSocket].emit("message", data2, isBinary);
+    }
+    function receiverOnPing(data2) {
+      const websocket = this[kWebSocket];
+      if (websocket._autoPong) websocket.pong(data2, !this._isServer, NOOP);
+      websocket.emit("ping", data2);
+    }
+    function receiverOnPong(data2) {
+      this[kWebSocket].emit("pong", data2);
+    }
+    function resume(stream) {
+      stream.resume();
+    }
+    function senderOnError(err) {
+      const websocket = this[kWebSocket];
+      if (websocket.readyState === WebSocket2.CLOSED) return;
+      if (websocket.readyState === WebSocket2.OPEN) {
+        websocket._readyState = WebSocket2.CLOSING;
+        setCloseTimer(websocket);
+      }
+      this._socket.end();
+      if (!websocket._errorEmitted) {
+        websocket._errorEmitted = true;
+        websocket.emit("error", err);
+      }
+    }
+    function setCloseTimer(websocket) {
+      websocket._closeTimer = setTimeout(
+        websocket._socket.destroy.bind(websocket._socket),
+        closeTimeout
+      );
+    }
+    function socketOnClose() {
+      const websocket = this[kWebSocket];
+      this.removeListener("close", socketOnClose);
+      this.removeListener("data", socketOnData);
+      this.removeListener("end", socketOnEnd);
+      websocket._readyState = WebSocket2.CLOSING;
+      let chunk;
+      if (!this._readableState.endEmitted && !websocket._closeFrameReceived && !websocket._receiver._writableState.errorEmitted && (chunk = websocket._socket.read()) !== null) {
+        websocket._receiver.write(chunk);
+      }
+      websocket._receiver.end();
+      this[kWebSocket] = void 0;
+      clearTimeout(websocket._closeTimer);
+      if (websocket._receiver._writableState.finished || websocket._receiver._writableState.errorEmitted) {
+        websocket.emitClose();
+      } else {
+        websocket._receiver.on("error", receiverOnFinish);
+        websocket._receiver.on("finish", receiverOnFinish);
+      }
+    }
+    function socketOnData(chunk) {
+      if (!this[kWebSocket]._receiver.write(chunk)) {
+        this.pause();
+      }
+    }
+    function socketOnEnd() {
+      const websocket = this[kWebSocket];
+      websocket._readyState = WebSocket2.CLOSING;
+      websocket._receiver.end();
+      this.end();
+    }
+    function socketOnError() {
+      const websocket = this[kWebSocket];
+      this.removeListener("error", socketOnError);
+      this.on("error", NOOP);
+      if (websocket) {
+        websocket._readyState = WebSocket2.CLOSING;
+        this.destroy();
+      }
+    }
+  }
+});
+
+// node_modules/ws/lib/stream.js
+var require_stream = __commonJS({
+  "node_modules/ws/lib/stream.js"(exports, module) {
+    "use strict";
+    var WebSocket2 = require_websocket();
+    var { Duplex } = __require("stream");
+    function emitClose(stream) {
+      stream.emit("close");
+    }
+    function duplexOnEnd() {
+      if (!this.destroyed && this._writableState.finished) {
+        this.destroy();
+      }
+    }
+    function duplexOnError(err) {
+      this.removeListener("error", duplexOnError);
+      this.destroy();
+      if (this.listenerCount("error") === 0) {
+        this.emit("error", err);
+      }
+    }
+    function createWebSocketStream2(ws, options) {
+      let terminateOnDestroy = true;
+      const duplex = new Duplex({
+        ...options,
+        autoDestroy: false,
+        emitClose: false,
+        objectMode: false,
+        writableObjectMode: false
+      });
+      ws.on("message", function message(msg, isBinary) {
+        const data2 = !isBinary && duplex._readableState.objectMode ? msg.toString() : msg;
+        if (!duplex.push(data2)) ws.pause();
+      });
+      ws.once("error", function error(err) {
+        if (duplex.destroyed) return;
+        terminateOnDestroy = false;
+        duplex.destroy(err);
+      });
+      ws.once("close", function close() {
+        if (duplex.destroyed) return;
+        duplex.push(null);
+      });
+      duplex._destroy = function(err, callback) {
+        if (ws.readyState === ws.CLOSED) {
+          callback(err);
+          process.nextTick(emitClose, duplex);
+          return;
+        }
+        let called = false;
+        ws.once("error", function error(err2) {
+          called = true;
+          callback(err2);
+        });
+        ws.once("close", function close() {
+          if (!called) callback(err);
+          process.nextTick(emitClose, duplex);
+        });
+        if (terminateOnDestroy) ws.terminate();
+      };
+      duplex._final = function(callback) {
+        if (ws.readyState === ws.CONNECTING) {
+          ws.once("open", function open() {
+            duplex._final(callback);
+          });
+          return;
+        }
+        if (ws._socket === null) return;
+        if (ws._socket._writableState.finished) {
+          callback();
+          if (duplex._readableState.endEmitted) duplex.destroy();
+        } else {
+          ws._socket.once("finish", function finish2() {
+            callback();
+          });
+          ws.close();
+        }
+      };
+      duplex._read = function() {
+        if (ws.isPaused) ws.resume();
+      };
+      duplex._write = function(chunk, encoding, callback) {
+        if (ws.readyState === ws.CONNECTING) {
+          ws.once("open", function open() {
+            duplex._write(chunk, encoding, callback);
+          });
+          return;
+        }
+        ws.send(chunk, callback);
+      };
+      duplex.on("end", duplexOnEnd);
+      duplex.on("error", duplexOnError);
+      return duplex;
+    }
+    module.exports = createWebSocketStream2;
+  }
+});
+
+// node_modules/ws/lib/subprotocol.js
+var require_subprotocol = __commonJS({
+  "node_modules/ws/lib/subprotocol.js"(exports, module) {
+    "use strict";
+    var { tokenChars } = require_validation();
+    function parse(header) {
+      const protocols = /* @__PURE__ */ new Set();
+      let start2 = -1;
+      let end = -1;
+      let i = 0;
+      for (i; i < header.length; i++) {
+        const code = header.charCodeAt(i);
+        if (end === -1 && tokenChars[code] === 1) {
+          if (start2 === -1) start2 = i;
+        } else if (i !== 0 && (code === 32 || code === 9)) {
+          if (end === -1 && start2 !== -1) end = i;
+        } else if (code === 44) {
+          if (start2 === -1) {
+            throw new SyntaxError(`Unexpected character at index ${i}`);
+          }
+          if (end === -1) end = i;
+          const protocol2 = header.slice(start2, end);
+          if (protocols.has(protocol2)) {
+            throw new SyntaxError(`The "${protocol2}" subprotocol is duplicated`);
+          }
+          protocols.add(protocol2);
+          start2 = end = -1;
+        } else {
+          throw new SyntaxError(`Unexpected character at index ${i}`);
+        }
+      }
+      if (start2 === -1 || end !== -1) {
+        throw new SyntaxError("Unexpected end of input");
+      }
+      const protocol = header.slice(start2, i);
+      if (protocols.has(protocol)) {
+        throw new SyntaxError(`The "${protocol}" subprotocol is duplicated`);
+      }
+      protocols.add(protocol);
+      return protocols;
+    }
+    module.exports = { parse };
+  }
+});
+
+// node_modules/ws/lib/websocket-server.js
+var require_websocket_server = __commonJS({
+  "node_modules/ws/lib/websocket-server.js"(exports, module) {
+    "use strict";
+    var EventEmitter = __require("events");
+    var http = __require("http");
+    var { Duplex } = __require("stream");
+    var { createHash: createHash2 } = __require("crypto");
+    var extension = require_extension();
+    var PerMessageDeflate = require_permessage_deflate();
+    var subprotocol = require_subprotocol();
+    var WebSocket2 = require_websocket();
+    var { GUID, kWebSocket } = require_constants();
+    var keyRegex = /^[+/0-9A-Za-z]{22}==$/;
+    var RUNNING = 0;
+    var CLOSING = 1;
+    var CLOSED = 2;
+    var WebSocketServer2 = class extends EventEmitter {
+      /**
+       * Create a `WebSocketServer` instance.
+       *
+       * @param {Object} options Configuration options
+       * @param {Boolean} [options.allowSynchronousEvents=true] Specifies whether
+       *     any of the `'message'`, `'ping'`, and `'pong'` events can be emitted
+       *     multiple times in the same tick
+       * @param {Boolean} [options.autoPong=true] Specifies whether or not to
+       *     automatically send a pong in response to a ping
+       * @param {Number} [options.backlog=511] The maximum length of the queue of
+       *     pending connections
+       * @param {Boolean} [options.clientTracking=true] Specifies whether or not to
+       *     track clients
+       * @param {Function} [options.handleProtocols] A hook to handle protocols
+       * @param {String} [options.host] The hostname where to bind the server
+       * @param {Number} [options.maxPayload=104857600] The maximum allowed message
+       *     size
+       * @param {Boolean} [options.noServer=false] Enable no server mode
+       * @param {String} [options.path] Accept only connections matching this path
+       * @param {(Boolean|Object)} [options.perMessageDeflate=false] Enable/disable
+       *     permessage-deflate
+       * @param {Number} [options.port] The port where to bind the server
+       * @param {(http.Server|https.Server)} [options.server] A pre-created HTTP/S
+       *     server to use
+       * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
+       *     not to skip UTF-8 validation for text and close messages
+       * @param {Function} [options.verifyClient] A hook to reject connections
+       * @param {Function} [options.WebSocket=WebSocket] Specifies the `WebSocket`
+       *     class to use. It must be the `WebSocket` class or class that extends it
+       * @param {Function} [callback] A listener for the `listening` event
+       */
+      constructor(options, callback) {
+        super();
+        options = {
+          allowSynchronousEvents: true,
+          autoPong: true,
+          maxPayload: 100 * 1024 * 1024,
+          skipUTF8Validation: false,
+          perMessageDeflate: false,
+          handleProtocols: null,
+          clientTracking: true,
+          verifyClient: null,
+          noServer: false,
+          backlog: null,
+          // use default (511 as implemented in net.js)
+          server: null,
+          host: null,
+          path: null,
+          port: null,
+          WebSocket: WebSocket2,
+          ...options
+        };
+        if (options.port == null && !options.server && !options.noServer || options.port != null && (options.server || options.noServer) || options.server && options.noServer) {
+          throw new TypeError(
+            'One and only one of the "port", "server", or "noServer" options must be specified'
+          );
+        }
+        if (options.port != null) {
+          this._server = http.createServer((req, res) => {
+            const body = http.STATUS_CODES[426];
+            res.writeHead(426, {
+              "Content-Length": body.length,
+              "Content-Type": "text/plain"
+            });
+            res.end(body);
+          });
+          this._server.listen(
+            options.port,
+            options.host,
+            options.backlog,
+            callback
+          );
+        } else if (options.server) {
+          this._server = options.server;
+        }
+        if (this._server) {
+          const emitConnection = this.emit.bind(this, "connection");
+          this._removeListeners = addListeners(this._server, {
+            listening: this.emit.bind(this, "listening"),
+            error: this.emit.bind(this, "error"),
+            upgrade: (req, socket, head) => {
+              this.handleUpgrade(req, socket, head, emitConnection);
+            }
+          });
+        }
+        if (options.perMessageDeflate === true) options.perMessageDeflate = {};
+        if (options.clientTracking) {
+          this.clients = /* @__PURE__ */ new Set();
+          this._shouldEmitClose = false;
+        }
+        this.options = options;
+        this._state = RUNNING;
+      }
+      /**
+       * Returns the bound address, the address family name, and port of the server
+       * as reported by the operating system if listening on an IP socket.
+       * If the server is listening on a pipe or UNIX domain socket, the name is
+       * returned as a string.
+       *
+       * @return {(Object|String|null)} The address of the server
+       * @public
+       */
+      address() {
+        if (this.options.noServer) {
+          throw new Error('The server is operating in "noServer" mode');
+        }
+        if (!this._server) return null;
+        return this._server.address();
+      }
+      /**
+       * Stop the server from accepting new connections and emit the `'close'` event
+       * when all existing connections are closed.
+       *
+       * @param {Function} [cb] A one-time listener for the `'close'` event
+       * @public
+       */
+      close(cb) {
+        if (this._state === CLOSED) {
+          if (cb) {
+            this.once("close", () => {
+              cb(new Error("The server is not running"));
+            });
+          }
+          process.nextTick(emitClose, this);
+          return;
+        }
+        if (cb) this.once("close", cb);
+        if (this._state === CLOSING) return;
+        this._state = CLOSING;
+        if (this.options.noServer || this.options.server) {
+          if (this._server) {
+            this._removeListeners();
+            this._removeListeners = this._server = null;
+          }
+          if (this.clients) {
+            if (!this.clients.size) {
+              process.nextTick(emitClose, this);
+            } else {
+              this._shouldEmitClose = true;
+            }
+          } else {
+            process.nextTick(emitClose, this);
+          }
+        } else {
+          const server = this._server;
+          this._removeListeners();
+          this._removeListeners = this._server = null;
+          server.close(() => {
+            emitClose(this);
+          });
+        }
+      }
+      /**
+       * See if a given request should be handled by this server instance.
+       *
+       * @param {http.IncomingMessage} req Request object to inspect
+       * @return {Boolean} `true` if the request is valid, else `false`
+       * @public
+       */
+      shouldHandle(req) {
+        if (this.options.path) {
+          const index = req.url.indexOf("?");
+          const pathname = index !== -1 ? req.url.slice(0, index) : req.url;
+          if (pathname !== this.options.path) return false;
+        }
+        return true;
+      }
+      /**
+       * Handle a HTTP Upgrade request.
+       *
+       * @param {http.IncomingMessage} req The request object
+       * @param {Duplex} socket The network socket between the server and client
+       * @param {Buffer} head The first packet of the upgraded stream
+       * @param {Function} cb Callback
+       * @public
+       */
+      handleUpgrade(req, socket, head, cb) {
+        socket.on("error", socketOnError);
+        const key2 = req.headers["sec-websocket-key"];
+        const upgrade = req.headers.upgrade;
+        const version = +req.headers["sec-websocket-version"];
+        if (req.method !== "GET") {
+          const message = "Invalid HTTP method";
+          abortHandshakeOrEmitwsClientError(this, req, socket, 405, message);
+          return;
+        }
+        if (upgrade === void 0 || upgrade.toLowerCase() !== "websocket") {
+          const message = "Invalid Upgrade header";
+          abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
+          return;
+        }
+        if (key2 === void 0 || !keyRegex.test(key2)) {
+          const message = "Missing or invalid Sec-WebSocket-Key header";
+          abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
+          return;
+        }
+        if (version !== 13 && version !== 8) {
+          const message = "Missing or invalid Sec-WebSocket-Version header";
+          abortHandshakeOrEmitwsClientError(this, req, socket, 400, message, {
+            "Sec-WebSocket-Version": "13, 8"
+          });
+          return;
+        }
+        if (!this.shouldHandle(req)) {
+          abortHandshake(socket, 400);
+          return;
+        }
+        const secWebSocketProtocol = req.headers["sec-websocket-protocol"];
+        let protocols = /* @__PURE__ */ new Set();
+        if (secWebSocketProtocol !== void 0) {
+          try {
+            protocols = subprotocol.parse(secWebSocketProtocol);
+          } catch (err) {
+            const message = "Invalid Sec-WebSocket-Protocol header";
+            abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
+            return;
+          }
+        }
+        const secWebSocketExtensions = req.headers["sec-websocket-extensions"];
+        const extensions = {};
+        if (this.options.perMessageDeflate && secWebSocketExtensions !== void 0) {
+          const perMessageDeflate = new PerMessageDeflate(
+            this.options.perMessageDeflate,
+            true,
+            this.options.maxPayload
+          );
+          try {
+            const offers = extension.parse(secWebSocketExtensions);
+            if (offers[PerMessageDeflate.extensionName]) {
+              perMessageDeflate.accept(offers[PerMessageDeflate.extensionName]);
+              extensions[PerMessageDeflate.extensionName] = perMessageDeflate;
+            }
+          } catch (err) {
+            const message = "Invalid or unacceptable Sec-WebSocket-Extensions header";
+            abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
+            return;
+          }
+        }
+        if (this.options.verifyClient) {
+          const info = {
+            origin: req.headers[`${version === 8 ? "sec-websocket-origin" : "origin"}`],
+            secure: !!(req.socket.authorized || req.socket.encrypted),
+            req
+          };
+          if (this.options.verifyClient.length === 2) {
+            this.options.verifyClient(info, (verified, code, message, headers) => {
+              if (!verified) {
+                return abortHandshake(socket, code || 401, message, headers);
+              }
+              this.completeUpgrade(
+                extensions,
+                key2,
+                protocols,
+                req,
+                socket,
+                head,
+                cb
+              );
+            });
+            return;
+          }
+          if (!this.options.verifyClient(info)) return abortHandshake(socket, 401);
+        }
+        this.completeUpgrade(extensions, key2, protocols, req, socket, head, cb);
+      }
+      /**
+       * Upgrade the connection to WebSocket.
+       *
+       * @param {Object} extensions The accepted extensions
+       * @param {String} key The value of the `Sec-WebSocket-Key` header
+       * @param {Set} protocols The subprotocols
+       * @param {http.IncomingMessage} req The request object
+       * @param {Duplex} socket The network socket between the server and client
+       * @param {Buffer} head The first packet of the upgraded stream
+       * @param {Function} cb Callback
+       * @throws {Error} If called more than once with the same socket
+       * @private
+       */
+      completeUpgrade(extensions, key2, protocols, req, socket, head, cb) {
+        if (!socket.readable || !socket.writable) return socket.destroy();
+        if (socket[kWebSocket]) {
+          throw new Error(
+            "server.handleUpgrade() was called more than once with the same socket, possibly due to a misconfiguration"
+          );
+        }
+        if (this._state > RUNNING) return abortHandshake(socket, 503);
+        const digest2 = createHash2("sha1").update(key2 + GUID).digest("base64");
+        const headers = [
+          "HTTP/1.1 101 Switching Protocols",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          `Sec-WebSocket-Accept: ${digest2}`
+        ];
+        const ws = new this.options.WebSocket(null, void 0, this.options);
+        if (protocols.size) {
+          const protocol = this.options.handleProtocols ? this.options.handleProtocols(protocols, req) : protocols.values().next().value;
+          if (protocol) {
+            headers.push(`Sec-WebSocket-Protocol: ${protocol}`);
+            ws._protocol = protocol;
+          }
+        }
+        if (extensions[PerMessageDeflate.extensionName]) {
+          const params = extensions[PerMessageDeflate.extensionName].params;
+          const value = extension.format({
+            [PerMessageDeflate.extensionName]: [params]
+          });
+          headers.push(`Sec-WebSocket-Extensions: ${value}`);
+          ws._extensions = extensions;
+        }
+        this.emit("headers", headers, req);
+        socket.write(headers.concat("\r\n").join("\r\n"));
+        socket.removeListener("error", socketOnError);
+        ws.setSocket(socket, head, {
+          allowSynchronousEvents: this.options.allowSynchronousEvents,
+          maxPayload: this.options.maxPayload,
+          skipUTF8Validation: this.options.skipUTF8Validation
+        });
+        if (this.clients) {
+          this.clients.add(ws);
+          ws.on("close", () => {
+            this.clients.delete(ws);
+            if (this._shouldEmitClose && !this.clients.size) {
+              process.nextTick(emitClose, this);
+            }
+          });
+        }
+        cb(ws, req);
+      }
+    };
+    module.exports = WebSocketServer2;
+    function addListeners(server, map2) {
+      for (const event3 of Object.keys(map2)) server.on(event3, map2[event3]);
+      return function removeListeners() {
+        for (const event3 of Object.keys(map2)) {
+          server.removeListener(event3, map2[event3]);
+        }
+      };
+    }
+    function emitClose(server) {
+      server._state = CLOSED;
+      server.emit("close");
+    }
+    function socketOnError() {
+      this.destroy();
+    }
+    function abortHandshake(socket, code, message, headers) {
+      message = message || http.STATUS_CODES[code];
+      headers = {
+        Connection: "close",
+        "Content-Type": "text/html",
+        "Content-Length": Buffer.byteLength(message),
+        ...headers
+      };
+      socket.once("finish", socket.destroy);
+      socket.end(
+        `HTTP/1.1 ${code} ${http.STATUS_CODES[code]}\r
+` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
+      );
+    }
+    function abortHandshakeOrEmitwsClientError(server, req, socket, code, message, headers) {
+      if (server.listenerCount("wsClientError")) {
+        const err = new Error(message);
+        Error.captureStackTrace(err, abortHandshakeOrEmitwsClientError);
+        server.emit("wsClientError", err, socket, req);
+      } else {
+        abortHandshake(socket, code, message, headers);
+      }
+    }
+  }
+});
+
+// backend/mount.mjs
+import { realpathSync as realpathSync2, mkdirSync as mkdirSync2 } from "node:fs";
+import { resolve as resolve4, sep as sep3 } from "node:path";
+
+// node_modules/ws/wrapper.mjs
+var import_stream = __toESM(require_stream(), 1);
+var import_receiver = __toESM(require_receiver(), 1);
+var import_sender = __toESM(require_sender(), 1);
+var import_websocket = __toESM(require_websocket(), 1);
+var import_websocket_server = __toESM(require_websocket_server(), 1);
+
+// src/map.js
+var zones = {
+  harbor: { name: "Lumina Harbor", sub: "Honeybell village", rating: 0, route: "H", description: "Tend the garden, visit friends and furnish your cottage." },
+  ember: { name: "Emberblast Citadel", sub: "Powder district", rating: 2, route: "A", description: "Chain powder kegs to break the siege. Watch the rooftops." },
+  caldera: { name: "Shattered Caldera", sub: "The Ruinlands", rating: 4, route: "B", description: "Cross the lava rifts. Challenge the crystal wing and the demolisher." },
+  frost: { name: "Frostpine Outpost", sub: "Snowbell Reach", rating: 3, route: "C", description: "Shatter the ice and seek the winter guardian for holiday loot." },
+  sea: { name: "Nine Shores", sub: "The Tidebound Passage", rating: 0, route: "D", description: "Pilot a skiff, fish five shoals and moor at four island ports." },
+  arena: { name: "Sunspire Arena", sub: "The dueling circle", rating: 1, route: "E", description: "Meet a sparring partner for an opt-in duel. Spectators stay safe." },
+  settlement: { name: "Willowstead", sub: "The founders\u2019 strand", rating: 0, route: "F", description: "Gather supplies, build a homestead and visit other settlements." }
+};
+var houses = [
+  ["home", "Honeybell Cottage", -11, -10, 6, 5],
+  ["manor", "Stonewake Manor", -19, 3, 6, 6],
+  ["chalet", "Hollylight Chalet", 0, -15, 7, 6],
+  ["library", "Starfall Observatory", 18, -12, 7, 6],
+  ["inn", "The Gilded Gull", 10, -7, 7, 6],
+  ["forge", "Flint\u2019s Forge", 19, 3, 6, 5],
+  ["market", "Crystal Market", 11, 10, 6, 5]
+].map(([id, name, x, z, w, d]) => ({ id, name, x, z, w, d }));
+var plots = Array.from({ length: 12 }, (_, id) => ({ id, x: -11.5 + 2 * (id % 4), z: -4 + 2 * Math.floor(id / 4) }));
+var sites = [["pond", "Fisher\u2019s pier", -6, 19], ["wild", "Wild berries", -17, 12], ["fir", "Silver firs", -20, -8], ["ore", "Lumen vein", 18, 14], ["orchard", "Apple grove", -10, 10], ["well", "Garden well", -14, -2]].map(([id, name, x, z]) => ({ id, name, x, z }));
+var npcHomes = { mira: { x: -9, z: -6 }, pipkin: { x: -4, z: 1 }, clove: { x: 8, z: -2 }, flint: { x: 17, z: 7 }, lark: { x: -1, z: -9 }, finch: { x: 3, z: 16 }, rosie: { x: -14, z: 7 }, pearl: { x: 7, z: 10 }, ivo: { x: 17, z: -6 } };
+var dock = { x: 0, z: 22 };
+var entrance = (h) => ({ x: h.x, z: h.z + h.d / 2 + 0.8 });
+var exit = { x: 0, z: 4 };
+var settlementPlots = Array.from({ length: 8 }, (_, id) => ({ id, x: id % 2 ? 10 : -10, z: -17 + 9 * Math.floor(id / 2) }));
+var settlementSites = [
+  ["pine", -18, -11, "Timber grove"],
+  ["quarry", 18, -11, "Stone quarry"],
+  ["grove", -18, 7, "Cider orchard"],
+  ["dock", 15, 18, "Angler\u2019s dock"]
+].map(([id, x, z, name]) => ({ id, x, z, name, kind: id }));
+
+// src/sea.js
+var bounds = { left: -52, right: 52, top: -72, bottom: 24 };
+var islands = [
+  ["harbor", "Honeybell Roads", 0, 34, 9],
+  ["ember", "Emberbreak", -33, -47, 9],
+  ["caldera", "The Violet Teeth", 30, -48, 10],
+  ["frost", "Snowbell Light", 0, -68, 8],
+  ["bloom", "Petal Isle", -16, -1, 7],
+  ["shoal", "Pearl Strand", 16, -2, 7],
+  ["mist", "Moonpine Isle", -4, -24, 7],
+  ["sun", "Sunspoke Cay", -40, -11, 6],
+  ["gale", "Gullwatch Reef", 42, -14, 5],
+  ["seals", "Seal Banks", -24, -65, 4],
+  ["spire", "Storm Crown", 14, -50, 4],
+  ["orchid", "Orchid Reef", -41, 13, 4],
+  ["lagoon", "Starling Lagoon", 33, 12, 5]
+].map(([id, name, x, z, r]) => ({ id, name, x, z, r }));
+var ports = [
+  ["harbor", "Lumina Harbor", 0, 22],
+  ["ember", "Emberblast Citadel", -33, -35],
+  ["caldera", "Shattered Caldera", 30, -35],
+  ["frost", "Frostpine Outpost", 0, -57]
+].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }));
+var hotspots = [
+  ["pearl", "Pearl shallows", 0, 6],
+  ["kelp", "Honeykelp beds", -24, -18],
+  ["reef", "Coral shelf", 24, -18],
+  ["lantern", "Lantern trench", -6, -43],
+  ["ice", "Glacier run", 40, -53]
+].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }));
+function isOpenSea(x, z) {
+  if (!Number.isFinite(x + z) || x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
+  if (x > 2.1 && x < 5.9 && z > 19.4) return false;
+  for (const p of ports) {
+    const inland = (z - p.z) * (p.id === "harbor" ? 1 : -1);
+    if (inland > 1.36 && inland < 7 && Math.abs(x - p.x) < 2.12) return false;
+  }
+  for (const i of islands) {
+    const dx = x - i.x, dz = z - i.z;
+    if (dx * dx + dz * dz < (i.r + 0.82) ** 2) return false;
+  }
+  return true;
+}
+
+// src/data/lore/villagers.json
+var villagers_default = {
+  mira: {
+    name: "Mira",
+    role: "Homesteader",
+    color: "#e4b17f",
+    hat: "bonnet",
+    faction: "harbor",
+    gift: "rose",
+    greeting: "The kettle\u2019s on. Have you found the garden by my gate?",
+    tales: [
+      "The little gate sticks. Lift it gently. My boy painted the latch the year he turned six.",
+      "Your pillow is full of lavender. Tell me if you dream in purple.",
+      "There\u2019s a line on my kitchen wall for each of the big tides. That top one? I was in a rowboat, indoors.",
+      "This place is yours now. You\u2019ll find your name on the good mug."
+    ],
+    fight: "Draw your sword if it helps. The wards keep our little garden safe.",
+    weather: "Put your boots by the stove. I\u2019ll fetch a towel.",
+    night: "The kettle\u2019s still warm. I left the latch up.",
+    tip: "Plant at the raised beds. A second visit with the watering can speeds things up. The well tends every row.",
+    decision: {
+      question: "The ferry is bringing a family tonight. Where would you put them?",
+      answers: [
+        {
+          text: "Give them my room",
+          reply: "I\u2019ll turn down the quilt and leave you the blue chair by the fire.",
+          gift: "carrotSeed"
+        },
+        {
+          text: "Warm up the chalet",
+          reply: "I\u2019ll ask the children to hang a stocking for each one.",
+          gift: "fir"
+        }
+      ]
+    }
+  },
+  pipkin: {
+    name: "Pipkin",
+    role: "Seed counter",
+    color: "#9eca76",
+    hat: "straw",
+    faction: "harbor",
+    gift: "pea",
+    greeting: "Turnips on the left, tomatoes on the right. Mind the sleeping cat.",
+    tales: [
+      "I saved you the crooked row. Straight rows make the snails too confident.",
+      "Seeds keep a promise even if you forget a day. No crop withers here.",
+      "I\u2019ve planted a sundial in radishes. Ask me the time next spring.",
+      "I put aside the seed packet with the nicest drawing. It\u2019s a tiny portrait of us."
+    ],
+    fight: "If you\u2019re off to the Citadel, save a turnip for a tonic.",
+    weather: "Seed packets go inside your coat in this weather.",
+    night: "The cat has appointed herself night watchman.",
+    tip: "Each guardian wakes a rare seed at the market. Your ordinary turnip always has a free refill if you run out.",
+    decision: {
+      question: "We have one empty bed left at the school. What should we grow?",
+      answers: [
+        {
+          text: "A row of red radishes",
+          reply: "They\u2019ll be ready by the first picnic. You should come.",
+          gift: "radishSeed"
+        },
+        {
+          text: "A pumpkin big enough for a boat",
+          reply: "I\u2019ve always wanted to see a pumpkin with a sail.",
+          gift: "pumpkinSeed"
+        }
+      ]
+    }
+  },
+  clove: {
+    name: "Clove",
+    role: "Caf\xE9",
+    color: "#d3857a",
+    hat: "chef",
+    faction: "frost",
+    gift: "tomato",
+    greeting: "Grab an apron. What\u2019s in that basket?",
+    tales: [
+      "A gull once stole my best pastry. Every morning he comes in, looks at the menu and leaves.",
+      "I judge a good stew by how long the room stays quiet after the first spoonful.",
+      "I keep the cracked cups. Each one whistles a different note when you pour.",
+      "I named the table by the window after you. Pull up a chair."
+    ],
+    fight: "Take some chowder. A warm meal makes every strike count.",
+    weather: "Today\u2019s soup is whatever the storm blew in.",
+    night: "There\u2019s a late table by the fire.",
+    tip: "Fish and a turnip make chowder. Eat it before boarding for a minute of stronger attacks.",
+    decision: {
+      question: "The rescue crew gets one more supper before they sail. What goes on the menu?",
+      answers: [
+        {
+          text: "Grill lake fish",
+          reply: "I\u2019ll wrap each one in a leaf so they can eat on the way.",
+          gift: "fish"
+        },
+        {
+          text: "Serve something sweet",
+          reply: "I\u2019ll bake the names of their ships into the crust.",
+          gift: "honey"
+        }
+      ]
+    }
+  },
+  flint: {
+    name: "Flint",
+    role: "Forge",
+    color: "#a9bfd6",
+    hat: "cap",
+    faction: "ember",
+    gift: "ore",
+    greeting: "Set your tools on the bench. I\u2019ll get the fire going.",
+    tales: [
+      "Hear that little ping? Moonstone sings as it cools. My apprentice thinks I\u2019m humming.",
+      "I mend kettles on Thursdays. Most of them just miss their lids.",
+      "A ship\u2019s nail has a hard life. Hot birth, cold feet, years of travel.",
+      "I stamped a bell on your tools. I\u2019ll know my work when your grandkids bring them back."
+    ],
+    fight: "Easy on the blade. Let me fit you a better binding.",
+    weather: "Rain on hot iron sounds just like my mother frying onions.",
+    night: "One more horseshoe before I bank the coals.",
+    tip: "Mine the Lumen vein by the market. Add a carrot and crystals for a permanent copper binding.",
+    decision: {
+      question: "My apprentice made a bell that only rings underwater. What use is that?",
+      answers: [
+        {
+          text: "Call the divers home",
+          reply: "I\u2019ve been sending the child out for more coal. I ought to be listening.",
+          gift: "ore"
+        },
+        {
+          text: "Ask the fish to supper",
+          reply: "You\u2019ve given me an idea for a lure. Here, try the prototype.",
+          gift: "fish"
+        }
+      ]
+    }
+  },
+  lark: {
+    name: "Lark",
+    role: "Mayor",
+    color: "#bd86cb",
+    hat: "crown",
+    faction: "harbor",
+    gift: "turnip",
+    greeting: "Come on up the steps. I\u2019ve got the market list right here.",
+    tales: [
+      "I ask every new neighbor the same question. Do you prefer a parade with or without ducks?",
+      "The council moved to the orchard. We get more done when our mouths are full.",
+      "In this town we measure distance in pies. The ferry is half a pie from here.",
+      "If you ever need a witness, a ribbon cut, or a second spoon, you know where to find me."
+    ],
+    fight: "No duels in the village. The ducks have complained.",
+    weather: "The parade will proceed with umbrellas.",
+    night: "Council adjourned when the owls began voting.",
+    tip: "Bring guardian shards home for harbor projects. The first improves crops, the next foraging and the last fishing.",
+    decision: {
+      question: "Should the lantern parade include ducks?",
+      answers: [
+        {
+          text: "Give them the front row",
+          reply: "Excellent. I\u2019ve already stitched tiny sashes.",
+          gift: "peaSeed"
+        },
+        {
+          text: "Save them seats on the ferry",
+          reply: "The captain will be delighted. I\u2019ll order little life jackets.",
+          gift: "lettuceSeed"
+        }
+      ]
+    }
+  },
+  finch: {
+    name: "Finch",
+    role: "Harbor tackle",
+    color: "#488cae",
+    hat: "sailor",
+    faction: "ember",
+    gift: "fish",
+    greeting: "A spool of line, a new oar, or just a fishing story?",
+    tales: [
+      "Red float, black stripe. That\u2019s my missing tackle. The fish seem to collect it.",
+      "Cast into the quiet patch beside the pier. The daring ones swim right up to your shoes.",
+      "There\u2019s a letter behind every stamp in my tackle box. I\u2019m waiting to have something nice to write back.",
+      "I sent my first letter home. I wrote about the day you turned up."
+    ],
+    fight: "The southern dock is warded. Ready your gear there before heading inland.",
+    weather: "Silver ripples under the rain mean the fish are feeding.",
+    night: "Follow the lamp at the end of the pier.",
+    tip: "Cast at the west pier. Wait for a bite and reel before the line goes slack. Every fourth catch brings a pearl.",
+    decision: {
+      question: "My brother left me a map with one corner torn away. Should I trust it?",
+      answers: [
+        {
+          text: "Compare it with the stars",
+          reply: "I\u2019ll take it to Ivo tonight. He can find anything by moonlight.",
+          gift: "essence"
+        },
+        {
+          text: "Ask the old ferry crew",
+          reply: "They\u2019d know the course by the taste of the spray.",
+          gift: "fish"
+        }
+      ]
+    }
+  },
+  rosie: {
+    name: "Rosie",
+    role: "Orchard keeper",
+    color: "#cc7169",
+    hat: "flower",
+    faction: "frost",
+    gift: "apple",
+    greeting: "Here for the orchard? Look for the apple tree by the old path.",
+    tales: [
+      "The bees follow the lunch bell. They\u2019re punctual about dessert.",
+      "A storm took half the old apple tree. The other half bears twice as much fruit.",
+      "Petal Isle has three seasons. Blossom, pie, and waiting.",
+      "The bees have learned your footstep. See how they leave a little path?"
+    ],
+    fight: "Watch the snowfield. It looks so gentle until the wolves come.",
+    weather: "The bees stay dry inside the tree. Clever things.",
+    night: "My apples shine like little moons from here.",
+    tip: "The apple grove yields honey as well as fruit. The berries grow farther west.",
+    decision: {
+      question: "The apple tree split in the storm. Should I cut it down?",
+      answers: [
+        {
+          text: "Save the living half",
+          reply: "I\u2019ll prop the trunk against the wall and put a bench in the shade.",
+          gift: "apple"
+        },
+        {
+          text: "Take cuttings for the neighbors",
+          reply: "One tree in every garden. We\u2019ll need a bigger cider press.",
+          gift: "honey"
+        }
+      ]
+    }
+  },
+  pearl: {
+    name: "Pearl",
+    role: "Lightkeeper",
+    color: "#8cd5e9",
+    hat: "hood",
+    faction: "caldera",
+    gift: "pearl",
+    greeting: "Step out of the wind. Can you see the beacon from here?",
+    tales: [
+      "I polish the lamp on foggy days. That way someone always knows I\u2019m awake.",
+      "The tide leaves presents in the pools. Today I found one left shoe and a tiny blue teacup.",
+      "A deep-water fish will always pull twice. Once for itself, once for the tale you\u2019ll tell.",
+      "On the way home, look back. Three flashes mean I\u2019m glad you came."
+    ],
+    fight: "A wing casts a shadow just before it dives. Move as the warning fills.",
+    weather: "One flash for rain, two for fog. I\u2019ve almost run out of flashes.",
+    night: "The lens is turning. See it paint the waves?",
+    tip: "The Caldera has two guardians. Each leaves its own trophy and seed.",
+    decision: {
+      question: "Two bells mean fog, three mean trouble. What should four mean?",
+      answers: [
+        {
+          text: "Everyone made it home",
+          reply: "I\u2019ll stay up late tonight in case I get to ring them.",
+          gift: "bramble"
+        },
+        {
+          text: "Make room at the table",
+          reply: "Good. People can always find one extra chair.",
+          gift: "turnipSeed"
+        }
+      ]
+    }
+  },
+  ivo: {
+    name: "Ivo",
+    role: "Moon gardener",
+    color: "#9584d0",
+    hat: "wizard",
+    faction: "caldera",
+    gift: "lily",
+    greeting: "Walk softly. The seedlings are still asleep.",
+    tales: [
+      "I draw maps for moths. They only ever ask where the moon is.",
+      "The mushroom ring moves a little every winter. I leave its old address on a sign.",
+      "We once grew a lily so bright the owls put themselves to bed.",
+      "That patch of moonlight beside the door is yours. Nobody else may stand in it."
+    ],
+    fight: "I hear the stones singing in your blade.",
+    weather: "Every drop makes a ring. So does every tremor.",
+    night: "The moon is up. Shall we count its gardeners?",
+    tip: "Winter gifts grow from guardian seeds. Watch for a parcel when the Frostpine guardian falls.",
+    decision: {
+      question: "If a moth could make one wish, what would it ask for?",
+      answers: [
+        {
+          text: "A closer moon",
+          reply: "I\u2019ll put a mirror in the orchard and invite it over.",
+          gift: "lilySeed"
+        },
+        {
+          text: "A darker night",
+          reply: "I\u2019ll leave my lamp unlit tonight and listen for wings.",
+          gift: "berrySeed"
+        }
+      ]
+    }
+  }
+};
+
+// src/data/lore/crops.json
+var crops_default = {
+  turnip: {
+    name: "Pearl turnip",
+    days: 1,
+    color: "#eee3ff",
+    buy: 3,
+    sell: 8,
+    season: 0
+  },
+  carrot: {
+    name: "Sun carrot",
+    days: 2,
+    color: "#ff934c",
+    buy: 5,
+    sell: 15,
+    season: 0
+  },
+  pea: {
+    name: "Sugar pea",
+    days: 2,
+    color: "#95dd59",
+    buy: 6,
+    sell: 17,
+    season: 0
+  },
+  tomato: {
+    name: "Lantern tomato",
+    days: 2,
+    color: "#fd534f",
+    buy: 8,
+    sell: 20,
+    season: 1
+  },
+  melon: {
+    name: "Sailor melon",
+    days: 3,
+    color: "#5dbd81",
+    buy: 11,
+    sell: 32,
+    season: 1
+  },
+  pumpkin: {
+    name: "Pie pumpkin",
+    days: 3,
+    color: "#ffb13d",
+    buy: 13,
+    sell: 37,
+    season: 2
+  },
+  rose: {
+    name: "Rose of the wind",
+    days: 2,
+    color: "#ee6594",
+    buy: 10,
+    sell: 25,
+    season: 2
+  },
+  berry: {
+    name: "Frostberry",
+    days: 3,
+    color: "#757bff",
+    buy: 13,
+    sell: 39,
+    season: 3
+  },
+  lily: {
+    name: "Moon lily",
+    days: 4,
+    color: "#9ee9f9",
+    buy: 18,
+    sell: 54,
+    season: 3
+  },
+  radish: {
+    name: "Redcap radish",
+    days: 1,
+    color: "#f04461",
+    buy: 3,
+    sell: 8,
+    season: 0
+  },
+  lettuce: {
+    name: "Butter lettuce",
+    days: 1,
+    color: "#b8e355",
+    buy: 4,
+    sell: 10,
+    season: 0
+  },
+  corn: {
+    name: "Goldfinch corn",
+    days: 2,
+    color: "#ffdd59",
+    buy: 7,
+    sell: 18,
+    season: 1
+  },
+  pepper: {
+    name: "Ember pepper",
+    days: 2,
+    color: "#ed4136",
+    buy: 8,
+    sell: 23,
+    season: 1
+  },
+  beet: {
+    name: "Inkheart beet",
+    days: 2,
+    color: "#b32e63",
+    buy: 8,
+    sell: 23,
+    season: 2
+  },
+  squash: {
+    name: "Honey squash",
+    days: 3,
+    color: "#ffca4f",
+    buy: 11,
+    sell: 34,
+    season: 2
+  },
+  cabbage: {
+    name: "Violet cabbage",
+    days: 2,
+    color: "#ad78db",
+    buy: 9,
+    sell: 24,
+    season: 3
+  },
+  leek: {
+    name: "Ribbon leek",
+    days: 1,
+    color: "#9ddb82",
+    buy: 5,
+    sell: 12,
+    season: 3
+  },
+  strawberry: {
+    name: "Wildheart strawberry",
+    days: 2,
+    color: "#ff4666",
+    buy: 8,
+    sell: 21,
+    season: 0
+  },
+  sunflower: {
+    name: "Bell sunflower",
+    days: 2,
+    color: "#ffbf21",
+    buy: 12,
+    sell: 30,
+    season: 1
+  },
+  lavender: {
+    name: "Dream lavender",
+    days: 2,
+    color: "#b499ff",
+    buy: 12,
+    sell: 30,
+    season: 0
+  },
+  pineapple: {
+    name: "Crown pineapple",
+    days: 3,
+    color: "#f8bc45",
+    buy: 16,
+    sell: 48,
+    season: 1
+  },
+  orchid: {
+    name: "Moon orchid",
+    days: 4,
+    color: "#fc89cd",
+    buy: 20,
+    sell: 62,
+    season: 2
+  },
+  starfruit: {
+    name: "Sunbird starfruit",
+    days: 4,
+    color: "#ffda53",
+    buy: 20,
+    sell: 64,
+    season: 2
+  },
+  snowdrop: {
+    name: "Aurora snowdrop",
+    days: 3,
+    color: "#f6fffd",
+    buy: 17,
+    sell: 51,
+    season: 3
+  }
+};
+
+// src/data/lore/quests.json
+var quests_default = [
+  {
+    id: "moon",
+    npc: "mira",
+    faction: "harbor",
+    title: "The little white moon",
+    story: "Mira left a packet of turnips in the cottage. The roundest one will be the model for a new beacon.",
+    finish: "One perfect little moon. Take these seeds and come by for tea.",
+    reward: {
+      crystal: 8,
+      carrotSeed: 3
+    },
+    steps: [
+      {
+        event: "plant:turnip",
+        label: "Plant a pearl turnip in the garden",
+        goal: 1
+      },
+      {
+        event: "harvest:turnip",
+        label: "Harvest a pearl turnip",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "dew",
+    npc: "pipkin",
+    faction: "harbor",
+    title: "A crooked row",
+    story: "Pipkin bets you can coax a bright orange sunrise out of the mud.",
+    finish: "Excellent. The snails will never guess which way to turn.",
+    reward: {
+      crystal: 9,
+      peaSeed: 2
+    },
+    steps: [
+      {
+        event: "plant:carrot",
+        label: "Plant a sun carrot",
+        goal: 1
+      },
+      {
+        event: "water:*",
+        label: "Water a growing bed or use the well",
+        goal: 1
+      },
+      {
+        event: "harvest:carrot",
+        label: "Pick a sun carrot",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "post",
+    npc: "finch",
+    faction: "ember",
+    title: "A message in a bottle",
+    story: "Finch dropped a note overboard. He suspects a fish has taken possession.",
+    finish: "Aha, the beacon plans! They were stuck inside my bait tin.",
+    reward: {
+      crystal: 10,
+      pearl: 1
+    },
+    steps: [
+      {
+        event: "fish:*",
+        label: "Catch a fish at Fisher\u2019s pier",
+        goal: 1
+      },
+      {
+        event: "enter:inn",
+        label: "Take the ferry news to the Gilded Gull",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "pink",
+    npc: "rosie",
+    faction: "frost",
+    title: "Postmarked in pink",
+    story: "Rosie needs wax to seal the beacon plans and a little jam to persuade the post gull.",
+    finish: "Whatever you do, don\u2019t let that bird taste the rest of the jar.",
+    reward: {
+      crystal: 12,
+      roseSeed: 2
+    },
+    steps: [
+      {
+        event: "gather:orchard",
+        label: "Pick apples in the grove",
+        goal: 1
+      },
+      {
+        event: "gather:wild",
+        label: "Gather wild berries",
+        goal: 1
+      },
+      {
+        event: "craft:jam",
+        label: "Make blush preserve",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "supper",
+    npc: "clove",
+    faction: "frost",
+    title: "Supper for the shore",
+    story: "No sailor should go to sea hungry. Clove has a good feeling about your cooking.",
+    finish: "There\u2019s a chair for you at the long table now.",
+    reward: {
+      crystal: 14,
+      fish: 2
+    },
+    steps: [
+      {
+        event: "fish:*",
+        label: "Catch a fish",
+        goal: 1
+      },
+      {
+        event: "harvest:turnip",
+        label: "Harvest a turnip",
+        goal: 1
+      },
+      {
+        event: "craft:soup",
+        label: "Cook lighthouse chowder",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "mold",
+    npc: "flint",
+    faction: "ember",
+    title: "A crooked handle",
+    story: "An old smith knows a carrot makes the perfect mold for a shipwright\u2019s grip.",
+    finish: "Hold it up. See the little bell stamped on the handle?",
+    reward: {
+      crystal: 12,
+      ore: 2
+    },
+    steps: [
+      {
+        event: "enter:forge",
+        label: "Visit Flint\u2019s Forge",
+        goal: 1
+      },
+      {
+        event: "gather:ore",
+        label: "Mine the Lumen vein",
+        goal: 1
+      },
+      {
+        event: "craft:copper",
+        label: "Fit a copper binding",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "light",
+    npc: "mira",
+    faction: "harbor",
+    title: "A light in every window",
+    story: "The ferry captain steers for the first warm glow in a cottage window.",
+    finish: "Look! Every boat in the bay is answering.",
+    reward: {
+      crystal: 16,
+      lilySeed: 3
+    },
+    steps: [
+      {
+        event: "gather:fir",
+        label: "Gather a silver fir tip",
+        goal: 1
+      },
+      {
+        event: "craft:lantern",
+        label: "Build a moth lantern",
+        goal: 1
+      },
+      {
+        event: "decorate:lantern",
+        label: "Hang it in Honeybell Cottage",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "sugar",
+    npc: "pipkin",
+    faction: "harbor",
+    title: "Sugar in the seams",
+    story: "The seed cart takes the ferry tomorrow. Pipkin worries the crew will forget to eat.",
+    finish: "They saved me one pea. I\u2019ll plant it at the end of the pier.",
+    reward: {
+      crystal: 12,
+      tomatoSeed: 3
+    },
+    steps: [
+      {
+        event: "harvest:pea",
+        label: "Pick a sugar pea",
+        goal: 1
+      },
+      {
+        event: "gift:pipkin",
+        label: "Give Pipkin a sugar pea",
+        goal: 1
+      },
+      {
+        event: "sail:ember",
+        label: "Sail route A to Emberblast",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "trade",
+    npc: "lark",
+    faction: "harbor",
+    title: "A seat at the table",
+    story: "Lark measures a town by the number of hands passing one basket along.",
+    finish: "The council voted. Your seat has the best view of the ducks.",
+    reward: {
+      crystal: 13,
+      pepperSeed: 3
+    },
+    steps: [
+      {
+        event: "enter:market",
+        label: "Visit the Crystal Market",
+        goal: 1
+      },
+      {
+        event: "sell:*",
+        label: "Sell something at market",
+        goal: 1
+      },
+      {
+        event: "gift:lark",
+        label: "Give Lark a pearl turnip",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "crew",
+    npc: "finch",
+    faction: "ember",
+    title: "Three white nails",
+    story: "The powder guild marks every safe doorstep. Finch\u2019s brother never came back from the last survey.",
+    finish: "He left three nails on our old door. That\u2019s enough for me.",
+    reward: {
+      crystal: 18,
+      bomb: 2
+    },
+    steps: [
+      {
+        event: "craft:potion",
+        label: "Brew a healing tonic",
+        goal: 1
+      },
+      {
+        event: "sail:ember",
+        label: "Board route A",
+        goal: 1
+      },
+      {
+        event: "kill:brawler",
+        label: "Defeat a Citadel brawler",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "fuse",
+    npc: "flint",
+    faction: "ember",
+    title: "The silent minute",
+    story: "For one minute each day the city listens for calls inside the rubble. Clear the powder stores first.",
+    finish: "I heard a hammer tapping back. Send a boat.",
+    reward: {
+      crystal: 20,
+      ore: 3
+    },
+    steps: [
+      {
+        event: "gather:fir",
+        label: "Gather fir tips",
+        goal: 1
+      },
+      {
+        event: "craft:bomb",
+        label: "Pack a fire flask",
+        goal: 1
+      },
+      {
+        event: "explode:*",
+        label: "Detonate explosive structures",
+        goal: 3
+      }
+    ]
+  },
+  {
+    id: "roof",
+    npc: "finch",
+    faction: "ember",
+    title: "A gull\u2019s-eye view",
+    story: "Finch needs the rooftops cleared before the post gull can reach his brother.",
+    finish: "The gull brought a return address. I\u2019m going to write tonight.",
+    reward: {
+      crystal: 20,
+      potion: 2
+    },
+    steps: [
+      {
+        event: "fish:*",
+        label: "Catch fish for the post gull",
+        goal: 2
+      },
+      {
+        event: "kill:archer",
+        label: "Defeat a rooftop archer",
+        goal: 1
+      },
+      {
+        event: "sail:harbor",
+        label: "Return by ferry",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "baker",
+    npc: "clove",
+    faction: "frost",
+    title: "The flour brigade",
+    story: "Clove\u2019s oven once fed a whole powder crew. Its fire is just the right heat for breaking a siege.",
+    finish: "I named the new loaf after you. Hard crust, good heart.",
+    reward: {
+      crystal: 22,
+      essence: 3
+    },
+    steps: [
+      {
+        event: "harvest:tomato",
+        label: "Pick a lantern tomato",
+        goal: 1
+      },
+      {
+        event: "craft:skewer",
+        label: "Grill a dockside skewer",
+        goal: 1
+      },
+      {
+        event: "kill:sapper",
+        label: "Defeat a demolitionist",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "iron",
+    npc: "flint",
+    faction: "ember",
+    title: "A blackbird in the furnace",
+    story: "The iron guardian carries the foundry on its back. Flint wants the old work whistle back.",
+    finish: "That whistle means the shift is over. Go home and put your feet up.",
+    reward: {
+      crystal: 28,
+      shard: 1
+    },
+    steps: [
+      {
+        event: "kill:colossus",
+        label: "Defeat the siege colossus",
+        goal: 1
+      },
+      {
+        event: "harvest:sunflower",
+        label: "Harvest a bell sunflower",
+        goal: 1
+      },
+      {
+        event: "enter:forge",
+        label: "Visit the forge",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "tide",
+    npc: "pearl",
+    faction: "caldera",
+    title: "The color of the tide",
+    story: "Pearl can bend a beam of moonlight around a corner with a little silver and a drop of patience.",
+    finish: "Hold still. There\u2019s a second lighthouse in your eye.",
+    reward: {
+      crystal: 19,
+      pearl: 2
+    },
+    steps: [
+      {
+        event: "fish:*",
+        label: "Land four catches for a moon pearl",
+        goal: 4
+      },
+      {
+        event: "enter:library",
+        label: "Visit Starfall Observatory",
+        goal: 1
+      },
+      {
+        event: "sail:caldera",
+        label: "Take route B to the Caldera",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "prism",
+    npc: "ivo",
+    faction: "caldera",
+    title: "Under the sleeping pines",
+    story: "A hairline fracture runs through Ivo\u2019s moon dial. A lily planted at midnight might hold it together.",
+    finish: "It keeps moth time now. An hour lasts exactly as long as a dream.",
+    reward: {
+      crystal: 20,
+      berrySeed: 3
+    },
+    steps: [
+      {
+        event: "harvest:lily",
+        label: "Grow a moon lily",
+        goal: 1
+      },
+      {
+        event: "gift:ivo",
+        label: "Give Ivo the lily",
+        goal: 1
+      },
+      {
+        event: "sail:caldera",
+        label: "Visit the Caldera",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "echo",
+    npc: "pearl",
+    faction: "caldera",
+    title: "What the mountain heard",
+    story: "A voice calls from inside the rock every time the wardens ring their bell. Bring it a gentler sound.",
+    finish: "Listen. There\u2019s a little space between the notes now.",
+    reward: {
+      crystal: 24,
+      lilySeed: 2
+    },
+    steps: [
+      {
+        event: "sail:caldera",
+        label: "Reach the Ruinlands",
+        goal: 1
+      },
+      {
+        event: "craft:lunar",
+        label: "Fit a Moonseal binding",
+        goal: 1
+      },
+      {
+        event: "craft:chimes",
+        label: "Make porch chimes",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "plume",
+    npc: "ivo",
+    faction: "caldera",
+    title: "A feather for the atlas",
+    story: "A blank patch in the atlas moves every time the winged guardian climbs into the clouds.",
+    finish: "The map has settled. I\u2019ll draw a tiny garden where the clouds were.",
+    reward: {
+      crystal: 32,
+      pearl: 2
+    },
+    steps: [
+      {
+        event: "kill:wyvern",
+        label: "Defeat the crystal-wing flyer",
+        goal: 1
+      },
+      {
+        event: "harvest:orchid",
+        label: "Pick a moon orchid",
+        goal: 1
+      },
+      {
+        event: "enter:library",
+        label: "Return to the observatory",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "quake",
+    npc: "pearl",
+    faction: "caldera",
+    title: "The last aftershock",
+    story: "The beacon lens is sliding out of its frame. Stop the tremors before they reach the shore.",
+    finish: "The glass is steady. I can see all the way to Snowbell Reach.",
+    reward: {
+      crystal: 32,
+      ore: 4
+    },
+    steps: [
+      {
+        event: "kill:breaker",
+        label: "Defeat the Caldera demolisher",
+        goal: 1
+      },
+      {
+        event: "harvest:starfruit",
+        label: "Harvest sunbird starfruit",
+        goal: 1
+      },
+      {
+        event: "enter:manor",
+        label: "Report at Stonewake Manor",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "snow",
+    npc: "rosie",
+    faction: "frost",
+    title: "First tracks",
+    story: "The winter patrol follows ribbons tied to firs. Rosie has more ribbon than firs this year.",
+    finish: "Every lost child knows to follow a pink ribbon home.",
+    reward: {
+      crystal: 16,
+      berrySeed: 2
+    },
+    steps: [
+      {
+        event: "gather:fir",
+        label: "Collect fir tips twice",
+        goal: 2
+      },
+      {
+        event: "sail:frost",
+        label: "Take route C to Frostpine",
+        goal: 1
+      },
+      {
+        event: "kill:wolf",
+        label: "Defeat a snow wolf",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "lanterns",
+    npc: "clove",
+    faction: "frost",
+    title: "Ghost lights",
+    story: "Someone keeps moving the lanterns along the snow trail. The rangers are getting turned around.",
+    finish: "You found the real trail. There\u2019s hot tea at both ends of it.",
+    reward: {
+      crystal: 21,
+      potion: 2
+    },
+    steps: [
+      {
+        event: "enter:chalet",
+        label: "Visit Hollylight Chalet",
+        goal: 1
+      },
+      {
+        event: "craft:potion",
+        label: "Brew healing tonics",
+        goal: 2
+      },
+      {
+        event: "kill:wisp",
+        label: "Dispel a wandering wisp",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "freeze",
+    npc: "rosie",
+    faction: "frost",
+    title: "For the hard freeze",
+    story: "The last cold spell cracked the apple press. Rosie wants a little warmth in every bottle this time.",
+    finish: "That should keep the orchard sweet until spring.",
+    reward: {
+      crystal: 22,
+      fir: 3
+    },
+    steps: [
+      {
+        event: "harvest:berry",
+        label: "Grow frostberries",
+        goal: 1
+      },
+      {
+        event: "craft:tea",
+        label: "Steep winter tea",
+        goal: 1
+      },
+      {
+        event: "sail:frost",
+        label: "Visit Frostpine",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "sleigh",
+    npc: "clove",
+    faction: "frost",
+    title: "The missing sleigh",
+    story: "A sleigh bell has been ringing all winter. One brave traveler could bring the post back.",
+    finish: "There\u2019s a parcel for you. I swear it smells like pine.",
+    reward: {
+      crystal: 30,
+      gift: 1
+    },
+    steps: [
+      {
+        event: "kill:yule",
+        label: "Defeat the winter guardian",
+        goal: 1
+      },
+      {
+        event: "harvest:snowdrop",
+        label: "Pick an aurora snowdrop",
+        goal: 1
+      },
+      {
+        event: "craft:sprig",
+        label: "Make a winter wreath",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "candle",
+    npc: "mira",
+    faction: "harbor",
+    title: "One more stocking",
+    story: "Mira always hangs one extra stocking for travelers caught in the snow.",
+    finish: "It\u2019s embroidered with your name. There\u2019s always room here.",
+    reward: {
+      crystal: 25,
+      gift: 1
+    },
+    steps: [
+      {
+        event: "kill:yule",
+        label: "Free the winter guardian",
+        goal: 1
+      },
+      {
+        event: "enter:chalet",
+        label: "Visit the Christmas chalet",
+        goal: 1
+      },
+      {
+        event: "decorate:sprig",
+        label: "Hang the wreath at home",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "crest",
+    npc: "flint",
+    faction: "ember",
+    title: "The Crownfire oath",
+    story: "A master binding needs a little of everything the sea has given us.",
+    finish: "A good blade should last long enough to become an heirloom.",
+    reward: {
+      crystal: 36,
+      bomb: 3
+    },
+    steps: [
+      {
+        event: "kill:colossus",
+        label: "Overcome the Citadel guardian",
+        goal: 1
+      },
+      {
+        event: "kill:wyvern",
+        label: "Bring down the flyer",
+        goal: 1
+      },
+      {
+        event: "craft:crown",
+        label: "Fit the Crownfire binding",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "friction",
+    npc: "ivo",
+    faction: "caldera",
+    title: "A crown for moths",
+    story: "A moth court has gathered in the orchard. It needs a crown light enough to carry on the wind.",
+    finish: "Every evening, a hundred tiny ambassadors will visit your porch.",
+    reward: {
+      crystal: 40,
+      lavenderSeed: 3
+    },
+    steps: [
+      {
+        event: "harvest:sunflower",
+        label: "Grow a bell sunflower",
+        goal: 1
+      },
+      {
+        event: "harvest:orchid",
+        label: "Grow a moon orchid",
+        goal: 1
+      },
+      {
+        event: "craft:garland",
+        label: "Weave a moonlight garland",
+        goal: 1
+      },
+      {
+        event: "decorate:garland",
+        label: "Hang the garland in your cottage",
+        goal: 1
+      }
+    ]
+  },
+  {
+    id: "water",
+    npc: "pipkin",
+    faction: "harbor",
+    title: "A little more rain",
+    story: "Pipkin drew a tiny aqueduct in the dirt with a twig. It could work, given enough shining stone.",
+    finish: "Look at those rows. Even the snails are impressed.",
+    reward: {
+      crystal: 27,
+      pumpkinSeed: 3
+    },
+    steps: [
+      {
+        event: "kill:colossus",
+        label: "Stop the siege colossus",
+        goal: 1
+      },
+      {
+        event: "craft:canal",
+        label: "Fund irrigation",
+        goal: 1
+      },
+      {
+        event: "harvest:*",
+        label: "Gather a dozen crops",
+        goal: 12
+      }
+    ]
+  },
+  {
+    id: "tall",
+    npc: "rosie",
+    faction: "frost",
+    title: "The ladder in the orchard",
+    story: "A fallen star split the orchard ladder in half. Rosie\u2019s new design could reach the moon.",
+    finish: "I can see next spring from up here.",
+    reward: {
+      crystal: 31,
+      apple: 4
+    },
+    steps: [
+      {
+        event: "kill:breaker",
+        label: "Quiet the tremors",
+        goal: 1
+      },
+      {
+        event: "craft:orchard",
+        label: "Rebuild the orchard",
+        goal: 1
+      },
+      {
+        event: "gather:orchard",
+        label: "Gather from the grove",
+        goal: 3
+      }
+    ]
+  },
+  {
+    id: "net",
+    npc: "finch",
+    faction: "ember",
+    title: "A net for stars",
+    story: "The night ferry caught a star in its wake. Build a landing where the whole town can come see it.",
+    finish: "It was an opal koi. I put it back after everyone made a wish.",
+    reward: {
+      crystal: 42,
+      pearl: 3
+    },
+    steps: [
+      {
+        event: "kill:wyvern",
+        label: "Clear the sky above the Caldera",
+        goal: 1
+      },
+      {
+        event: "craft:pier",
+        label: "Extend the fishing pier",
+        goal: 1
+      },
+      {
+        event: "fish:*",
+        label: "Land six catches",
+        goal: 6
+      }
+    ]
+  },
+  {
+    id: "accord",
+    npc: "lark",
+    faction: "harbor",
+    title: "The fourth signature",
+    story: "The sailcloth is ready. There is space beneath the four old seals for one more name.",
+    finish: "A lamp for every crossing. A tree for every mine. A place for you at every table.",
+    reward: {
+      crystal: 100,
+      shard: 4,
+      gift: 2
+    },
+    steps: [
+      {
+        event: "kill:colossus",
+        label: "Quiet the Citadel",
+        goal: 1
+      },
+      {
+        event: "kill:wyvern",
+        label: "Still the sky",
+        goal: 1
+      },
+      {
+        event: "kill:breaker",
+        label: "Settle the earth",
+        goal: 1
+      },
+      {
+        event: "kill:yule",
+        label: "Open the winter trail",
+        goal: 1
+      },
+      {
+        event: "enter:manor",
+        label: "Visit Stonewake Manor",
+        goal: 1
+      }
+    ]
+  }
+];
+
+// src/data/lore/accord.json
+var accord_default = {
+  title: "The Lumina Crystal Accord",
+  history: [
+    "For eighty winters the orchard families heated their greenhouses with blue shards gathered after the tide. At the first thaw they buried every spent crystal under a fruit tree. Children called it paying the roots.",
+    "When Emberblast dug below the sea floor, it found a second vein. Void-Crystal remembers sound. The first powder charge rang for three days. The last one taught the stone to repeat it.",
+    "Nine bells answered across the water. A furnace walked out of the Citadel on iron legs. A winged thing rose through the glass roof of the Caldera, and every sled bell on Snowbell Reach began to toll.",
+    "The night the beacon went dark, Finch rowed four strangers into Honeybell Harbor. They signed the Accord on a sailcloth table. A lamp for every crossing. A tree for every mine. No locked door during a winter storm.",
+    "The original sail hangs in Stonewake Manor. One line remains blank. Lark keeps a pen ready for the first person to bring all four voices home."
+  ],
+  factions: [
+    { id: "harbor", name: "Harbor Crafters", detail: "Keep the seed library open and feed the ferry crews. Our sign is a white turnip stamped into beeswax." },
+    { id: "ember", name: "Emberblast Demolition Guild", detail: "The last powder crew stayed to pull families out of the western quarter. We mark every safe threshold with three white nails." },
+    { id: "caldera", name: "Caldera Wardens", detail: "We map the faults by ear. A chord means stable ground. A single high note means run." },
+    { id: "frost", name: "Frostpine Rangers", detail: "One ranger breaks the trail. A second walks it backward, checking that every cabin has smoke above it." }
+  ],
+  bosses: {
+    colossus: "The Citadel\u2019s bells are quiet. I can hear a blackbird nesting in the furnace.",
+    wyvern: "A blue feather washed up this morning. The little ones pass it around to see their faces in it.",
+    breaker: "The tremors stopped. Last night the cups stayed on their hooks for the first time all winter.",
+    yule: "Snowbell sent a sleigh full of letters. One envelope was addressed simply to Whoever Lit the Lamps."
+  }
+};
+
+// src/data/lore/templates.js
+var templates = {
+  "brawler": {
+    "hp": 66,
+    "damage": 12,
+    "basis": "animated-armor"
+  },
+  "archer": {
+    "hp": 47,
+    "damage": 11,
+    "basis": "bandit"
+  },
+  "sapper": {
+    "hp": 47,
+    "damage": 11,
+    "basis": "hobgoblin"
+  },
+  "wisp": {
+    "hp": 56,
+    "damage": 11,
+    "basis": "ice-mephit"
+  },
+  "wolf": {
+    "hp": 47,
+    "damage": 13,
+    "basis": "wolf"
+  },
+  "colossus": {
+    "hp": 383,
+    "damage": 23,
+    "basis": "iron-golem"
+  },
+  "wyvern": {
+    "hp": 253,
+    "damage": 19,
+    "basis": "wyvern"
+  },
+  "breaker": {
+    "hp": 274,
+    "damage": 20,
+    "basis": "earth-elemental"
+  },
+  "yule": {
+    "hp": 289,
+    "damage": 22,
+    "basis": "frost-giant"
+  }
+};
+var elements = {
+  "bomb": {
+    "element": "fire",
+    "power": 28,
+    "radius": 4,
+    "basis": "fireball"
+  },
+  "frost": {
+    "element": "cold",
+    "power": 4,
+    "radius": 0,
+    "basis": "ray-of-frost"
+  },
+  "wave": {
+    "element": "thunder",
+    "power": 9,
+    "radius": 3,
+    "basis": "thunderwave"
+  }
+};
+var itemRules = {
+  "potion": {
+    "rarity": "Common",
+    "strength": 40
+  },
+  "sword": {
+    "basePrice": 15,
+    "bonus": 4
+  },
+  "bomb": {
+    "basePrice": 10
+  }
+};
+
+// src/data/lore/produce.js
+var path = (d, fill, stroke = "none", width = 2) => `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`;
+var line = (d, color, width = 2) => path(d, "none", color, width);
+var oval = (x, y, rx, ry, color, stroke = "none", width = 2) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${color}" stroke="${stroke}" stroke-width="${width}"/>`;
+var dot = (x, y, r, c, s, w) => oval(x, y, r, r, c, s, w);
+var group = (t, art) => `<g transform="${t}">${art}</g>`;
+var place = (x, y, angle2, scale, art) => group(`translate(${x} ${y}) rotate(${angle2}) scale(${scale})`, art);
+var repeat = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
+var fig = /* @__PURE__ */ Object.create(null);
+var cream = "#fff8c8";
+var ink = "#203442";
+var wood = "#693a31";
+var pine = "#164e3d";
+var leaf = "#82d343";
+var sun = "#ffc54b";
+var sprig = (x, y, angle2 = 0, scale = 1, top = leaf, base = "#2d9856") => place(
+  x,
+  y,
+  angle2,
+  scale,
+  path("M0 0Q-16-9 0-24Q15-7 0 0Z", top, pine, 1.8) + path("M0-22Q12-7 0-1Q-2-10 0-22", base) + line("M0 0Q-3-7-1-13", "#d4ed75", 1.5)
+);
+var star = (x, y, s = 1, c = cream) => place(x, y, 0, s, path("M0-7Q1-1 6 0Q1 1 0 7Q-1 1-6 0Q-1-1 0-7Z", c));
+var greens = sprig(32, 27, -56, 1.1, "#78c13e") + sprig(32, 27, -8) + sprig(32, 27, 47, 1.2, "#b0e250");
+var glint = line("M19 33Q21 28 26 28", "#fff", 3) + dot(17, 38, 1.6, "#fff");
+var calyx = path("M32 20Q22 12 12 18L23 23L18 29L31 25L39 31L39 24L52 22Q46 16 36 18L39 9L33 8Z", leaf, pine) + line("M22 20L31 22L36 13", "#d9ef75", 2);
+fig.turnip = greens + path("M29 54C4 48 7 24 26 22C56 18 62 45 38 54L32 61Z", "#fff3d5", "#633974") + path("M14 42Q31 58 49 35Q49 46 36 52L32 59L31 53Q19 50 14 42", "#dabbdc") + path("M12 36C15 18 46 17 51 34Q41 38 33 33Q27 38 22 35Q18 40 12 36", "#c489d8") + glint;
+fig.carrot = place(32, 32, 36, 1, group(
+  "translate(-32 -32)",
+  sprig(32, 23, -49, 0.94) + sprig(31, 24, 41, 0.89) + sprig(32, 22, 0, 1, "#d4ef5d") + path("M18 28Q16 18 32 19Q49 19 46 30Q41 56 31 65Q24 63 18 28", "#ff9728", wood) + path("M37 21Q50 22 40 46L31 62Q34 50 37 21", "#ef5b1e") + line("M22 32L28 33M36 40L42 39M25 49L30 50", "#ac4b26", 2) + line("M23 27L27 24M27 38L29 44", cream, 2.8)
+));
+fig.pea = path("M6 52Q5 16 45 11Q56 12 56 21Q56 55 10 55Z", "#309551", pine) + [[17, 42], [27, 30], [41, 22]].map(([x, y]) => dot(x, y, 10, "#bfde3d", "#377844") + dot(x - 2, y - 2, 7, "#d6ef55") + oval(x - 3, y - 4, 3, 2, cream)).join("") + path("M4 55C36 42 43 27 51 12Q60 48 16 55Z", leaf, pine) + line("M12 53Q33 45 43 33", "#e3f77a", 2) + path("M41 9L50 12Q54 2 60 5L56 15L58 24L48 19Z", "#3ca15b", pine);
+fig.tomato = path("M30 19C3 10-4 49 22 55Q31 59 40 55C68 53 64 11 37 19Z", "#ff5345", "#802736") + path("M14 45C36 56 55 43 52 25C69 43 42 66 14 45", "#cb293d") + path("M10 40Q7 24 26 24Q13 31 16 47", "#ff7955") + line("M14 37Q14 31 19 29", "#ffc58e", 4) + calyx;
+fig.melon = line("M34 17Q33 7 44 6Q55 5 53 12Q51 17 45 13", leaf, 4) + dot(32, 36, 24, "#65cd8b", pine, 2.4) + path("M9 33Q12 16 31 13Q9 32 26 58Q13 54 9 39Q9 50 24 52Q4 27 29 14Q11 20 9 33M32 13Q17 33 35 59Q24 31 38 14Q45 37 41 56Q54 39 38 14Q54 22 52 47Q68 21 32 13", "#248066") + line("M18 26Q20 22 24 20", "#deffaf", 3) + dot(16, 32, 1.6, "#fff");
+fig.pumpkin = path("M28 25Q33 12 22 9L30 5Q40 5 39 25Z", "#8fbd42", pine) + oval(20, 37, 15, 19, "#ff9021", wood) + oval(44, 37, 15, 19, "#f58026", wood) + oval(32, 38, 14, 21, "#ffb130", "#b45326") + path("M36 20Q56 40 32 58Q42 45 36 20M56 28Q65 51 44 55Q55 49 56 28", "#e96324") + line("M24 38Q24 29 29 25M11 36Q11 29 16 25", cream, 3);
+fig.rose = sprig(32, 58, -63, 1.2) + sprig(31, 56, 63, 1.2) + path("M32 52Q8 51 8 28Q9 9 18 14Q27 1 45 10Q56 11 56 27Q57 50 32 52", "#fd7396", "#7e254d") + path("M17 14Q33 6 46 22Q44 36 30 33Q17 31 17 14", "#ef3467", "#ab2756") + path("M15 13Q28 6 40 21Q29 12 26 22Q25 30 37 28Q23 37 15 13", "#ffb0bf") + path("M10 18Q13 31 39 35L33 49Q5 44 10 18", "#ff5476") + path("M53 15C52 39 22 22 23 49Q52 56 55 26Z", "#c32055") + line("M23 46Q24 36 38 33Q51 31 53 22", "#ffa1ae", 3);
+var blue = (x, y) => dot(x, y, 13, "#5750b5", "#302466") + dot(x - 2, y - 3, 10, "#8485f5") + path(`M${x} ${y - 8}l2 4 4 1-4 2-1 4-3-4-4 1 2-4-2-4 4 2Z`, "#3f3d96") + dot(x - 7, y - 6, 2, "#ceeeff");
+fig.berry = sprig(31, 26, -52, 1.2) + sprig(34, 25, 44, 1.25) + blue(42, 28) + blue(19, 34) + blue(36, 46) + star(12, 14, 0.7);
+fig.lily = sprig(33, 58, -69, 1.2, "#48cab2") + sprig(31, 58, 69, 1.2, "#75e187") + [-51, 51, 0, -28, 28].map((a) => place(32, 51, a, 0.86, path("M0 0Q-15-11 0-44Q16-15 0 0", "#b0f6ff", "#286c94") + path("M0 0Q-6-8 0-32Q0-16 7-16Q8-7 0 0", "#61c4ef") + line("M-4-22L-2-30", "#fff", 2.6))).join("") + line("M26 26L32 43L38 26M32 41V23", "#df8419") + dot(32, 22, 3.3, sun) + dot(26, 27, 3, sun) + dot(38, 27, 3, sun);
+fig.radish = group("rotate(23 32 32)", greens + path("M27 54C7 45 9 23 29 22C53 20 57 41 38 52L33 63Z", "#ffedf0", "#872845") + path("M20 47C4 28 29 16 43 27Q54 35 41 48Q34 43 28 47Q24 44 20 47", "#f84468") + path("M40 26Q53 36 41 48L33 44Q43 40 40 26", "#bf2554") + glint);
+function cabbage(purple) {
+  const [edge, low, high, tip] = purple ? ["#472966", "#7946a8", "#bf87df", "#ffc8ed"] : [pine, "#47a447", "#9bdd49", "#edfa83"];
+  return dot(32, 30, 22, high, edge) + [-52, 52, 0].map((a) => place(
+    32,
+    54,
+    a,
+    1,
+    path("M0 3Q-16-2-16-19Q-24-29-13-34Q-9-46 0-40Q9-46 13-34Q24-29 16-19Q16-2 0 3", low, edge) + path("M-14-21Q-21-29-11-32Q-8-44 0-37Q8-43 11-32Q19-29 13-21L7-13L-2-18L-8-13Z", high) + line("M0 0V-26M-10-22L0-13L11-24", tip, 2.8)
+  )).join("");
+}
+fig.lettuce = group("translate(6 6) scale(.81)", cabbage(false));
+fig.cabbage = group("translate(6 6) scale(.81)", cabbage(true));
+fig.corn = group(
+  "rotate(28 32 32)",
+  path("M32 3Q50 3 44 48L32 56L20 47Q15 3 32 3", "#e79016", wood) + repeat(6, (i) => repeat(3, (j) => oval(24 + j * 7, 11 + i * 6.6 + (j === 1 ? -2 : 0), 3.4, 3, j === 2 ? sun : "#ffea72"))) + path("M32 61Q11 58 15 42Q16 33 8 24Q29 29 35 57Z", leaf, pine) + path("M30 59Q27 33 55 21Q48 31 47 42Q46 55 30 59Z", "#51b868", pine) + line("M32 56Q34 45 43 36M26 49L20 38", "#d7ef74", 2.8)
+);
+fig.pepper = path("M7 56C25 47 17 21 35 18Q52 14 54 29C55 49 23 61 7 59Z", "#fe4a31", "#7c2340") + path("M10 57Q40 50 49 23Q63 44 24 56Z", "#c6243b") + line("M23 44Q26 39 27 34M29 29L31 27", "#ffcd89", 3) + path("M29 18Q39 12 45 16Q45 4 57 5L57 11Q49 10 50 20L56 26L45 24L40 29L39 23Z", leaf, pine);
+fig.beet = group(
+  "rotate(-16 32 32)",
+  greens + line("M20 13L32 27L49 10M32 27L30 9", "#c23163", 2.5) + path("M31 54C4 44 11 21 27 22Q33 22 43 24C60 32 45 47 36 54L40 62Z", "#ad225d", "#5c1b4c") + path("M15 38Q13 23 31 23Q49 22 48 37Q39 51 15 38", "#db3671") + line("M22 31L27 28M16 36L23 37M42 42L47 40", "#fc92ac", 3)
+);
+fig.squash = path("M37 17Q33 10 37 5L47 7Q43 13 46 18Z", "#acc73c", pine) + path("M28 22C32 9 55 11 51 27Q47 31 46 42C44 67 4 61 11 39C14 30 23 34 28 22Z", "#ffda50", wood) + path("M47 17Q54 20 46 33L44 45Q37 62 16 52Q37 53 39 39Q40 28 47 17", "#fc9832") + line("M15 43Q16 37 22 36M32 23L36 19", cream, 3);
+fig.leek = group(
+  "translate(3 3) scale(.91) rotate(34 32 32)",
+  path("M25 49L20 61M29 49L28 63M35 49L36 61M38 49L44 59", "none", "#f9d585", 3) + path("M24 54Q25 30 10 11L19 8L27 19L25 2L36 2L37 21L45 5L55 9Q39 31 39 54Z", "#75cc59", pine) + path("M13 12L18 10Q34 29 32 37Q22 21 13 12M34 38L47 7L53 10Q41 25 37 43Z", "#349660") + path("M25 53Q25 38 21 28L30 34L35 25L38 29L38 53Z", "#f9fabb") + line("M29 50L28 40M30 6L31 21", "#fff", 3)
+);
+fig.strawberry = path("M30 19C5 10-2 37 29 58Q35 63 49 45C69 17 44 13 30 19Z", "#fa3e54", "#75233b") + path("M51 23Q52 39 23 52L31 58Q60 41 51 23", "#c62247") + [[15, 30], [24, 33], [33, 32], [43, 32], [20, 40], [29, 41], [39, 40], [32, 49]].map(([x, y]) => oval(x, y, 1.5, 2.4, cream)).join("") + calyx;
+fig.sunflower = sprig(32, 59, -70, 1.15) + sprig(32, 59, 70, 1.19) + repeat(12, (i) => place(32, 29, i * 30, 1, path("M0-5Q-13-17 0-27Q13-18 0-5", i % 2 ? "#ffdf43" : sun, "#c67a13", 1.5))) + dot(32, 29, 14, "#824122", "#672d2e") + dot(30, 27, 11, "#a15524") + repeat(7, (i) => place(32, 29, i * 51, 1, dot(0, 8, 1.9, "#ef9b38"))) + dot(31, 28, 3, "#f2b645");
+fig.lavender = [-30, 30, 0].map((a) => place(
+  32,
+  59,
+  a,
+  a ? 0.86 : 1,
+  line("M0 0V-44", "#b6d562", 3) + sprig(0, -3, a || 52, 0.75) + repeat(4, (i) => [-1, 1].map((j) => place(0, -17 - i * 7, j * 46, 1, oval(0, -7, 5, 8, i % 2 ? "#bb8afa" : "#9760dc", "#512969", 1.5) + oval(-1, -10, 2, 3, "#edd6ff"))).join("")) + oval(0, -48, 5, 8, "#dfa4fb", "#512969", 1.5)
+)).join("") + line("M27 53L37 53", sun, 4);
+fig.pineapple = [-56, 56, -26, 26, 0].map((a) => place(32, 29, a, 1, path("M0 0Q-9-10 0-27Q11-12 0 0", a < 0 ? "#99d14d" : "#49b364", pine))).join("") + oval(32, 41, 18, 20, "#ffa42e", wood) + oval(29, 38, 14, 16, "#ffdd50") + line("M15 42L30 24M19 53L42 26M28 59L48 37M15 36L36 59M23 26L46 52M35 24L49 42", "#d36d1c") + line("M21 33L25 29M20 42L23 39", cream, 3);
+fig.orchid = sprig(31, 60, -63, 1) + sprig(33, 60, 63, 1) + [0, -142, 142, -68, 68].map((a) => place(
+  32,
+  30,
+  a,
+  1,
+  path("M0 2C-9 1-20-21-6-25Q-1-28 6-25C20-22 10 0 0 2", "#ffaeec", "#873972") + path("M0 2Q-9-7-7-19Q-4-13 0-17Q3-14 8-20Q8-5 0 2", "#ef66bf")
+)).join("") + path("M32 25L44 24L39 33Q46 48 32 46Q18 48 25 33L20 24Z", "#ae2863", "#781252") + dot(32, 34, 6, sun) + star(32, 32);
+fig.starfruit = group(
+  "rotate(12 32 32)",
+  path("M32 4Q36 5 41 20L59 22Q63 23 58 29L46 40L50 55Q51 61 45 58L32 50L15 58Q12 59 14 51L17 39L5 28Q1 22 7 22L23 20Z", "#feaf28", wood) + path("M32 7L40 23L59 24L43 36L47 54L32 45L16 54L21 36L5 24L25 23Z", "#ffec54") + path("M32 8L34 29L57 24L37 34L47 53L32 37L17 53L27 34L7 24L30 29Z", "#ffbf34") + star(32, 32, 1.3, "#fff9ae")
+) + star(11, 12, 0.97) + star(54, 47, 0.88);
+var bell = path("M0 0C-9 0-14 11-11 21L-5 18L0 25L6 18L12 21Q12 0 0 0", "#d9f8ff", "#26708c") + path("M0 2L-5 16L0 22L5 16Z", "#8ddfe6") + oval(0, 0, 5, 4, "#72d399", pine);
+fig.snowdrop = line("M28 58Q36 18 21 13Q12 9 10 22M30 58Q34-7 48 13L51 23", "#8adc87", 4) + sprig(29, 59, -59, 1.02, "#71deb4") + sprig(30, 59, 49, 1.08, "#83d997") + place(13, 20, -13, 0.9, bell) + place(50, 18, 11, 1, bell) + star(32, 7, 0.64);
+fig.garden = path("M4 40L24 30L60 40L60 49L39 61L4 51Z", "#af6238", wood) + path("M39 50L60 40L60 49L39 61Z", "#77422b") + path("M4 40L24 27L60 39L39 51Z", "#653729", "#ecaf61", 4) + line("M32 40Q29 20 40 19", pine, 6) + line("M32 40Q29 20 40 19", "#aadc49", 3) + sprig(31, 31, -49, 1.23) + sprig(31, 28, 50, 1.47, "#bfeb5c") + dot(22, 40, 2.3, "#d7864c") + dot(42, 42, 2.1, "#d7864c");
+fig.pail = line("M9 28Q8 5 31 5Q57 6 55 28", ink, 7) + line("M9 28Q8 5 31 5Q57 6 55 28", "#ffcd61", 4) + path("M8 23L55 23L49 53Q33 64 15 53Z", "#50ccdb", "#184968") + path("M40 31L53 25L48 52Q42 56 35 56Z", "#298eb8") + oval(32, 23, 25, 9, "#16628f", "#19496a", 3) + oval(32, 26, 22, 5, "#73ecff") + oval(32, 23, 25, 9, "none", "#bdfff5", 3) + path("M32 36Q19 51 32 53Q44 51 32 36", cream) + line("M17 35L20 48M17 25L24 24", "#edfffa", 3);
+var handle = "M12 34Q15 4 32 4Q49 4 52 34";
+fig.basket = line(handle, wood, 7) + line(handle, "#f6bc58", 4) + dot(20, 29, 11, "#ef5035", wood) + sprig(23, 20, -48, 0.7) + dot(44, 28, 11, "#fab22f", wood) + sprig(43, 19, 40, 0.75) + dot(33, 30, 9, leaf, pine) + path("M7 33L57 33L49 54Q31 63 15 54Z", "#e4953c", wood) + line("M12 43Q32 49 52 43M13 50Q32 56 50 50M23 37L25 57M41 37L39 57", "#9d522d", 3) + line("M15 40L20 41M28 42L34 42M19 48L21 48M29 50L34 50", cream, 2.5) + line("M7 33Q33 38 57 33", wood, 9) + line("M7 33Q33 38 57 33", "#ffce66", 5);
+fig.seeds = group(
+  "rotate(-14 32 32)",
+  path("M11 6H51V56H11Z", "#ffde90", wood) + path("M12 8H50V17H12ZM12 47H50V55H12Z", "#de7d32") + line("M15 11H47M16 50H46", cream, 2) + dot(31, 32, 13.5, cream, "#e4ad4c") + sprig(31, 35, -55, 0.59) + sprig(30, 35, 50, 0.68) + line("M31 36V41", pine)
+) + oval(46, 52, 8, 6, "#c8944e", wood) + place(54, 43, 28, 1, oval(0, 0, 5, 8, "#f0bd65", wood) + oval(-1, -2, 2, 3, cream));
+fig.sunrise = repeat(7, (i) => place(32, 36, i * 30 - 90, 1, line("M0-23V-29", sun, 4))) + dot(32, 36, 17, sun, "#c7692d") + dot(30, 33, 13, "#ffec7d") + path("M5 38Q21 33 31 38Q41 43 59 38L53 47Q34 64 10 47Z", "#288daa", ink) + line("M6 37Q20 32 32 37Q48 43 58 37M11 46L20 45M43 48L52 46", "#8ef1ea", 3) + line("M23 41H37M27 47H41M28 52H34", cream, 3) + star(27, 27, 0.79, "white");
+fig.album = group(
+  "rotate(-10 32 32)",
+  path("M12 9Q12 5 20 5H53V56H19Q12 56 12 51Z", "#1c7874", ink, 3) + path("M19 47H52V55H17Q11 51 19 47Z", cream, "#864c35") + path("M13 9L22 6V45L13 48Z", "#745338") + line("M13 16L22 14M13 37L22 35M24 7V44", sun, 3) + path("M37 10L49 24L37 39L25 24Z", "#125350", "#f2c25d") + star(37, 24, 1.42) + path("M33 50H43V61L38 57L33 61Z", "#f34b44", wood, 1.5)
+);
+fig.boat = line("M32 5V40", wood, 4) + path("M32 4L46 8L32 13Z", "#ff6251", wood, 1.6) + path("M28 8L7 34L28 32Z", "#fcffed", "#427791") + path("M35 12Q48 15 55 35L35 32Z", "#ffbf48", wood) + path("M35 14Q45 18 47 26L35 23Z", "#ff7353") + path("M4 37Q31 41 60 36L48 51L16 51Z", "#954633", wood) + line("M7 39Q32 43 57 38", "#ffd574", 4) + line("M13 49Q21 54 31 49Q42 55 51 49", "#39afcb", 7) + line("M8 49Q21 55 31 49Q42 55 55 49M23 58Q33 55 43 58", "#a2ffff", 3);
+fig.compass = dot(32, 8, 6, "#573c31", sun, 3) + dot(32, 35, 26, "#d48534", wood) + dot(32, 33, 24, "#ffdf83") + dot(32, 34, 20, "#135173", wood) + dot(32, 34, 16, "#1e767f") + repeat(8, (i) => place(32, 34, i * 45, 1, line("M0-18V-14", cream, 2.4))) + place(32, 34, 31, 1, path("M0-23L8 0L0 23L-8 0Z", "#fff6d8", ink) + path("M0-21L7 0H-7Z", "#fd5e47") + path("M0-21L7 0L0 21Z", "#30173649") + dot(0, 0, 4, sun, wood)) + star(13, 17, 0.65);
+fig.boot = path("M25 9H53L47 37L51 50Q51 59 41 58H13Q1 58 5 46Q6 38 17 38L26 32Z", "#d96b31", wood) + path("M36 15H51L46 38L49 50H38Q42 37 36 15", "#a44b2d") + path("M21 6L56 6L54 17L22 16Z", "#fcb638", wood) + path("M5 49L32 49L38 46L50 46L52 55L49 59H37L33 56L28 59H10Q4 59 5 49Z", "#473537", ink) + line("M10 45Q14 40 20 41M28 21L34 24M27 28L34 31", cream, 3) + star(42, 25, 0.75, sun);
+
+// src/town.js
+var own = (obj, id) => typeof id === "string" && Object.hasOwn(obj, id);
+var keys = Object.keys;
+var entries = Object.entries;
+var { min, max, ceil, floor, cos, PI } = Math;
+var seasons = ["Spring", "Summer", "Autumn", "Winter"];
+var rare = {
+  sunflower: "colossus",
+  orchid: "wyvern",
+  starfruit: "breaker",
+  snowdrop: "yule"
+};
+var champions = {
+  colossus: "Vaultheart",
+  wyvern: "Cinderwing",
+  breaker: "Riftbreaker",
+  yule: "Briarhart"
+};
+var wards = {
+  colossus: { crystal: 32, shard: 2, sunflowerSeed: 2, ironSeal: 1 },
+  wyvern: { crystal: 38, shard: 2, orchidSeed: 2, feather: 1 },
+  breaker: { crystal: 42, shard: 2, starfruitSeed: 2, crownstone: 1 },
+  yule: { crystal: 30, shard: 2, snowdropSeed: 2, gift: 2 }
+};
+var drops = {
+  brawler: { ore: 1, crystal: 5 },
+  archer: { essence: 1, crystal: 6 },
+  sapper: { bomb: 1, crystal: 5 },
+  wolf: { scale: 1, crystal: 5 },
+  wisp: { essence: 2, crystal: 5 },
+  ...wards
+};
+var forage = {
+  wild: { bramble: 2, essence: 1 },
+  fir: { fir: 2 },
+  ore: { ore: 2, crystal: 3 },
+  orchard: { apple: 2, honey: 1 }
+};
+var items = {};
+for (const [id, name, sell] of [
+  ["crystal", "Lumen crystal", 0],
+  ["fish", "River fish", 3],
+  ["ore", "Gold ore", 5],
+  ["essence", "Wild essence", 4],
+  ["scale", "Briar scale", 8],
+  ["pearl", "Moon pearl", 22],
+  ["shard", "Crown shard", 24],
+  ["potion", "Healing tonic", 0],
+  ["bomb", "Fire flask", 0],
+  ["ironSeal", "Marshal\u2019s seal", 0],
+  ["feather", "Prism feather", 0],
+  ["crownstone", "Riftstone", 0],
+  ["gift", "Snowbell parcel", 0],
+  ["fir", "Silver fir tip", 11],
+  ["apple", "Blush apple", 7],
+  ["honey", "Wild honey", 10],
+  ["bramble", "Bramble berries", 4]
+]) items[id] = { id, name, sell };
+for (const [id, c] of entries(crops_default)) {
+  c.seed = id + "Seed";
+  c.duration = 12 * c.days;
+  items[id] = { id, name: c.name, sell: c.sell };
+  items[c.seed] = { id: c.seed, name: c.name + " seed", sell: 0 };
+}
+var decor = ["lantern", "chimes", "sprig", "garland"];
+var meal = "Eat immediately for +25% damage";
+var recipes = [
+  { id: "potion", name: "Healing tonic", cost: { turnip: 1, bramble: 1 }, detail: "Restore " + itemRules.potion.strength + " HP on use." },
+  { id: "bomb", name: "Fire flask", cost: { fir: 1, ore: 1, turnip: 1 }, detail: "Throw to ignite nearby powder stores." },
+  { id: "soup", name: "Lighthouse chowder", cost: { fish: 1, turnip: 1 }, buff: 60, detail: meal + " for 60s." },
+  { id: "jam", name: "Blush preserve", cost: { apple: 1, bramble: 1 }, buff: 35, detail: meal + " for 35s." },
+  { id: "skewer", name: "Dockside skewer", cost: { fish: 1, tomato: 1 }, buff: 90, detail: meal + " for 90s." },
+  { id: "tea", name: "Winter tea", cost: { berry: 1, honey: 1 }, buff: 120, detail: meal + " for 120s." },
+  { id: "copper", name: "Copper binding", cost: { carrot: 1, ore: 2, crystal: 10 }, gear: 1 },
+  { id: "lunar", name: "Moonseal binding", cost: { ore: 3, pearl: 1, carrot: 1, crystal: 2 * itemRules.sword.basePrice }, gear: 2 },
+  { id: "crown", name: "Crownfire binding", cost: { ore: 5, essence: 3, shard: 2, crystal: 5 * itemRules.sword.basePrice }, gear: 3 },
+  { id: "lantern", name: "Moth lantern", cost: { fir: 1, bramble: 1, crystal: 3 } },
+  { id: "chimes", name: "Porch chimes", cost: { ore: 2, pearl: 1, crystal: 5 } },
+  { id: "sprig", name: "Winter wreath", cost: { snowdrop: 1, fir: 1, gift: 1 } },
+  { id: "garland", name: "Moonlight garland", cost: { sunflower: 1, orchid: 1, shard: 1 } },
+  { id: "winter", name: "Winter regalia", cost: { gift: 1, shard: 1 }, detail: "Unlock a festive outfit." },
+  { id: "canal", name: "Fund irrigation", cost: { ironSeal: 1, ore: 2, shard: 1, crystal: 12 }, town: 1, detail: "One extra crop per harvest." },
+  { id: "orchard", name: "Rebuild the orchard", cost: { crownstone: 1, apple: 2, shard: 2, crystal: 20 }, town: 2, detail: "Gather an extra item at each site." },
+  { id: "pier", name: "Extend the pier", cost: { feather: 1, fish: 3, fir: 2, shard: 2, crystal: 30 }, town: 3, detail: "Double your catch." }
+];
+for (const r of recipes) {
+  items[r.id] ??= { id: r.id, name: r.name, sell: 0 };
+  r.detail ??= r.gear ? "Permanent +" + r.gear * itemRules.sword.bonus + " total weapon damage." : "Furnish Honeybell Cottage.";
+}
+var itemName = (id) => own(items, id) ? items[id].name : String(id ?? "");
+var label = (cost) => entries(cost).map(([id, n]) => n + " \xD7 " + itemName(id)).join(" \xB7 ");
+var enough = (p, cost) => entries(cost).every(([id, n]) => (p.inv[id] || 0) >= n);
+function change(p, bag, sign = 1) {
+  for (const [id, n] of entries(bag)) p.inv[id] = min(1e9, (p.inv[id] || 0) + n * sign);
+}
+var emptyPlot = () => ({ crop: "", age: 0, duration: 0, days: 0, water: false, ready: false, color: "#6d422c" });
+var fresh = { turnipSeed: 5, carrotSeed: 3, tomatoSeed: 1, radishSeed: 2, lettuceSeed: 2, cornSeed: 1 };
+var villagersById = keys(villagers_default);
+var emptyBonds = () => Object.fromEntries(villagersById.map((id) => [id, 0]));
+function initTown(p) {
+  p.inv ??= { crystal: 20, potion: 3, bomb: 2 };
+  p.xp ??= 0;
+  p.bosses ??= {};
+  p.gear ??= 0;
+  if (!p.plots) {
+    p.plots = plots.map(emptyPlot);
+    for (const [key2, n] of entries(fresh)) p.inv[key2] ??= n;
+  }
+  p.bonds ??= emptyBonds();
+  p.seed ??= "turnip";
+  p.town ??= 0;
+  p.buff ??= 0;
+  p.decor ??= "";
+  p.outfit ??= "";
+  p.lines ??= {};
+  p.answers ??= {};
+  p.claims ??= {};
+  p.counts ??= {};
+  for (const r of recipes) {
+    if (r.gear && r.gear <= p.gear || r.town && r.town <= p.town || decor.includes(r.id) && p.inv[r.id])
+      p.counts["craft:" + r.id] ??= 1;
+  }
+  p.nodeTimers ??= {};
+  p.fishing ??= null;
+  p.skills ??= { gardening: 0, foraging: 0, fishing: 0, cooking: 0, crafting: 0 };
+  return p;
+}
+function progress(p, type, item, count3 = 1) {
+  if (!Number.isSafeInteger(count3) || count3 < 1) return "";
+  const event3 = type + ":" + item;
+  p.counts[event3] = min(1e9, (p.counts[event3] || 0) + count3);
+  const total = type + ":*";
+  if (event3 !== total) p.counts[total] = min(1e9, (p.counts[total] || 0) + count3);
+  if (type !== "kill" || !own(drops, item)) return "";
+  const loot = drops[item];
+  change(p, loot);
+  if (own(wards, item)) {
+    p.bosses[item] = (p.bosses[item] || 0) + 1;
+    p.lastBoss = item;
+  }
+  return "+" + label(loot);
+}
+function rain(ctx) {
+  return /rain|snow|storm|sleet/i.test(ctx.weather || "");
+}
+function season(ctx) {
+  return floor((ctx.time || 0) / 420) % 4;
+}
+function water(p, bed) {
+  bed.water = true;
+  progress(p, "water", bed.crop);
+}
+function tickTown(p, dt, ctx) {
+  if (p.buff > 0) p.buff = max(0, p.buff - dt);
+  for (const id of keys(p.nodeTimers)) {
+    if ((p.nodeTimers[id] -= dt) <= 0) delete p.nodeTimers[id];
+  }
+  if (p.fishing && (ctx.time > p.fishing.end || p.fishing.end > ctx.time + 10 || p.zone !== "harbor" && p.zone !== "sea" || p.room || p.travel)) p.fishing = null;
+  for (const bed of p.plots) {
+    if (!bed.crop || bed.ready) continue;
+    if (!bed.water && rain(ctx)) water(p, bed);
+    bed.age = min(bed.duration, bed.age + dt * (bed.water ? 1.8 : 1));
+    bed.ready = bed.age >= bed.duration;
+  }
+}
+var walks = {
+  mira: [1.5, 0],
+  pipkin: [0, 2],
+  clove: [-1.6, 0.5],
+  flint: [1, 0.3],
+  lark: [2, 0.5],
+  finch: [1, 1.4],
+  rosie: [2, 0],
+  pearl: [0, 2],
+  ivo: [1.7, 0]
+};
+function npcList(ctx = {}) {
+  const t = ctx.time || 0, hour = ctx.hour ?? 10;
+  return villagersById.map((id, i) => {
+    const { x, z } = npcHomes[id], [dx, dz] = walks[id], v = villagers_default[id];
+    const watches = id === "pearl" || id === "ivo";
+    const onDuty = watches ? hour < 8 || hour >= 16 : hour >= 6 && hour < 21;
+    const since = watches ? (hour + 8) % 24 : (hour + 18) % 24;
+    const end = watches ? 16 : 15;
+    const duty = max(0, min(1, since * 4, (end - since) * 4));
+    const leg = 6.2 + i % 4 * 0.55;
+    const phase = (t + i * 3.7) % (2 * leg);
+    const dir = phase < leg ? 1 : -1;
+    const fraction = min(1, phase % leg / 3.75);
+    const offset = -0.87 * dir * duty * cos(fraction * PI);
+    const moving = duty > 0.06 && fraction > 0.04 && fraction < 0.96;
+    return {
+      id,
+      name: v.name,
+      role: v.role,
+      hat: v.hat,
+      color: v.color,
+      faction: v.faction,
+      x: x + dx * offset,
+      z: z + dz * offset,
+      yaw: moving ? Math.atan2(dx * dir, dz * dir) : 0,
+      moving,
+      shift: onDuty ? watches ? "Night watch" : "Working" : "Off duty"
+    };
+  });
+}
+var factionOf = (id) => accord_default.factions.find((f) => f.id === id);
+var goalMet = (p, q) => q.steps.every((step) => (p.counts[step.event] || 0) >= step.goal);
+var conversationKey = (p, ctx) => [p.mode, p.lastBoss, ctx.weather, ctx.hour < 6 || ctx.hour >= 19].join("/");
+function dialogue(p, id, ctx = {}, topic) {
+  if (!topic) topic = p.voice?.id === id && p.voice.context === conversationKey(p, ctx) && p.voice.until > ctx.time && p.voice.until <= ctx.time + 45 ? p.lines[id] : "greet";
+  if (!own(villagers_default, id)) return "";
+  const v = villagers_default[id], hour = ctx.hour ?? 10;
+  if (topic === "decision") return v.decision.question;
+  if (topic === "answer" && own(p.answers, id)) return v.decision.answers[p.answers[id]].reply;
+  if (topic === "story") return v.tales[min(3, p.bonds[id] || 0)];
+  if (topic === "advice") return v.tip;
+  if (topic === "guild") return factionOf(v.faction).detail;
+  if (topic === "accord") return accord_default.history[(p.counts["story:" + id] || 0) % accord_default.history.length];
+  if (topic === "boss" && p.lastBoss) return accord_default.bosses[p.lastBoss];
+  if (topic === "gift") return itemName(v.gift) + " for me? I\u2019ll remember this.";
+  if (topic.startsWith("quest:")) {
+    const q = quests_default.find((q2) => q2.id === topic.slice(6) && q2.npc === id);
+    if (q) return p.claims[q.id] ? q.finish : q.story;
+  }
+  const context2 = p.mode === "fight" ? v.fight : rain(ctx) ? v.weather : hour < 6 || hour >= 19 ? v.night : v.greeting;
+  return context2 + (p.lastBoss ? " " + accord_default.bosses[p.lastBoss] : "");
+}
+function choices(p, { action, id }, ctx = {}) {
+  const rows = [];
+  const offer = (item, label2, detail, disabled, run) => rows.push({ action, id, item, label: label2, detail, disabled: !!disabled, run });
+  const gain = (skill, xp = 2) => {
+    p.skills[skill] += 1;
+    p.xp += xp;
+  };
+  const t = ctx.time || 0;
+  if (action === "talk" && own(villagers_default, id)) {
+    const v = villagers_default[id], bond = p.bonds[id] || 0;
+    const open = quests_default.filter((q) => q.npc === id && !p.claims[q.id]);
+    const reply = (topic) => {
+      p.lines[id] = topic;
+      p.voice = { id, context: conversationKey(p, ctx), until: t + 45 };
+      return dialogue(p, id, ctx, topic);
+    };
+    for (const q of open.filter((q2) => goalMet(p, q2))) {
+      offer("quest:" + q.id, "Complete \xB7 " + q.title, label(q.reward), false, () => {
+        p.claims[q.id] = true;
+        p.bonds[id] = min(5, bond + 1);
+        p.xp += 15;
+        change(p, q.reward);
+        progress(p, "quest", q.id);
+        reply("quest:" + q.id);
+        return q.title + " \xB7 +" + label(q.reward);
+      });
+    }
+    if (p.lines[id] === "decision" && !own(p.answers, id)) {
+      for (const [index, answer] of v.decision.answers.entries()) {
+        offer("answer:" + index, answer.text, "Receive " + itemName(answer.gift), false, () => {
+          p.answers[id] = index;
+          p.bonds[id] = min(5, bond + 1);
+          change(p, { [answer.gift]: 1 });
+          return reply("answer");
+        });
+      }
+    } else if (own(p.answers, id)) {
+      const answer = v.decision.answers[p.answers[id]];
+      offer("remember", "Remember our plan?", answer.text, false, () => reply("answer"));
+    } else offer("decision", "What\u2019s on your mind?", v.decision.question, false, () => reply("decision"));
+    offer("greet", "How are you?", v.role + " \xB7 " + bond + "/5 hearts", false, () => {
+      if (!p.counts["talk:" + id]) p.bonds[id] = min(5, bond + 1);
+      progress(p, "talk", id);
+      return reply("greet");
+    });
+    offer("advice", "Any advice?", v.role + " tips", false, () => reply("advice"));
+    offer("story", "Tell me about yourself", "Friendship opens new stories", false, () => reply("story"));
+    offer("gift", "Give " + itemName(v.gift), "You have " + (p.inv[v.gift] || 0), !p.inv[v.gift], () => {
+      p.bonds[id] = min(5, bond + 1);
+      p.inv[v.gift]--;
+      progress(p, "gift", id);
+      return reply("gift");
+    });
+    for (const q of open.filter((q2) => !goalMet(p, q2))) {
+      const step = q.steps.find((s) => (p.counts[s.event] || 0) < s.goal);
+      offer("quest:" + q.id, q.title, step.label, false, () => reply("quest:" + q.id));
+    }
+    offer("guild", "Who do you work with?", factionOf(v.faction).name, false, () => reply("guild"));
+    offer("accord", "Tell me about the Accord", "Hear the next chapter", false, () => {
+      if (p.lines[id] === "accord") progress(p, "story", id);
+      return reply("accord");
+    });
+    if (p.lastBoss) offer("boss", "Any news from the ferry?", champions[p.lastBoss], false, () => reply("boss"));
+  }
+  if (action === "plot" || action === "seed") {
+    const bed = Number.isInteger(id) && id >= 0 && id < p.plots.length ? p.plots[id] : null;
+    if (action === "plot" && !bed) return rows;
+    if (action === "seed" || !bed.crop) {
+      const sorted = keys(crops_default).sort((a, b) => Number(b === p.seed) - Number(a === p.seed));
+      for (const crop of sorted) {
+        const c = crops_default[crop], n = p.inv[c.seed] || 0;
+        if (!n) continue;
+        offer(crop, (action === "seed" ? "Select " : "Plant ") + c.name, n + " seeds \xB7 " + c.duration + "s \xB7 " + seasons[c.season] + " bonus", false, () => {
+          p.seed = crop;
+          if (action === "seed") return c.name + " selected";
+          p.inv[c.seed]--;
+          Object.assign(bed, emptyPlot(), { crop, duration: c.duration, days: c.days, color: c.color });
+          progress(p, "plant", crop);
+          return c.name + " planted \xB7 Water for faster growth";
+        });
+      }
+      if (!rows.length) offer("empty", "Out of seeds", "Get a free turnip seed at market", true);
+    } else {
+      const crop = bed.crop, c = crops_default[crop];
+      if (bed.ready) {
+        const n = 1 + Number(p.town >= 1) + Number(season(ctx) === c.season) + Number(p.skills.gardening >= 30);
+        offer("harvest", "Harvest " + c.name, "Pick " + n, false, () => {
+          change(p, { [crop]: n });
+          gain("gardening", 3);
+          progress(p, "harvest", crop, n);
+          Object.assign(bed, emptyPlot());
+          return "+" + n + " " + c.name;
+        });
+      } else {
+        const seconds = ceil((bed.duration - bed.age) / (bed.water ? 1.8 : 1));
+        offer("water", (bed.water ? "Growing \xB7 " : "Water ") + c.name, seconds + "s to harvest" + (bed.water ? "" : " \xB7 Speed up growth"), bed.water, () => {
+          water(p, bed);
+          return c.name + " watered";
+        });
+      }
+    }
+  }
+  if (action === "gather" && id === "well") {
+    const dry = p.plots.filter((b) => b.crop && !b.ready && !b.water);
+    offer("gather", "Water all beds", dry.length ? dry.length + " growing beds" : "No dry crops", !dry.length, () => {
+      for (const b of dry) water(p, b);
+      progress(p, "gather", id);
+      return "Watered " + dry.length + " beds";
+    });
+  }
+  if (action === "gather" && own(forage, id)) {
+    const loot = { ...forage[id] }, wait = ceil(p.nodeTimers[id] || 0);
+    if (p.town >= 2) loot[keys(loot)[0]]++;
+    offer("gather", "Gather " + itemName(keys(loot)[0]), wait ? "Replenishes in " + wait + "s" : label(loot), wait, () => {
+      change(p, loot);
+      p.nodeTimers[id] = 12;
+      gain("foraging");
+      progress(p, "gather", id);
+      return "+" + label(loot);
+    });
+  }
+  if (action === "fish" && id === "pond") {
+    if (!p.fishing || p.fishing.end < t) {
+      offer("cast", "Cast line", "Wait for the float to dip, then reel.", false, () => {
+        const bite = t + 1.5 + p.skills.fishing * 7 % 13 / 8;
+        p.fishing = { bite, end: bite + 4 };
+        return "Line cast \xB7 Reel in " + ceil(bite - t) + "s";
+      });
+    } else {
+      const wait = ceil(p.fishing.bite - t), left = ceil(p.fishing.end - t);
+      offer("reel", wait > 0 ? "Wait for a bite" : "Reel now", wait > 0 ? wait + "s to bite" : left + "s left", wait > 0, () => {
+        const loot = { fish: p.town >= 3 ? 2 : 1 };
+        gain("fishing", 4);
+        if (p.skills.fishing % 4 === 0) loot.pearl = 1;
+        change(p, loot);
+        p.fishing = null;
+        progress(p, "fish", "fish", loot.fish);
+        return "+" + label(loot);
+      });
+    }
+  }
+  if (action === "craft") {
+    for (const r of recipes) {
+      const permanent = decor.includes(r.id) || r.id === "winter";
+      if (r.gear && r.gear <= p.gear || r.town && r.town <= p.town || permanent && p.inv[r.id]) continue;
+      const req = r.gear > p.gear + 1 ? "Fit the previous binding first" : r.town > p.town + 1 ? "Complete the previous project first" : "";
+      const detail = (req || r.detail) + " \xB7 " + label(r.cost);
+      offer(r.id, r.name, detail, req || !enough(p, r.cost), () => {
+        change(p, r.cost, -1);
+        if (r.gear) p.gear = r.gear;
+        else if (r.town) p.town = r.town;
+        else if (r.buff) p.buff = min(240, p.buff + r.buff);
+        else {
+          change(p, { [r.id]: 1 });
+          if (r.id === "winter") p.outfit = "winter";
+        }
+        gain(r.buff ? "cooking" : "crafting", 4);
+        progress(p, "craft", r.id);
+        return r.name + (r.buff ? " \xB7 +25% damage for " + ceil(p.buff) + "s" : permanent ? " unlocked" : " complete");
+      });
+    }
+  }
+  if (action === "market") {
+    for (const [key2, n] of entries(p.inv)) {
+      if (n <= 0 || !items[key2]?.sell) continue;
+      const value = items[key2].sell;
+      offer("sell:" + key2, "Sell " + itemName(key2), "+" + value + " crystals \xB7 " + n + " held", false, () => {
+        p.inv[key2]--;
+        change(p, { crystal: value });
+        progress(p, "sell", key2);
+        return "+" + value + " Lumen crystals";
+      });
+    }
+    for (const [key2, c] of entries(crops_default)) {
+      const boss = rare[key2], locked = boss && !p.bosses[boss];
+      const price = key2 === "turnip" && !p.inv.turnipSeed ? 0 : ceil(c.buy * (p.bonds.pipkin >= 4 ? 0.9 : 1));
+      offer("seed:" + key2, c.name + " seed", locked ? "Defeat " + champions[boss] : (price ? price + " crystals" : "Free refill") + " \xB7 " + c.duration + "s \xB7 " + (p.inv[c.seed] || 0) + " held", locked || p.inv.crystal < price, () => {
+        change(p, { crystal: -price, [c.seed]: 1 });
+        progress(p, "buy", key2);
+        p.seed = key2;
+        return "+" + c.name + " seed";
+      });
+    }
+    for (const [key2, price] of [["potion", 12], ["bomb", itemRules.bomb.basePrice], ["fish", 8], ["ore", 12], ["pearl", 65], ["essence", 14]]) {
+      offer("buy:" + key2, "Buy " + itemName(key2), price + " crystals", p.inv.crystal < price, () => {
+        change(p, { crystal: -price, [key2]: 1 });
+        progress(p, "buy", key2);
+        return "+" + itemName(key2);
+      });
+    }
+  }
+  if (action === "decorate") {
+    for (const key2 of decor) {
+      const owned = !!p.inv[key2], here = p.decor === key2;
+      offer(key2, itemName(key2), here ? "On display" : owned ? "Display at home" : "Craft to unlock", !owned || here, () => {
+        p.decor = key2;
+        progress(p, "decorate", key2);
+        return itemName(key2) + " on display";
+      });
+    }
+    if (p.decor) offer("remove", "Store decoration", "Return to the cottage chest", false, () => {
+      p.decor = "";
+      return "Decoration stored";
+    });
+    if (p.inv.winter) offer("outfit", p.outfit ? "Remove winter regalia" : "Wear winter regalia", "Frostpine keepsake", false, () => {
+      p.outfit = p.outfit ? "" : "winter";
+      return p.outfit ? "Winter regalia equipped" : "Regalia stored";
+    });
+  }
+  return rows;
+}
+function townAct(p, msg, ctx) {
+  const row = choices(p, msg, ctx).find((option) => option.item === msg.item);
+  if (!row) return "That action is no longer available.";
+  if (row.disabled) return row.detail;
+  return row.run();
+}
+
+// src/riding.js
+var catchList = ["Bellfin", "Rose carp", "Pearl skate", "Lantern eel", "Solar marlin", "Glacier cod"];
+var mounts = { stag: "Forest stag", wolf: "Timber wolf", elk: "Moon elk" };
+var speeds = { stag: 11, wolf: 11, elk: 14 };
+var dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+var habitat = { pearl: 2, kelp: 1, reef: 4, lantern: 3, ice: 5 };
+var places = [
+  ...ports.map((q) => ({ ...q, action: "land", name: "Dock \xB7 " + q.name })),
+  ...hotspots.map((q) => ({ ...q, action: "fish", name: q.name + " \xB7 \xD72" }))
+];
+function seaPoints() {
+  return places;
+}
+function initRide(p) {
+  p.fishBook = catchList.filter((f) => Array.isArray(p.fishBook) && p.fishBook.includes(f));
+  p.moonElk = !!p.moonElk || p.fishBook.length === catchList.length;
+  if (p.zone === "sea") {
+    p.mode = "farm";
+    p.mount = "";
+    if (!isOpenSea(p.x, p.z)) {
+      p.x = 0;
+      p.z = 18;
+    }
+  }
+  if (!ports.some((q) => q.id === p.zone) || p.mode !== "farm" || !Object.hasOwn(mounts, p.mount)) p.mount = "";
+  if (p.mount === "elk" && !p.moonElk) p.mount = "stag";
+  return p;
+}
+var event = (p, ctx, type) => ctx.emit({ type, zone: p.zone, x: p.x, z: p.z, who: p.id });
+function cast(p, msg, ctx, stop2) {
+  const active = p.fishing && ctx.time <= p.fishing.end;
+  if (!active) {
+    if (msg.item === "reel") return "That fish got away. Cast again.";
+    stop2(p);
+    const response2 = townAct(p, { action: "fish", id: "pond", item: "cast" }, ctx);
+    if (!p.fishing) return response2;
+    const spot = hotspots.find((s) => dist(p, s) <= s.range);
+    let x = p.x, z = p.z;
+    for (const a of [1.12, -1.12, 0, Math.PI]) {
+      const u = p.x + Math.sin(p.yaw + a) * 3.35, v = p.z + Math.cos(p.yaw + a) * 3.35;
+      if (isOpenSea(u, v)) {
+        x = u;
+        z = v;
+        break;
+      }
+    }
+    Object.assign(p.fishing, { fromX: p.x, fromZ: p.z, x, z, spot: spot?.id || "" });
+    event(p, ctx, "fish");
+    return response2 + (spot ? " \xB7 " + spot.name : "");
+  }
+  const line2 = p.fishing;
+  if (Math.hypot(p.x - line2.fromX, p.z - line2.fromZ) > 2) {
+    p.fishing = null;
+    return "Line slipped. Hold still for the bite.";
+  }
+  if (ctx.time < line2.bite || msg.item === "cast") return "Hold the line \xB7 " + Math.max(0, Math.ceil(line2.bite - ctx.time)) + "s";
+  const rich = hotspots.find((s) => s.id === line2.spot && dist(p, s) <= s.range);
+  const species = catchList[rich ? habitat[rich.id] : 0];
+  const before = p.inv.fish || 0, pearls = p.inv.pearl || 0;
+  const message = townAct(p, { action: "fish", id: "pond", item: "reel" }, ctx);
+  if (p.fishing || !(p.inv.fish > before)) return message;
+  if (rich) {
+    const bonus = p.inv.fish - before;
+    p.inv.fish += bonus;
+    progress(p, "fish", "fish", bonus);
+    p.inv.pearl = (p.inv.pearl || 0) + 1;
+  }
+  const rare2 = p.skills.fishing % (rich ? 6 : 30) === 0;
+  if (rare2) p.inv.shard = (p.inv.shard || 0) + 1;
+  const fresh2 = !p.fishBook.includes(species);
+  if (fresh2) p.fishBook.push(species);
+  const unlock = !p.moonElk && p.fishBook.length === catchList.length;
+  if (unlock) p.moonElk = true;
+  event(p, ctx, unlock ? "quest" : "fish");
+  const change2 = (p.inv.pearl || 0) - pearls;
+  return species + " \xD7" + (p.inv.fish - before) + (change2 ? " \xB7 +" + change2 + " pearl" : "") + (rare2 ? " \xB7 +1 shard" : "") + (unlock ? " \xB7 Moon elk unlocked!" : fresh2 ? " \xB7 Catch book " + p.fishBook.length + "/6" : "");
+}
+function rideAct(p, msg, ctx, { stop: stop2, go, toast }) {
+  const { action, item } = msg, atSea = p.zone === "sea";
+  function tell(text) {
+    toast(text);
+    return true;
+  }
+  if (atSea) {
+    if (action === "emote" || action === "pet" || action === "auto") return false;
+    if (action === "land") {
+      const destination = ports.find((s) => s.id === (msg.id || item));
+      if (!destination || dist(p, destination) > destination.range) return tell("Sail closer to the landing.");
+      p.mount = "";
+      go(destination.id, 0, 18.5);
+      p.mode = destination.id === "harbor" ? "farm" : "fight";
+      progress(p, "sail", destination.id);
+      event(p, ctx, "travel");
+      return tell("Docked at " + destination.name);
+    }
+    if (action === "fish") return tell(cast(p, msg, ctx, stop2));
+    return tell("Dock your skiff to do that.");
+  }
+  if (action === "land") return true;
+  if (action === "boat") {
+    const port = ports.find((q) => q.id === p.zone);
+    if (!port || dist(p, dock) > 3.5) return tell("Meet your skiff at the ferry dock.");
+    p.mount = "";
+    p.mode = "farm";
+    const dir = port.id === "harbor" ? -1 : 1;
+    go("sea", port.x, port.z + dir * 4);
+    p.yaw = dir < 0 ? Math.PI : 0;
+    event(p, ctx, "horn");
+    return tell("Skiff launched \xB7 Fish near shoals for double catches.");
+  }
+  if (action === "mount") {
+    if (!ports.some((q) => q.id === p.zone)) return tell("Call your mount outdoors.");
+    if (p.mode !== "farm") return tell("Switch to Farm to ride.");
+    if (item !== "" && !Object.hasOwn(mounts, item)) return true;
+    if (item === "elk" && !p.moonElk) return tell("Discover all six fish to unlock the Moon elk.");
+    const pick = item === "stag" && p.moonElk ? "elk" : item;
+    stop2(p);
+    p.mount = pick === p.mount ? "" : pick;
+    event(p, ctx, "ui");
+    return tell(p.mount ? mounts[p.mount] + " \xB7 " + speeds[p.mount] + " m/s" : "Dismounted");
+  }
+  if (p.mount && ["mode", "ferry", "enter", "fish", "job"].includes(action)) p.mount = "";
+  return false;
+}
+function rideStep(p, dt, ctx) {
+  const sailing = p.zone === "sea";
+  if (!sailing && !p.mount) return false;
+  if (!sailing && (p.mode !== "farm" || !Object.hasOwn(speeds, p.mount))) {
+    p.mount = "";
+    return false;
+  }
+  if (p.moving) {
+    const speed = sailing ? 10 : speeds[p.mount];
+    const step = Math.min(speed * dt, p.walkDistance > 0 ? p.walkDistance : Infinity);
+    ctx.move(p, p.dx * step, p.dz * step);
+    p.yaw = Math.atan2(p.dx, p.dz);
+  }
+  if (sailing && p.fishing && Math.hypot(p.x - p.fishing.fromX, p.z - p.fishing.fromZ) > 2) {
+    p.fishing = null;
+    ctx.emit({ type: "notice", to: p.id, msg: "Line slipped. Hold still until the bite." });
+  }
+  return true;
+}
+
+// src/settlement.js
+var { min: min2, max: max2, ceil: ceil2, floor: floor2 } = Math;
+var count = (n) => Number.isSafeInteger(n) ? max2(0, min2(1e9, n)) : 0;
+var estates = /* @__PURE__ */ new WeakMap();
+var confirmations = /* @__PURE__ */ new WeakMap();
+var names = { timber: "Timber", scrap: "Scrap", meals: "Trail meal", Fireplum: "Fireplum", Moonpea: "Moonpea", Sunmelon: "Sunmelon" };
+var pricesAtMarket = { Fireplum: 7, Moonpea: 12, Sunmelon: 18 };
+for (const [id, name] of Object.entries(names)) items[id] = { id, name, sell: pricesAtMarket[id] || 0 };
+var buildings = {
+  cabin: { name: "Cedar cabin", cost: { timber: 17 }, benefit: "Rest and pack a fresh trail meal.", yield: { meals: 1 }, seconds: 45 },
+  mill: { name: "Windmill", cost: { timber: 10, scrap: 2 }, benefit: "Cut planks automatically.", yield: { timber: 4 }, seconds: 30 },
+  planter: { name: "Planter", cost: { timber: 3 }, benefit: "Grow Fireplum, Moonpea or Sunmelon." },
+  vault: { name: "Vault", cost: { timber: 5, scrap: 3 }, benefit: "Store scrap and earn crystals.", yield: { crystal: 4 }, seconds: 50 },
+  tower: { name: "Watchtower", cost: { timber: 9, scrap: 4 }, benefit: "Collect crystals from the beacon.", yield: { crystal: 5 }, seconds: 55 },
+  foundry: { name: "Foundry", cost: { timber: 8, ore: 3 }, benefit: "Smelt ore and salvage scrap.", yield: { ore: 1, scrap: 3 }, seconds: 45 },
+  apiary: { name: "Apiary", cost: { timber: 5, apple: 2 }, benefit: "Collect honey and healing tonics.", yield: { honey: 2, potion: 1 }, seconds: 75 },
+  kitchen: { name: "Field kitchen", cost: { timber: 7, fish: 1 }, benefit: "Supply meals for the next expedition.", yield: { meals: 2 }, seconds: 50 }
+};
+var seeds = { Fireplum: [50, 3], Moonpea: [80, 5], Sunmelon: [120, 8] };
+var resources = {
+  pine: ["Chop pine", { timber: 5, fir: 1 }],
+  quarry: ["Salvage stone", { scrap: 4, ore: 2 }],
+  grove: ["Gather fruit", { apple: 2, bramble: 2 }],
+  dock: ["Haul the nets", { fish: 2, scrap: 1 }]
+};
+var describe = (bag) => Object.entries(bag).map(([k, v]) => v + " \xD7 " + itemName(k)).join(" \xB7 ");
+var canPay = (p, cost) => Object.entries(cost).every(([k, v]) => (p.inv[k] || 0) >= v);
+var pay = (p, cost, sign = 1) => {
+  for (const [k, v] of Object.entries(cost)) p.inv[k] = count((p.inv[k] || 0) + sign * v);
+};
+var lot = (kind) => ({ kind, level: 1, age: 0, batches: 0, stock: 0, crop: "", water: false });
+function initSettlement(p) {
+  p.inv ??= {};
+  p.inv.timber ??= 18;
+  p.inv.scrap ??= 0;
+  p.inv.meals ??= 0;
+  p.settlement ??= { lots: Array(8).fill(null), harvest: 0, cooldowns: {} };
+  p.settlement.cooldowns ??= {};
+  delete p.settlement.confirm;
+  p.xp ??= 0;
+  return p;
+}
+function restoreLots(p, pieces = []) {
+  const lots = p.settlement.lots;
+  const prices = { Foundation: 1, Wall: 2, Gate: 2, Roof: 1, Vault: 3, Planter: 1, Ramp: 1, Tower: 4 };
+  const parts = {};
+  function insert(kind) {
+    const i = lots.indexOf(null);
+    if (i < 0) return null;
+    return lots[i] = lot(kind);
+  }
+  for (const q of pieces) {
+    if (!q || !Object.hasOwn(prices, q.kind)) continue;
+    pay(p, { scrap: count(q.stock) });
+    const kind = { Vault: "vault", Tower: "tower", Planter: "planter" }[q.kind];
+    const placed = kind && insert(kind);
+    if (placed && Object.hasOwn(seeds, q.crop)) {
+      placed.crop = q.crop;
+      placed.water = !!q.water;
+      const sec = seeds[q.crop][0];
+      placed.age = min2(sec, max2(0, sec - (Number(q.at) || 0) / 1e3 + Date.now() / 1e3));
+    }
+    if (!placed) parts[q.kind] = (parts[q.kind] || 0) + 1;
+  }
+  while (parts.Gate && parts.Roof && parts.Wall >= 7 && insert("cabin")) {
+    parts.Gate--;
+    parts.Roof--;
+    parts.Wall -= 7;
+  }
+  for (const [k, n] of Object.entries(parts)) pay(p, { timber: prices[k] * n });
+}
+function importSettlement(p, camp = {}, pieces = []) {
+  initSettlement(p);
+  if (p.settlement.imported) return p;
+  if (camp?.wood != null) p.inv.timber = count(camp.wood);
+  pay(p, { meals: count(camp?.meals), scrap: count(camp?.scrap), bomb: floor2(count(camp?.ammo) / 2) });
+  p.settlement.harvest = count(camp?.harvest);
+  p.settlement.imported = true;
+  if (Array.isArray(pieces)) restoreLots(p, pieces);
+  return p;
+}
+var duration = (b) => b.kind === "planter" ? b.crop ? seeds[b.crop][0] : 0 : buildings[b.kind].seconds;
+function tickSettlement(p, dt) {
+  const e = p.settlement;
+  if (!e) return;
+  if (p.zone !== "settlement") estates.delete(p);
+  for (const key2 of Object.keys(e.cooldowns)) if ((e.cooldowns[key2] -= dt) <= 0) delete e.cooldowns[key2];
+  for (const b of e.lots) {
+    if (!b) continue;
+    const seconds = duration(b);
+    if (!seconds) continue;
+    if (b.kind === "planter") {
+      b.age = min2(seconds, b.age + dt * (1 + 0.25 * (b.level - 1)));
+    } else if (b.batches < 3 && (b.kind !== "vault" || b.stock >= 5)) {
+      b.age += dt;
+      if (b.age >= seconds) {
+        b.batches = min2(3, b.batches + floor2(b.age / seconds));
+        b.age %= seconds;
+      }
+    }
+  }
+}
+function settlementView(w, p) {
+  if (p.zone !== "settlement") return {};
+  const viewing = estates.get(p);
+  const host = viewing && w.players.includes(viewing) ? viewing : p;
+  const lots = host === p ? host.settlement.lots : host.settlement.lots.map((b) => b && { kind: b.kind, level: b.level, crop: b.crop, age: b.age });
+  const visitors = w.players.map((a) => ({ id: a.id, name: a.name }));
+  return { estate: { owner: host.id, name: host.name, lots, visitors } };
+}
+var view = (s) => s.estate || { name: s.self.name, owner: s.self.id, lots: s.self.settlement.lots, visitors: [] };
+var siteKey = (q) => q.kind === "dock" ? "nets" : q.id;
+function settlementPoints(s) {
+  const lots = view(s).lots;
+  const point = (x, z, id, name, range = 2.6) => ({ x, z, id, name, range, action: "settle" });
+  return [
+    point(0, 13, "board", "Village board"),
+    ...settlementPlots.map(({ x, z, id }) => {
+      const b = lots[id], text = b ? buildings[b.kind].name + " \xB7 " + b.level : "Build \xB7 Plot " + (id + 1);
+      return point(x, z + 2.65, "plot" + id, text);
+    }),
+    ...settlementSites.map((q) => point(q.x, q.z, siteKey(q), q.name, 2.95))
+  ];
+}
+function choices2(s, q) {
+  const p = s.self, e = view(s), own2 = e.owner === p.id, a = p.settlement;
+  const rows = [];
+  const option = (item, label2, detail, disabled, run) => rows.push({ action: "settle", id: q.id, item, label: label2, detail, disabled: !!disabled, run });
+  const buy = (item, label2, description, cost, run) => option(item, label2, description + " \xB7 " + describe(cost), !canPay(p, cost), () => {
+    pay(p, cost, -1);
+    return run();
+  });
+  if (q.id === "board") {
+    for (const person of e.visitors) {
+      option(
+        "visit:" + person.id,
+        person.id === p.id ? "My settlement" : "Visit " + person.name,
+        person.id === e.owner ? "Currently viewing" : "View buildings and gardens",
+        person.id === e.owner,
+        (w) => {
+          const next = w.players.find((t) => t.id === person.id);
+          if (!next) return "That player has left.";
+          if (next === p) estates.delete(p);
+          else estates.set(p, next);
+          return "Viewing " + next.name + "\u2019s village";
+        }
+      );
+    }
+    buy("reload", "Pack fire flasks", "Make two bombs", { scrap: 3 }, () => {
+      pay(p, { bomb: 2 });
+      return "+2 fire flasks";
+    });
+    buy("cook", "Cook a trail meal", "Prepare supplies for battle", { timber: 1, fish: 1 }, () => {
+      pay(p, { meals: 2 });
+      return "+2 meals";
+    });
+    buy("meal", "Share supper", "Restore 42 HP and gain +25% damage for 90s", { meals: 1 }, () => {
+      p.hp = min2(p.maxHp, p.hp + 42);
+      p.buff = min2(240, (p.buff || 0) + 90);
+      return "Trail meal \xB7 +25% damage";
+    });
+    return rows;
+  }
+  const site = settlementSites.find((v) => siteKey(v) === q.id);
+  if (site) {
+    const [label2, loot] = resources[site.kind], remaining = ceil2(a.cooldowns[q.id] || 0);
+    option("gather", label2, remaining ? "Ready in " + remaining + "s" : describe(loot), remaining, () => {
+      a.cooldowns[q.id] = 15;
+      pay(p, loot);
+      p.xp += 2;
+      return "+" + describe(loot);
+    });
+    return rows;
+  }
+  const id = settlementPlots.find((v) => "plot" + v.id === q.id)?.id;
+  if (id === void 0) return rows;
+  const b = e.lots[id];
+  if (!own2) {
+    const title = b ? buildings[b.kind].name + " \xB7 Level " + b.level : "Empty plot";
+    option("look", title, b ? buildings[b.kind].benefit : "Return to your village at the board.", true);
+  } else if (!b) {
+    for (const [kind, v] of Object.entries(buildings)) {
+      buy("build:" + kind, v.name, v.benefit, v.cost, () => {
+        a.lots[id] = lot(kind);
+        return v.name + " built";
+      });
+    }
+  } else {
+    const spec = buildings[b.kind];
+    if (b.kind === "planter") {
+      if (!b.crop) for (const [seed, [sec, n]] of Object.entries(seeds)) {
+        option("plant:" + seed, "Plant " + seed, ceil2(sec / (1 + 0.25 * (b.level - 1))) + "s \xB7 " + n + " scrap", false, () => {
+          b.crop = seed;
+          b.age = 0;
+          b.water = false;
+          return seed + " planted";
+        });
+      }
+      else if (b.age < duration(b)) {
+        const wait = ceil2((duration(b) - b.age) / (1 + 0.25 * (b.level - 1)));
+        option("water", b.water ? "Growing " + b.crop : "Water " + b.crop, wait + "s left" + (b.water ? "" : " \xB7 Save 15s and gain 2 scrap"), b.water, () => {
+          b.water = true;
+          b.age = min2(duration(b), b.age + 15);
+          return "Planter watered";
+        });
+      } else option("pick", "Harvest " + b.crop, "Every fifth harvest grants a Crown shard.", false, () => {
+        const loot = { [b.crop]: b.level, scrap: seeds[b.crop][1] + (b.water ? 2 : 0) + b.level - 1 };
+        if (b.crop === "Fireplum") loot.bomb = b.level;
+        if (b.crop === "Moonpea") loot.potion = b.level;
+        if (b.crop === "Sunmelon") loot.meals = b.level;
+        if (++a.harvest % 5 === 0) loot.shard = 1;
+        pay(p, loot);
+        p.xp += 6;
+        b.crop = "";
+        b.age = 0;
+        b.water = false;
+        return "+" + describe(loot);
+      });
+    } else {
+      const yieldBag = {};
+      for (const [k, n] of Object.entries(spec.yield)) yieldBag[k] = n * b.level * (b.batches || 1);
+      const locked = b.kind === "vault" && b.stock < 5;
+      option("collect", "Collect \xB7 " + b.batches + "/3", b.batches ? describe(yieldBag) : locked ? "Deposit 5 scrap to earn crystals" : describe(yieldBag) + " in " + ceil2(spec.seconds - b.age) + "s", !b.batches, () => {
+        b.batches = 0;
+        pay(p, yieldBag);
+        return "+" + describe(yieldBag);
+      });
+      if (b.kind === "vault") {
+        buy("store", "Deposit 5 scrap", b.stock + " stored", { scrap: 5 }, () => {
+          b.stock += 5;
+          return "Scrap stored";
+        });
+        option("withdraw", "Withdraw scrap", b.stock + " stored", !b.stock, () => {
+          pay(p, { scrap: b.stock });
+          b.stock = 0;
+          return "Vault emptied";
+        });
+      }
+      if (b.kind === "cabin") option("rest", "Rest", "Fully restore health", p.hp >= p.maxHp, () => {
+        p.hp = p.maxHp;
+        return "Health restored";
+      });
+    }
+    if (b.level < 3) {
+      const cost = b.level === 1 ? { timber: 4, scrap: 2, crystal: 5 } : { timber: 8, scrap: 4, crystal: 10, ore: 2 };
+      buy("upgrade", "Upgrade to level " + (b.level + 1), b.kind === "planter" ? "Faster growth and larger harvests" : "Increase production per cycle", cost, () => {
+        b.level++;
+        p.xp += 8;
+        return spec.name + " \xB7 Level " + b.level;
+      });
+    }
+    if (!b.crop && !b.stock && !b.batches) {
+      option("reclaim", "Reclaim building", "Recover base materials only", false, () => {
+        a.confirm = id;
+        confirmations.set(p, b);
+        return "Select Confirm reclaim to remove this building.";
+      });
+      if (a.confirm === id) option("confirm", "Confirm reclaim", "Upgrade materials will be lost.", false, () => {
+        pay(p, spec.cost);
+        a.lots[id] = null;
+        delete a.confirm;
+        return "Plot cleared";
+      });
+    }
+  }
+  return rows;
+}
+function settlementAct(w, p, msg) {
+  if (p.zone !== "settlement" || p.travel || p.hp <= 0) return "Visit Willowstead by ferry.";
+  const s = { self: p, ...settlementView(w, p) };
+  const q = settlementPoints(s).find((o) => o.id === msg.id);
+  if (!q || Math.hypot(p.x - q.x, p.z - q.z) > q.range + 0.2) return "Move closer to interact.";
+  const choice = choices2(s, q).find((row) => row.item === msg.item && !row.disabled);
+  if (!choice) return "Check your supplies and plot.";
+  if (msg.item === "confirm" && confirmations.get(p) !== p.settlement.lots[p.settlement.confirm])
+    return "Select Reclaim building first.";
+  confirmations.delete(p);
+  delete p.settlement.confirm;
+  const response2 = choice.run(w);
+  const type = msg.item === "gather" || msg.item === "pick" || msg.item === "collect" ? "harvest" : msg.item === "water" ? "water" : msg.item.startsWith("plant:") ? "plant" : msg.item.startsWith("visit:") || msg.item === "reclaim" ? "ui" : "craft";
+  w.events?.push({ type, who: p.id, x: p.x, z: p.z, zone: p.zone });
+  return response2;
+}
+
+// src/combat.js
+var { sin, cos: cos2, min: min3, max: max3, hypot, atan2, round } = Math;
+var dist2 = (a, b) => hypot(b.x - a.x, b.z - a.z);
+var angle = (a, b) => atan2(b.x - a.x, b.z - a.z);
+var clamp = (v, a, b) => max3(a, min3(v, b));
+var basis = (name, boss, speed, radius, range, windup, rest, aggro = 8) => ({ name, speed, radius, range, windup, rest, aggro, boss });
+var types = {
+  brawler: basis("Brass knuckle", false, 2.5, 0.52, 1.9, 0.83, 1.12),
+  archer: basis("Roofbow", false, 0, 0.5, 10.5, 1.2, 1.7, 10.5),
+  sapper: basis("Ash sapper", false, 1.9, 0.55, 7.5, 1.27, 1.7),
+  wolf: basis("Rimefang", false, 3.35, 0.6, 2.65, 0.74, 1.2),
+  wisp: basis("Gloam wisp", false, 2.25, 0.45, 5.5, 1.1, 1.5),
+  colossus: basis("Vaultheart \xB7 Iron Marshal", true, 2.42, 1.42, 3.9, 1.29, 1.35, 10),
+  wyvern: basis("Cinderwing \xB7 Prismatic Gale", true, 4.5, 1.12, 5.8, 1.15, 1.12, 9),
+  breaker: basis("Riftbreaker \xB7 Hollow Titan", true, 1.95, 1.5, 4.5, 1.48, 1.54, 9),
+  yule: basis("Briarhart \xB7 Winter King", true, 3.05, 1.02, 5.3, 1.18, 1.3, 10)
+};
+var encounters = {
+  ember: [
+    ["brawler", -1, 8],
+    ["brawler", 1, 7],
+    ["archer", -9, 3, 3],
+    ["sapper", 4, 2],
+    ["brawler", -2, -3, 0, "Skeleton_Warrior", "Ash sentinel"],
+    ["archer", 9, -8, 3],
+    ["sapper", -5, -8],
+    ["colossus", 0, -15]
+  ],
+  caldera: [["wisp", -4, 9, 0, "Wasp", "Glass wasp"], ["wolf", 3, 9, 0, "Spider", "Crag spider"], ["wyvern", -2, 1], ["wisp", 6, -6, 0, "Skeleton_Mage", "Shard caller"], ["breaker", 0, -15]],
+  frost: [["wolf", 1, 8], ["wolf", -1.5, 7, 0, "Frog", "Snowcap hopper"], ["wisp", -5, 1], ["wolf", 4, -2, 0, "Snake", "Rime adder"], ["wisp", 3, -8], ["yule", 0, -15]]
+};
+var props = {
+  ember: [
+    ["barrel", -2.5, 10],
+    ["keg", -5, 8],
+    ["barrel", -5, 5],
+    ["wall", -4, 2],
+    ["barrel", 2.5, 6],
+    ["pylon", 5, 4],
+    ["keg", 5, 1],
+    ["barrel", 3, -2],
+    ["wall", 4, -5],
+    ["barrel", -3, -5],
+    ["pylon", -6, -7],
+    ["keg", -4, -10],
+    ["barrel", -3, -13],
+    ["keg", 5, -13],
+    ["barrel", 4, -16]
+  ],
+  caldera: [["pylon", 5, 6], ["pylon", -5, 3], ["pylon", -6, -1], ["wall", 3, -6], ["pylon", -4, -11], ["pylon", 4, -15]],
+  frost: [["ice", -2.5, 10], ["ice", -5, 8], ["ice", 4, 5], ["ice", 4, 2], ["ice", -4, -3], ["ice", -5, -6], ["ice", 4, -11], ["ice", -3, -14]]
+};
+var toughness = { colossus: 2.16, wyvern: 2.8, breaker: 3.1, yule: 2.38, brawler: 1, archer: 1.1, wolf: 1.2, wisp: 1.27, sapper: 1.1 };
+var health = (kind) => round(templates[kind].hp * toughness[kind]);
+function engage(w, m) {
+  if (!m.boss || m.party) return;
+  m.party = max3(1, w.players.filter((p) => vulnerable(p) && p.zone === m.zone && dist2(p, m) <= 14).length);
+  m.hp = m.maxHp = round(health(m.kind) * (1 + 0.64 * (m.party - 1)));
+}
+var explosives = {
+  barrel: { hp: 12, r: 3.8, damage: 46 },
+  keg: { hp: 16, r: 4.65, damage: 58 },
+  pylon: { hp: 24, r: 4.85, damage: 62 },
+  ice: { hp: 16, r: 4.1, damage: 48 },
+  wall: { hp: 34, r: 2.35, damage: 34 }
+};
+var spell = (name, element, detail, cooldown, range, radius, damage, options) => ({ name, element, detail, cooldown, range, radius, damage, ...options });
+var mage = [
+  spell("Starfall", "storm", "Blast a cluster around your target.", 4.5, 9, 4, 34, { splash: true }),
+  spell("Stillstorm", "frost", "Interrupt nearby enemy attacks.", 9.5, 7, 7, 24, { interrupt: 2 }),
+  spell("Skybreak", "storm", "Hit every enemy within eight metres.", 18, 8, 8, 92)
+];
+var knight = [
+  spell("Challenge", "sun", "Draw the attention of nearby foes.", 6, 6, 6, 31, { taunt: 5 }),
+  spell("Sunwall", "sun", "Shield your party from half damage.", 11, 7, 7, 0, { shield: 4 }),
+  spell("Citadel", "sun", "Slam foes and shield allies for six seconds.", 18, 7, 7, 71, { shield: 6, taunt: 6 })
+];
+var rogue = [
+  spell("Twin Cut", "void", "Cut one enemy and build a combo.", 3.5, 5, 1, 38, { single: true, build: 2 }),
+  spell("Sever", "void", "Spend a combo to finish a wounded enemy.", 6.5, 5, 1, 29, { single: true, finisher: true }),
+  spell("Afterimage", "void", "Deliver one devastating strike.", 18, 7, 1.5, 128, { single: true, build: 3 })
+];
+var ranger = [
+  spell("Briar Spark", "leaf", "Shoot thorns and heal nearby allies.", 4.8, 9, 7, 32, { single: true, heal: 18 }),
+  spell("Bloom", "leaf", "Restore health to nearby allies.", 10.5, 8, 8, 0, { heal: 42 }),
+  spell("Springtide", "leaf", "Heal your party and strike nearby foes.", 18, 8, 8, 63, { heal: 70 })
+];
+var barbarian = [
+  spell("Fault line", "fire", "Crush nearby enemies and shatter armour.", 4.9, 4, 4, 44, { interrupt: 0.45 }),
+  spell("War cry", "storm", "Drive back enemies and interrupt them.", 8, 6, 6, elements.wave.power * 3, { interrupt: 1.4 }),
+  spell("Sunhammer", "fire", "Smash the ground with an erupting shockwave.", 18, 7, 7, 88, { interrupt: 2 })
+];
+var kits = { Mage: mage, Knight: knight, Ranger: ranger, Barbarian: barbarian, Rogue: rogue, Rogue_Hooded: rogue };
+var abilities = (job) => Object.hasOwn(kits, job) ? kits[job] : knight;
+var basicRange = (p) => p.job === "Ranger" ? 7 : p.job === "Mage" ? 5.7 : 2.55;
+var basicPower = (p) => p.job === "Barbarian" ? 22 : abilities(p.job) === rogue ? 20 : p.job === "Knight" ? 16 : 15;
+var boosted = (p, power) => round((power + min3(7, (p.level || 1) - 1) + (p.gear || 0) * itemRules.sword.bonus) * (p.buff > 0 ? 1.25 : 1));
+var slots = ["skill", "support", "ultimate"];
+var timers = ["roll", "parry", "parryCD", "attack", "hit", "comboWindow", "shield", "invuln", "alert"];
+var battle = (q) => Object.hasOwn(encounters, q.zone) && q.z <= 15 && !q.travel && !q.ferry && !q.room;
+var vulnerable = (q) => q.hp > 0 && battle(q);
+var nearby = (p, q, r) => p.zone === q.zone && q.hp > 0 && dist2(p, q) <= r + (q.radius || 0);
+var emit = (ctx, q, type, info) => ctx.emit({ type, x: q.x, z: q.z, zone: q.zone, ...info });
+var countdown = (q, k, dt) => {
+  q[k] = max3(0, q[k] - dt);
+};
+var pools = /* @__PURE__ */ new WeakMap();
+function pooled(w) {
+  if (!pools.has(w)) pools.set(w, { hazards: [], shots: [] });
+  return pools.get(w);
+}
+function initCombat(w) {
+  w.enemies = [];
+  w.props = [];
+  w.hazards = [];
+  w.shots = [];
+  w.attackSerial = 0;
+  w.storms = { ember: 6, caldera: 4, frost: 7 };
+  for (const [zone, list] of Object.entries(encounters)) {
+    for (const [i, [kind, x, z, y = 0, skin, name]] of list.entries()) {
+      const def = types[kind], hp = health(kind);
+      w.enemies.push({
+        id: def.boss ? kind : zone + "-" + kind + i,
+        name: name || def.name,
+        skin,
+        kind,
+        zone,
+        x,
+        y,
+        z,
+        homeX: x,
+        homeZ: z,
+        yaw: 0,
+        hp,
+        maxHp: hp,
+        boss: def.boss,
+        radius: def.radius,
+        phase: 1,
+        state: "idle",
+        timer: 0.35,
+        death: 0,
+        hit: 0,
+        target: null,
+        taunt: 0,
+        rest: 0.4,
+        stagger: 0,
+        sequence: 0,
+        seed: i * 2.305,
+        hits: {},
+        vx: 0,
+        vz: 0
+      });
+    }
+    for (const [i, [kind, x, z]] of props[zone].entries()) {
+      const hp = explosives[kind].hp;
+      w.props.push({ zone, id: zone + "-prop" + i, kind, x, z, hp, maxHp: hp, fuse: 0, respawn: 0, by: null });
+    }
+  }
+}
+function initFighter(p) {
+  Object.assign(p, {
+    target: null,
+    order: [],
+    combo: 0,
+    charge: 0,
+    vx: 0,
+    vz: 0,
+    rollYaw: 0,
+    block: false,
+    ward: null,
+    cd: { attack: 0, skill: 0, support: 0, ultimate: 0, roll: 0, bomb: 0, potion: 0 }
+  });
+  for (const k of timers) p[k] = 0;
+}
+function blockedByProp(w, zone, x, z) {
+  if (zone === "ember" && (Math.abs(x + 9) < 1.65 && Math.abs(z - 3) < 1.65 || Math.abs(x - 9) < 1.65 && Math.abs(z + 8) < 1.65)) return true;
+  return w.props.some((q) => q.zone === zone && q.hp > 0 && (q.kind === "wall" ? Math.abs(q.x - x) < 1.64 && Math.abs(q.z - z) < 0.69 : hypot(q.x - x, q.z - z) < 0.64));
+}
+function targets(w, p, r) {
+  return w.enemies.filter((m) => nearby(p, m, r)).sort((a, b) => dist2(p, a) - dist2(p, b));
+}
+function cycle(w, p, dir) {
+  const ids = targets(w, p, 18).map((m) => m.id);
+  const order = p.target ? p.order.filter((id) => ids.includes(id)) : [];
+  p.order = order.concat(ids.filter((id) => !order.includes(id)));
+  const n = p.order.length, i = p.order.indexOf(p.target);
+  p.target = n ? p.order[i < 0 ? dir === 1 ? 0 : n - 1 : (i + dir + n) % n] : null;
+  return n ? void 0 : "No enemies in view.";
+}
+function select(w, p, r, allowProps) {
+  if (p.target) return w.enemies.find((m) => m.id === p.target && nearby(p, m, r));
+  const enemy = targets(w, p, r)[0];
+  if (!allowProps) return enemy;
+  const facing2 = (q) => cos2(angle(p, q) - p.yaw) > 0.62;
+  const prop = w.props.filter((q) => !q.fuse && nearby(p, q, r) && facing2(q)).sort((a, b) => dist2(p, a) - dist2(p, b))[0];
+  return !enemy || prop && dist2(p, prop) < dist2(p, enemy) - 0.2 ? prop : enemy;
+}
+function heal(ctx, p, n) {
+  const amount = min3(p.maxHp - p.hp, n);
+  if (amount <= 0) return 0;
+  p.hp += amount;
+  emit(ctx, p, "heal", { who: p.id, amount: round(amount) });
+  return amount;
+}
+function push(q, from, speed) {
+  const a = angle(from, q);
+  q.vx = sin(a) * speed;
+  q.vz = cos2(a) * speed;
+}
+function moveMob(w, m, x, z) {
+  if (m.y > 0) return;
+  const limit = m.boss ? 7.7 : 8.5;
+  x = clamp(x, -limit, limit);
+  z = clamp(z, -20, 14.75);
+  if (!blockedByProp(w, m.zone, x, m.z)) m.x = x;
+  if (!blockedByProp(w, m.zone, m.x, z)) m.z = z;
+}
+function interrupt(w, m, time) {
+  if (m.hp <= 0 || m.state === "transition" || m.state === "enrage") return;
+  m.state = "stagger";
+  m.timer = time;
+  m.rest = 0.55;
+  for (const h of w.hazards) if (h.mob === m.id) h.cancelled = true;
+}
+function hurt(w, p, power, source, ctx, m) {
+  if (!vulnerable(p) || p.invuln > 0) return;
+  const defending = p.mode === "fight" && p.block;
+  if (defending && p.parry > 0 && m?.hp > 0) {
+    interrupt(w, m, m.boss ? 0.8 : 1.4);
+    p.charge = min3(100, p.charge + 25);
+    p.invuln = 0.28;
+    p.parry = 0;
+    p.yaw = angle(p, m);
+    m.hits[p.id] = ctx.time;
+    emit(ctx, p, "parry", { who: p.id, yaw: p.yaw });
+    return;
+  }
+  if (defending) emit(ctx, p, "block", { who: p.id, yaw: p.yaw });
+  if (m && p.shield > 0 && p.ward != null) m.hits[p.ward] = ctx.time;
+  const amount = min3(p.hp, max3(1, round(power * (defending ? 0.26 : 1) * (p.shield > 0 ? 0.5 : 1) * (p.job === "Knight" ? 0.8 : 1))));
+  p.hp -= amount;
+  p.hit = 0.18;
+  p.alert = 5;
+  p.invuln = 0.27;
+  if (!defending) push(p, source, amount > 15 ? 8 : 4.4);
+  emit(ctx, p, "hit", { amount: round(amount), who: p.id, ally: true, heavy: amount > 15 });
+}
+function wound(w, m, p, power, ctx, source, impact2 = 1) {
+  if (m.hp <= 0) return;
+  engage(w, m);
+  const amount = min3(m.hp, round(power));
+  m.hp -= amount;
+  m.hit = 0.15;
+  if (p) m.hits[p.id] = ctx.time;
+  emit(ctx, m, "hit", { amount, who: m.id, y: m.y, ally: false, heavy: impact2 >= 2 });
+  if (m.hp <= 0) {
+    m.state = "dead";
+    m.timer = m.boss ? 52 : 26;
+    m.death = 0;
+    for (const h of w.hazards) if (h.mob === m.id) h.cancelled = true;
+    emit(ctx, m, "death", { who: m.id, boss: m.boss, kind: m.kind, y: m.y });
+    for (const q of w.players) if (q.zone === m.zone && m.hits[q.id] != null && ctx.time - m.hits[q.id] <= 12 && dist2(q, m) <= 18) {
+      if (q.target === m.id) q.target = null;
+      const msg = ctx.progress(q, "kill", m.kind);
+      if (msg) ctx.emit({ type: "notice", to: q.id, msg });
+    }
+    m.hits = {};
+    return;
+  }
+  if (!m.boss && m.y === 0) push(m, source, impact2 * 3.4);
+  if (m.boss) {
+    const phase = m.hp < m.maxHp * 0.3 ? 3 : m.hp < m.maxHp * 0.65 ? 2 : 1;
+    if (phase > m.phase) {
+      interrupt(w, m, 0);
+      m.state = phase === 3 ? "enrage" : "transition";
+      m.phase = phase;
+      m.timer = 0.84;
+      m.stagger = 0;
+      emit(ctx, m, "phase", { who: m.id, phase, name: m.name, r: 4 });
+    } else if (impact2 >= 2 && (m.stagger += impact2) >= 11) {
+      m.stagger = 0;
+      interrupt(w, m, 0.72);
+    }
+  } else if (impact2 >= 2) interrupt(w, m, 0.43);
+}
+function light(q, by, damage, delay = 0.15) {
+  if (q.hp <= 0 || q.fuse > 0) return;
+  if (damage < q.hp) {
+    q.hp -= damage;
+    return;
+  }
+  q.hp = 1;
+  q.fuse = delay;
+  q.by = by;
+}
+function explode(w, q, ctx) {
+  const { r, damage } = explosives[q.kind];
+  const p = w.players.find((p2) => p2.id === q.by && p2.zone === q.zone);
+  q.hp = 0;
+  q.fuse = 0;
+  q.respawn = 46;
+  if (p) ctx.progress(p, "explode", q.kind);
+  emit(ctx, q, q.kind === "ice" || q.kind === "pylon" ? "shatter" : "explosion", { r, kind: q.kind });
+  for (const m of w.enemies) if (nearby(q, m, r)) wound(w, m, p, damage, ctx, q, 3);
+  for (const hero of w.players) if (nearby(q, hero, r)) hurt(w, hero, damage * 0.32, q, ctx);
+  for (const other2 of w.props) if (other2 !== q && nearby(q, other2, r + 0.1)) light(other2, q.by, damage, 0.14 + 0.027 * dist2(q, other2));
+}
+function propsTick(w, dt, ctx) {
+  for (const q of w.props) {
+    if (q.hp <= 0) {
+      countdown(q, "respawn", dt);
+      if (!q.respawn && !w.players.some((p) => p.zone === q.zone && dist2(p, q) < 3) && !w.enemies.some((m) => nearby(q, m, 1.65))) q.hp = q.maxHp;
+    } else if (q.fuse > 0) {
+      countdown(q, "fuse", dt);
+      if (!q.fuse) explode(w, q, ctx);
+    }
+  }
+}
+function warn(w, origin, kind, x, z, r, delay, power, arc = 0) {
+  if (w.hazards.length >= 96) return;
+  const pool = pooled(w);
+  const h = pool.hazards.pop() || {};
+  const friendly = kind === "bomb" || kind === "storm";
+  const id = "a" + ++w.attackSerial;
+  Object.assign(h, {
+    id,
+    zone: origin.zone,
+    x,
+    z,
+    r,
+    t: delay,
+    delay,
+    power,
+    kind,
+    cancelled: false,
+    mob: !friendly && origin.kind ? origin.id : null,
+    by: friendly ? origin.id : null,
+    arc
+  });
+  w.hazards.push(h);
+  if (arc) {
+    const s = pool.shots.pop() || {};
+    const y = arc > 7 ? arc : (origin.y || 0) + (origin.boss ? 2.8 : 1.3);
+    Object.assign(s, { id, zone: h.zone, x: origin.x, y, z: origin.z, kind, x0: origin.x, y0: y, z0: origin.z });
+    w.shots.push(s);
+  }
+}
+function impact(w, h, ctx) {
+  const { r, kind, power } = h;
+  const m = h.mob ? w.enemies.find((m2) => m2.id === h.mob) : null;
+  const p = h.by == null ? null : w.players.find((q) => q.id === h.by && q.zone === h.zone);
+  if (kind === "dive" && m) moveMob(w, m, h.x, h.z);
+  if (h.by != null) {
+    for (const enemy of w.enemies) if (nearby(h, enemy, r)) wound(w, enemy, p, power, ctx, h, 3);
+  } else {
+    for (const hero of w.players) if (nearby(h, hero, r)) hurt(w, hero, power, m || h, ctx, m);
+  }
+  if (["frost", "hail", "volley"].includes(kind)) emit(ctx, h, "shatter", { r, kind });
+  else if (kind === "storm") emit(ctx, h, "skill", { who: h.by, element: "storm", r });
+  else if (kind !== "arrow" && (kind !== "slam" || m?.boss)) emit(ctx, h, "explosion", { r, kind });
+  if (!["arrow", "slam", "dive", "frost"].includes(kind)) {
+    for (const q of w.props) if (nearby(h, q, r)) light(q, h.by, max3(power, 24));
+  }
+}
+function hazardsTick(w, dt, ctx) {
+  const pool = pooled(w);
+  for (let i = w.hazards.length - 1; i >= 0; i--) {
+    const h = w.hazards[i];
+    countdown(h, "t", dt);
+    if (h.arc) {
+      const j = w.shots.findIndex((s) => s.id === h.id);
+      if (j >= 0) {
+        const s = w.shots[j], u = 1 - h.t / h.delay;
+        s.x = s.x0 + (h.x - s.x0) * u;
+        s.z = s.z0 + (h.z - s.z0) * u;
+        s.y = (1 - u) * s.y0 + (h.arc > 7 ? 0 : h.arc * 4 * u * (1 - u));
+        if (!h.t || h.cancelled) pool.shots.push(w.shots.splice(j, 1)[0]);
+      }
+    }
+    if (!h.t || h.cancelled) {
+      if (!h.cancelled) impact(w, h, ctx);
+      pool.hazards.push(w.hazards.splice(i, 1)[0]);
+    }
+  }
+}
+function basic(w, p, ctx, auto = false) {
+  const target = select(w, p, basicRange(p), !auto);
+  if (!target && auto) return;
+  if (p.target && !target) return "Locked target is out of range.";
+  if (target) p.yaw = angle(p, target);
+  p.combo = target ? p.combo % 3 + 1 : 0;
+  p.comboWindow = abilities(p.job) === rogue ? 6 : 1.45;
+  p.cd.attack = p.combo === 3 ? 0.59 : 0.38;
+  p.attack = 0.3;
+  p.alert = 4;
+  const event3 = { who: p.id, yaw: p.yaw, combo: p.combo };
+  if (target && (p.job === "Ranger" || p.job === "Mage")) {
+    event3.bolt = p.job === "Ranger" ? "bolt" : "star";
+    event3.tx = target.x;
+    event3.tz = target.z;
+    event3.ty = (target.y || 0) + (target.boss ? 1.61 : target.skin === "Frog" || target.skin === "Spider" ? 0.42 : 1);
+  }
+  emit(ctx, p, "attack", event3);
+  if (!target) return;
+  const power = boosted(p, basicPower(p) * [0, 1, 1.22, 1.67][p.combo]);
+  if (target.fuse !== void 0) {
+    light(target, p.id, power);
+    return;
+  }
+  wound(w, target, p, power, ctx, p, p.combo === 3 ? 2 : 1);
+  if (p.combo === 3 && basicRange(p) < 4) {
+    for (const other2 of targets(w, p, 2.65)) if (other2 !== target && cos2(angle(p, other2) - p.yaw) > 0.26) wound(w, other2, p, power * 0.52, ctx, p, 2);
+  }
+  if (p.job === "Ranger") heal(ctx, p, 4);
+  p.charge = min3(100, p.charge + 12);
+}
+function cast2(w, p, action, ctx) {
+  const ability = abilities(p.job)[slots.indexOf(action)];
+  if (action === "ultimate" && p.charge < 100) return "Land attacks or parry to build 100 charge.";
+  const { range, radius, damage, element } = ability;
+  const target = damage ? select(w, p, range, true) : null;
+  if (!target && (ability.single || ability.splash)) return "Move into range of your target.";
+  if (target) p.yaw = angle(p, target);
+  const center = ability.splash || ability.single ? target : p;
+  let landed = 0;
+  if (ability.heal || ability.shield) {
+    for (const q of w.players) {
+      if (!nearby(p, q, radius) || !battle(q)) continue;
+      if (ability.shield) {
+        q.shield = ability.shield;
+        q.ward = p.id;
+      }
+      if (ability.heal && heal(ctx, q, ability.heal) > 0 && q !== p && q.alert > 0) {
+        for (const m of targets(w, q, 9)) if (m.hits[q.id] != null) m.hits[p.id] = ctx.time;
+      }
+    }
+  }
+  if (damage) {
+    for (const m of w.enemies) {
+      if (ability.single ? m !== target : !nearby(center, m, radius)) continue;
+      const extra = ability.finisher ? p.combo * 12 + (m.hp < m.maxHp * 0.35 ? 24 : 0) : 0;
+      wound(w, m, p, boosted(p, damage + extra), ctx, p, action === "ultimate" ? 3 : 2);
+      if (ability.interrupt) interrupt(w, m, ability.interrupt);
+      if (ability.taunt) {
+        m.target = p.id;
+        m.taunt = ability.taunt;
+      }
+      landed++;
+    }
+    for (const q of w.props) if (ability.single ? q === target : nearby(center, q, radius)) light(q, p.id, damage);
+  }
+  p.charge = action === "ultimate" ? 0 : min3(100, p.charge + (landed ? 16 : 0) + (landed > 1 && p.job === "Mage" ? 10 : 0));
+  if (ability.finisher) p.combo = 0;
+  if (ability.build && landed) {
+    p.combo = min3(3, p.combo + ability.build);
+    p.comboWindow = 6;
+  }
+  p.attack = 0.35;
+  p.alert = 4;
+  p.cd[action] = ability.cooldown;
+  p.cd.attack = max3(0.25, p.cd.attack);
+  emit(ctx, center, "skill", { who: p.id, r: ability.single ? 1.35 : radius, element });
+}
+function combatAct(w, p, action, ctx) {
+  if (p.zone === "arena") return;
+  if (action === "unblock") {
+    p.block = false;
+    p.parry = 0;
+    return;
+  }
+  if (p.hp <= 0) return;
+  if (action === "potion") {
+    if (p.cd.potion > 0) return "Let the potion settle.";
+    if (!(p.inv.potion > 0)) return "Craft healing tonics at the workshop.";
+    if (!heal(ctx, p, itemRules.potion.strength)) return "Already at full health.";
+    p.inv.potion--;
+    p.cd.potion = 2;
+    return;
+  }
+  if (p.mode !== "fight") return "Draw your weapon to fight.";
+  if (!battle(p)) return "Sanctuary \xB7 Follow the road north to fight.";
+  if (p.roll > 0) return;
+  if (action === "cycle" || action === "reverse") return cycle(w, p, action === "cycle" ? 1 : -1);
+  if (p.cd[action] > 0) return;
+  if (action === "block") {
+    if (!p.block && !p.parryCD) {
+      p.parry = 0.205;
+      p.parryCD = 0.67;
+    }
+    p.block = true;
+    p.attack = 0;
+    return;
+  }
+  if (action === "roll") {
+    p.rollYaw = hypot(p.dx || 0, p.dz || 0) > 0.05 ? atan2(p.dx || 0, p.dz || 0) : p.yaw;
+    p.yaw = p.rollYaw;
+    p.block = false;
+    p.attack = 0;
+    p.roll = 0.4;
+    p.invuln = 0.34;
+    p.cd.roll = 1.12;
+    emit(ctx, p, "roll", { who: p.id, yaw: p.rollYaw });
+    return;
+  }
+  if (p.block) return;
+  if (action === "attack") return basic(w, p, ctx);
+  if (action === "bomb") {
+    if (!(p.inv.bomb > 0)) return "Craft fire flasks at the workshop.";
+    const q = select(w, p, 9, true);
+    if (p.target && !q) return "Locked target is out of range.";
+    if (q) p.yaw = angle(p, q);
+    const x = q?.x ?? p.x + sin(p.yaw) * 5, z = q?.z ?? p.z + cos2(p.yaw) * 5;
+    p.inv.bomb--;
+    p.cd.bomb = 2.2;
+    p.attack = 0.35;
+    p.cd.attack = max3(0.2, p.cd.attack);
+    warn(w, p, "bomb", x, z, elements.bomb.radius, 0.67, boosted(p, elements.bomb.power * 2), 2.2);
+    return;
+  }
+  if (slots.includes(action)) return cast2(w, p, action, ctx);
+}
+function plan(w, m, target, ctx) {
+  const def = types[m.kind], p = m.phase;
+  const t = def.windup * (p === 3 ? 0.79 : 1);
+  const n = round(templates[m.kind].damage * (1 + 0.13 * (p - 1)));
+  const k = m.sequence++;
+  m.yaw = angle(m, target);
+  m.state = "windup";
+  m.timer = t;
+  m.windup = t;
+  const ring2 = (kind, q, r, arc = 0, delay = t, power = n) => warn(w, m, kind, q.x, q.z, r, delay, power, arc);
+  const fan = (kind, q, count3, spread, r, arc) => {
+    for (let i = 0; i < count3; i++) {
+      const offset = (i - (count3 - 1) / 2) * spread;
+      ring2(kind, { x: q.x + cos2(m.yaw) * offset, z: q.z - sin(m.yaw) * offset }, r, arc, t + 0.08 * i, n);
+    }
+  };
+  switch (m.kind) {
+    case "brawler":
+      ring2("slam", target, 1.52);
+      break;
+    case "archer":
+      ring2("arrow", target, 1.25, 1.6);
+      break;
+    case "sapper":
+      ring2("powder", target, 2.28, 2.6);
+      break;
+    case "wolf":
+      ring2("dive", target, 1.52);
+      break;
+    case "wisp":
+      ring2("frost", target, 1.92, 1.5);
+      break;
+    case "colossus":
+      if (k % 2 === 0) ring2("slam", m, 4.26);
+      else fan("artillery", target, 2 * p - 1, 2.7, 1.9, 12);
+      break;
+    case "wyvern":
+      if (k % 2 === 0) ring2("dive", target, 2 + p * 0.28);
+      else fan("volley", target, p === 1 ? 1 : 3, 2.45, 1.64, 1.65);
+      break;
+    case "breaker":
+      ring2("quake", m, 4.8);
+      if (p > 1) {
+        for (let i = 0; i < p * 2; i++) {
+          const a = m.yaw + i * Math.PI / p;
+          ring2("fissure", { x: m.x + sin(a) * 5.25, z: m.z + cos2(a) * 5.25 }, 1.78, 0, t + 0.42);
+        }
+      }
+      break;
+    case "yule":
+      if (k % 2 === 0) ring2("frost", target, 2.62);
+      else fan("hail", target, 3, 2.2, 1.48, 9.8);
+      if (p === 3) ring2("frost", m, 3.25, 0, t + 0.66, n + elements.frost.power);
+      break;
+  }
+  if (m.boss) emit(ctx, m, "danger", { kind: m.kind, r: def.range });
+}
+function seek(w, m, to, speed, dt) {
+  const d = dist2(m, to);
+  if (d < 0.1 || !speed) return;
+  const s = min3(speed * dt, d);
+  m.yaw = angle(m, to);
+  const x = m.x + sin(m.yaw) * s, z = m.z + cos2(m.yaw) * s;
+  if (!blockedByProp(w, m.zone, x, z)) moveMob(w, m, x, z);
+  else {
+    const side = m.x > 0 ? 1 : -1;
+    moveMob(w, m, m.x + side * cos2(m.yaw) * s, m.z - side * sin(m.yaw) * s);
+  }
+}
+function resetMob(m) {
+  Object.assign(m, {
+    party: 0,
+    hp: health(m.kind),
+    maxHp: health(m.kind),
+    x: m.homeX,
+    z: m.homeZ,
+    yaw: 0,
+    phase: 1,
+    state: "idle",
+    timer: 0.5,
+    death: 0,
+    hit: 0,
+    target: null,
+    taunt: 0,
+    rest: 0.5,
+    stagger: 0,
+    sequence: 0,
+    hits: {},
+    vx: 0,
+    vz: 0
+  });
+}
+function actor(w, m, dt, ctx) {
+  countdown(m, "timer", dt);
+  if (m.hp <= 0) {
+    m.death += dt;
+    if (!m.timer && !w.players.some((p) => p.zone === m.zone && hypot(m.homeX - p.x, m.homeZ - p.z) < 4)) resetMob(m);
+    return;
+  }
+  countdown(m, "taunt", dt);
+  countdown(m, "rest", dt);
+  countdown(m, "hit", dt);
+  if (hypot(m.vx, m.vz) > 0.04) {
+    moveMob(w, m, m.x + m.vx * dt, m.z + m.vz * dt);
+    m.vx *= Math.exp(-10 * dt);
+    m.vz *= Math.exp(-10 * dt);
+  }
+  const def = types[m.kind];
+  if (m.state === "windup") {
+    if (m.timer) return;
+    m.state = "strike";
+    m.timer = 0.28;
+    m.rest = def.rest * (m.phase === 3 ? 0.64 : 1);
+    return;
+  }
+  if (m.timer && ["strike", "stagger", "transition", "enrage"].includes(m.state)) return;
+  let target, best = Infinity;
+  for (const p of w.players) {
+    if (p.zone !== m.zone || !vulnerable(p)) continue;
+    const d2 = dist2(m, p);
+    if (d2 > def.aggro + (m.hits[p.id] != null ? 4 : 0) || hypot(p.x - m.homeX, p.z - m.homeZ) > 14) continue;
+    if (m.taunt > 0 && p.id === m.target) {
+      target = p;
+      break;
+    }
+    if (d2 < best) {
+      target = p;
+      best = d2;
+    }
+  }
+  if (!target) {
+    if (m.hp === m.maxHp && m.party) {
+      m.party = 0;
+      m.hp = m.maxHp = health(m.kind);
+    }
+    m.target = null;
+    if (m.hp < m.maxHp && ctx.time - max3(-Infinity, ...Object.values(m.hits)) > 30) resetMob(m);
+    const a = ctx.time * 0.54 + m.seed;
+    const dest = { x: m.homeX + sin(a) * 1.6, z: m.homeZ + cos2(a) * 0.93 };
+    const still = m.boss || !def.speed || sin(a * 0.61) > 0.81;
+    if (still) {
+      dest.x = m.homeX;
+      dest.z = m.homeZ;
+    }
+    m.state = still && dist2(m, dest) < 0.25 ? "idle" : "patrol";
+    if (m.state === "patrol") seek(w, m, dest, 1.15, dt);
+    return;
+  }
+  engage(w, m);
+  m.target = target.id;
+  m.yaw = angle(m, target);
+  const d = dist2(m, target);
+  if (d <= def.range && !m.rest) {
+    plan(w, m, target, ctx);
+    return;
+  }
+  if (d > def.range * 0.76 && def.speed) {
+    m.state = "chase";
+    seek(w, m, target, def.speed * (m.phase === 3 ? 1.44 : 1), dt);
+  } else m.state = "idle";
+}
+function weather(w, dt, ctx) {
+  for (const zone of Object.keys(w.storms)) {
+    const group2 = w.players.filter((p) => p.zone === zone && vulnerable(p));
+    if (!group2.length) continue;
+    countdown(w.storms, zone, dt);
+    if (w.storms[zone]) continue;
+    const target = group2[Math.floor(ctx.time / 5) % group2.length];
+    const kind = zone === "ember" ? "artillery" : zone === "caldera" ? "fissure" : "hail";
+    const r = kind === "fissure" ? 2.65 : 2.2;
+    const sky = { zone, x: target.x - 3, z: target.z - 5 };
+    warn(w, sky, kind, target.x, target.z, r, 1.54, elements.wave.power * 2, kind === "fissure" ? 0 : 14);
+    emit(ctx, target, "danger", { kind, r });
+    w.storms[zone] = kind === "fissure" ? 5.8 : 7.45;
+  }
+}
+function tickCombat(w, dt, ctx) {
+  for (const p of w.players) {
+    if (p.hp <= 0 || p.zone === "arena") continue;
+    if (!p.cd) initFighter(p);
+    for (const k of timers) countdown(p, k, dt);
+    for (const k in p.cd) countdown(p.cd, k, dt);
+    if (!p.comboWindow) p.combo = 0;
+    if (!battle(p) || p.mode !== "fight") {
+      p.block = false;
+      p.target = null;
+      p.roll = p.attack = p.parry = 0;
+    }
+    if (p.target && !w.enemies.some((m) => m.id === p.target && nearby(p, m, 20))) p.target = null;
+    if (p.roll > 0) ctx.move(p, sin(p.rollYaw) * dt * 10.5, cos2(p.rollYaw) * dt * 10.5);
+    if (hypot(p.vx, p.vz) > 0.04) {
+      ctx.move(p, p.vx * dt, p.vz * dt);
+      p.vx *= Math.exp(-9 * dt);
+      p.vz *= Math.exp(-9 * dt);
+    }
+    if (p.auto && !p.block && !p.roll && !p.cd.attack && p.mode === "fight" && battle(p)) basic(w, p, ctx, true);
+  }
+  for (const m of w.enemies) actor(w, m, dt, ctx);
+  weather(w, dt, ctx);
+  hazardsTick(w, dt, ctx);
+  propsTick(w, dt, ctx);
+}
+
+// src/arena.js
+var { sin: sin2, cos: cos3, atan2: atan22, hypot: hypot2, max: max4, min: min4, round: round2 } = Math;
+var worlds = /* @__PURE__ */ new WeakMap();
+var saved = /* @__PURE__ */ new WeakMap();
+var ring = (p) => Number.isFinite(p.x + p.z) && hypot2(p.x, p.z + 2) <= 13;
+var distance = (a, b) => hypot2(b.x - a.x, b.z - a.z);
+var facing = (a, b) => atan22(b.x - a.x, b.z - a.z);
+var inside = (p) => p.zone === "arena" && ring(p) && !p.travel;
+var reach = (p) => p.job === "Ranger" ? 6.7 : p.job === "Mage" ? 5.6 : 2.83;
+var slots2 = ["skill", "support", "ultimate"];
+var powers = { Knight: [19, 0, 33], Mage: [20, 16, 41], Barbarian: [25, 18, 38], Ranger: [18, 0, 29], Rogue: [19, 17, 49], Rogue_Hooded: [19, 17, 49] };
+var protectedFields = ["maxHp", "auto", "charge", "companion", "mount", "buff", "x", "z", "mode", "yaw", "zone"];
+function data(w) {
+  if (!worlds.has(w)) worlds.set(w, { waiting: [], matches: /* @__PURE__ */ new Set(), pair: /* @__PURE__ */ new Map() });
+  return worlds.get(w);
+}
+function remember(p) {
+  saved.set(p, Object.fromEntries(protectedFields.map((k) => [k, p[k]])));
+}
+function lobby(p) {
+  initFighter(p);
+  Object.assign(p, {
+    zone: "arena",
+    x: 0,
+    z: 18,
+    yaw: Math.PI,
+    dx: 0,
+    dz: 0,
+    sprint: false,
+    moving: false,
+    travel: null,
+    fishing: null,
+    dead: 0,
+    mode: "fight",
+    auto: false,
+    companion: "",
+    mount: "",
+    hp: p.maxHp,
+    stun: 0
+  });
+}
+function restore(p) {
+  const original = saved.get(p);
+  if (!original) return;
+  initFighter(p);
+  Object.assign(p, original, { hp: original.maxHp, dx: 0, dz: 0, sprint: false, moving: false, travel: null, fishing: null, dead: 0 });
+  delete p.arena;
+  delete p.stun;
+  saved.delete(p);
+}
+function arenaPersist(p, out) {
+  const original = saved.get(p);
+  if (original) {
+    Object.assign(out, original, { hp: original.maxHp });
+    delete out.charge;
+    delete out.yaw;
+  } else if (out.zone === "arena") {
+    Object.assign(out, { zone: "harbor", x: 0, z: 5, mode: "farm", hp: out.maxHp });
+  }
+  delete out.arena;
+  delete out.stun;
+  return out;
+}
+var arenaSafe = (p) => p.arena?.state !== "fight" || !inside(p);
+var other = (m, p) => m.a === p ? m.b : m.a;
+function members(m, fn) {
+  fn(m.a);
+  if (!m.training) fn(m.b);
+}
+function event2(m, at, type, extra = {}) {
+  members(m, (p) => m.world.events.push({ zone: "arena", to: p.id, x: at.x, z: at.z, who: at.id, type, ...extra }));
+}
+function say(w, p, msg) {
+  w.events.push({ type: "notice", to: p.id, msg });
+}
+function arenaPeer(w, p) {
+  const m = data(w).pair.get(p);
+  if (!m) return [];
+  const { id, name, job, x, z, yaw, hp, maxHp, mode, level, moving, roll, attack, block, shield, hit, gear, outfit } = other(m, p);
+  return [{ id, name, job, x, z, yaw, hp, maxHp, mode, level, moving, roll, attack, block, shield, hit, gear, outfit, zone: "arena" }];
+}
+function finish(m, winner, reason) {
+  const d = data(m.world);
+  if (!d.matches.delete(m)) return;
+  members(m, (p) => {
+    d.pair.delete(p);
+    const base = saved.get(p);
+    if (base) p.maxHp = base.maxHp;
+    const result = winner ? winner === p ? "Victory" : "Defeat" : reason || "Draw";
+    lobby(p);
+    p.arena = { ...p.arena, state: "result", remaining: 0, result };
+    say(m.world, p, result + " \xB7 Health restored. Your pack is safe.");
+  });
+}
+function removeQueue(w, p) {
+  const list = data(w).waiting, i = list.indexOf(p);
+  if (i !== -1) list.splice(i, 1);
+}
+function arenaLeave(w, p, reason = "Opponent disconnected") {
+  if (!p) return;
+  removeQueue(w, p);
+  const m = data(w).pair.get(p);
+  if (m) finish(m, null, reason);
+  restore(p);
+}
+function start(w, a, b) {
+  const training = !b;
+  b ||= { name: "Orra \xB7 Sparring guide", id: -1, job: "Knight", gear: 0, level: 1, outfit: "", maxHp: 140 };
+  const m = { world: w, a, b, training, remaining: 3, state: "countdown", pending: /* @__PURE__ */ new Map(), think: 0.5, turn: 0 };
+  const d = data(w);
+  d.matches.add(m);
+  members(m, (p) => d.pair.set(p, m));
+  for (const p of [a, b]) {
+    const rival = other(m, p);
+    p.maxHp = p.job === "Knight" ? 140 : 116;
+    lobby(p);
+    p.z = p === a ? 1 : -5;
+    p.yaw = p === a ? Math.PI : 0;
+    p.target = rival.id;
+    p.arena = { state: "countdown", training, opponent: rival.name, remaining: 3, result: "" };
+  }
+  event2(m, a, "draw");
+}
+function enroll(w, p, item) {
+  if (item === "leave") {
+    if (p.zone !== "arena") return;
+    arenaLeave(w, p, "Opponent withdrew");
+    return "Returned to Lumina Harbor.";
+  }
+  if (item !== "train" && item !== "queue") return;
+  if (p.zone === "arena") {
+    if (!["queued", "result"].includes(p.arena?.state)) return "Leave the current bout first.";
+    if (p.arena.state === "queued" && item === "queue") return "Already looking for a challenger.";
+    removeQueue(w, p);
+  } else {
+    if (p.zone !== "harbor" || p.travel || p.hp <= 0) return "Join Sunspire Arena from Lumina Harbor.";
+    remember(p);
+  }
+  lobby(p);
+  if (item === "train") {
+    start(w, p);
+    return;
+  }
+  const waiting = data(w).waiting;
+  while (waiting.length) {
+    const q = waiting.shift();
+    if (q !== p && q.id !== p.id && q.zone === "arena" && q.arena?.state === "queued" && w.players.includes(q)) {
+      start(w, q, p);
+      return;
+    }
+  }
+  waiting.push(p);
+  p.arena = { state: "queued", training: false, opponent: "", result: "", remaining: 120 };
+  return "Waiting for another player who has opted in.";
+}
+var charge = (p, n) => {
+  p.charge = min4(100, p.charge + n);
+};
+function heal2(m, p, power) {
+  const amount = min4(power, p.maxHp - p.hp);
+  if (amount > 0) {
+    p.hp += amount;
+    event2(m, p, "heal", { amount });
+  }
+}
+function strike(m, p, action) {
+  const q = other(m, p);
+  if (!inside(q) || !inside(p) || m.state !== "fight" || p.hp <= 0 || q.hp <= 0) return;
+  if (action === "unblock") {
+    p.block = false;
+    p.parry = 0;
+    return;
+  }
+  if (action === "cycle" || action === "reverse") {
+    p.target = q.id;
+    return;
+  }
+  if (action === "auto") {
+    p.auto = !p.auto;
+    return "Auto-strike " + (p.auto ? "on" : "off");
+  }
+  if (action === "bomb" || action === "potion") return "Duels use class abilities only. No consumables.";
+  if (p.stun > 0 || p.roll > 0 || p.cd[action] > 0) return;
+  if (action === "block") {
+    if (!p.block && !p.parryCD) {
+      p.parry = 0.205;
+      p.parryCD = 0.74;
+    }
+    m.pending.delete(p);
+    p.attack = 0;
+    p.block = true;
+    return;
+  }
+  if (action === "roll") {
+    p.rollYaw = hypot2(p.dx || 0, p.dz || 0) > 0.01 ? atan22(p.dx || 0, p.dz || 0) : facing(q, p);
+    p.roll = 0.4;
+    p.invuln = 0.34;
+    p.cd.roll = 1.16;
+    p.attack = 0;
+    p.block = false;
+    p.parry = 0;
+    m.pending.delete(p);
+    event2(m, p, "roll", { yaw: p.rollYaw });
+    return;
+  }
+  const slot = slots2.indexOf(action);
+  if (action !== "attack" && slot < 0) return;
+  if (p.block || slot < 0 && p.cd.attack > 0 || m.pending.has(p)) return;
+  const spell2 = abilities(p.job)[slot];
+  const range = spell2?.range ?? reach(p);
+  if (spell2?.damage !== 0 && distance(p, q) > range) return "Opponent out of range.";
+  if (action === "ultimate" && p.charge < 100) return "Build 100 charge first.";
+  p.yaw = facing(p, q);
+  p.attack = 0.37;
+  p.cd.attack = spell2 ? 0.62 : 0.54;
+  if (spell2) {
+    p.cd[action] = spell2.cooldown;
+    if (action === "ultimate") p.charge = 0;
+    event2(m, p, "skill", { element: spell2.element, r: spell2.radius });
+    if (spell2.shield) p.shield = spell2.shield;
+    if (spell2.heal) heal2(m, p, Math.ceil(spell2.heal * 0.5));
+    if (!spell2.damage) return;
+  } else {
+    const e = { yaw: p.yaw, combo: p.combo % 3 + 1 };
+    if (reach(p) > 4) Object.assign(e, { bolt: p.job === "Ranger" ? "bolt" : "star", tx: q.x, tz: q.z, ty: 1.1 });
+    event2(m, p, "attack", e);
+  }
+  m.pending.set(p, { slot, range, t: spell2 ? 0.31 : 0.235, spell: spell2 });
+}
+function resolve(m, p, s) {
+  const q = other(m, p);
+  if (!inside(p) || !inside(q) || q.invuln > 0 || distance(p, q) > s.range + 0.18) return;
+  if (q.block && q.parry > 0) {
+    q.parry = 0;
+    charge(q, 25);
+    p.stun = 0.55;
+    p.combo = 0;
+    p.attack = 0;
+    p.block = false;
+    event2(m, q, "parry", { yaw: q.yaw });
+    return;
+  }
+  const spell2 = s.spell;
+  const combo = p.combo % 3 + 1;
+  let damage = spell2 ? powers[p.job][s.slot] : [0, 12, 14, 19][combo] + (p.job === "Barbarian" ? 2 : 0);
+  if (spell2?.finisher) damage += 4 * p.combo + (q.hp / q.maxHp < 0.35 ? 7 : 0);
+  if (!spell2) {
+    p.combo = combo;
+    p.comboWindow = 1.9;
+  }
+  if (spell2?.finisher) p.combo = 0;
+  if (spell2?.build) {
+    p.combo = min4(3, p.combo + spell2.build);
+    p.comboWindow = 4;
+  }
+  if (s.slot !== 2) charge(p, spell2 ? 16 : 12);
+  if (!spell2 && p.job === "Ranger" && p.hp > 0) heal2(m, p, 2);
+  if (q.block) event2(m, q, "block", { yaw: q.yaw });
+  const amount = min4(q.hp, max4(1, round2(damage * (q.block ? 0.32 : 1) * (q.shield > 0 ? 0.5 : 1))));
+  q.hp -= amount;
+  q.hit = 0.17;
+  if (!q.block && (!spell2 && combo === 3 || s.slot === 2)) {
+    const dir = facing(p, q);
+    q.vx = sin2(dir) * 6;
+    q.vz = cos3(dir) * 6;
+  }
+  if (spell2?.interrupt && !q.block) q.stun = 0.26;
+  event2(m, q, "hit", { amount, ally: true, heavy: amount >= 18 });
+}
+function arenaAct(w, p, msg, ctx) {
+  if (!p || !w.players.includes(p) || p.travel || p.hp <= 0) return;
+  if (msg.action === "arena") return enroll(w, p, msg.item);
+  if (p.zone !== "arena") return;
+  const m = data(w).pair.get(p);
+  if (!m || m.state !== "fight") return;
+  if (msg.action === "block" && !p.block) p.input = w.time;
+  return strike(m, p, msg.action);
+}
+function guide(m, dt) {
+  const p = m.b, q = m.a, d = distance(p, q);
+  p.yaw = facing(p, q);
+  p.moving = !p.stun && !p.block && !p.roll && d > 2.1;
+  if (p.moving) {
+    const v = dt * 3.15;
+    p.x += sin2(p.yaw) * v;
+    p.z += cos3(p.yaw) * v;
+  }
+  m.think -= dt;
+  if (m.think > 0) return;
+  p.block = false;
+  m.think = 0.7;
+  if (d > 3.5) return;
+  m.turn++;
+  if (m.turn % 6 === 0) {
+    strike(m, p, "block");
+    m.think = 0.44;
+  } else if (m.turn % 5 === 0) strike(m, p, "roll");
+  else strike(m, p, m.turn % 4 === 0 ? "skill" : "attack");
+}
+function advance(m, dt, ctx) {
+  const { a, b } = m;
+  if (!inside(a) || !inside(b)) {
+    finish(m, null, "Left the ring");
+    return;
+  }
+  m.remaining = max4(0, m.remaining - dt);
+  if (m.state === "countdown" && m.remaining < 1e-6) {
+    m.state = "fight";
+    m.remaining = 90;
+    event2(m, a, "quest");
+  }
+  for (const p of [a, b]) {
+    p.arena.remaining = m.remaining;
+    p.arena.state = m.state;
+    if (m.state === "countdown") {
+      p.x = 0;
+      p.z = p === a ? 1 : -5;
+      p.dx = p.dz = 0;
+      p.moving = false;
+      continue;
+    }
+    for (const k of ["stun", "parry", "parryCD", "comboWindow", "shield", "attack", "invuln", "hit", "roll"]) p[k] = max4(0, p[k] - dt);
+    for (const k in p.cd) p.cd[k] = max4(0, p.cd[k] - dt);
+    if (!p.comboWindow) p.combo = 0;
+    if (p.stun > 0) p.block = false;
+    if (!p.roll) p.yaw = facing(p, other(m, p));
+    const speed = p.roll ? 10.4 : 0;
+    if (speed || hypot2(p.vx, p.vz) > 0.02) {
+      ctx.move(p, dt * (speed * sin2(p.rollYaw) + p.vx), dt * (speed * cos3(p.rollYaw) + p.vz));
+      p.vx *= Math.exp(-dt * 10);
+      p.vz *= Math.exp(-dt * 10);
+    }
+    if (p.auto && distance(p, other(m, p)) <= reach(p)) strike(m, p, "attack");
+  }
+  if (m.state !== "fight") return;
+  if (m.training) guide(m, dt);
+  if (!inside(a) || !inside(b)) {
+    finish(m, null, "Left the ring");
+    return;
+  }
+  const ready = [];
+  for (const [p, s] of m.pending) {
+    s.t -= dt;
+    if (s.t > 1e-6) continue;
+    m.pending.delete(p);
+    if (!p.stun) ready.push([p, s]);
+  }
+  for (const [p, s] of ready) resolve(m, p, s);
+  if (!a.hp || !b.hp || m.remaining < 1e-6) {
+    const difference = a.hp / a.maxHp - b.hp / b.maxHp;
+    finish(m, difference === 0 ? null : difference > 0 ? a : b);
+  }
+}
+function tickArena(w, dt, ctx) {
+  const d = worlds.get(w);
+  if (!d) return;
+  for (const p of [...d.waiting]) {
+    if (!w.players.includes(p) || p.zone !== "arena") {
+      arenaLeave(w, p);
+      continue;
+    }
+    if ((p.arena.remaining -= dt) <= 0) {
+      arenaLeave(w, p);
+      say(w, p, "No challenger yet. Try training or join the queue again.");
+    }
+  }
+  for (const m of d.matches) {
+    if (!w.players.includes(m.a) || !m.training && !w.players.includes(m.b)) {
+      arenaLeave(w, !w.players.includes(m.a) ? m.a : m.b);
+      continue;
+    }
+    advance(m, dt, ctx);
+  }
+}
+
+// src/landmarks.js
+var scenery = {
+  sea: [],
+  arena: [
+    ...Array.from({ length: 12 }, (_, j) => {
+      const t = (j + 0.5) * Math.PI / 6;
+      return ["column", 16.2 * Math.sin(t), -2 + 16.2 * Math.cos(t), 1.42, 1.42];
+    }),
+    ["stand", -21, -3, 3.8, 19],
+    ["stand", 21, -3, 3.8, 19],
+    ["dais", 0, -20, 10, 3.7]
+  ],
+  settlement: [
+    ...settlementPlots.map((p) => ["plot", p.x, p.z, 4, 4]),
+    ...settlementSites.filter((q) => q.kind !== "dock").map((q) => [q.kind, q.x, q.z, 1.56, 1.56]),
+    ["board", 0, 11.8, 2.43, 0.32],
+    ["windmill", 19, -18, 4.7, 4.7],
+    ["store", -19, -19, 4.6, 3.7]
+  ],
+  harbor: [
+    ["fountain", 0, -2, 2.86, 2.86],
+    ["solstice", 4.8, -4, 1.95, 1.95],
+    ["well", -14, -2, 1.45, 1.45],
+    ["mill", -19, -16, 4.35, 4.35],
+    ["beacon", 20, 18, 4.44, 4.44],
+    ["booth", 6.8, 4.8, 2.8, 1.65],
+    ["fish-stall", -14, 17.6, 3.3, 2],
+    ["bench", -5.8, 6.7, 2.1, 0.65],
+    ["oak", -10, 10, 1.1, 1.1],
+    ["pine", -20, -8, 1, 1],
+    ["rock", 18, 14, 1.55, 1.55],
+    ["apple", -11.5, 12.6, 0.86, 0.86],
+    ["birch", -4.7, -5, 0.9, 0.9],
+    ["evergreen", 14, 3, 0.85, 0.85],
+    ["cherry", -15, -6, 0.9, 0.9],
+    ["pink", -19, 14.6, 0.9, 0.9],
+    ["spruce", -11, 16.3, 0.75, 0.75],
+    ["gazebo", 9.7, -17, 4.15, 4.15],
+    ["millrace", -21.71, -11.764, 4.94, 2.351],
+    ["millrace", -14.89, -11.764, 2.436, 2.351],
+    ["market", -19, 18, 2.8, 1.7],
+    ["wind-tree", 16.5, -2, 0.77, 0.77]
+  ],
+  ember: [
+    ["archer", -9, 3, 3, 3],
+    ["archer", 9, -8, 3, 3],
+    ["keep", 15.25, 3, 6.4, 5.6],
+    ["breach", -14.5, -7, 6, 4],
+    ["ruins", 16, -15, 6.5, 5],
+    ["gatehouse", -16, -17, 7.2, 6],
+    ["barricade", -15.5, 11.8, 7.6, 2],
+    ["mortar", 17, 12, 4.8, 4.8],
+    ["tower", 21, -6, 3, 3],
+    ["tower", -21, 1, 3, 3],
+    ["tower", 12, -20, 3, 3]
+  ],
+  caldera: [
+    ["spire", -15, -15, 3.7, 3.7],
+    ["spire", 14, 6, 3.9, 3.9],
+    ["spire", -14.7, 10, 3.6, 3.6],
+    ["crystals", 12, -6, 3, 3],
+    ["crystals", -10.6, -2, 2.5, 2.5],
+    ["crystals", -20, 3, 3.5, 3.5],
+    ["altar", 17, -16.5, 6.8, 6],
+    ["altar", -19, -6, 5.5, 5.5],
+    ["crystals", 20, 13, 3, 3]
+  ],
+  frost: [
+    ["lodge", -16, 8.5, 6, 4.6],
+    ["christmas", 12, 10, 2.5, 2.5],
+    ["fort", 16, -5, 6, 6],
+    ["fort", -14, -15, 5.7, 6],
+    ["ice", -11, -2, 2.6, 2.6],
+    ["ice", 19, 5, 2.9, 2.9],
+    ["ice", 12, -16, 3.4, 3.4],
+    ["ice", -18, 1, 2.4, 2.4],
+    ["igloo", 19, -17, 5, 5],
+    ["sleigh", 18, 14, 3, 1.5]
+  ],
+  home: [["fire", 0, -3.8, 2.8, 1.52], ["bed", -4, -3, 2.08, 2.8], ["shelf", 4, -4, 2.3, 0.7], ["sofa", -4.7, 0.45, 1.5, 2.2], ["tea", 4, 1.5, 2.2, 1.6]],
+  manor: [["throne", 0, -3.3, 3.2, 2.1], ["desk", -3, 0, 3, 1.1], ["library", -4, -3.9, 2.6, 0.7], ["fire", 4, -3.8, 2.7, 1.7], ["chess", 3.8, 0.8, 1.8, 1.9]],
+  chalet: [["christmas", -3.6, -2.7, 2.4, 2.4], ["fire", 1, -3.9, 2.9, 1.6], ["bunk", 4.4, -2.6, 1.42, 3], ["bear", -4.2, 2.3, 2.2, 1.6], ["sofa", 4, 1.1, 1.6, 2.45]],
+  library: [["atlas", 0, -2.5, 2.7, 2.7], ["library", -3.6, -4, 2.6, 0.7], ["shelf", 3.6, -4, 2.3, 0.7], ["library", -4, -1, 2.5, 0.65], ["library", -4, 1, 2.5, 0.65], ["map", 3.9, 0.6, 2.4, 2.8]],
+  inn: [["bar", -2.2, -2, 5.3, 1], ["bottles", -2.2, -4.1, 5.3, 0.66], ["fire", 3.7, -3.8, 2.8, 1.52], ["supper", -3.1, 1.4, 2.6, 2.4], ["supper", 3.4, 0.9, 2.55, 2.4]],
+  forge: [["furnace", -2.8, -3.6, 3.4, 2], ["anvil", -2.9, -0.6, 1.3, 1.2], ["tools", 2.8, -3.8, 3.8, 1.1], ["arms", 4.55, 0.7, 1.25, 3.3], ["ores", -4, 2, 1.9, 2.1]],
+  market: [["wares", -3.1, -2.5, 3.5, 2.7], ["crystals", 3.5, -3, 2.7, 2.7], ["bar", 3.9, 0.2, 3, 1], ["potions", -4.2, 1, 2, 2.5]]
+};
+var obstacles = Object.fromEntries(Object.entries(scenery).map(([zone, objects]) => [zone, objects.map(([, x, z, w, d]) => ({ x, z, w, d }))]));
+
+// src/navigation.js
+var dist3 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+var anglerPier = settlementSites.find((q) => q.kind === "dock");
+var solids = { ...obstacles, harbor: [...obstacles.harbor, ...houses] };
+function valid(zone, x, z) {
+  if (!Number.isFinite(x + z) || !Object.hasOwn(solids, zone)) return false;
+  if (zone === "sea") return isOpenSea(x, z);
+  if (Object.hasOwn(zones, zone)) {
+    if (x < -23 || x > 23 || z < -22 || z > 24.5) return false;
+    if (z > 20 && Math.abs(x) > 1.44) {
+      const village = zone === "harbor" && Math.abs(x + 6) <= 1 && z <= 23.3;
+      const strand = zone === "settlement" && Math.abs(x - anglerPier.x) <= 1.47 && z <= anglerPier.z + 5;
+      if (!village && !strand) return false;
+    }
+  } else if (Math.abs(x) > 5 || Math.abs(z) > 4) return false;
+  return !solids[zone].some((o) => Math.abs(x - o.x) < o.w * 0.5 + 0.26 && Math.abs(z - o.z) < o.d * 0.5 + 0.26);
+}
+function path2(p, end, props2 = []) {
+  const free = (x, z) => valid(p.zone, x, z) && !props2.some((q) => q.hp > 0 && Math.abs(q.x - x) < (q.kind === "wall" ? 1.82 : 0.98) && Math.abs(q.z - z) < 0.95);
+  const atSea = p.zone === "sea", stride = atSea ? 1 : 0.5;
+  const start2 = { x: Math.round(p.x / stride) * stride, z: Math.round(p.z / stride) * stride };
+  const key2 = (x, z) => (x + 30) * 256 + z;
+  const list = [start2], visited = /* @__PURE__ */ new Set([key2(start2.x, start2.z)]);
+  let best = start2, error = dist3(start2, end);
+  for (let i = 0; i < list.length && i < (atSea ? 11e3 : 1e4); i++) {
+    const a = list[i], d = dist3(a, end);
+    if (d < error) {
+      error = d;
+      best = a;
+    }
+    if (d < Math.max(0.32, (end.range || 0) * 0.68)) break;
+    for (const [u, v] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+      const x = a.x + u * stride, z = a.z + v * stride, id = key2(x, z);
+      if (visited.has(id) || !free(x, z) || u && v && (!free(a.x, z) || !free(x, a.z))) continue;
+      if (atSea && !free((a.x + x) * 0.5, (a.z + z) * 0.5)) continue;
+      list.push({ x, z, prev: a });
+      visited.add(id);
+    }
+  }
+  const steps = [];
+  for (let a = best; a?.prev; a = a.prev) steps.push({ x: a.x, z: a.z });
+  return steps.reverse();
+}
+
+// src/sim.js
+var jobs = ["Knight", "Mage", "Ranger", "Barbarian", "Rogue", "Rogue_Hooded"];
+var labels = ["Bastion", "Arcanist", "Lifebinder", "Firebrand", "Nightblade", "Shade"];
+var dist4 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+var indoors = (id) => houses.some((h) => h.id === id);
+var isSafe = (p) => p.zone === "arena" ? arenaSafe(p) : ["sea", "harbor", "settlement"].includes(p.zone) || indoors(p.zone) || p.z > 15;
+var xpGoal = (p) => 60 + 40 * p.level;
+var voyage = 3.6;
+function createWorld() {
+  const w = { players: [], time: 0, events: [] };
+  initCombat(w);
+  return w;
+}
+var walks2 = /* @__PURE__ */ new WeakMap();
+var weather2 = ["Clear", "Snow", "Clear", "Mist", "Rain", "Clear"];
+function clock(w) {
+  return { time: w.time, weather: weather2[Math.floor(w.time / 85) % weather2.length], hour: (9 + w.time / 40) % 24 };
+}
+function emit2(w, p, type, extra = {}) {
+  w.events.push({ type, x: p.x, z: p.z, zone: p.zone, who: p.id, ...extra });
+}
+function notice(w, p, msg) {
+  if (msg) w.events.push({ type: "notice", to: p.id, msg });
+}
+function context(w) {
+  return {
+    ...clock(w),
+    move: (p, dx, dz) => move(w, p, dx, dz),
+    emit: (e) => w.events.push(e),
+    progress(p, type, item, n = 1) {
+      const message = progress(p, type, item, n);
+      if (type === "kill") p.xp += ["colossus", "wyvern", "breaker", "yule"].includes(item) ? 95 : 22;
+      return message;
+    }
+  };
+}
+function join(w, id, saved2, opts = {}) {
+  const p = {
+    name: opts.name,
+    job: opts.job,
+    zone: "harbor",
+    x: 0,
+    z: 5,
+    mode: "farm",
+    level: 1,
+    xp: 0,
+    inv: { crystal: 20, potion: 3, bomb: 2 },
+    gear: 0,
+    bosses: {},
+    auto: true,
+    companion: "Fox",
+    ...saved2,
+    id,
+    yaw: Math.PI,
+    dx: 0,
+    dz: 0,
+    moving: false,
+    sprint: false,
+    travel: null,
+    input: 0,
+    actionAt: 0,
+    fishing: null,
+    dead: 0
+  };
+  p.name = String(p.name || "Wayfarer").normalize("NFKC").replace(/[^\p{L}\p{N} _'’-]/gu, "").trim().slice(0, 18) || "Wayfarer";
+  if (!jobs.includes(p.job)) p.job = "Knight";
+  if (p.zone === "arena" || !Object.hasOwn(solids, p.zone) || !valid(p.zone, p.x, p.z) || !isSafe(p)) Object.assign(p, { zone: "harbor", x: 0, z: 5, mode: "farm" });
+  p.maxHp = (p.job === "Knight" ? 140 : 100) + (p.level - 1) * 6;
+  p.hp = Math.min(p.maxHp, p.hp > 0 ? p.hp : p.maxHp);
+  initFighter(p);
+  initTown(p);
+  initRide(p);
+  initSettlement(p);
+  w.players.push(p);
+  return p;
+}
+function leave(w, id) {
+  arenaLeave(w, w.players.find((p) => p.id === id));
+  w.players = w.players.filter((p) => p.id !== id);
+}
+function persist(p) {
+  const saved2 = { ...p };
+  for (const key2 of ["id", "walkDistance", "travel", "fishing", "input", "target", "cd", "order", "dx", "dz", "vx", "vz", "block", "attack", "roll", "moving", "ward", "actionAt", "dead", "hit", "sprint", "doorAt", "shield", "invuln", "parry", "parryCD", "combo", "charge", "buffUntil", "action", "lastEmote", "gesture", "gestureUntil", "lastChat", "pathAt"]) delete saved2[key2];
+  return structuredClone(arenaPersist(p, saved2));
+}
+function drain(w) {
+  return w.events.splice(0);
+}
+function snapshot(w, id) {
+  const p = w.players.find((a) => a.id === id);
+  if (!p) return null;
+  const here = (a) => a.zone === p.zone;
+  const players = p.zone === "arena" ? arenaPeer(w, p) : w.players.filter((q) => q !== p && here(q)).map(({ id: id2, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, outfit, gear, travel, mount, zone }) => ({ id: id2, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, outfit, gear, travel, mount, zone }));
+  return {
+    ...clock(w),
+    ...settlementView(w, p),
+    self: p,
+    players,
+    online: w.players.length,
+    enemies: w.enemies.filter(here).map(({ hits, sequence, taunt, stagger, seed, rest, ...e }) => e),
+    props: w.props.filter(here),
+    hazards: w.hazards.filter(here),
+    shots: w.shots.filter(here)
+  };
+}
+function points(s) {
+  const p = s.self;
+  if (p.zone === "sea") return seaPoints(p);
+  if (p.zone === "arena") return [];
+  if (indoors(p.zone)) {
+    const [action, name] = { home: ["decorate", "Decorate"], chalet: ["rest", "Warm by the fire"], manor: ["rest", "Rest"], library: ["lore", "Read the Accord"], inn: ["rest", "Have supper"], market: ["market", "Browse goods"], forge: ["craft", "Use forge"] }[p.zone];
+    return [{ ...exit, action: "exit", name: "Leave house", range: 1.95, id: "out" }, { x: 0, z: -0.8, action, name, id: "inside", range: 3 }];
+  }
+  const list = [{ ...dock, action: "ferry", name: "Board ferry", range: 3.3, id: "dock" }];
+  if (p.zone === "settlement") list.push(...settlementPoints(s));
+  if (p.zone === "harbor") list.push(
+    ...houses.map((h) => ({ ...entrance(h), name: h.name, action: "enter", range: 2.25, id: h.id })),
+    ...sites.map((q) => ({ ...q, range: 2.4, action: q.id === "pond" ? "fish" : "gather" })),
+    ...plots.map((q) => ({ ...q, range: 1.62, action: "plot", name: p.plots[q.id].ready ? "Harvest" : p.plots[q.id].crop ? p.plots[q.id].water ? "Check crop" : "Water" : "Plant seed" })),
+    ...npcList(s).map((n) => ({ ...n, action: "talk", range: 2.9 }))
+  );
+  return list;
+}
+function stop(p) {
+  walks2.delete(p);
+  Object.assign(p, { dx: 0, dz: 0, vx: 0, vz: 0, moving: false, block: false, target: null, roll: 0, attack: 0, combo: 0, fishing: null });
+}
+function relocate(w, p, zone, x, z) {
+  stop(p);
+  Object.assign(p, { mount: "", x, z, zone, travel: null, yaw: Math.PI, doorAt: w.time + 0.28 });
+}
+function move(w, p, dx, dz) {
+  const can = (x, z) => valid(p.zone, x, z) && !blockedByProp(w, p.zone, x, z);
+  const n = Math.ceil(Math.hypot(dx, dz) / 0.25);
+  for (let i = 0; i < n; i++) {
+    if (can(p.x + dx / n, p.z)) p.x += dx / n;
+    if (can(p.x, p.z + dz / n)) p.z += dz / n;
+  }
+}
+function command(w, id, msg) {
+  const p = w.players.find((a2) => a2.id === id);
+  if (!p || !msg || p.travel || p.hp <= 0) return;
+  if (p.zone === "arena" && msg.type !== "act" && (p.arena?.state !== "fight" || p.stun > 0)) return;
+  if (msg.type === "walk") {
+    const limit = p.zone === "sea" ? 80 : 40;
+    if (!Number.isFinite(msg.x) || !Number.isFinite(msg.z) || Math.abs(msg.x) > limit || Math.abs(msg.z) > limit || w.time < (p.pathAt || 0)) return;
+    p.pathAt = w.time + 0.15;
+    const steps = path2(p, { x: msg.x, z: msg.z, range: Math.min(2, Math.max(0.3, Number(msg.range) || 0.3)) }, w.props.filter((q2) => q2.zone === p.zone));
+    if (steps.length) walks2.set(p, { steps, until: w.time + 17 });
+    return;
+  }
+  if (msg.type === "move") {
+    walks2.delete(p);
+    if (!Number.isFinite(msg.dx) || !Number.isFinite(msg.dz)) return;
+    const n = Math.max(1, Math.hypot(msg.dx, msg.dz));
+    p.dx = msg.dx / n;
+    p.dz = msg.dz / n;
+    p.input = w.time;
+    p.sprint = !!msg.sprint;
+    if (p.zone !== "sea" && Number.isFinite(msg.yaw) && !p.roll && !p.attack) p.yaw = msg.yaw % (2 * Math.PI);
+    return;
+  }
+  if (msg.type !== "act" || typeof msg.action !== "string") return;
+  const { action: a, id: key2, item } = msg;
+  if (p.zone === "arena" || a === "arena") {
+    if (a === "arena") walks2.delete(p);
+    return notice(w, p, arenaAct(w, p, msg, context(w)));
+  }
+  if (a === "unblock") {
+    p.block = false;
+    return;
+  }
+  if (a === "block") {
+    combatAct(w, p, a, context(w));
+    return;
+  }
+  if (w.time < p.actionAt) return;
+  p.actionAt = w.time + 0.065;
+  const toast = (msg2) => notice(w, p, msg2);
+  const ctx = context(w);
+  if (rideAct(p, msg, ctx, { stop, go: (zone, x, z) => relocate(w, p, zone, x, z), toast })) return;
+  if (a === "settle") return toast(settlementAct(w, p, msg));
+  if (a === "mode") {
+    stop(p);
+    p.mode = p.mode === "fight" ? "farm" : "fight";
+    emit2(w, p, p.mode === "fight" ? "draw" : "sheathe");
+    if (isSafe(p) && p.mode === "fight") toast("Sanctuary \xB7 Weapons are peacebound here.");
+    else if (!isSafe(p) && p.mode === "farm") toast("Keep moving. Enemies can still strike.");
+    return;
+  }
+  if (a === "auto") {
+    p.auto = !p.auto;
+    toast("Auto-strike " + (p.auto ? "on" : "off"));
+    return;
+  }
+  if (a === "pet" && ["Fox", "Husky", "Deer", ""].includes(item)) {
+    p.companion = item;
+    return;
+  }
+  if (a === "job" && jobs.includes(item) && p.zone === "harbor") {
+    if (p.job !== item) {
+      p.job = item;
+      p.maxHp = (item === "Knight" ? 140 : 100) + 6 * (p.level - 1);
+      p.hp = p.maxHp;
+      stop(p);
+      initFighter(p);
+      emit2(w, p, "quest");
+      toast(labels[jobs.indexOf(item)] + " equipped.");
+    }
+    return;
+  }
+  if (a === "emote" && ["Wave", "Cheer", "Hello!", "Follow me", "Thank you!", "To the ferry!", "Help!"].includes(item)) {
+    if (w.time < (p.gestureUntil || 0) - 1.2) return;
+    p.gesture = item;
+    p.gestureUntil = w.time + 2.6;
+    emit2(w, p, "ui");
+    return;
+  }
+  if (["attack", "roll", "cycle", "reverse", "skill", "support", "ultimate", "bomb", "potion"].includes(a)) {
+    toast(combatAct(w, p, a, ctx));
+    return;
+  }
+  if (w.time < (p.doorAt || 0)) return;
+  if (["craft", "market", "seed"].includes(a)) {
+    if (a === "market" && p.zone !== "market" && p.zone !== "harbor") return toast("Trade at Lumina Harbor.");
+    toast(townAct(p, msg, ctx));
+    emit2(w, p, a === "craft" ? "craft" : "ui");
+    return;
+  }
+  const q = points({ self: p, ...ctx }).find((v) => v.action === a && (v.id === key2 || v.id === "inside" || a === "exit" || a === "ferry"));
+  if (!q || dist4(p, q) > q.range + 0.2) return toast("Move closer to interact.");
+  if (a === "enter") {
+    relocate(w, p, key2, 0, 2.6);
+    progress(p, "enter", key2);
+    emit2(w, p, "door");
+    return;
+  }
+  if (a === "exit") {
+    const door = entrance(houses.find((h) => h.id === p.zone));
+    relocate(w, p, "harbor", door.x, door.z + 0.7);
+    p.yaw = 0;
+    emit2(w, p, "door");
+    return;
+  }
+  if (a === "rest") {
+    p.hp = p.maxHp;
+    emit2(w, p, "heal", { amount: 0 });
+    return toast("You rest by the hearth. Health restored.");
+  }
+  if (a === "ferry") {
+    if (!Object.hasOwn(zones, item) || item === p.zone || item === "arena" || item === "sea") return;
+    stop(p);
+    p.travel = { to: item, t: 0 };
+    p.x = 0;
+    p.z = 22;
+    emit2(w, p, "horn");
+    return;
+  }
+  if (!["talk", "plot", "gather", "fish", "decorate"].includes(a)) return;
+  const response2 = townAct(p, msg, ctx);
+  toast(response2);
+  emit2(w, p, a === "plot" ? item === "water" || item === "harvest" ? item : "plant" : a === "gather" ? "harvest" : a === "talk" ? "talk" : a === "fish" ? "fish" : "craft");
+}
+function tick(w, dt) {
+  w.time += dt;
+  const ctx = context(w);
+  for (const p of w.players) {
+    tickTown(p, dt, ctx);
+    tickSettlement(p, dt);
+    if (p.zone === "arena" && (p.arena?.state !== "fight" || p.stun > 0)) {
+      walks2.delete(p);
+      p.dx = p.dz = 0;
+      p.moving = false;
+      continue;
+    }
+    if (p.hp <= 0) {
+      if ((p.dead += dt) > 2.3) {
+        relocate(w, p, "harbor", 0, 5);
+        p.mode = "farm";
+        p.dead = 0;
+        p.hp = p.maxHp;
+        initFighter(p);
+        notice(w, p, "The ferry brought you home with your pack intact.");
+      }
+      continue;
+    }
+    if (p.travel) {
+      if ((p.travel.t += dt) >= voyage) {
+        const { to } = p.travel;
+        relocate(w, p, to, 0, 18.5);
+        p.mode = zones[to].rating ? "fight" : "farm";
+        progress(p, "sail", to);
+        emit2(w, p, "travel");
+        notice(w, p, to === "harbor" ? "Welcome home." : to === "settlement" ? "Welcome to Willowstead." : "Safe landing \xB7 Cross the glowing line to fight.");
+      }
+      continue;
+    }
+    p.walkDistance = 0;
+    const walk = walks2.get(p);
+    if (walk) {
+      while (walk.steps.length && dist4(walk.steps[0], p) < 0.23) walk.steps.shift();
+      const a = walk.steps[0];
+      if (!a || w.time > walk.until) {
+        walks2.delete(p);
+        p.dx = p.dz = 0;
+      } else {
+        const size = dist4(a, p);
+        p.walkDistance = size;
+        p.dx = (a.x - p.x) / size;
+        p.dz = (a.z - p.z) / size;
+        p.sprint = false;
+        p.input = w.time;
+      }
+    }
+    if (w.time - p.input > 0.52) {
+      p.dx = p.dz = 0;
+      p.block = false;
+    }
+    const active = Math.hypot(p.dx, p.dz) > 0.06 && !p.roll;
+    p.moving = !!active;
+    if (!rideStep(p, dt, ctx) && active) {
+      const step = dt * (p.sprint ? 7.6 : 5.2) * (p.block ? 0.45 : 1);
+      move(w, p, p.dx * step, p.dz * step);
+      if (!p.attack && !p.block && !p.target) p.yaw = Math.atan2(p.dx, p.dz);
+    }
+    if (p.zone !== "arena" && isSafe(p)) p.hp = Math.min(p.maxHp, p.hp + dt * 5);
+    while (p.xp >= xpGoal(p)) {
+      p.xp -= xpGoal(p);
+      p.level++;
+      p.maxHp += 6;
+      p.hp = p.maxHp;
+      emit2(w, p, "quest");
+      notice(w, p, "Level " + p.level + " \xB7 +6 maximum health");
+    }
+  }
+  tickCombat(w, dt, ctx);
+  tickArena(w, dt, ctx);
+}
+
+// backend/web.mjs
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream";
+import { createGzip } from "node:zlib";
+import { realpath, stat } from "node:fs/promises";
+import { resolve as resolve3, sep as sep2, extname } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+
+// backend/store.mjs
+import { DatabaseSync } from "node:sqlite";
+import { randomBytes, createHash } from "node:crypto";
+import { mkdirSync, realpathSync } from "node:fs";
+import { join as join2, resolve as resolve2, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+var root = fileURLToPath(new URL("../", import.meta.url));
+var digest = (value) => createHash("sha256").update(value).digest("hex");
+var identity = (issuer, subject) => digest(issuer + "\0" + subject);
+var mailIssuer = "urn:lumina:mail:v1";
+var guestLifetime = 90 * 86400;
+var mailLifetime = 8 * 3600;
+function openStore(directory = process.env.LUMINA_DATA_DIR || join2(root, ".lumina")) {
+  const dist5 = resolve2(root, "dist");
+  const inside2 = (path3) => path3 === dist5 || path3.startsWith(dist5 + sep);
+  if (inside2(resolve2(directory))) throw Error("Keep LUMINA_DATA_DIR outside dist.");
+  mkdirSync(directory, { recursive: true, mode: 448 });
+  directory = realpathSync(directory);
+  if (inside2(directory)) throw Error("Keep LUMINA_DATA_DIR outside dist.");
+  const lock = new DatabaseSync(join2(directory, "accord.lock.sqlite"));
+  let db;
+  try {
+    let atomic = function(f) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const value = f();
+        db.exec("COMMIT");
+        return value;
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    };
+    lock.exec("PRAGMA busy_timeout=0; BEGIN EXCLUSIVE");
+    db = new DatabaseSync(join2(directory, "accord.sqlite"));
+    const app = db.prepare("PRAGMA application_id").get().application_id;
+    if (app !== 1280658753 && (app !== 0 || db.prepare("SELECT 1 FROM sqlite_schema LIMIT 1").get()))
+      throw Error("Not an Accord save database.");
+    if (db.prepare("PRAGMA user_version").get().user_version > 1) throw Error("Newer save version.");
+    db.exec(`
+      PRAGMA journal_mode=WAL;
+      PRAGMA synchronous=FULL;
+      PRAGMA trusted_schema=OFF;
+      BEGIN IMMEDIATE;
+      PRAGMA application_id=0x4C554D41;
+      CREATE TABLE IF NOT EXISTS heroes(
+        id INTEGER PRIMARY KEY, owner TEXT NOT NULL UNIQUE CHECK(length(owner)=64),
+        saved TEXT CHECK(json_valid(saved)), changed INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS sessions(
+        token_hash TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
+        expires INTEGER NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS nonces(nonce TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT;
+      CREATE INDEX IF NOT EXISTS expirations ON sessions(expires);
+      PRAGMA user_version=1;
+      COMMIT;
+    `);
+    const sql = (q) => db.prepare(q);
+    const qs = {
+      save: sql("UPDATE heroes SET saved=?,changed=? WHERE id=?"),
+      hero: sql("SELECT id,saved FROM heroes WHERE owner=?"),
+      newHero: sql("INSERT INTO heroes(owner,saved,changed) VALUES(?,?,?) ON CONFLICT(owner) DO NOTHING"),
+      session: sql("SELECT owner,expires FROM sessions WHERE token_hash=? AND kind=? AND expires>?"),
+      create: sql("INSERT INTO sessions VALUES(?,?,?,?)"),
+      extend: sql("UPDATE sessions SET expires=? WHERE token_hash=?"),
+      expire: sql("DELETE FROM sessions WHERE expires<=?"),
+      revoke: sql("DELETE FROM sessions WHERE token_hash=?"),
+      use: sql("INSERT INTO nonces VALUES(?,?) ON CONFLICT(nonce) DO NOTHING"),
+      clear: sql("DELETE FROM nonces WHERE expires<=?")
+    };
+    return {
+      atomic,
+      session(token, kind) {
+        return token && qs.session.get(digest(token), kind, Date.now());
+      },
+      createSession(kind, owner, seconds) {
+        const token = randomBytes(32).toString("hex");
+        qs.create.run(digest(token), owner || digest(randomBytes(32)), kind, Date.now() + 1e3 * seconds);
+        return token;
+      },
+      extend(token) {
+        qs.extend.run(Date.now() + guestLifetime * 1e3, digest(token));
+      },
+      revoke(token) {
+        if (token) qs.revoke.run(digest(token));
+      },
+      consumeNonce(issuer, jti, expires) {
+        return qs.use.run(identity(issuer, jti), expires).changes === 1;
+      },
+      reap() {
+        qs.expire.run(Date.now());
+        qs.clear.run(Date.now());
+      },
+      read(owner) {
+        const row = qs.hero.get(owner);
+        if (!row?.saved) return null;
+        return { id: row.id, saved: JSON.parse(row.saved) };
+      },
+      preview(owner) {
+        const record = qs.hero.get(owner);
+        if (!record?.saved) return null;
+        const { name, job } = JSON.parse(record.saved);
+        return { name, job };
+      },
+      hero(owner) {
+        qs.newHero.run(owner, null, Date.now());
+        const row = qs.hero.get(owner);
+        return { id: row.id, saved: JSON.parse(row.saved) };
+      },
+      importNew(owner, state) {
+        return qs.newHero.run(owner, JSON.stringify(state), Date.now()).changes === 1;
+      },
+      save(id, state) {
+        if (qs.save.run(JSON.stringify(state), Date.now(), id).changes !== 1) throw Error("Missing hero");
+      },
+      close() {
+        db.close();
+        lock.close();
+      }
+    };
+  } catch (e) {
+    db?.close();
+    lock.close();
+    throw e;
+  }
+}
+
+// backend/web.mjs
+var defaultDist = fileURLToPath2(new URL("../dist/", import.meta.url));
+var mime = {
+  html: "text/html; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  mjs: "text/javascript; charset=utf-8",
+  json: "application/json",
+  svg: "image/svg+xml",
+  glb: "model/gltf-binary",
+  gltf: "model/gltf+json",
+  webp: "image/webp",
+  avif: "image/avif",
+  bin: "application/octet-stream",
+  hdr: "image/vnd.radiance",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  ogg: "audio/ogg",
+  wav: "audio/wav",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  woff2: "font/woff2",
+  woff: "font/woff",
+  ttf: "font/ttf",
+  wasm: "application/wasm",
+  ico: "image/x-icon",
+  ktx2: "image/ktx2",
+  webmanifest: "application/manifest+json"
+};
+function acceptsGzip(value = "") {
+  for (const candidate of value.toLowerCase().split(",")) {
+    const [coding, ...params] = candidate.trim().split(/\s*;\s*/);
+    if (coding !== "gzip") continue;
+    return !params.length || params.length === 1 && /^q=(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(params[0]) && Number(params[0].slice(2)) > 0;
+  }
+  return false;
+}
+function response(res, status, value) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify(value));
+}
+function cookie(req, name) {
+  const found = (req.headers.cookie || "").split(";").map((c) => c.trim()).filter((c) => c.startsWith(name + "="));
+  if (found.length !== 1) return;
+  const value = found[0].slice(name.length + 1);
+  if (/^[0-9a-f]{64}$/.test(value)) return value;
+}
+function routes(config, store, disconnect, size, preview) {
+  const { portal, origin, base, bridge, dist: dist5 = defaultDist } = config;
+  const name = portal ? "vw_portal" : "lumina_accord";
+  const kind = portal ? "mail" : "guest";
+  const limits = /* @__PURE__ */ new Map();
+  function allow(req) {
+    const key2 = req.socket.remoteAddress;
+    const now = Date.now(), entry = limits.get(key2);
+    if (entry && entry.until > now) return ++entry.count <= 240;
+    if (limits.size >= 4096) {
+      for (const [k, v] of limits) if (v.until <= now) limits.delete(k);
+      if (limits.size >= 4096) return false;
+    }
+    limits.set(key2, { until: now + 6e4, count: 1 });
+    return true;
+  }
+  function pageOrigin(req) {
+    if (origin) return origin;
+    const allowed = ["localhost", "127.0.0.1", "[::1]"].map((h) => h + ":" + req.socket.localPort);
+    return allowed.includes(req.headers.host) ? "http://" + req.headers.host : null;
+  }
+  function trusted(req) {
+    const expected = pageOrigin(req);
+    return expected && req.headers.origin === expected;
+  }
+  function setCookie(res, token, seconds) {
+    res.setHeader("Set-Cookie", name + "=" + token + "; Max-Age=" + seconds + "; Path=" + base + "; HttpOnly; SameSite=Strict" + (origin ? "; Secure" : ""));
+  }
+  function guest(req, res) {
+    let token = cookie(req, name);
+    if (!store.session(token, kind)) token = store.createSession(kind, null, guestLifetime);
+    else store.extend(token);
+    setCookie(res, token, guestLifetime);
+  }
+  function user(req) {
+    if (portal && req.headersDistinct["x-vesper-assertion"]) {
+      const sub = portal.subject(req, store);
+      if (!sub || sub.startsWith("mail:")) return null;
+      return { owner: identity(portal.issuer, sub), expires: Date.now() + 15 * 60 * 1e3, mode: "portal" };
+    }
+    const session = store.session(cookie(req, name), kind);
+    return session ? { ...session, mode: kind } : null;
+  }
+  function authenticate(req) {
+    if (req.url !== base + "ws" || !trusted(req) || !allow(req)) return;
+    return bridge ? bridge.authenticate(req) : user(req);
+  }
+  async function handle2(req, res) {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    const page = pageOrigin(req);
+    if (!page) return response(res, 403, { error: "Unrecognized host" });
+    res.setHeader("Content-Security-Policy", [
+      "default-src 'self'",
+      "base-uri 'none'",
+      "object-src 'none'",
+      "frame-ancestors 'self'",
+      "script-src 'self' 'wasm-unsafe-eval'",
+      "img-src 'self' blob: data:",
+      "media-src 'self' blob: data:",
+      "font-src 'self' data:",
+      "style-src 'self' 'unsafe-inline'",
+      "worker-src 'self' blob:",
+      "connect-src 'self' data: blob: " + page.replace(/^http/, "ws")
+    ].join("; "));
+    const path3 = req.url.split("?")[0];
+    if (req.method === "GET" && base !== "/" && (path3 === "/" || path3 === base.slice(0, -1))) {
+      res.writeHead(302, { Location: base });
+      return res.end();
+    }
+    if (!path3.startsWith(base)) return response(res, 404, { error: "Unknown path" });
+    const route = path3.slice(base.length);
+    if (req.method === "POST" && !bridge) {
+      if (!trusted(req) || !allow(req)) return response(res, 403, { error: "Request denied" });
+      req.resume();
+      if (route === "api/logout") {
+        const token = cookie(req, name), current = store.session(token, kind);
+        if (current) {
+          store.revoke(token);
+          disconnect(current.owner);
+        }
+        setCookie(res, "", 0);
+        return response(res, 200, { ok: true });
+      }
+      if (portal && route === "api/portal") {
+        const sub = portal.subject(req, store);
+        if (!sub) return response(res, 401, { error: "A verified Portal identity is required" });
+        if (sub.startsWith("mail:")) {
+          const owner = identity(mailIssuer, sub);
+          setCookie(res, store.createSession(kind, owner, mailLifetime), mailLifetime);
+        }
+        return response(res, 200, { ok: true, portal: true });
+      }
+      return response(res, 404, { error: "Unknown path" });
+    }
+    if (!["GET", "HEAD"].includes(req.method)) return response(res, 405, { error: "Method not allowed" });
+    if (!bridge && route === "health") return response(res, 200, { ok: true, players: size(), capacity: 16 });
+    if (route === "api/me") {
+      if (!allow(req)) return response(res, 429, { error: "Too many sessions" });
+      if (bridge) {
+        if (req.method !== "GET" || req.url !== base + "api/me") return response(res, 400, { error: "Invalid status request" });
+        return response(res, 200, bridge.status(req, preview));
+      }
+      if (!portal && req.method === "GET") guest(req, res);
+      const current = user(req);
+      return response(res, 200, {
+        portal: !!portal,
+        signedIn: !!portal && !!current,
+        mode: current?.mode || (portal ? "required" : "guest"),
+        hero: current ? preview(current.owner) : null
+      });
+    }
+    let file;
+    try {
+      file = decodeURIComponent(route || "index.html");
+    } catch {
+      return response(res, 400, { error: "Invalid encoding" });
+    }
+    const ext = extname(file).slice(1).toLowerCase();
+    if (!Object.hasOwn(mime, ext) || file.includes("\\") || /[\x00-\x1f]/.test(file) || file.split("/").some((s) => !s || s.startsWith("."))) return response(res, 404, { error: "Unknown asset" });
+    let location, info;
+    try {
+      location = await realpath(resolve3(dist5, file));
+      if (!location.startsWith(resolve3(dist5) + sep2)) throw Error("Outside asset root");
+      info = await stat(location);
+      if (!info.isFile()) throw Error("Not a regular file");
+    } catch {
+      return response(res, 404, { error: file === "index.html" ? "Build the client first with npm run build" : "Unknown asset" });
+    }
+    const text = info.size >= 1024 && ["js", "mjs", "json", "css", "html", "svg"].includes(ext);
+    const gzip = text && acceptsGzip(req.headers["accept-encoding"]);
+    if (text) res.setHeader("Vary", "Accept-Encoding");
+    if (file === "index.html" && req.method === "GET" && !portal && !bridge) {
+      if (!allow(req)) return response(res, 429, { error: "Too many sessions" });
+      guest(req, res);
+    } else if (ext !== "html") {
+      const tag = '"' + info.size + "-" + Math.floor(info.mtimeMs) + (gzip ? "-gzip" : "") + '"';
+      res.setHeader("ETag", tag);
+      res.setHeader("Cache-Control", "no-cache");
+      if (req.headers["if-none-match"] === tag) {
+        res.writeHead(304);
+        return res.end();
+      }
+    }
+    if (gzip) res.setHeader("Content-Encoding", "gzip");
+    else res.setHeader("Content-Length", info.size);
+    res.writeHead(200, { "Content-Type": mime[ext] });
+    if (req.method === "HEAD") return res.end();
+    const source = createReadStream(location);
+    const done = (err) => {
+      if (err) res.destroy();
+    };
+    if (gzip) pipeline(source, createGzip({ level: 4 }), res, done);
+    else pipeline(source, res, done);
+  }
+  return { handle: handle2, authenticate };
+}
+
+// backend/moderation.mjs
+var harmful = [
+  /f+[\W_]*u+[\W_]*c+[\W_]*k+/i,
+  /s+[\W_]*h+[\W_]*i+[\W_]*t+/i,
+  /b+[\W_]*i+[\W_]*t+[\W_]*c+[\W_]*h+/i,
+  /c+[\W_]*u+[\W_]*n+[\W_]*t+/i,
+  /n+[\W_]*[i1!]+[\W_]*g+[\W_]*g?[\W_]*[ae3]+[\W_]*r?/i,
+  /f+[\W_]*a+[\W_]*g+[\W_]*g?[\W_]*o?[\W_]*t+/i,
+  /r+[\W_]*e+[\W_]*t+[\W_]*a+[\W_]*r+[\W_]*d+/i,
+  /k+[\W_]*[i1!]+[\W_]*l+[\W_]*l+[\W_]*\s*(?:y+[\W_]*o+[\W_]*u+|u+|y+[\W_]*r+)/i,
+  /(?:https?:\/\/|www\.|\.com\b|\.gg\b|discord|telegram|snapchat|instagram|\b@\w+)/i,
+  /\b(?:address|phone number|where do you live|what school|send pics|send photos|meet me irl)\b/i,
+  /\b(?:sex|porn|nudes|suicide|self harm)\b/i,
+  /\b(?:idiot|moron|stupid|hate you|loser|dumbass)\b/i
+];
+var map = Object.freeze({ "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s", "!": "i" });
+function normalizeMessage(input) {
+  return String(input || "").normalize("NFKC").replace(/[\u200B-\u200F\uFEFF]/g, "").replace(/[013457@$!]/g, (c) => map[c] || c).replace(/(.)\1{3,}/gu, "$1$1").slice(0, 240);
+}
+function safeUsername(name) {
+  const n = normalizeMessage(name).toLowerCase().replace(/[^a-z]/g, "");
+  if (n.startsWith("admin") || n.startsWith("moderator") || n.startsWith("support") || n.startsWith("bvtech") || n.startsWith("signal")) return false;
+  return n.length > 0 && !/f[v]+ck|sh[i1]t|n[i1]gg?[a4e3]r?|b[i1]tch/i.test(n) && !harmful.some((rx) => rx.test(n));
+}
+
+// backend/protocol.mjs
+function entrant(msg, id) {
+  const name = typeof msg.name === "string" ? msg.name.normalize("NFKC").trim().slice(0, 18) : "";
+  return {
+    name: /^[A-Za-z0-9][A-Za-z0-9 _-]*$/.test(name) && safeUsername(name) ? name : "Traveler " + id,
+    job: jobs.includes(msg.job) ? msg.job : "Knight"
+  };
+}
+var bound = (v, min5, max5) => Math.min(max5, Math.max(min5, v));
+function key(v) {
+  return typeof v === "string" && v.length > 0 && v.length <= 64 && !/[\x00-\x1f<>]/.test(v) && !Object.hasOwn(Object.prototype, v) && v !== "prototype";
+}
+function intent(m) {
+  if (!m || typeof m !== "object" || Array.isArray(m)) return;
+  if (m.type === "walk" && [m.x, m.z, m.range].every(Number.isFinite) && Math.abs(m.x) <= 80 && Math.abs(m.z) <= 80)
+    return { type: "walk", x: m.x, z: m.z, range: bound(m.range, 0.3, 2) };
+  if (m.type === "move") {
+    const { dx, dz, yaw = 0 } = m;
+    if (![dx, dz, yaw].every(Number.isFinite)) return;
+    const len = Math.max(1, Math.hypot(dx, dz));
+    return { type: "move", dx: dx / len, dz: dz / len, ...m.yaw !== void 0 ? { yaw: bound(yaw, -1e6, 1e6) } : {}, sprint: m.sprint === true };
+  }
+  if (m.type === "act" && key(m.action)) {
+    const clean = { type: "act", action: m.action };
+    if (m.id != null) {
+      if (!key(m.id) && !(Number.isSafeInteger(m.id) && m.id >= 0 && m.id <= 2147483647)) return;
+      clean.id = m.id;
+    }
+    if (m.item === "") clean.item = "";
+    else if (m.item != null) {
+      if (!key(m.item)) return;
+      clean.item = m.item;
+    }
+    return clean;
+  }
+}
+function inView(e, p) {
+  return (!e.to || e.to === p.id) && (!e.zone || e.zone === p.zone);
+}
+
+// backend/host.mjs
+var STEP = 1 / 30;
+var CAP = 16;
+var wireNumber = (_, v) => typeof v === "number" && !Number.isInteger(v) ? Math.round(v * 1e3) / 1e3 : v;
+function createHost(config, store) {
+  const world = createWorld(), players = /* @__PURE__ */ new Map(), connections = /* @__PURE__ */ new Set();
+  const ws = new import_websocket_server.default({
+    noServer: true,
+    maxPayload: 2048,
+    perMessageDeflate: {
+      zlibDeflateOptions: { level: 1, memLevel: 5 },
+      threshold: 1024,
+      serverNoContextTakeover: true,
+      clientNoContextTakeover: true,
+      concurrencyLimit: 4
+    }
+  });
+  let stopping = false, failed = false;
+  function suspend(error) {
+    if (failed) return;
+    failed = true;
+    console.error("Accord paused", error?.code || error?.name || "internal");
+    for (const peer of connections) peer.socket.terminate();
+  }
+  function run(fn) {
+    if (stopping || failed) return;
+    try {
+      return fn();
+    } catch (error) {
+      suspend(error);
+    }
+  }
+  function exit2(peer, code = 1e3) {
+    if (peer.closed) return;
+    peer.closed = true;
+    connections.delete(peer);
+    const p = peer.player;
+    if (p && players.get(peer.owner) === peer) {
+      if (!failed) store.save(p.id, persist(p));
+      players.delete(peer.owner);
+      leave(world, p.id);
+      if (!players.size) drain(world);
+    }
+    if (peer.socket.readyState === import_websocket.default.OPEN) {
+      if (config.bridge && [4001, 4003, 4010].includes(code))
+        peer.socket.send(JSON.stringify({ type: code === 4010 ? "expired" : "replaced" }));
+      peer.socket.close(code);
+    }
+  }
+  function disconnect(owner) {
+    run(() => {
+      for (const peer of connections) if (peer.owner === owner) exit2(peer, 4003);
+    });
+  }
+  const web = routes(config, store, disconnect, () => players.size, (owner, key2) => {
+    const peer = players.get(owner);
+    if (key2) {
+      const p2 = peer?.key === key2 ? peer.player : store.read(key2)?.saved;
+      return p2 ? { name: p2.name, job: p2.job, level: p2.level } : null;
+    }
+    const p = peer?.player;
+    return p ? { name: p.name, job: p.job } : store.preview(owner);
+  });
+  function upgrade(req, socket, head) {
+    socket.on("error", () => socket.destroy());
+    let session;
+    try {
+      session = !stopping && !failed && web.authenticate(req);
+    } catch {
+      session = null;
+    }
+    if (!session || ws.clients.size >= 48) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    ws.handleUpgrade(req, socket, head, (connection) => {
+      const peer = { ...session, socket: connection, player: null, closed: false, alive: true };
+      connections.add(peer);
+      let frames = 0, acts = 0, windowStart = Date.now();
+      const deadline = setTimeout(() => run(() => exit2(peer, 4008)), 1e4);
+      connection.on("close", () => {
+        clearTimeout(deadline);
+        run(() => exit2(peer));
+      });
+      connection.on("error", () => connection.terminate());
+      connection.on("pong", () => {
+        peer.alive = true;
+      });
+      connection.on("message", (data2, binary) => run(() => {
+        if (peer.closed) return;
+        const now = Date.now();
+        if (now >= peer.expires) return exit2(peer, 4010);
+        if (binary) return exit2(peer, 1003);
+        if (now - windowStart >= 1e3) {
+          frames = acts = 0;
+          windowStart = now;
+        }
+        if (++frames > 180) return exit2(peer, 1008);
+        let msg;
+        try {
+          msg = JSON.parse(data2.toString());
+        } catch {
+          return exit2(peer, 1007);
+        }
+        if (!peer.player) {
+          if (msg?.type !== "join") return exit2(peer, 1008);
+          const old = players.get(peer.owner);
+          if (!old && players.size >= CAP) return exit2(peer, 4016);
+          const selected = config.bridge?.select(peer, msg);
+          if (config.bridge && !selected) return exit2(peer, 4004);
+          if (old) exit2(old, 4001);
+          clearTimeout(deadline);
+          peer.key = selected?.key ?? peer.owner;
+          let imported = null;
+          if (selected && !store.read(peer.key)) {
+            try {
+              imported = selected.load();
+            } catch {
+              return exit2(peer, 4011);
+            }
+            if (!imported) return exit2(peer, 4011);
+          }
+          store.atomic(() => {
+            if (imported) store.importNew(peer.key, imported);
+            const { id, saved: saved2 } = store.hero(peer.key);
+            if (selected && !saved2) throw Error("Incomplete imported slot");
+            peer.player = join(world, id, saved2, entrant(msg, id));
+            store.save(id, persist(peer.player));
+          });
+          players.set(peer.owner, peer);
+          return;
+        }
+        const input = intent(msg);
+        if (!input || input.type === "act" && ++acts > 24) return;
+        command(world, peer.player.id, input);
+      }));
+    });
+  }
+  function broadcast() {
+    const events = drain(world);
+    for (const peer of players.values()) {
+      const p = peer.player, s = peer.socket;
+      if (s.readyState !== import_websocket.default.OPEN) continue;
+      if (s.bufferedAmount > 512 * 1024) {
+        exit2(peer, 1013);
+        continue;
+      }
+      const state = snapshot(world, p.id);
+      const message = { type: "state", state, events: events.filter((e) => inView(e, p)) };
+      s.send(JSON.stringify(message, wireNumber));
+    }
+  }
+  let last = performance.now(), debt = 0, counter = 0;
+  function advance2() {
+    const now = performance.now();
+    debt += Math.min(0.2, (now - last) / 1e3);
+    last = now;
+    if (!players.size) {
+      debt = 0;
+      return;
+    }
+    let send = false;
+    while (debt >= STEP) {
+      debt -= STEP;
+      tick(world, STEP);
+      if (++counter % 2 === 0) send = true;
+    }
+    if (send) broadcast();
+  }
+  function checkpoint() {
+    if (!players.size) return;
+    store.atomic(() => {
+      for (const { player: p } of players.values()) store.save(p.id, persist(p));
+    });
+  }
+  function heartbeat() {
+    for (const peer of players.values()) {
+      if (Date.now() >= peer.expires) {
+        exit2(peer, 4010);
+        continue;
+      }
+      if (!peer.alive) {
+        peer.socket.terminate();
+        continue;
+      }
+      peer.alive = false;
+      peer.socket.ping();
+    }
+  }
+  const schedule = (fn, ms) => setInterval(() => run(fn), ms).unref();
+  const timers2 = [
+    schedule(advance2, 16),
+    schedule(checkpoint, 5e3),
+    schedule(heartbeat, 1e4),
+    schedule(() => store.reap(), 6e4)
+  ];
+  function stop2() {
+    if (stopping) return;
+    stopping = true;
+    timers2.forEach(clearInterval);
+    try {
+      if (!failed) checkpoint();
+    } finally {
+      for (const client of ws.clients) client.terminate();
+      ws.close();
+      store.close();
+    }
+  }
+  async function handle2(req, res) {
+    try {
+      if (failed || stopping) throw Error("Service paused");
+      await web.handle(req, res);
+    } catch {
+      if (!res.headersSent) res.writeHead(503, { "Cache-Control": "no-store" });
+      res.end();
+    }
+  }
+  return { handle: handle2, upgrade, disconnect, stop: stop2 };
+}
+
+// backend/convert.mjs
+var count2 = (v, max5 = 1e9) => Number.isSafeInteger(v) ? Math.min(max5, Math.max(0, v)) : 0;
+var classMap = ["Mage", "Knight", "Rogue", "Ranger"];
+var aliases = {
+  dace: "fish",
+  carp: "fish",
+  cod: "fish",
+  skate: "fish",
+  koi: "fish",
+  stone: "ore",
+  glass: "pearl",
+  cap: "essence",
+  ice: "essence"
+};
+var fish = ["Bellfin", "Rose carp", "Pearl skate", "Lantern eel", "Solar marlin", "Glacier cod"];
+function profileOf(row) {
+  if (!row || !Number.isSafeInteger(row.id) || row.id < 1) throw Error("Missing historical traveler");
+  const name = row.name ?? row.username;
+  if (typeof name !== "string" || !name.trim()) throw Error("Missing historical name");
+  return { name: name.slice(0, 18), job: classMap[row.job] || "Knight", level: Math.max(1, count2(row.level, 20)) };
+}
+function convert(row, pieces = []) {
+  const tasks = row.tasks ?? JSON.parse(row.mission_state || "{}");
+  const farm = row.farm ?? (tasks?.homestead?.v === 1 ? tasks.homestead.farm : null);
+  const tides = tasks?.tides?.bag || {};
+  const p = initTown({ ...profileOf(row), xp: count2(row.xp), gear: count2(row.gear, 3) });
+  if (farm?.bag) p.inv = { bomb: 2 };
+  p.inv.crystal = count2(count2(row.gold) + count2(farm?.coins));
+  for (const id of ["potion", "ore", "fish", "pearl", "scale", "essence", "shard"]) p.inv[id] = count2(row[id]);
+  const add = (id, n) => {
+    p.inv[id] = count2((p.inv[id] || 0) + count2(n));
+  };
+  for (const [key2, n] of Object.entries(farm?.bag || {})) {
+    if (Object.hasOwn(aliases, key2)) add(aliases[key2], n);
+    else if (Object.hasOwn(items, key2)) add(key2, n);
+  }
+  for (const kind of fish) add("fish", tides[kind]);
+  add("fir", tides.Cedar);
+  add("ore", tides.Obsidian);
+  add("shard", tides.Prism);
+  for (const id of Object.keys(p.bonds)) p.bonds[id] = count2(farm?.bonds?.[id], 5);
+  for (const id of Object.keys(p.skills)) {
+    const legacy = id[0].toUpperCase() + id.slice(1);
+    p.skills[id] = count2(farm?.skills?.[legacy]);
+  }
+  for (const [i, plot] of p.plots.entries()) {
+    const old = farm?.plots?.[i];
+    if (typeof old?.crop !== "string" || !Object.hasOwn(crops_default, old.crop)) continue;
+    const { days, color, duration: duration2 } = crops_default[old.crop], age = 12 * count2(old.age, days);
+    Object.assign(plot, { crop: old.crop, age, duration: duration2, days, water: !!old.water, ready: age >= duration2, color });
+  }
+  p.moonElk = !!tasks?.tides?.["Moon elk"];
+  p.mount = row.ride ? p.moonElk ? "elk" : "stag" : "";
+  p.fishBook = fish.filter((name) => Array.isArray(tasks?.tides?.book) && tasks.tides.book.includes(name));
+  importSettlement(p, tasks?.camp || {}, pieces);
+  return p;
+}
+
+// backend/mount.mjs
+var positive = (n) => Number.isSafeInteger(n) && n > 0;
+var signedOut = { portal: true, signedIn: false, mode: "required", slot: null, slots: Array(6).fill(null), hero: null };
+var saveKey = (owner, id) => identity("lumina:accord:legacy-slot:v1", owner + "/" + id);
+var binding = (key2) => identity("lumina:accord:preview:v1", key2).slice(0, 32);
+function mountAccord({
+  base = "/arcade/lumina/accord/",
+  dist: dist5,
+  dataDir,
+  origin = process.env.PUBLIC_ORIGIN || "",
+  authenticate,
+  characterIds,
+  loadCharacter,
+  readLots = () => [],
+  flushCharacter
+}) {
+  if (!dist5 || !dataDir || !/^\/(?:[\w-]+\/)+$/.test(base) || ![authenticate, characterIds, loadCharacter, readLots].every((fn) => typeof fn === "function"))
+    throw Error("Missing Accord mount configuration.");
+  if (origin && (!origin.startsWith("https://") || new URL(origin).origin !== origin))
+    throw Error("Invalid public origin.");
+  dist5 = realpathSync2(dist5);
+  const inside2 = (dir) => dir === dist5 || dir.startsWith(dist5 + sep3);
+  if (inside2(resolve4(dataDir))) throw Error("Accord data belongs outside public files.");
+  mkdirSync2(dataDir, { recursive: true, mode: 448 });
+  dataDir = realpathSync2(dataDir);
+  if (inside2(dataDir)) throw Error("Accord data belongs outside public files.");
+  function roster(owner) {
+    const ids = characterIds(owner);
+    if (!Array.isArray(ids) || ids.length < 1 || ids.length > 6 || ids[0] !== owner || !ids.every(positive) || new Set(ids).size !== ids.length) throw Error("Invalid roster");
+    return ids;
+  }
+  function session(req) {
+    const current = authenticate(req);
+    if (!current || !positive(current.accountId) || !positive(current.id) || !Number.isSafeInteger(current.expires) || current.expires <= Date.now()) return null;
+    return {
+      owner: current.accountId,
+      active: current.id,
+      mode: current.mode === "mail" ? "mail" : "portal",
+      expires: Math.min(current.expires, Date.now() + 15 * 60 * 1e3)
+    };
+  }
+  function read(id) {
+    const row = loadCharacter(id);
+    if (!row || row.id !== id) throw Error("Missing character");
+    return row;
+  }
+  const bridge = {
+    authenticate: session,
+    status(req, preview) {
+      const current = session(req);
+      if (!current) return signedOut;
+      const { owner, active, mode } = current;
+      const ids = roster(owner), slot = ids.indexOf(active) + 1;
+      if (!slot) return signedOut;
+      const slots3 = Array(6).fill(null);
+      for (const [i, id] of ids.entries()) {
+        const key2 = saveKey(owner, id);
+        const profile = preview(owner, key2) ?? profileOf(read(id));
+        slots3[i] = { ...profile, binding: binding(key2) };
+      }
+      return { portal: true, signedIn: true, mode, slot, slots: slots3, hero: slots3[slot - 1] };
+    },
+    select({ owner, active }, msg) {
+      const ids = roster(owner);
+      if (!ids.includes(active)) return;
+      const slot = Object.hasOwn(msg, "slot") ? msg.slot : ids.indexOf(active) + 1;
+      if (!Number.isInteger(slot) || slot < 1 || slot > ids.length) return;
+      const id = ids[slot - 1], key2 = saveKey(owner, id);
+      if (Object.hasOwn(msg, "binding") && msg.binding !== binding(key2)) return;
+      return { key: key2, load() {
+        flushCharacter?.(id);
+        const row = read(id);
+        const lots = readLots(id);
+        if (!Array.isArray(lots)) throw Error("Incomplete district data");
+        return convert(row, lots.filter((q) => q?.owner === id));
+      } };
+    }
+  };
+  const db = openStore(dataDir);
+  try {
+    return createHost({ base, dist: dist5, origin, bridge }, db);
+  } catch (err) {
+    db.close();
+    throw err;
+  }
+}
+export {
+  mountAccord
+};

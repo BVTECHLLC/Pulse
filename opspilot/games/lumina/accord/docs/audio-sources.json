@@ -1,0 +1,600 @@
+{
+  "sampleRate": 24000,
+  "archives": {
+    "CI": "e8bdac392d48e27936d7387198b8f803b37b8e2defc46afd4336cb0af1858a49",
+    "Extra": "5750cbbee91ecd6efd0862175668bfcd0240641d7b65dd11e1be3d0135057f33",
+    "Kenney": "7fd99abc1907915d8b690b952f330562a8f69a9bb19b764637952e71d6d78d4a"
+  },
+  "kenneySource": "https://codeload.github.com/GeorgeQLe/assets-sfx-combat/zip/9662dc1bed3b06ae753045915f9accfac044c7ce",
+  "files": [
+    {
+      "id": "ambient_wind",
+      "source": "CI",
+      "path": "Environment/ambient_wind.wav",
+      "sha256": "1baa0f00560002d23b84d8cc2e521ac88fa691a4f0b5c43dd9f8bd83b663cb71"
+    },
+    {
+      "id": "water_babbling_loop",
+      "source": "CI",
+      "path": "Environment/water_babbling_loop.wav",
+      "sha256": "5b6888c9c6d6ad0cf33453f280ac42f5818c3b80fa304f6d48fd5f86eaff6162"
+    },
+    {
+      "id": "water_drop_medium",
+      "source": "CI",
+      "path": "Environment/water_drop_medium.wav",
+      "sha256": "4cccb74ee8b0d73ef2f0abd8b7450ac07ed907411c65f5b7eff6ab4dd10291d1"
+    },
+    {
+      "id": "water_splashing",
+      "source": "CI",
+      "path": "Environment/water_splashing.wav",
+      "sha256": "b33a203a83bd3ae587a15d6e89744b94c8f6a1373449f699b76404d976ac7d40"
+    },
+    {
+      "id": "fire_lighting",
+      "source": "CI",
+      "path": "Environment/fire_lighting.wav",
+      "sha256": "254ea560ab3602e61233c89db9cad89411f1854e8a2a78f0d6254c508bbb9112"
+    },
+    {
+      "id": "ice_in_water",
+      "source": "CI",
+      "path": "Environment/ice_in_water.wav",
+      "sha256": "d4fc2b8de4e05d38b4fc15d9306c29c774722425e643c5af02a9fa8d43b1cefd"
+    },
+    {
+      "id": "jingle_bells_2",
+      "source": "CI",
+      "path": "Items/jingle_bells_2.wav",
+      "sha256": "a4db1494c491aa991cd974ab6da8701cdf0db35dacf02e631390894487fd2c00"
+    },
+    {
+      "id": "shovel_dig",
+      "source": "CI",
+      "path": "Items/shovel_dig.wav",
+      "sha256": "122d15b919c3804d0b66a0fda102985daac8fb33fc81c1fd5899ced9f5ae744a"
+    },
+    {
+      "id": "coins_gather_small",
+      "source": "CI",
+      "path": "Items/coins_gather_small.wav",
+      "sha256": "370a0d65c850f78feefae068ed6a80289f2acb58d3eea4f5c9edea05d8cd3a7f"
+    },
+    {
+      "id": "sword_unsheath",
+      "source": "CI",
+      "path": "Weapons/sword_unsheath.wav",
+      "sha256": "ba0c1bcab0a0ce1090e3dc97fbf26fc556413ed1fd3c607603b47ebe59ed87da"
+    },
+    {
+      "id": "sword_clash",
+      "source": "CI",
+      "path": "Weapons/sword_clash.wav",
+      "sha256": "df513702f53e0117aa66ebd65c6b0a0e3c4ed578f3e9f4947d7e0729d1154e06"
+    },
+    {
+      "id": "sword_light",
+      "source": "CI",
+      "path": "Weapons/sword_light.wav",
+      "sha256": "35ac3f7454c9aee940a083ff1c29ca503f78e26e750c9cd54ff03659179cc791"
+    },
+    {
+      "id": "sword_slice",
+      "source": "CI",
+      "path": "Weapons/sword_slice.wav",
+      "sha256": "a38188b702a7e08ca386cd5c995e5231e9e650f841100415b781a86ffd1ac7d5"
+    },
+    {
+      "id": "weapon_unequip",
+      "source": "CI",
+      "path": "Weapons/weapon_unequip.wav",
+      "sha256": "2ca6b31a6933b4ea0b6a8aafb4abe36542eaaee819a64d4e57292cc157998e62"
+    },
+    {
+      "id": "shot_muffled",
+      "source": "CI",
+      "path": "Weapons/shot_muffled.wav",
+      "sha256": "3fdf89b7e99c91ce8a4c5ab72889f5d07a94fd7bd34de35118e059a63ac148c3"
+    },
+    {
+      "id": "glass_ping_small",
+      "source": "CI",
+      "path": "Materials/glass_ping_small.wav",
+      "sha256": "d4f4bfb008ca6a60bdb0e07713feaea11ad6177db955abe14045b6d64d44e267"
+    },
+    {
+      "id": "whoosh_1",
+      "source": "CI",
+      "path": "Other/whoosh_1.wav",
+      "sha256": "a5c147611caa5fb2ffd41ebe199cacce7817b00f59d4e1f1107447112b258e9a"
+    },
+    {
+      "id": "bird_tweet",
+      "source": "Extra",
+      "path": "bird_tweet.wav",
+      "sha256": "cb35c1c00d452e971dea12ef1a20f66cb95fa9cf0e694e0d89a6e139d12d001e"
+    },
+    {
+      "id": "leaves_chop",
+      "source": "Extra",
+      "path": "leaves_chop.wav",
+      "sha256": "1c9092e76b9a46056b1c5887a92298fc432b9feb6016d51e6d72b99b08edf9dc"
+    },
+    {
+      "id": "leaves_rustle_quick",
+      "source": "Extra",
+      "path": "leaves_rustle_quick.wav",
+      "sha256": "9ea7c84402d1cf27110f3cef0fcf160a51d712b4e00ed319e319bc67be24f0dd"
+    },
+    {
+      "id": "impact_heavy_dull",
+      "source": "Extra",
+      "path": "impact_heavy_dull.wav",
+      "sha256": "cb54c0d98c1e9b3a8e396ea1418dcade322abb091fd1a97a778a4f86567cc106"
+    },
+    {
+      "id": "stone_rumble",
+      "source": "Extra",
+      "path": "stone_rumble.wav",
+      "sha256": "19e315e628d0bf3d0ba1cd9bdc3ace9a9c9a961b1538c6ee758f0090e12432d4"
+    },
+    {
+      "id": "bricks_drop",
+      "source": "Extra",
+      "path": "bricks_drop.wav",
+      "sha256": "97c85da01611a5f5a603102ad9871a69b2aa5d752692eab93a3c423aadb12ef5"
+    },
+    {
+      "id": "splash_quick",
+      "source": "Extra",
+      "path": "splash_quick.wav",
+      "sha256": "8902fb8573bd482f6d75e73e011a9f913f8ee8756c53f373ec79863b5e8f01db"
+    },
+    {
+      "id": "wood_creak_1",
+      "source": "Extra",
+      "path": "wood_creak_1.wav",
+      "sha256": "2e1fa0d13af033a311804c1c7dd1a1fc9120db42150fa1f678400dbefdf27584"
+    },
+    {
+      "id": "door_clunk",
+      "source": "Extra",
+      "path": "door_clunk.wav",
+      "sha256": "26d2a425f80b188521e01d95fdd58c71d7557202609e99f8ea611ff69220aea6"
+    },
+    {
+      "id": "human_gulp",
+      "source": "Extra",
+      "path": "human_gulp.wav",
+      "sha256": "82ba85560f63d16d0899849e4d613134fa68c3a4030c208fe7887886876f550d"
+    },
+    {
+      "id": "land_in_dirt",
+      "source": "Extra",
+      "path": "land_in_dirt.wav",
+      "sha256": "5b158d2b25553f027a8955f596b7bd5b0eebbad25ce62dd22fdc0f7a2de67d0b"
+    },
+    {
+      "id": "chest_open",
+      "source": "Extra",
+      "path": "chest_open.wav",
+      "sha256": "149a69f4e3267bd531a423c769732fb8f09b8acd0e940d456b2d151285932b2d"
+    },
+    {
+      "id": "cloth3",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/rpg-audio/Audio/cloth3.ogg",
+      "sha256": "a48632d17a4f1416541d261a32a31612e01267144c407fa3ecab3ff410f0085b"
+    },
+    {
+      "id": "knifeSlice",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/rpg-audio/Audio/knifeSlice.ogg",
+      "sha256": "4cd96dc630bed9840c15f1dd2306da2cc56a4da26a5d3f1a03c5a7265ac5e54f"
+    },
+    {
+      "id": "knifeSlice2",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/rpg-audio/Audio/knifeSlice2.ogg",
+      "sha256": "6c2064d0ef988d1ec3d56868e823ea8823a5cac00f2742560052633529407def"
+    },
+    {
+      "id": "metalClick",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/rpg-audio/Audio/metalClick.ogg",
+      "sha256": "9851a69d0c613e13bceef08060ecc4148f098ef487927cbebe270d642398a3b3"
+    },
+    {
+      "id": "bookFlip2",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/rpg-audio/Audio/bookFlip2.ogg",
+      "sha256": "3409042acbfaebc24c1a6327dc073e36f9250841712e96c5040da566a97df73c"
+    },
+    {
+      "id": "doorOpen_1",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/rpg-audio/Audio/doorOpen_1.ogg",
+      "sha256": "4ab93bab96522d8eb109ff96dc57cb6765deb02448fe14c10472084be5bb2a0b"
+    },
+    {
+      "id": "handleCoins2",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/rpg-audio/Audio/handleCoins2.ogg",
+      "sha256": "4b857968d64f9ac9336a10ffac6694d7547e1f01566ad6857b30bc8db3ee6c32"
+    },
+    {
+      "id": "chop",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/rpg-audio/Audio/chop.ogg",
+      "sha256": "d00c2b3c9fff07e376145c8c8c45c90e5084ec192f6ce0387db233f7b86f1486"
+    },
+    {
+      "id": "impactGlass_heavy_001",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/impactGlass_heavy_001.ogg",
+      "sha256": "58686e0e562612cc566791844a10e269f8d1921f4766c14ba43976fd0a429f4e"
+    },
+    {
+      "id": "impactGlass_light_002",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/impactGlass_light_002.ogg",
+      "sha256": "710db7451bb7857b9140dfe6afe4621ea2188ad65eda3919c569d1bb285b933d"
+    },
+    {
+      "id": "impactMetal_heavy_003",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/impactMetal_heavy_003.ogg",
+      "sha256": "b0f2ba4dabde9a87eb9c188a19d31e0c2300fd321adeba08d3b9b8aa011d7037"
+    },
+    {
+      "id": "impactMetal_medium_000",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/impactMetal_medium_000.ogg",
+      "sha256": "a96f879fec0864a8938e0c745b6996a6c5679c16a234ce31a01cc995e8401003"
+    },
+    {
+      "id": "impactPlate_heavy_002",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/impactPlate_heavy_002.ogg",
+      "sha256": "b0cab75d1befa32b4cf215d8ee7e1c400a39182e8b105963b8e310f825b198a1"
+    },
+    {
+      "id": "impactPunch_heavy_000",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/impactPunch_heavy_000.ogg",
+      "sha256": "b33a8f14068aec24ec69ba85e5e87fdc41228975f6a1a3e44a6e7d6fc3d9f8d8"
+    },
+    {
+      "id": "impactMining_003",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/impactMining_003.ogg",
+      "sha256": "4237fa2cd80364ad81cd0af44f67d7497f1c5edcc7bdb02cd22be2ba4580c83d"
+    },
+    {
+      "id": "impactBell_heavy_004",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/impactBell_heavy_004.ogg",
+      "sha256": "49fe4fafa2001bd0d312976796824571ca8429851f285997e1327d17bb34fd00"
+    },
+    {
+      "id": "footstep_snow_000",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_snow_000.ogg",
+      "sha256": "c05fa4a9dc9a7aabc04996466fb589537e49af76de9998d8f9e6270ec92dcef7"
+    },
+    {
+      "id": "footstep_snow_002",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_snow_002.ogg",
+      "sha256": "db52bafdc66304f3b999f2c29227826c65993916e630ac2ffbca17d07b263178"
+    },
+    {
+      "id": "footstep_snow_004",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_snow_004.ogg",
+      "sha256": "7fe9ce5f5732aaa0a50ef02bb1ac162c27f6bd85214e86aaea6e13e7a41dbc00"
+    },
+    {
+      "id": "footstep_wood_000",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_wood_000.ogg",
+      "sha256": "5f1c252942a220d658121bd9417448cd19649ded9fff2ff15f6e50899373ce8e"
+    },
+    {
+      "id": "footstep_wood_002",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_wood_002.ogg",
+      "sha256": "9ff095b05cee5eec40b081defe3f0eef7232bb16d4865ce03b9f6dbab875cfdd"
+    },
+    {
+      "id": "footstep_wood_004",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_wood_004.ogg",
+      "sha256": "b33e0854e2b3f6b6492e25c25ef8f90447a332f7c6bb25dd02edced9581d3441"
+    },
+    {
+      "id": "footstep_grass_000",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_grass_000.ogg",
+      "sha256": "9d49497777405d78d7cf7f2888e28277f3a23192300cfd1d79d54876b20f479f"
+    },
+    {
+      "id": "footstep_grass_002",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_grass_002.ogg",
+      "sha256": "73a520139f5be716a403bfe9c80e0e94d1e61d8e9de04a354b336392164b53dc"
+    },
+    {
+      "id": "footstep_grass_004",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_grass_004.ogg",
+      "sha256": "086fd4ab3546a507ea5f5c759a9a10e535c95ade13705c238bc0eeffd7d4e8ba"
+    },
+    {
+      "id": "footstep_concrete_000",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_concrete_000.ogg",
+      "sha256": "d7267e183067757c92c169de2a379abea592cfca6b39bb2e8feea15221ad79fe"
+    },
+    {
+      "id": "footstep_concrete_002",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_concrete_002.ogg",
+      "sha256": "b21fa546d74941196b25da8a20b7010abd8c05c4fcf93545d1f344e66a664e13"
+    },
+    {
+      "id": "footstep_concrete_004",
+      "source": "Kenney",
+      "path": "assets-sfx-combat-9662dc1bed3b06ae753045915f9accfac044c7ce/assets/kenney/impact-sounds/Audio/footstep_concrete_004.ogg",
+      "sha256": "24dd8db2413e5b81ad181e1205c12a1c7801da5f85715d471b92a4b2f632e45e"
+    }
+  ],
+  "cues": {
+    "ambient_wind": [
+      3920,
+      198876
+    ],
+    "water_babbling_loop": [
+      204796,
+      88729
+    ],
+    "water_drop_medium": [
+      295525,
+      15223
+    ],
+    "water_splashing": [
+      312748,
+      25006
+    ],
+    "fire_lighting": [
+      339754,
+      15604
+    ],
+    "ice_in_water": [
+      357358,
+      10622
+    ],
+    "jingle_bells_2": [
+      369980,
+      18948
+    ],
+    "shovel_dig": [
+      390928,
+      13741
+    ],
+    "coins_gather_small": [
+      406669,
+      9470
+    ],
+    "sword_unsheath": [
+      418139,
+      15022
+    ],
+    "sword_clash": [
+      435161,
+      5249
+    ],
+    "sword_light": [
+      442410,
+      8638
+    ],
+    "sword_slice": [
+      453048,
+      14266
+    ],
+    "weapon_unequip": [
+      469314,
+      12342
+    ],
+    "shot_muffled": [
+      483656,
+      13199
+    ],
+    "glass_ping_small": [
+      498855,
+      9469
+    ],
+    "whoosh_1": [
+      510324,
+      7623
+    ],
+    "bird_tweet": [
+      519947,
+      10016
+    ],
+    "leaves_chop": [
+      531963,
+      13654
+    ],
+    "leaves_rustle_quick": [
+      547617,
+      21099
+    ],
+    "impact_heavy_dull": [
+      570716,
+      6675
+    ],
+    "stone_rumble": [
+      579391,
+      16550
+    ],
+    "bricks_drop": [
+      597941,
+      10595
+    ],
+    "splash_quick": [
+      610536,
+      7826
+    ],
+    "wood_creak_1": [
+      620362,
+      52967
+    ],
+    "door_clunk": [
+      675329,
+      7983
+    ],
+    "human_gulp": [
+      685312,
+      16492
+    ],
+    "land_in_dirt": [
+      703804,
+      10367
+    ],
+    "chest_open": [
+      716171,
+      17846
+    ],
+    "cloth3": [
+      736017,
+      11226
+    ],
+    "knifeSlice": [
+      749243,
+      8843
+    ],
+    "knifeSlice2": [
+      760086,
+      10742
+    ],
+    "metalClick": [
+      772828,
+      9139
+    ],
+    "bookFlip2": [
+      783967,
+      9951
+    ],
+    "doorOpen_1": [
+      795918,
+      21662
+    ],
+    "handleCoins2": [
+      819580,
+      7701
+    ],
+    "chop": [
+      829281,
+      5430
+    ],
+    "impactGlass_heavy_001": [
+      836711,
+      5491
+    ],
+    "impactGlass_light_002": [
+      844202,
+      3714
+    ],
+    "impactMetal_heavy_003": [
+      849916,
+      4896
+    ],
+    "impactMetal_medium_000": [
+      856812,
+      4248
+    ],
+    "impactPlate_heavy_002": [
+      863060,
+      9979
+    ],
+    "impactPunch_heavy_000": [
+      875039,
+      9800
+    ],
+    "impactMining_003": [
+      886839,
+      13762
+    ],
+    "impactBell_heavy_004": [
+      902601,
+      3246
+    ],
+    "footstep_snow_000": [
+      907847,
+      4902
+    ],
+    "footstep_snow_002": [
+      914749,
+      5056
+    ],
+    "footstep_snow_004": [
+      921805,
+      4876
+    ],
+    "footstep_wood_000": [
+      928681,
+      2399
+    ],
+    "footstep_wood_002": [
+      933080,
+      2287
+    ],
+    "footstep_wood_004": [
+      937367,
+      2351
+    ],
+    "footstep_grass_000": [
+      941718,
+      2746
+    ],
+    "footstep_grass_002": [
+      946464,
+      4070
+    ],
+    "footstep_grass_004": [
+      952534,
+      3115
+    ],
+    "footstep_concrete_000": [
+      957649,
+      2473
+    ],
+    "footstep_concrete_002": [
+      962122,
+      2601
+    ],
+    "footstep_concrete_004": [
+      966723,
+      2675
+    ],
+    "embers": [
+      971398,
+      136320
+    ],
+    "harborSong": [
+      1109718,
+      606720
+    ],
+    "warSong": [
+      1718438,
+      437760
+    ],
+    "iceSong": [
+      2158198,
+      357120
+    ]
+  },
+  "outputSHA256": "8da64a66c7b039179afe8a07f40d39eb04199168a8783ea5d25e86af8220d14d"
+}

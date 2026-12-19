@@ -1,0 +1,69 @@
+import * as T from 'three'
+import {assetURL} from './asset-url.js'
+import {terrainMap} from './map.js'
+import {indoors} from './sim.js'
+const scenes={
+ sea:[0x9adcec,0xffefca,0xdff6ff,0x9abade,.014],
+ arena:[0xf6b99e,0xffdbab,0xfff8ec,0xad7389,.025],
+ settlement:[0xbbe5f5,0xffe3bc,0xfff7e3,0x899496,.026],
+ harbor:[0xa7d6eb,0xfff1ca,0xfff5da,0x987496,.027],
+ ember:[0xda967d,0xffcf92,0xffefe1,0x8a526b,.034],
+ caldera:[0x875b9e,0xffae8c,0xe3d9ff,0xb15a84,.036],
+ frost:[0xa4c1d9,0xffefd6,0xecfbff,0xa09dd6,.038],
+ interior:[0x203046,0xffdd9a,0xffecd5,0xcb826e,.024]
+}
+export class Sky{
+ constructor(scene){
+  this.scene=scene
+  this.hemi=new T.HemisphereLight();this.sun=new T.DirectionalLight()
+  const sun=this.sun
+  Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:.5,far:80})
+  sun.shadow.mapSize.set(1536,1536);sun.shadow.bias=-.00035;sun.shadow.normalBias=.032
+  this.ambient=new T.PointLight(0xffb454,0,14,1.6)
+  scene.add(sun,sun.target,this.hemi,this.ambient)
+  const geo=new T.BufferGeometry(),coords=new Float32Array(1100*3)
+  for(let i=0;i<coords.length;i++)coords[i]=Math.random()*36-18
+  geo.setAttribute('position',new T.BufferAttribute(coords,3))
+  this.dust=new T.Points(geo,new T.ShaderMaterial({uniforms:{t:{value:0},speed:{value:1},col:{value:new T.Color()},radius:{value:3}},transparent:true,depthWrite:false,
+   vertexShader:`uniform float t, speed, radius;void main(){
+     vec3 p=position;p.y=mod(p.y-t*speed,16.)-.3;p.x+=.64*sin(t*.7+p.z);
+     vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
+     gl_PointSize=clamp(radius*11./max(-mv.z,1.),1.,6.);
+   }`,
+   fragmentShader:`uniform vec3 col;void main(){float a=length(gl_PointCoord-.5);gl_FragColor=vec4(col,(1.-smoothstep(.15,.5,a))*.86);}`
+  }))
+  this.dust.frustumCulled=false;scene.add(this.dust)
+ }
+ set(zone){
+  this.inside=indoors(zone);this.zone=zone
+  const [fog,key,sky,ground,thickness]=scenes[this.inside?'interior':zone]
+  this.scene.fog=new T.FogExp2(fog,thickness)
+  this.scene.background=new T.Color(fog);this.map?.dispose()
+  if(!this.inside){
+   this.map=new T.TextureLoader().load(assetURL('terrain/'+terrainMap(zone)+'-sky.jpg'))
+   this.map.colorSpace=T.SRGBColorSpace;this.map.mapping=T.EquirectangularReflectionMapping
+   this.scene.background=this.map
+  }
+  this.hemi.color.setHex(sky);this.hemi.groundColor.setHex(ground)
+  this.sun.color.setHex(key)
+  this.ambient.position.set(-1,3,0)
+  this.ambient.intensity=this.inside?9:0
+  this.dust.visible=!this.inside
+ }
+ update(s,t,q){
+  const {self:p,hour}=s
+  const daylight=this.inside?.5:T.MathUtils.smoothstep(Math.cos((hour-12)*Math.PI/12),-.35,.36)
+  this.hemi.intensity=1.16+.64*daylight
+  this.sun.intensity=.88+1.47*daylight
+  this.scene.backgroundIntensity=.38+.69*daylight
+  this.sun.castShadow=q>.56
+  this.sun.position.set(p.x-14,25,p.z+11);this.sun.target.position.set(p.x,0,p.z)
+  if(this.inside)return
+  const snow=p.zone==='frost'||p.zone==='harbor'&&s.weather==='Snow',ember=p.zone==='caldera'||p.zone==='ember',rain=s.weather==='Rain'&&!ember&&!snow
+  const u=this.dust.material.uniforms
+  u.col.value.setHex(snow?0xfeffff:ember?0xff993d:rain?0x91c8ff:0xffe58f)
+  u.speed.value=ember?-.95:snow?1.8:rain?10:-.29;u.t.value=t;u.radius.value=snow?4.1:2.9
+  this.dust.geometry.setDrawRange(0,Math.floor((snow||rain?1050:ember?480:160)*q))
+  this.dust.position.set(Math.round(p.x/14)*14,0,Math.round(p.z/14)*14)
+ }
+}

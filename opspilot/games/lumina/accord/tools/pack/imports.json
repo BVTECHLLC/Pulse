@@ -1,0 +1,113 @@
+{
+  "shorepine/kenney": {
+    "commit": "3694c6879e487c108f55677be7dd2ca75b07cc3b",
+    "files": {
+      "3d/holiday/tree-decorated.glb": "bdccea4d87998bc1780ba9c7d917a74235546bde",
+      "3d/holiday/tree-decorated-snow.glb": "d2038d6a1c814548ff9c5bd9a64f6101fc1f651e",
+      "3d/holiday/snowman-hat.glb": "20604f50a95b39c80091705dc40230ec6fe1ec20",
+      "3d/holiday/present-a-cube.glb": "2b5c34de7b282ebab00591054ef5a1745c54e615",
+      "3d/holiday/present-b-rectangle.glb": "6d38de2c847f955da411aa85354387a0a81f3c78",
+      "3d/holiday/reindeer.glb": "1a620f4db91d084fa03211454efb49a968422e5d",
+      "3d/holiday/wreath-decorated.glb": "559bf453aa3fce1d4be8f0f757bdb6b02beccf70",
+      "3d/holiday/candy-cane-red.glb": "c36088d40e8eb2f0a813e8f22abd175b9379032b",
+      "3d/holiday/nutcracker.glb": "68ec2fe42b6df8d3e1bfcfcf187f1cef4a3229ad",
+      "3d/holiday/sled.glb": "521c80420929b0b6c3b2b0b8a6ab00d6e8e68807",
+      "3d/holiday/lights-colored.glb": "4e97b06857959cb4c02c0ac144d151aca88e9635",
+      "3d/holiday/sock-red-cane.glb": "6c90dace085da070984c6ab69996d32ea3f2be67",
+      "3d/holiday/tree-snow-a.glb": "068c4cab843286fcd9da9c74cdef91ca31d76dc7",
+      "3d/holiday/tree-snow-b.glb": "7de4c012886977d3d432d59dd06008d7fc44b44a",
+      "3d/holiday/Textures/colormap.png": "af4140f98f783ea60c75757ba6c7ccf599e8a4de",
+      "3d/fantasy-town/fountain-round-detail.glb": "c9a5f98f07a543c98e21d624a6c23938acecbfb5",
+      "3d/fantasy-town/cart-high.glb": "d5987fbf807d10d9577b956b72cc03cd82f44a8f",
+      "3d/fantasy-town/lantern.glb": "fad3ef7051d795d2a25f6aefbd68b374d31544ba",
+      "3d/fantasy-town/Textures/colormap.png": "a20ad94cada77659db8f1114d4128f653ef6f62c",
+      "3d/castle/siege-catapult.glb": "c4e0ada0706fb407d256e761c5891cc8b3bb718d",
+      "3d/castle/siege-trebuchet-demolished.glb": "275cd512e1fe4d540c168d66fe9de7db2013af05",
+      "3d/castle/gate.glb": "c320995202199b61de24c60a603cf756dae242ac",
+      "3d/castle/Textures/colormap.png": "c6646e245404f334bfc719014ff08735b3e6fa82",
+      "3d/retro-fantasy/column-damaged.glb": "bf911a325517aab3343ad9ba52bebd0e66d4d0b3",
+      "3d/retro-fantasy/pulley-crate.glb": "95bf64a3018df0fcd06bf79926c7cbdb9cc4f907",
+      "3d/retro-fantasy/Textures/barrel.png": "8851e1c707d0a4aa30a2a91dab8b1b4681d82170",
+      "3d/retro-fantasy/Textures/cobblestone.png": "77a7f8185dd2b56c9028a702cec5f4f80701eb5e",
+      "3d/retro-fantasy/Textures/cobblestoneAlternative.png": "524eeb2493db45d42598330f9e5201981942c63e",
+      "3d/retro-fantasy/Textures/cobblestonePainted.png": "56b2b3352ca2b99c50c54616dabe1c89eedf1866",
+      "3d/retro-fantasy/Textures/details.png": "bd129dbb4d1a270bac372ebbd2b0f9bb64c0f1ce",
+      "3d/retro-fantasy/Textures/fence.png": "2337d5f2ba691738e3fcf2ead111634028e7b20d",
+      "3d/retro-fantasy/Textures/planks.png": "4b927b4ab0abf004308f5dd100c3dba7ee74fa74",
+      "3d/retro-fantasy/Textures/roof.png": "69e005ed7f2d7ae555e4894fdbd804a6d2930cc2",
+      "3d/retro-fantasy/Textures/tree.png": "f8640285e81fc7ae7e1bec4ae6d85da7b40622b2",
+      "3d/retro-fantasy/Textures/water.png": "205b448ef843705e44e09a86eeb91622e6476e63",
+      "3d/furniture/bedBunk.glb": "ac0820c0c6f56a269c1929bea4ce2170510c2e60",
+      "3d/furniture/bookcaseOpen.glb": "9a0cce7691e94277f3409719e9e68c910c25aa2c",
+      "3d/furniture/lampRoundFloor.glb": "69f7c9df4fb9e2fb327c59f3b20e8669faf7df0d",
+      "3d/nature/canoe.glb": "064d0e51a9a4adb23109458e2d592e7ef49f57d4",
+      "3d/nature/bridge_woodRound.glb": "d5f229db8db26c1639d9c88ee2ebc0d5fb728502",
+      "3d/nature/campfire_stones.glb": "3046745a48ccac035391d0cbe2c61c1762dffd7e",
+      "LICENSE.txt": "aa24b63ec09d264958193889040cf3348b62b8fc"
+    }
+  },
+  "trebeljahr/quaternius-showcase": {
+    "commit": "e47a86cdc6a7c57ea8c8e515602953da2e24c50e",
+    "files": {
+      "public/glb/animals_pack/Fox.glb": "4b9e53701955206f394e3ebfd12831d74e0e3d31",
+      "public/glb/animals_pack/Deer.glb": "0c1a5a5d55ec13ca7899dd3a57256724cd9fca4e",
+      "public/glb/animals_pack/Husky.glb": "1e93d4432adbc6ba85bca43f0af4771f9c20e821",
+      "public/glb/medieval_village_pack/Mill.glb": "bf421e0d3493f6192971a90b25e91969f27c14de",
+      "public/glb/medieval_village_pack/Well.glb": "80996c09cdb0680e5f62b62535cdb8bbebba700b",
+      "public/glb/medieval_village_pack/Stable.glb": "0a5d8cf36222f8a579bb44c9402a8f8df1b50da6",
+      "public/glb/medieval_village_pack/Bell_Tower.glb": "8b3941789f75e5a8e9a960f57b921fe1f7935950",
+      "public/glb/medieval_village_pack/Cart.glb": "b69da9a51ecdcdeb8494f178644734459c06555f",
+      "public/glb/easy_enemies_pack/Wasp.glb": "26f11207127eded66857cac6af1dac5576fa758e",
+      "public/glb/easy_enemies_pack/Spider.glb": "2dcf260a0dc6f6aaaeaa763c3dee33e04fd38feb",
+      "public/glb/easy_enemies_pack/Frog.glb": "0893aa28f586b9f45a5068a0e00ffd17df1c40e1",
+      "public/glb/easy_enemies_pack/Snake.glb": "fdb107f06725f487fed66c7386b31c56c236e8ad",
+      "public/glb/crops_pack/Carrot_4.glb": "53ec1171e25f8779f1f06aa945584194ba5578bf",
+      "public/glb/crops_pack/Pumpkin_4.glb": "9080bd216f07df031e6e4c8d0509c0433da9cc9f",
+      "LICENSES.md": "bed8b3f67c7446e4d48aaa0d24ea19943c23065b"
+    }
+  },
+  "KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0": {
+    "commit": "84fa4e91af6a88989be7c99e0891cede11f2ca38",
+    "files": {
+      "LICENSE.txt": "db3b53b5425c48afc0f606bfc0de84e51d834e95",
+      "addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/building_castle_blue.bin": "b1c22c0fffc91d18d0d198d4d09eb9c0c890bdb9",
+      "addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/building_castle_blue.gltf": "4bef1d6389808a1d9c9b0987dfb77292f65a4145",
+      "addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/building_tower_catapult_blue.bin": "2aae7ab3a9e2aec6ddc19169b2fff217eec25080",
+      "addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/building_tower_catapult_blue.gltf": "4818c234a9f5ed77ecf85a4e83f77dc5850b44ff",
+      "addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/building_windmill_blue.bin": "3d64f2c27864643af0ffe571f96c77cea58da63a",
+      "addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/building_windmill_blue.gltf": "e06dbffe42909541c9b918b8116f7eafea944135",
+      "addons/kaykit_medieval_hexagon_pack/Assets/gltf/buildings/blue/hexagons_medieval.png": "14cdc253646e4dba3cb7a267a6f7399b78ba2231"
+    }
+  },
+  "KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0": {
+    "commit": "672074b73ba276876a19e8816ecdc5241817ab47",
+    "files": {
+      "LICENSE.txt": "877e44735b5869c10e17a59e3b757905aa390626",
+      "addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb": "717b56ca2b5ff5392679774725201ba03a3eefab",
+      "addons/kaykit_character_pack_adventures/Characters/gltf/knight_texture.png": "a56eae7514f908862e304620b89dc2d0cb9f362f"
+    }
+  },
+  "KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0": {
+    "commit": "15b62b9bad122f72926c10fb14d622c73819fa54",
+    "files": {
+      "LICENSE.txt": "5de5a1e35003680bd6b97b4c247eed71d51a9fb7",
+      "addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Mage.glb": "5f85aea26b4f33b88080d6eb57d25d1ae5d84d14",
+      "addons/kaykit_character_pack_skeletons/Characters/gltf/Skeleton_Warrior.glb": "769e85c9e4cee8d1bd0952ddb3e9d26293144581",
+      "addons/kaykit_character_pack_skeletons/Characters/gltf/skeleton_texture.png": "00bf24bd5fd17937e08fd90f819a7bc69de432b8"
+    }
+  },
+  "KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0": {
+    "commit": "b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07",
+    "files": {
+      "LICENSE.txt": "686cf4ee3931b75d4ecfac6308f9d3287553748c",
+      "addons/kaykit_dungeon_remastered/Assets/gltf/barrel_large.gltf.glb": "7a88d9bcca79d21b2033a1681b71577fe06e8717",
+      "addons/kaykit_dungeon_remastered/Assets/gltf/chest.glb": "534c76a794d4b531a91619871845e92e3ca6e432",
+      "addons/kaykit_dungeon_remastered/Assets/gltf/keg_decorated.gltf.glb": "6420a0e39f8d76005cdbf3471e6de799099937b3",
+      "addons/kaykit_dungeon_remastered/Assets/gltf/pillar_decorated.gltf.glb": "7eda56c427e1824bca02b03f1eca93696302a1aa",
+      "addons/kaykit_dungeon_remastered/Assets/gltf/rubble_large.gltf.glb": "4ddb08100ba5203d1ef7427c54d0ceb3868f170c",
+      "addons/kaykit_dungeon_remastered/Assets/gltf/table_long_decorated_A.gltf.glb": "ad1b253c1e159203c260fa8568109a1dd5ee49f2",
+      "addons/kaykit_dungeon_remastered/Assets/gltf/torch_lit.gltf.glb": "7976a030114d40da7e46ca719f35d973d9d9f55c",
+      "addons/kaykit_dungeon_remastered/Assets/gltf/wall_broken.gltf.glb": "c67687c36ed383eed5708580cd7c80977f6ace3f"
+    }
+  }
+}

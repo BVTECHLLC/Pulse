@@ -1,0 +1,342 @@
+import {View} from './view.js'
+import {Profile,read,save} from './device.js'
+import {createWorld,join,persist,snapshot,drain,tick,command,dist,points,indoors,jobs} from './sim.js'
+import {audio} from './audio.js'
+import {UI,$,toast} from './ui.js'
+
+const {sin,cos,atan2,hypot,min,max}=Math
+const shortcuts={KeyE:'interact',KeyF:'mode',KeyQ:'roll',KeyI:'bag',KeyM:'map',KeyC:'craft',KeyJ:'journal',KeyB:'bomb',KeyT:'auto',KeyH:'potion',Digit1:'skill',Digit2:'support',Digit3:'ultimate',Space:'attack',Tab:'cycle',KeyG:'emote',KeyR:'mounts',KeyV:'voyages',KeyP:'arena',KeyL:'line'}
+class Game{
+ constructor(){
+  this.offline=!!globalThis.__luminaAssets
+  this.portal=!this.offline&&/\/arcade\/lumina\/accord(?:\/|$)/.test(location.pathname)
+  this.keys=new Set();this.stick=[0,0];this.pad=[];this.queue=[]
+  this.profile=new Profile($('game'))
+  this.ui=new UI(this)
+  if(!this.profile.gl)throw Error('WebGL 2 is unavailable. Enable graphics acceleration and reload.')
+  this.view=new View($('game'),this.profile)
+  this.events()
+ }
+ async load(){
+  if(this.offline){
+   try{this.saved=JSON.parse(read('save','null'))}catch{}
+   if(this.saved?.player){
+    this.ui.role=this.saved.player.job;this.ui.name=this.saved.player.name
+    this.ui.title()
+   }
+  }else{
+   try{
+    const response=await fetch('./api/me',{cache:'no-store'})
+    if(!response.ok)throw Error('Could not load the hero roster.')
+    const data=await response.json()
+    this.portal=!!data.portal||this.portal
+    if(this.portal){
+     this.needsLogin=data.mode==='required'
+     this.slots=Array.from({length:6},(_,i)=>data.slots?.[i]||null)
+     this.slot=Math.min(6,Math.max(1,Number(data.slot)||1))
+     if(!this.slots[this.slot-1]&&data.hero)this.slots[this.slot-1]=data.hero
+     if(!this.slots[this.slot-1]&&this.slots.some(Boolean))this.slot=this.slots.findIndex(Boolean)+1
+     this.ui.selectSlot(this.slot)
+     if(this.needsLogin||!this.slots.some(Boolean)){this.ui.ready();return}
+    }else if(data.mode==='required')throw Error('Sign in through the Portal first.')
+    else if(data.hero){this.ui.name=data.hero.name;this.ui.role=data.hero.job;this.ui.title()}
+   }catch(e){
+    if(this.portal||e.message.includes('Portal'))throw e
+   }
+  }
+  await this.view.load();this.ui.ready()
+ }
+ start(opts){
+  if(this.running)return
+  const binding=this.slots?.[this.slot-1]?.binding
+  this.opts=this.portal?{...opts,slot:this.slot,...(binding?{binding}:{})}:opts
+  this.retries=0
+  $('start').disabled=true;$('start').textContent='Opening the harbor…'
+  audio.unlock();audio.zone('harbor')
+  if(this.offline){
+   this.world=createWorld()
+   this.world.time=this.saved?.time||0
+   const saved=this.saved?.player
+   if(saved&&saved.zone==='harbor')saved.job=opts.job
+   if(saved)saved.name=opts.name
+   join(this.world,1,saved,opts)
+   this.state=snapshot(this.world,1)
+   this.begin()
+  }else this.connect()
+ }
+ // A Portal lease can end while the sign-in is still valid. Recheck ownership
+ // of the exact selected hero before reconnecting. Display names are not IDs.
+ async checkSlot(){
+  const {slot,binding}=this.opts
+  if(!binding)return false
+  const controller=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),7000)
+  try{
+   const r=await fetch('./api/me',{cache:'no-store',credentials:'same-origin',signal:controller.signal})
+   if(r.status===401||r.status===403)return false
+   if(!r.ok)throw Error('Roster unavailable')
+   const data=await r.json()
+   if(!data.portal||!data.signedIn||data.mode==='required'||data.slots?.[slot-1]?.binding!==binding)return false
+   this.slots=data.slots
+   return true
+  }finally{clearTimeout(timeout)}
+ }
+ async resumeSession(socket,code){
+  const recheck=this.portal&&(code===4010||!!this.opts.binding)
+  this.reset()
+  while(this.retries<3&&this.socket===socket&&this.running){
+   this.retries++
+   if(code!==4010||this.retries>1){
+    toast('Reconnecting…')
+    await new Promise(resolve=>setTimeout(resolve,800*this.retries))
+   }
+   if(this.socket!==socket||!this.running)return
+   if(recheck){
+    try{
+     if(!await this.checkSlot())return this.endSession(socket,4010)
+    }catch{continue}
+   }
+   if(this.socket===socket&&this.running)this.connect()
+   return
+  }
+  this.endSession(socket,code)
+ }
+ endSession(socket,code){
+  if(socket!==this.socket)return
+  if(this.portal&&[4003,4004,4010].includes(code)){
+   this.needsLogin=true;this.slots=[];this.ui.title()
+  }
+  this.running=false;cancelAnimationFrame(this.frameToken)
+  this.state=null;this.queue.length=0;this.ui.close()
+  $('hud').hidden=$('crossing').hidden=true
+  $('title').hidden=false;$('labels').hidden=true;this.ui.ready()
+  $('status').textContent=({
+   4001:'This hero is open in another tab.',
+   4003:'Sign in again through the Portal.',
+   4004:'The hero roster changed. Return to Nine Shores.',
+   4010:'Your session changed. Sign in again.',
+   4011:'Could not load this hero. Your original save is unchanged.',
+   4016:'The world is full. Try again shortly.'
+  })[code]||'Connection lost. Re-enter when your server is available.'
+ }
+ connect(){
+  const url=new URL('ws',location.href);url.protocol=location.protocol==='https:'?'wss:':'ws:'
+  let terminal=0
+  const socket=this.socket=new WebSocket(url)
+  socket.onopen=()=>{if(this.socket===socket)this.send({type:'join',...this.opts})}
+  socket.onmessage=({data})=>{
+   if(this.socket!==socket||terminal)return
+   const packet=JSON.parse(data)
+   if(packet.type==='expired'||packet.type==='replaced'){terminal=packet.type==='expired'?4010:4001;return}
+   if(packet.type!=='state')return
+   this.state=packet.state
+   this.queue.push(...packet.events);this.retries=0
+   if(!this.running)this.begin()
+  }
+  socket.onclose=e=>{
+   if(socket!==this.socket)return
+   const code=terminal||e.code
+   if(this.running&&![4001,4003,4004,4011,4016].includes(code)&&(code!==4010||this.portal)){
+    this.resumeSession(socket,code)
+   }else this.endSession(socket,code)
+  }
+ }
+ begin(){
+  this.running=true;this.last=performance.now();this.debt=0;this.lastSave=this.last;this.lastUI=0;this.lastMove=0
+  this.ui.close();$('labels').hidden=false;$('title').hidden=true
+  this.frameToken=requestAnimationFrame(t=>this.frame(t))
+ }
+ checkpoint(){
+  if(this.world&&this.state){
+   const ok=save('save',JSON.stringify({time:this.world.time,player:persist(this.state.self)}))
+   if(!ok&&!this.warned){this.warned=true;toast('Storage disabled. This session cannot be saved.')}
+  }
+ }
+ send(msg){
+  if(this.world)command(this.world,1,msg)
+  else if(this.socket?.readyState===1)this.socket.send(JSON.stringify(msg))
+ }
+ act(action,id,item){
+  this.send({type:'act',action,id,item})
+  if(this.ui.modal){this.ui.lastClick=performance.now();this.ui.refreshSoon=true}
+  this.lastUI=0
+ }
+ go(q,activate){
+  if(!q||!this.state)return
+  this.ui.close()
+  const p=this.state.self
+  if(activate&&q.action&&dist(p,q)<(q.action==='plot'?.7:q.range)){this.ui.interact(q);return}
+  this.goal={...q,activate,area:p.zone};this.dx=this.dz=0;this.lastMove=0
+  this.send({type:'walk',x:q.x,z:q.z,range:q.action==='plot'?.63:q.range||.35})
+  this.until=performance.now()+(p.zone==='sea'?45000:18000);this.walkStarted=performance.now()
+  this.hasMoved=true
+ }
+ reset(){
+  this.stick=[0,0];this.keys.clear();this.goal=null;this.holding=false;this.drag=null
+  $('stick').firstElementChild.style.transform=''
+  if(this.state){
+   this.dx=this.dz=0;this.send({type:'move',dx:0,dz:0})
+   if(this.guarding||this.state.self.block)this.act('unblock')
+  }
+  this.guarding=false
+ }
+ events(){
+  const world=$('game'),stick=$('stick')
+  window.addEventListener('resize',()=>this.view.resize())
+  window.addEventListener('pagehide',()=>this.checkpoint())
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){this.reset();this.checkpoint()}})
+  window.addEventListener('blur',()=>this.reset())
+  world.addEventListener('webglcontextlost',e=>{e.preventDefault();this.checkpoint();toast('Graphics paused. Restoring the world…')})
+  world.addEventListener('webglcontextrestored',()=>location.reload())
+  const unlock=()=>audio.unlock()
+  window.addEventListener('keydown',unlock,true);window.addEventListener('pointerdown',unlock,true)
+  window.addEventListener('keydown',e=>{
+   if(e.code==='Escape'){
+    if(this.ui.modal)this.ui.close()
+    else if(this.state)this.ui.open('settings')
+    return
+   }
+   if(this.ui.modal||e.target.matches('input,select,textarea'))return
+   if(!this.state){if(e.code==='Enter'&&!e.target.matches('button')&&!$('start').disabled)$('start').click();return}
+   if(e.altKey||e.ctrlKey||e.metaKey)return
+   if(e.code==='Space'||e.code==='Tab'||e.code.startsWith('Arrow'))e.preventDefault()
+   if(e.repeat)return
+   this.keys.add(e.code)
+   const action=shortcuts[e.code]
+   if(action)this.ui.go(action==='cycle'&&e.shiftKey?'reverse':action)
+  })
+  window.addEventListener('keyup',e=>this.keys.delete(e.code))
+  document.addEventListener('contextmenu',e=>e.preventDefault())
+  document.addEventListener('pointerdown',e=>{
+   if(e.target.closest('[data-go="block"]')){this.guarding=true;this.guardID=e.pointerId;this.act('block')}
+  })
+  const release=e=>{
+   if(e.pointerId===this.guardID){this.guardID=null;this.guarding=false;this.act('unblock')}
+   if(e.pointerId===this.stickID){this.stickID=null;this.stick=[0,0];stick.firstElementChild.style.transform=''}
+   if(e.pointerId===this.drag?.id){
+    const drag=this.drag;this.drag=null
+    if(e.type==='pointerup'&&!drag.moved&&this.state){
+     if(e.pointerType!=='touch'&&this.state.self.mode==='fight')this.act('attack')
+     else{
+      const hit=this.view.pick(e.clientX,e.clientY)
+      if(hit){
+       const target=points(this.state).filter(q=>dist(q,hit)<(q.action==='plot'?1.21:1.65)).sort((a,b)=>dist(a,hit)-dist(b,hit))[0]
+       this.go(target||{x:hit.x,z:hit.z,range:.35},!!target)
+      }
+     }
+    }
+   }
+  }
+  window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release)
+  world.addEventListener('pointerdown',e=>{
+   if(!this.state)return
+   if(e.button===2){
+    if(this.state.self.mode==='fight'){this.guarding=true;this.guardID=e.pointerId;this.act('block')}
+    else this.ui.interact()
+    return
+   }
+   this.drag={id:e.pointerId,x:e.clientX,y:e.clientY};world.setPointerCapture(e.pointerId)
+  })
+  world.addEventListener('pointermove',e=>{
+   const d=this.drag
+   if(!d||d.id!==e.pointerId)return
+   const dx=e.clientX-d.x,dy=e.clientY-d.y
+   if(d.moved||hypot(dx,dy)>4){
+    this.view.rotate(dx,dy);d.x=e.clientX;d.y=e.clientY;d.moved=true
+   }
+  })
+  world.addEventListener('wheel',e=>{e.preventDefault();this.view.zoom=max(.65,min(1.5,this.view.zoom+e.deltaY*.001))},{passive:false})
+  const joystick=e=>{
+   const r=stick.getBoundingClientRect()
+   const x=(e.clientX-r.left-r.width/2)/(r.width*.37),y=(e.clientY-r.top-r.height/2)/(r.width*.37),n=max(1,hypot(x,y))
+   this.stick=[x/n,y/n]
+   stick.firstElementChild.style.transform='translate('+x/n*r.width*.32+'px,'+y/n*r.height*.32+'px)'
+  }
+  stick.onpointerdown=e=>{this.stickID=e.pointerId;stick.setPointerCapture(e.pointerId);joystick(e)}
+  stick.onpointermove=e=>{if(e.pointerId===this.stickID)joystick(e)}
+ }
+ controls(dt,now){
+  const p=this.state.self,keys=this.keys
+  const pad=navigator.getGamepads?.()?.[0]
+  const axis=i=>Math.abs(pad?.axes[i]||0)>.19?pad.axes[i]:0
+  if(pad){
+   const pressed=pad.buttons.map(b=>b.pressed)
+   const actions=[p.mode==='fight'?'attack':'interact','roll','mode','skill','support','cycle','block','ultimate','map','settings']
+   pressed.forEach((b,i)=>{
+    if(i===6&&b!==!!this.pad[i])this.act(b?'block':'unblock')
+    else if(b&&!this.pad[i]&&i<actions.length){
+     if(this.ui.modal&&[1,9].includes(i))this.ui.close()
+     else if(!this.ui.modal)this.ui.go(actions[i])
+    }
+   })
+   this.pad=pressed
+  }
+  if(this.ui.modal||p.travel||p.hp<=0){this.goal=null;return}
+  if(axis(2)||axis(3))this.view.rotate(axis(2)*dt*380,axis(3)*dt*280)
+  const k=(a,b)=>Number(keys.has(a)||keys.has(b))
+  const x=k('KeyD','ArrowRight')-k('KeyA','ArrowLeft')+this.stick[0]+axis(0)
+  const z=k('KeyS','ArrowDown')-k('KeyW','ArrowUp')+this.stick[1]+axis(1)
+  const yaw=this.view.angle
+  let dx=x*cos(yaw)+z*sin(yaw),dz=z*cos(yaw)-x*sin(yaw)
+  if(hypot(dx,dz)>.12){this.goal=null;this.hasMoved=true}
+  if(this.goal){
+   const end=this.goal
+   if(end.area!==p.zone||now>this.until){this.goal=null;return}
+   if(end.action==='talk'){
+    const q=points(this.state).find(q=>q.id===end.id)
+    if(q){end.x=q.x;end.z=q.z}
+   }
+   
+   const atEnd=dist(p,end)<(end.action==='plot'?.61:max(.36,(end.range||0)*.86))
+   if(atEnd||!p.moving&&now-this.walkStarted>600){
+    this.goal=null
+    this.send({type:'move',dx:0,dz:0})
+    if(end.activate&&end.action){
+     if(dist(p,end)<=end.range+.12)this.ui.interact(end)
+     else toast('Move a little closer.')
+    }
+    return
+   }
+   return
+  }
+  const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')
+  const changed=Math.abs((this.dx||0)-dx)+Math.abs((this.dz||0)-dz)>.008||this.sprint!==sprint
+  if(changed||now-this.lastMove>180){
+   this.dx=dx;this.dz=dz;this.sprint=sprint;this.lastMove=now
+   this.send({type:'move',dx,dz,sprint,...(hypot(dx,dz)>.1?{yaw:atan2(dx,dz)}:{})})
+  }
+  if(this.guarding&&!p.block&&p.mode==='fight'&&now>(this.guardRetry||0)){this.act('block');this.guardRetry=now+210}
+ }
+ frame(now){
+  if(!this.running)return
+  const elapsed=max(0,(now-this.last)/1000),dt=min(.115,elapsed);this.last=now
+  this.profile.frame(elapsed)
+  this.controls(dt,now)
+  if(this.world){
+   const pause=this.ui.modal==='settings'||this.ui.modal==='help'||this.ui.modal==='credits'
+   if(!pause)this.debt+=min(.2,elapsed)*(this.view.freeze>0?.18:1)
+   while(this.debt>=1/30){tick(this.world,1/30);this.debt-=1/30}
+   this.state=snapshot(this.world,1);this.queue.push(...drain(this.world))
+   if(now-this.lastSave>3500){this.checkpoint();this.lastSave=now}
+  }
+  this.view.frame(this.state,dt,this.goal)
+  for(const e of this.queue){
+   if(e.type==='notice'){if(this.ui.modal!=='talk'||e.msg?.length<65)toast(e.msg)}
+   else{this.view.event(e);if(e.type==='phase')toast(e.name+' · Phase '+e.phase)}
+  }
+  this.queue.length=0
+  if(now-this.lastUI>85){this.ui.update(now);this.lastUI=now}
+  this.frameToken=requestAnimationFrame(t=>this.frame(t))
+ }
+}
+function failure(e){
+ console.error(e)
+ $('status').textContent=e.message||'Could not load the world.'
+ $('start').textContent='Load failed'
+}
+try{
+ const game=new Game()
+ if(typeof __DEV__!=='undefined'&&__DEV__)globalThis.qa=game
+ game.load().catch(failure)
+}catch(e){failure(e)}
+

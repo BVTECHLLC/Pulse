@@ -430,7 +430,7 @@ el('gate').onsubmit=async ev=>{
    if(register)Object.assign(input,{age13:el('age').checked,...selection()})
    const result=await api(portal?(register?'portal':'traveler'):register?'register':'login',input)
    el('password').value=''
-   if(register){clearEmailSession();join()}
+   if(register){clearEmailSession();chooseSaved(result.player,result.characters)}
    else chooseSaved(result.player,result.characters)
  }catch(e){
    if(mailPending&&e.status===401){

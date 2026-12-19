@@ -1,0 +1,22 @@
+{
+  "title": "The Lumina Crystal Accord",
+  "history": [
+    "For eighty winters the orchard families heated their greenhouses with blue shards gathered after the tide. At the first thaw they buried every spent crystal under a fruit tree. Children called it paying the roots.",
+    "When Emberblast dug below the sea floor, it found a second vein. Void-Crystal remembers sound. The first powder charge rang for three days. The last one taught the stone to repeat it.",
+    "Nine bells answered across the water. A furnace walked out of the Citadel on iron legs. A winged thing rose through the glass roof of the Caldera, and every sled bell on Snowbell Reach began to toll.",
+    "The night the beacon went dark, Finch rowed four strangers into Honeybell Harbor. They signed the Accord on a sailcloth table. A lamp for every crossing. A tree for every mine. No locked door during a winter storm.",
+    "The original sail hangs in Stonewake Manor. One line remains blank. Lark keeps a pen ready for the first person to bring all four voices home."
+  ],
+  "factions": [
+    {"id":"harbor","name":"Harbor Crafters","detail":"Keep the seed library open and feed the ferry crews. Our sign is a white turnip stamped into beeswax."},
+    {"id":"ember","name":"Emberblast Demolition Guild","detail":"The last powder crew stayed to pull families out of the western quarter. We mark every safe threshold with three white nails."},
+    {"id":"caldera","name":"Caldera Wardens","detail":"We map the faults by ear. A chord means stable ground. A single high note means run."},
+    {"id":"frost","name":"Frostpine Rangers","detail":"One ranger breaks the trail. A second walks it backward, checking that every cabin has smoke above it."}
+  ],
+  "bosses": {
+    "colossus":"The Citadel’s bells are quiet. I can hear a blackbird nesting in the furnace.",
+    "wyvern":"A blue feather washed up this morning. The little ones pass it around to see their faces in it.",
+    "breaker":"The tremors stopped. Last night the cups stayed on their hooks for the first time all winter.",
+    "yule":"Snowbell sent a sleigh full of letters. One envelope was addressed simply to Whoever Lit the Lamps."
+  }
+}

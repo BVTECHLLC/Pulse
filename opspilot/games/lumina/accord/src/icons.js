@@ -1,0 +1,12 @@
+import {Swords,Shield,ShieldCheck,Sun,Moon,Volume2,VolumeX,ArrowRight,Gem,Sprout,Settings,Backpack,BookOpen,Compass,Map,House,Ship,Fish,Hammer,FlaskConical,Footprints,Bomb,Wind,Hand,RotateCw,Package,TreePine,Flower2,Mountain,Flame,Castle,Snowflake,Send,Heart,Star,Target,Crosshair,ArrowUp,ChevronRight,ChevronLeft,Check,Gamepad2,MessageCircle,Leaf,ShoppingBag,Pickaxe,UserRound,Wheat,X,UsersRound,Pause,Feather,Play,Scan,Maximize2,Minimize2,CloudRain,CloudFog,MapPin,ScrollText,HandHeart,BookMarked,Sparkles,Sunrise,Shirt,Dog,Globe,MousePointerClick,DoorOpen,BicepsFlexed,Ellipsis,BowArrow,Zap,Clock,Navigation,TextSearch,BringToFront,Move,Eye,Monitor,Music,Utensils,Info,Medal,Focus,MoveUp,HeartPulse,Anchor,Grape,LayoutGrid,Axe,WandSparkles,Sailboat,Waves,Trophy,TentTree,FishSymbol,Flag} from 'lucide'
+const icons={Swords,Shield,ShieldCheck,Sun,Moon,Volume2,VolumeX,ArrowRight,Gem,Sprout,Settings,Backpack,BookOpen,Compass,Map,House,Ship,Fish,Hammer,FlaskConical,Footprints,Bomb,Wind,Hand,RotateCw,Package,TreePine,Flower2,Mountain,Flame,Castle,Snowflake,Send,Heart,Star,Target,Crosshair,ArrowUp,ChevronRight,ChevronLeft,Check,Gamepad2,MessageCircle,Leaf,ShoppingBag,Pickaxe,UserRound,Wheat,X,UsersRound,Pause,Feather,Play,Scan,Maximize2,Minimize2,CloudRain,CloudFog,MapPin,ScrollText,HandHeart,BookMarked,Sparkles,Sunrise,Shirt,Dog,Globe,MousePointerClick,DoorOpen,BicepsFlexed,Ellipsis,BowArrow,Zap,Clock,Navigation,TextSearch,BringToFront,Move,Eye,Monitor,Music,Utensils,Info,Medal,Focus,MoveUp,HeartPulse,Anchor,Grape,LayoutGrid,Axe,WandSparkles,Sailboat,Waves,Trophy,TentTree,FishSymbol,Flag}
+export function icon(id,size=20){
+ const glyph=icons[id]||Star
+ return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">'+glyph.map(([tag,a])=>'<'+tag+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
+}
+export const crest=`<svg aria-hidden="true" viewBox="0 0 180 66" fill="none" stroke="currentColor" stroke-width="1.1">
+<path d="M1 34h42l7-3h8l10 3h9M179 34h-42l-7-3h-8l-10 3h-9M38 34l6 3 13-1 10 5 12-3m63-4-6 3-13-1-10 5-12-3"/>
+<path d="M90 1 75 34l15 28 15-28zM90 10l-8 23 8 18 8-18zM65 34l25-13 25 13-25 12z"/>
+<path fill="currentColor" d="m90 18 3 13 7 3-7 2-3 11-3-11-7-2 7-3zM31 34l4 2 4-2-4-2zm110 0 4 2 4-2-4-2z"/>
+<circle cx="90" cy="34" r="18"/><path d="m58 29 20-14 5-1m39 15-20-14-5-1"/>
+</svg>`

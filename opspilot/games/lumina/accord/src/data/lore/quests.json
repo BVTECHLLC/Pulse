@@ -1,0 +1,878 @@
+[
+  {
+    "id": "moon",
+    "npc": "mira",
+    "faction": "harbor",
+    "title": "The little white moon",
+    "story": "Mira left a packet of turnips in the cottage. The roundest one will be the model for a new beacon.",
+    "finish": "One perfect little moon. Take these seeds and come by for tea.",
+    "reward": {
+      "crystal": 8,
+      "carrotSeed": 3
+    },
+    "steps": [
+      {
+        "event": "plant:turnip",
+        "label": "Plant a pearl turnip in the garden",
+        "goal": 1
+      },
+      {
+        "event": "harvest:turnip",
+        "label": "Harvest a pearl turnip",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "dew",
+    "npc": "pipkin",
+    "faction": "harbor",
+    "title": "A crooked row",
+    "story": "Pipkin bets you can coax a bright orange sunrise out of the mud.",
+    "finish": "Excellent. The snails will never guess which way to turn.",
+    "reward": {
+      "crystal": 9,
+      "peaSeed": 2
+    },
+    "steps": [
+      {
+        "event": "plant:carrot",
+        "label": "Plant a sun carrot",
+        "goal": 1
+      },
+      {
+        "event": "water:*",
+        "label": "Water a growing bed or use the well",
+        "goal": 1
+      },
+      {
+        "event": "harvest:carrot",
+        "label": "Pick a sun carrot",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "post",
+    "npc": "finch",
+    "faction": "ember",
+    "title": "A message in a bottle",
+    "story": "Finch dropped a note overboard. He suspects a fish has taken possession.",
+    "finish": "Aha, the beacon plans! They were stuck inside my bait tin.",
+    "reward": {
+      "crystal": 10,
+      "pearl": 1
+    },
+    "steps": [
+      {
+        "event": "fish:*",
+        "label": "Catch a fish at Fisher’s pier",
+        "goal": 1
+      },
+      {
+        "event": "enter:inn",
+        "label": "Take the ferry news to the Gilded Gull",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "pink",
+    "npc": "rosie",
+    "faction": "frost",
+    "title": "Postmarked in pink",
+    "story": "Rosie needs wax to seal the beacon plans and a little jam to persuade the post gull.",
+    "finish": "Whatever you do, don’t let that bird taste the rest of the jar.",
+    "reward": {
+      "crystal": 12,
+      "roseSeed": 2
+    },
+    "steps": [
+      {
+        "event": "gather:orchard",
+        "label": "Pick apples in the grove",
+        "goal": 1
+      },
+      {
+        "event": "gather:wild",
+        "label": "Gather wild berries",
+        "goal": 1
+      },
+      {
+        "event": "craft:jam",
+        "label": "Make blush preserve",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "supper",
+    "npc": "clove",
+    "faction": "frost",
+    "title": "Supper for the shore",
+    "story": "No sailor should go to sea hungry. Clove has a good feeling about your cooking.",
+    "finish": "There’s a chair for you at the long table now.",
+    "reward": {
+      "crystal": 14,
+      "fish": 2
+    },
+    "steps": [
+      {
+        "event": "fish:*",
+        "label": "Catch a fish",
+        "goal": 1
+      },
+      {
+        "event": "harvest:turnip",
+        "label": "Harvest a turnip",
+        "goal": 1
+      },
+      {
+        "event": "craft:soup",
+        "label": "Cook lighthouse chowder",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "mold",
+    "npc": "flint",
+    "faction": "ember",
+    "title": "A crooked handle",
+    "story": "An old smith knows a carrot makes the perfect mold for a shipwright’s grip.",
+    "finish": "Hold it up. See the little bell stamped on the handle?",
+    "reward": {
+      "crystal": 12,
+      "ore": 2
+    },
+    "steps": [
+      {
+        "event": "enter:forge",
+        "label": "Visit Flint’s Forge",
+        "goal": 1
+      },
+      {
+        "event": "gather:ore",
+        "label": "Mine the Lumen vein",
+        "goal": 1
+      },
+      {
+        "event": "craft:copper",
+        "label": "Fit a copper binding",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "light",
+    "npc": "mira",
+    "faction": "harbor",
+    "title": "A light in every window",
+    "story": "The ferry captain steers for the first warm glow in a cottage window.",
+    "finish": "Look! Every boat in the bay is answering.",
+    "reward": {
+      "crystal": 16,
+      "lilySeed": 3
+    },
+    "steps": [
+      {
+        "event": "gather:fir",
+        "label": "Gather a silver fir tip",
+        "goal": 1
+      },
+      {
+        "event": "craft:lantern",
+        "label": "Build a moth lantern",
+        "goal": 1
+      },
+      {
+        "event": "decorate:lantern",
+        "label": "Hang it in Honeybell Cottage",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "sugar",
+    "npc": "pipkin",
+    "faction": "harbor",
+    "title": "Sugar in the seams",
+    "story": "The seed cart takes the ferry tomorrow. Pipkin worries the crew will forget to eat.",
+    "finish": "They saved me one pea. I’ll plant it at the end of the pier.",
+    "reward": {
+      "crystal": 12,
+      "tomatoSeed": 3
+    },
+    "steps": [
+      {
+        "event": "harvest:pea",
+        "label": "Pick a sugar pea",
+        "goal": 1
+      },
+      {
+        "event": "gift:pipkin",
+        "label": "Give Pipkin a sugar pea",
+        "goal": 1
+      },
+      {
+        "event": "sail:ember",
+        "label": "Sail route A to Emberblast",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "trade",
+    "npc": "lark",
+    "faction": "harbor",
+    "title": "A seat at the table",
+    "story": "Lark measures a town by the number of hands passing one basket along.",
+    "finish": "The council voted. Your seat has the best view of the ducks.",
+    "reward": {
+      "crystal": 13,
+      "pepperSeed": 3
+    },
+    "steps": [
+      {
+        "event": "enter:market",
+        "label": "Visit the Crystal Market",
+        "goal": 1
+      },
+      {
+        "event": "sell:*",
+        "label": "Sell something at market",
+        "goal": 1
+      },
+      {
+        "event": "gift:lark",
+        "label": "Give Lark a pearl turnip",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "crew",
+    "npc": "finch",
+    "faction": "ember",
+    "title": "Three white nails",
+    "story": "The powder guild marks every safe doorstep. Finch’s brother never came back from the last survey.",
+    "finish": "He left three nails on our old door. That’s enough for me.",
+    "reward": {
+      "crystal": 18,
+      "bomb": 2
+    },
+    "steps": [
+      {
+        "event": "craft:potion",
+        "label": "Brew a healing tonic",
+        "goal": 1
+      },
+      {
+        "event": "sail:ember",
+        "label": "Board route A",
+        "goal": 1
+      },
+      {
+        "event": "kill:brawler",
+        "label": "Defeat a Citadel brawler",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "fuse",
+    "npc": "flint",
+    "faction": "ember",
+    "title": "The silent minute",
+    "story": "For one minute each day the city listens for calls inside the rubble. Clear the powder stores first.",
+    "finish": "I heard a hammer tapping back. Send a boat.",
+    "reward": {
+      "crystal": 20,
+      "ore": 3
+    },
+    "steps": [
+      {
+        "event": "gather:fir",
+        "label": "Gather fir tips",
+        "goal": 1
+      },
+      {
+        "event": "craft:bomb",
+        "label": "Pack a fire flask",
+        "goal": 1
+      },
+      {
+        "event": "explode:*",
+        "label": "Detonate explosive structures",
+        "goal": 3
+      }
+    ]
+  },
+  {
+    "id": "roof",
+    "npc": "finch",
+    "faction": "ember",
+    "title": "A gull’s-eye view",
+    "story": "Finch needs the rooftops cleared before the post gull can reach his brother.",
+    "finish": "The gull brought a return address. I’m going to write tonight.",
+    "reward": {
+      "crystal": 20,
+      "potion": 2
+    },
+    "steps": [
+      {
+        "event": "fish:*",
+        "label": "Catch fish for the post gull",
+        "goal": 2
+      },
+      {
+        "event": "kill:archer",
+        "label": "Defeat a rooftop archer",
+        "goal": 1
+      },
+      {
+        "event": "sail:harbor",
+        "label": "Return by ferry",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "baker",
+    "npc": "clove",
+    "faction": "frost",
+    "title": "The flour brigade",
+    "story": "Clove’s oven once fed a whole powder crew. Its fire is just the right heat for breaking a siege.",
+    "finish": "I named the new loaf after you. Hard crust, good heart.",
+    "reward": {
+      "crystal": 22,
+      "essence": 3
+    },
+    "steps": [
+      {
+        "event": "harvest:tomato",
+        "label": "Pick a lantern tomato",
+        "goal": 1
+      },
+      {
+        "event": "craft:skewer",
+        "label": "Grill a dockside skewer",
+        "goal": 1
+      },
+      {
+        "event": "kill:sapper",
+        "label": "Defeat a demolitionist",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "iron",
+    "npc": "flint",
+    "faction": "ember",
+    "title": "A blackbird in the furnace",
+    "story": "The iron guardian carries the foundry on its back. Flint wants the old work whistle back.",
+    "finish": "That whistle means the shift is over. Go home and put your feet up.",
+    "reward": {
+      "crystal": 28,
+      "shard": 1
+    },
+    "steps": [
+      {
+        "event": "kill:colossus",
+        "label": "Defeat the siege colossus",
+        "goal": 1
+      },
+      {
+        "event": "harvest:sunflower",
+        "label": "Harvest a bell sunflower",
+        "goal": 1
+      },
+      {
+        "event": "enter:forge",
+        "label": "Visit the forge",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "tide",
+    "npc": "pearl",
+    "faction": "caldera",
+    "title": "The color of the tide",
+    "story": "Pearl can bend a beam of moonlight around a corner with a little silver and a drop of patience.",
+    "finish": "Hold still. There’s a second lighthouse in your eye.",
+    "reward": {
+      "crystal": 19,
+      "pearl": 2
+    },
+    "steps": [
+      {
+        "event": "fish:*",
+        "label": "Land four catches for a moon pearl",
+        "goal": 4
+      },
+      {
+        "event": "enter:library",
+        "label": "Visit Starfall Observatory",
+        "goal": 1
+      },
+      {
+        "event": "sail:caldera",
+        "label": "Take route B to the Caldera",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "prism",
+    "npc": "ivo",
+    "faction": "caldera",
+    "title": "Under the sleeping pines",
+    "story": "A hairline fracture runs through Ivo’s moon dial. A lily planted at midnight might hold it together.",
+    "finish": "It keeps moth time now. An hour lasts exactly as long as a dream.",
+    "reward": {
+      "crystal": 20,
+      "berrySeed": 3
+    },
+    "steps": [
+      {
+        "event": "harvest:lily",
+        "label": "Grow a moon lily",
+        "goal": 1
+      },
+      {
+        "event": "gift:ivo",
+        "label": "Give Ivo the lily",
+        "goal": 1
+      },
+      {
+        "event": "sail:caldera",
+        "label": "Visit the Caldera",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "echo",
+    "npc": "pearl",
+    "faction": "caldera",
+    "title": "What the mountain heard",
+    "story": "A voice calls from inside the rock every time the wardens ring their bell. Bring it a gentler sound.",
+    "finish": "Listen. There’s a little space between the notes now.",
+    "reward": {
+      "crystal": 24,
+      "lilySeed": 2
+    },
+    "steps": [
+      {
+        "event": "sail:caldera",
+        "label": "Reach the Ruinlands",
+        "goal": 1
+      },
+      {
+        "event": "craft:lunar",
+        "label": "Fit a Moonseal binding",
+        "goal": 1
+      },
+      {
+        "event": "craft:chimes",
+        "label": "Make porch chimes",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "plume",
+    "npc": "ivo",
+    "faction": "caldera",
+    "title": "A feather for the atlas",
+    "story": "A blank patch in the atlas moves every time the winged guardian climbs into the clouds.",
+    "finish": "The map has settled. I’ll draw a tiny garden where the clouds were.",
+    "reward": {
+      "crystal": 32,
+      "pearl": 2
+    },
+    "steps": [
+      {
+        "event": "kill:wyvern",
+        "label": "Defeat the crystal-wing flyer",
+        "goal": 1
+      },
+      {
+        "event": "harvest:orchid",
+        "label": "Pick a moon orchid",
+        "goal": 1
+      },
+      {
+        "event": "enter:library",
+        "label": "Return to the observatory",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "quake",
+    "npc": "pearl",
+    "faction": "caldera",
+    "title": "The last aftershock",
+    "story": "The beacon lens is sliding out of its frame. Stop the tremors before they reach the shore.",
+    "finish": "The glass is steady. I can see all the way to Snowbell Reach.",
+    "reward": {
+      "crystal": 32,
+      "ore": 4
+    },
+    "steps": [
+      {
+        "event": "kill:breaker",
+        "label": "Defeat the Caldera demolisher",
+        "goal": 1
+      },
+      {
+        "event": "harvest:starfruit",
+        "label": "Harvest sunbird starfruit",
+        "goal": 1
+      },
+      {
+        "event": "enter:manor",
+        "label": "Report at Stonewake Manor",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "snow",
+    "npc": "rosie",
+    "faction": "frost",
+    "title": "First tracks",
+    "story": "The winter patrol follows ribbons tied to firs. Rosie has more ribbon than firs this year.",
+    "finish": "Every lost child knows to follow a pink ribbon home.",
+    "reward": {
+      "crystal": 16,
+      "berrySeed": 2
+    },
+    "steps": [
+      {
+        "event": "gather:fir",
+        "label": "Collect fir tips twice",
+        "goal": 2
+      },
+      {
+        "event": "sail:frost",
+        "label": "Take route C to Frostpine",
+        "goal": 1
+      },
+      {
+        "event": "kill:wolf",
+        "label": "Defeat a snow wolf",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "lanterns",
+    "npc": "clove",
+    "faction": "frost",
+    "title": "Ghost lights",
+    "story": "Someone keeps moving the lanterns along the snow trail. The rangers are getting turned around.",
+    "finish": "You found the real trail. There’s hot tea at both ends of it.",
+    "reward": {
+      "crystal": 21,
+      "potion": 2
+    },
+    "steps": [
+      {
+        "event": "enter:chalet",
+        "label": "Visit Hollylight Chalet",
+        "goal": 1
+      },
+      {
+        "event": "craft:potion",
+        "label": "Brew healing tonics",
+        "goal": 2
+      },
+      {
+        "event": "kill:wisp",
+        "label": "Dispel a wandering wisp",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "freeze",
+    "npc": "rosie",
+    "faction": "frost",
+    "title": "For the hard freeze",
+    "story": "The last cold spell cracked the apple press. Rosie wants a little warmth in every bottle this time.",
+    "finish": "That should keep the orchard sweet until spring.",
+    "reward": {
+      "crystal": 22,
+      "fir": 3
+    },
+    "steps": [
+      {
+        "event": "harvest:berry",
+        "label": "Grow frostberries",
+        "goal": 1
+      },
+      {
+        "event": "craft:tea",
+        "label": "Steep winter tea",
+        "goal": 1
+      },
+      {
+        "event": "sail:frost",
+        "label": "Visit Frostpine",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "sleigh",
+    "npc": "clove",
+    "faction": "frost",
+    "title": "The missing sleigh",
+    "story": "A sleigh bell has been ringing all winter. One brave traveler could bring the post back.",
+    "finish": "There’s a parcel for you. I swear it smells like pine.",
+    "reward": {
+      "crystal": 30,
+      "gift": 1
+    },
+    "steps": [
+      {
+        "event": "kill:yule",
+        "label": "Defeat the winter guardian",
+        "goal": 1
+      },
+      {
+        "event": "harvest:snowdrop",
+        "label": "Pick an aurora snowdrop",
+        "goal": 1
+      },
+      {
+        "event": "craft:sprig",
+        "label": "Make a winter wreath",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "candle",
+    "npc": "mira",
+    "faction": "harbor",
+    "title": "One more stocking",
+    "story": "Mira always hangs one extra stocking for travelers caught in the snow.",
+    "finish": "It’s embroidered with your name. There’s always room here.",
+    "reward": {
+      "crystal": 25,
+      "gift": 1
+    },
+    "steps": [
+      {
+        "event": "kill:yule",
+        "label": "Free the winter guardian",
+        "goal": 1
+      },
+      {
+        "event": "enter:chalet",
+        "label": "Visit the Christmas chalet",
+        "goal": 1
+      },
+      {
+        "event": "decorate:sprig",
+        "label": "Hang the wreath at home",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "crest",
+    "npc": "flint",
+    "faction": "ember",
+    "title": "The Crownfire oath",
+    "story": "A master binding needs a little of everything the sea has given us.",
+    "finish": "A good blade should last long enough to become an heirloom.",
+    "reward": {
+      "crystal": 36,
+      "bomb": 3
+    },
+    "steps": [
+      {
+        "event": "kill:colossus",
+        "label": "Overcome the Citadel guardian",
+        "goal": 1
+      },
+      {
+        "event": "kill:wyvern",
+        "label": "Bring down the flyer",
+        "goal": 1
+      },
+      {
+        "event": "craft:crown",
+        "label": "Fit the Crownfire binding",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "friction",
+    "npc": "ivo",
+    "faction": "caldera",
+    "title": "A crown for moths",
+    "story": "A moth court has gathered in the orchard. It needs a crown light enough to carry on the wind.",
+    "finish": "Every evening, a hundred tiny ambassadors will visit your porch.",
+    "reward": {
+      "crystal": 40,
+      "lavenderSeed": 3
+    },
+    "steps": [
+      {
+        "event": "harvest:sunflower",
+        "label": "Grow a bell sunflower",
+        "goal": 1
+      },
+      {
+        "event": "harvest:orchid",
+        "label": "Grow a moon orchid",
+        "goal": 1
+      },
+      {
+        "event": "craft:garland",
+        "label": "Weave a moonlight garland",
+        "goal": 1
+      },
+      {
+        "event": "decorate:garland",
+        "label": "Hang the garland in your cottage",
+        "goal": 1
+      }
+    ]
+  },
+  {
+    "id": "water",
+    "npc": "pipkin",
+    "faction": "harbor",
+    "title": "A little more rain",
+    "story": "Pipkin drew a tiny aqueduct in the dirt with a twig. It could work, given enough shining stone.",
+    "finish": "Look at those rows. Even the snails are impressed.",
+    "reward": {
+      "crystal": 27,
+      "pumpkinSeed": 3
+    },
+    "steps": [
+      {
+        "event": "kill:colossus",
+        "label": "Stop the siege colossus",
+        "goal": 1
+      },
+      {
+        "event": "craft:canal",
+        "label": "Fund irrigation",
+        "goal": 1
+      },
+      {
+        "event": "harvest:*",
+        "label": "Gather a dozen crops",
+        "goal": 12
+      }
+    ]
+  },
+  {
+    "id": "tall",
+    "npc": "rosie",
+    "faction": "frost",
+    "title": "The ladder in the orchard",
+    "story": "A fallen star split the orchard ladder in half. Rosie’s new design could reach the moon.",
+    "finish": "I can see next spring from up here.",
+    "reward": {
+      "crystal": 31,
+      "apple": 4
+    },
+    "steps": [
+      {
+        "event": "kill:breaker",
+        "label": "Quiet the tremors",
+        "goal": 1
+      },
+      {
+        "event": "craft:orchard",
+        "label": "Rebuild the orchard",
+        "goal": 1
+      },
+      {
+        "event": "gather:orchard",
+        "label": "Gather from the grove",
+        "goal": 3
+      }
+    ]
+  },
+  {
+    "id": "net",
+    "npc": "finch",
+    "faction": "ember",
+    "title": "A net for stars",
+    "story": "The night ferry caught a star in its wake. Build a landing where the whole town can come see it.",
+    "finish": "It was an opal koi. I put it back after everyone made a wish.",
+    "reward": {
+      "crystal": 42,
+      "pearl": 3
+    },
+    "steps": [
+      {
+        "event": "kill:wyvern",
+        "label": "Clear the sky above the Caldera",
+        "goal": 1
+      },
+      {
+        "event": "craft:pier",
+        "label": "Extend the fishing pier",
+        "goal": 1
+      },
+      {
+        "event": "fish:*",
+        "label": "Land six catches",
+        "goal": 6
+      }
+    ]
+  },
+  {
+    "id": "accord",
+    "npc": "lark",
+    "faction": "harbor",
+    "title": "The fourth signature",
+    "story": "The sailcloth is ready. There is space beneath the four old seals for one more name.",
+    "finish": "A lamp for every crossing. A tree for every mine. A place for you at every table.",
+    "reward": {
+      "crystal": 100,
+      "shard": 4,
+      "gift": 2
+    },
+    "steps": [
+      {
+        "event": "kill:colossus",
+        "label": "Quiet the Citadel",
+        "goal": 1
+      },
+      {
+        "event": "kill:wyvern",
+        "label": "Still the sky",
+        "goal": 1
+      },
+      {
+        "event": "kill:breaker",
+        "label": "Settle the earth",
+        "goal": 1
+      },
+      {
+        "event": "kill:yule",
+        "label": "Open the winter trail",
+        "goal": 1
+      },
+      {
+        "event": "enter:manor",
+        "label": "Visit Stonewake Manor",
+        "goal": 1
+      }
+    ]
+  }
+]
