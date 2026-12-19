@@ -88,7 +88,7 @@ async function fixture(t) {
       req.end();
     });
   }
-  return {start,request,socket,rejectUpgrade};
+  return {start,stop,data,request,socket,rejectUpgrade};
 }
 
 test('gateway proof binds identity, time, nonce, audience, path and method',async t=>{
@@ -178,3 +178,39 @@ test('separate accounts, signed profile, refreshed socket, replay refusal and lo
   assert.equal((await f.request('api/login',{...local,username:character.username})).status,401);
   assert.equal((await f.request('api/login',local)).status,200);
 });
+
+test('private player is provisioned offline, isolated, revocable and game only',async t=>{
+ const {spawnSync}=await import('node:child_process')
+ const f=await fixture(t)
+ const username='Meow69420',password=randomBytes(22).toString('hex')
+ const provision=action=>spawnSync(process.execPath,['ops/private-player.mjs',action],{
+   cwd:new URL('../',import.meta.url),env:{...process.env,DATA_DIR:f.data},input:password
+ })
+ const login=(body={username,password})=>f.request('api/traveler',body)
+ await f.start()
+ assert.equal((await login()).status,403)
+ await f.stop()
+ assert.equal(provision('create').status,0)
+ assert.notEqual(provision('create').status,0)
+ await f.start()
+ assert.equal((await login({username:'SomeoneElse',password})).status,401)
+ assert.equal((await login({username,password:password+'x'})).status,401)
+ assert.equal((await login({username,password,role:'admin'})).status,401)
+ const a=await login()
+ assert.equal(a.data.player.name,username)
+ assert.ok(a.secure)
+ assert.equal((await f.request('api/portal',{},'',a.cookie)).status,401)
+ assert.equal((await f.request('api/me',null,'',a.cookie)).data.player.name,username)
+ const ws=await f.socket('',a.cookie)
+ ws.close()
+ await f.request('api/logout',{},'',a.cookie)
+ assert.equal(await f.rejectUpgrade('',a.cookie),401)
+ const b=await login()
+ assert.equal(b.status,200)
+ assert.equal((await login()).status,429)
+ await f.stop()
+ assert.equal(provision('disable').status,0)
+ await f.start()
+ assert.equal((await login()).status,403)
+ assert.equal(await f.rejectUpgrade('',b.cookie),401)
+})
