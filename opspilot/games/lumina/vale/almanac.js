@@ -1,6 +1,6 @@
 // The almanac reflects authoritative farm snapshots. A visit sends only the
 // chosen intent. Incoming state never supplies markup, URLs or event handlers.
-import {islands,islandPoints,buildings,villagers,beds} from './archipelago.js'
+import {worldMaps as islands,islandPoints,buildings,villagers,beds} from './archipelago.js'
 import {produceIcon} from './produce.js'
 import {farmSeeds,farmSource,farmCollection,farmActions,farmTalk,farmItems,farmCrops,farmGoal,farmJournal,farmSeason,farmWeather,farmLevel,farmBonus} from './hearth.js'
 
@@ -13,6 +13,9 @@ const pages={
  help:['Guide','Field guide','book']
 }
 const routes={
+ willow:['home','Protected building lots and farms'],
+ brass:['sun','PvP • homes and carried scrap at risk beyond the pier'],
+ dusk:['moon','PvP • homes and carried scrap at risk beyond the pier'],
  harbor:['home','Your garden, shops and the town pier'],
  bloom:['sig-sprout','Apple trees, wild honey and Rosie’s mill'],
  shoal:['shell','Tide pools, deep sea fishing and Pearl’s lighthouse'],
@@ -544,7 +547,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
    calendar.replaceChildren(icon('ship'),'From '+islands[visit.zone].name)
    title.textContent='Choose a shore'
    for(const [id,island] of Object.entries(islands)){
-     if(id===visit.zone)continue
+     if(id===visit.zone||island.raid)continue
      const b=button('',()=>travel('sail',id),null,'am-card am-ferry')
      b.style.setProperty('--tone',island.color)
      b.setAttribute('aria-label','Set sail for '+island.name)

@@ -19,7 +19,7 @@ function paint(theme){document.documentElement.style.setProperty('--accent',them
 export function dress(avatar){
  const cls=CLASSES[avatar.job]
  paint(cls)
- text('chosen',HEROES[avatar.hero].name);text('chosenRole',cls.name+'   ·   '+cls.hp+' HP')
+ text('chosen',avatar.cat?'The Vivians':HEROES[avatar.hero].name);text('chosenRole',cls.name+'   ·   '+cls.hp+' HP')
 }
 export function creator(avatar,onSelect){
  const jobs=id('jobs'),sig=id('signature'),info=id('skillInfo')

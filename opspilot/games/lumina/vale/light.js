@@ -172,6 +172,11 @@ void main(){
    float ray=sin(dot(v,vec3(46.,-7.,16.))+.06*time)+.59*sin(dot(v,vec3(81.,18.,21.))+.084*time);
    c+=vec3(1.,.675,.25)*(.038*strength+.23*pow(glow,48.)+.034*strength*max(0.,ray))*smoothstep(4.,25.,dist)*(1.-overcast);
    c=mix(c,c*vec3(.853,.913,.983)+vec3(.034,.041,.056),overcast);
+   if(climate.z<0. && mat!=5 && mat!=8 && all(lessThanEqual(col,vec3(1.)))){
+     float soot=dot(c,vec3(.24,.65,.11));
+     c=mix(c,vec3(soot*.43,soot*.39,soot*.61)+vec3(.09,.037,.047),.84);
+     c+=vec3(.22,.043,.009)*smoothstep(4.,25.,dist);
+   }
    float grain=(noise(gl_FragCoord.xy)-.5)*.009;
    vec3 hot=max(c-.78,vec3(0.));
    color=vec4(min(c,vec3(.78))+hot/(1.+hot*2.65)+grain,1.);
@@ -299,6 +304,7 @@ void main(){
    c+=vec3(1.,.66,.313)*(.45*exp(-3.16*l)+.69*exp(-14.*l));
    c+=vec3(1.,1.,.81)*(1.-smoothstep(.044,.049,l));
    c=mix(c,vec3(.675,.775,.863)*(.641+.54*billow),.83*cloudCover);
+   if(climate.z<0.)c=mix(vec3(.65,.17,.067),vec3(.078,.043,.14),smoothstep(0.,.35,v))+.082*billow;
    color=vec4(c,1.);return;
  }
  if(cave>.5){color=vec4(.067,.067,.145,1.);return;}

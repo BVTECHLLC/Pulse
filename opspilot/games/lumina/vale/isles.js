@@ -2,7 +2,7 @@
 // Static batches are built once per island. Only the wake, wildlife and foam
 // stream per frame, with the boat itself on its own reusable model matrix.
 import {C, random, normalize, cross, sub} from './geometry.js'
-import {islands, buildings, islandPoints} from './archipelago.js'
+import {worldMaps as islands, buildings, islandPoints} from './archipelago.js'
 
 const {sin, cos, abs, min, max, PI, floor, hypot}=Math
 const tau=2*PI, up=[0,1,0], gold='#e4ad52', flame=[1.34,1.055,.59]
@@ -14,6 +14,9 @@ const palettes={
  sun:{grass:['#829641','#efd37b'],bloom:['#f95541','#ffc635','#fff1a5'],leaf:['#195f55','#4d9b53','#aad342'],trim:'#da641f',seed:7193},
  frost:{grass:['#93becf','#e4eff9'],bloom:['#79ffd9','#a795f3','#fff9e6'],leaf:['#344d71','#337d8d','#daedff'],trim:'#425fa6',seed:1638}
 }
+palettes.willow={...palettes.bloom,seed:7455}
+palettes.brass={...palettes.sun,seed:1784}
+palettes.dusk={...palettes.mist,seed:3764}
 const choose=(r,a)=>a[floor(r()*a.length)]
 const clip=x=>min(1,max(0,x))
 function tint(c,k){return C(c).map(a=>min(1,a*k))}
@@ -159,6 +162,7 @@ const paths={
    [.82,[-14,1],[-7,-1],[2,3],[8,5],[13,2]],[.93,[-16,-12],[-9,-11],[1,-12],[11,-10]],
    [.82,[17,-5],[24,-10],[22,-20],[18,-26],[5,-28]]]
 }
+for(const id of ["willow","brass","dusk"])paths[id]=[[1.82,[0,21],[0,-35]],[1.17,[-31,2],[31,2]],[1.06,[-18,-15],[18,-15]],[.93,[-14,-29],[14,-29]]]
 const trails=Object.fromEntries(Object.entries(paths).map(([name,lines])=>[name,lines.flatMap(([,p,...q],j)=>q.map(([x,z],i)=>{
  const [a,c]=i?q[i-1]:p,h=x-a,d=z-c
  return {a,c,h,d,w:lines[j][0],k:1/(h*h+d*d)}
@@ -464,6 +468,7 @@ function horizon(b,zone){
 
 }
 function grove(b,zone,x,z,w,d,r,used){
+ if(['willow','brass','dusk'].includes(zone))return
  const p=palettes[zone]
  for(let j=0;j<w*d/26;j++){
    const X=x+r()*w,Z=z+r()*d
@@ -766,4 +771,3 @@ export function islandDetails(b,zone,t,sailing=0,hero){
    }
  }
 }
-

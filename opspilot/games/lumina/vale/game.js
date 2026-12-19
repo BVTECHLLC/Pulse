@@ -1,6 +1,9 @@
+import {obstructed,risky} from './frontier.js'
+import {trailUI} from './trail.js'
+import {pace,channel,sites} from './tides.js'
 import {createTerrace} from './terrace.js'
 import {inGarden,bedAt} from './fieldwork.js'
-import {islands,buildings,ports,beds} from './archipelago.js'
+import {worldMaps as islands,buildings,ports,beds} from './archipelago.js'
 import {farmGoal,farmSeason,farmWeather,farmActions} from './hearth.js'
 import {createAlmanac} from './almanac.js'
 import {cycleTarget,autoTarget,nearbyFoes,targetOrder,readAutoStrike,saveAutoStrike} from './targeting.js'
@@ -45,7 +48,7 @@ function choices(id,values){
      b.setAttribute('aria-label',id+' '+(i+1));b.style.backgroundColor=v
    }
    b.onclick=()=>{
-     if(id==='heroes'){avatar.hero=i;dress(avatar);avatar.yaw=0;text('blurb',v.detail)}
+     if(id==='heroes'){if(el('origin'))el('origin').value='';avatar.cat=false;avatar.hero=i;dress(avatar);avatar.yaw=0;text('blurb',v.detail)}
      else avatar[id]=i
      for(const child of group.children)child.setAttribute('aria-pressed',String(child===b))
      cue('open')
@@ -59,6 +62,28 @@ choices('heroes',HEROES)
 choices('skin',['#ffd6b1','#e79d76','#ad6549','#6f3c32'])
 choices('hair',['#ffc754','#492b41','#dfeaff','#da4169','#2dc1ae'])
 choices('palette',['#bf2540','#2756bb','#157d6d','#813caf','#e56a20'])
+const origins=[
+ ['The Vivians • moon cats',2,2,2,2,3,'Twilight scouts with mismatched eyes. The Vivians smuggle seeds through the siege lines.'],
+ ['Maren • reef healer',1,3,2,4,2,'Raised on the pearl boats, Maren keeps a crew alive through a storm.'],
+ ['Ash • ember duelist',2,2,3,3,0,'An escaped foundry runner who hunts one target at a time.'],
+ ['Orrin • ice guardian',0,1,0,2,1,'The last keeper of the northern pass holds the line for friends.'],
+ ['Vela • star mage',3,0,2,0,3,'An astronomer who calls falling stars onto groups of foes.'],
+ ['Sorrel • orchard guard',2,1,1,1,4,'Sorrel once held the cider gate against an entire pack of wisps.'],
+ ['Nox • dusk hunter',1,2,0,4,3,'A moonlit scout who finishes wounded enemies before dawn.']
+]
+const origin=document.createElement('select')
+origin.id='origin';origin.setAttribute('aria-label','Traveler presets')
+origin.add(new Option('Choose a traveler • customizable',''))
+for(const [i,[name]] of origins.entries())origin.add(new Option(name,String(i)))
+origin.onchange=()=>{
+ if(!origin.value)return
+ const [name,h,j,s,c,d,story]=origins[Number(origin.value)]
+ for(const [k,i] of Object.entries({heroes:h,skin:s,hair:c,palette:d}))el(k).children[i].click()
+ avatar.cat=name.startsWith('The Vivians');selectClass(j);origin.value=String(origins.findIndex(o=>o[0]===name));text('blurb',story);origin.blur()
+}
+el('looks').prepend(origin)
+let applyCat=false
+const trail=trailUI(send,approach)
 el('leftTurn').onclick=()=>avatar.yaw-=Math.PI*.33
 el('rightTurn').onclick=()=>avatar.yaw+=Math.PI*.33
 if(offline){
@@ -395,9 +420,13 @@ function visit(q){
  almanac.open(q,farmPin)
 }
 function accept(msg){
+ if(msg.town&&!msg.town.items){
+   if(world?.zone!==msg.zone||world?.town?.revision!==msg.town.revision)return
+   msg.town.items=world.town.items
+ }
  const p=msg.self
  if(!started){
-   started=true
+   started=true;applyCat=!!avatar.cat&&!p.farm
    // Keep the first expedition position for returning accounts.
    // Solo returns its transport after the first synchronous snapshot.
    if(!p.farm&&!p.pvp)queueMicrotask(()=>{if(world?.self.id===p.id)send({type:'farm',action:'home'})})
@@ -433,7 +462,8 @@ function accept(msg){
    focus.ex=p.x+aim.dx*lead-focus.x
    focus.ey=p.y+aim.dy*lead-focus.y
  }
- received=performance.now();world=msg
+ received=performance.now();world=msg;trail(msg)
+ if(applyCat&&p.zone==='harbor'&&p.farm){applyCat=false;if(!p.cat)queueMicrotask(()=>send({type:'district',op:'cat'}))}
  if(status!=='playing'){if(!offline)locking(false);page('playing')}
  if(p.state==='walk')cue('step')
  if(p.farm){
@@ -551,7 +581,8 @@ function steer(force=false){
    sentAt=now;lastDir=dir;send({type:'input',...aim,seq:++seq})
  }
  moving=!!(dx||dy)
- if((active.has('KeyF')||holdStrike)&&!world.self.safe)perform('attack')
+ if(world.town&&active.has('KeyF')){if(now-lastCast>205){trail.strike();lastCast=now}}
+ else if((active.has('KeyF')||holdStrike)&&!world.self.safe&&!world.town)perform('attack')
  else if(autoStrike&&!journey&&!farming()&&!world.self.safe&&world.self.zone!=='arena'&&
     !lost&&document.hasFocus()&&!document.activeElement?.closest('input,textarea,select,[contenteditable],dialog')&&
     now-received<1000&&now-actionTime>140&&now-lastCast>525){
@@ -565,11 +596,11 @@ setInterval(()=>{
 },50)
 function predict(ms){
  const dt=Math.min(.095,Math.max(0,(ms-lastFrame)/1000)),p=world.self
- const motion=(aim.sprint?8.5:5)*(ms-received>350?0:dt)
+ const motion=pace(p,aim.sprint)*(ms-received>350?0:dt)
  const k=1-Math.exp(-dt*11)
  let x=focus.x+aim.dx*motion+focus.ex*k,y=focus.y+aim.dy*motion+focus.ey*k
- if(walkable(x,focus.y,p.zone)&&passGate(x,focus.y,p.zone,p.keys))focus.x=x
- if(walkable(focus.x,y,p.zone)&&passGate(focus.x,y,p.zone,p.keys))focus.y=y
+ if(p.skiff?channel(x,focus.y):walkable(x,focus.y,p.zone)&&!obstructed(world.town?.items,x,focus.y)&&passGate(x,focus.y,p.zone,p.keys))focus.x=x
+ if(p.skiff?channel(focus.x,y):walkable(focus.x,y,p.zone)&&!obstructed(world.town?.items,focus.x,y)&&passGate(focus.x,y,p.zone,p.keys))focus.y=y
  focus.ex*=1-k;focus.ey*=1-k
  const self={...p,x:focus.x,y:focus.y,heading:moving?Math.atan2(aim.dx,aim.dy):null,state:moving&&p.state==='idle'?'walk':p.state}
  return {...world,sailing:voyage?Math.min(1,.01+(ms-voyage.start)/voyage.duration):0,self,players:world.players.map(q=>q.id===p.id?self:q),serverTime:world.serverTime+Math.max(0,Math.min(ms-received,300))}
@@ -605,6 +636,7 @@ addEventListener('keydown',e=>{
    if(moveKeys.includes(e.code)||pages[e.code]){almanac.close();terrace.close()}
    else return
  }
+ if(world.town&&e.code==='Tab'){e.preventDefault();trail.cycle();return}
  if(pages[e.code]&&!e.repeat){e.preventDefault();openPanel(pages[e.code]);return}
  if(journal.active){
    if(e.code==='Escape'){e.preventDefault();journal.close()}
@@ -763,13 +795,19 @@ function updateHUD(){
    text('farmer',islands[p.zone].name)
    text('calendar',farmSeason(f)+' · Day '+f.day+' · '+farmWeather(f))
    text('shells',f.coins+' shells')
-   text('safety','Peaceful island')
+   text('safety',risky(p)?'Raid zone':'Peaceful island')
    const destination=point(farmPin||job.id)||point('mira')
    target=onward(destination.id)
    const sailing=destination.zone!==p.zone
    text('taskTitle',farmPin?'Pinned · '+destination.name:job.title)
    text('objective',sailing?'Ferry to '+islands[destination.zone].name:farmPin?destination.verb:job.detail)
    text('walkTo',journey?.goal===target?'Walking…':sailing?'Ferry to '+islands[destination.zone].name:target.kind==='garden'?'Tend garden':near(target.x,target.y)<=target.range?target.verb:'Go to '+target.name)
+   if(world.town){
+     text('taskTitle',risky(p)?'Raid district':p.zone==='willow'?'Protected homestead':'Protected pier')
+     text('objective',risky(p)?'Cross the blue line south to retreat.':p.zone==='willow'?'Open Build to place a home or grow crops.':'Beyond the line • PvP and looting')
+     text('calendar',world.town.until?'Blackout • rebuilding':p.zone==='willow'?'Homestead':'City lights')
+     text('shells',Math.round(p.x)+' E · '+Math.round(-p.y)+' N')
+   }
    text('dockWalk','Ferry')
    show('wildWalk',p.zone==='harbor')
    show('dockWalk',target.kind!=='ferry')
@@ -873,7 +911,12 @@ function drawRadar(p){
    for(const [x,y,r] of buildings[p.zone]){
      dot(x,y,r,'#303736');dot(x,y,r*.82,'#cd8c63')
    }
-   if(target){
+   if(world.town){
+     if(p.zone!=='willow'){c.fillStyle='#71f9ff';c.fillRect(-36,11.8,72,.4)}
+     for(const q of world.town.items)if(q.hp)dot(q.x,q.y,q.city?1.05:.68,q.wild?'#ffdc94':q.tree?'#97d997':q.owner===p.id?'#47f9ec':q.npc?'#ff7854':'#d0ace9')
+   }
+   for(const q of sites(p.zone))if(!world.spent?.includes(q.id))dot(q.x,q.y,.79,({Cedar:'#adff95',Hart:'#ffc387',Obsidian:'#deaeff',Shoal:'#68ffff'})[q.type])
+   if(target&&!p.skiff){
      c.strokeStyle='#ffe695';c.lineWidth=.3;c.setLineDash([.65,.55])
      c.beginPath();c.moveTo(p.x,p.y)
      for(const s of journey?.steps||[])c.lineTo(s.x,s.y)
@@ -942,6 +985,10 @@ function drawLabels(){
  }
  const p=world.self
 
+ for(const q of sites(p.zone))if(near(q.x,q.y)<9&&!world.spent?.includes(q.id))tag('trail'+q.id,q.x,q.type==='Cedar'?4.4:2.6,q.y,q.type+(near(q.x,q.y)<3?' · Trail':''),true)
+ for(const q of world.town?.items||[])if(near(q.x,q.y)<7&&(q.hp||q.carcass)&&!q.tree)
+   tag('lot'+q.id,q.x,q.city&&!q.npc?3.6:2.25,q.y,q.carcass?'Skin · '+q.kind:(q.ownerName?q.ownerName+' · ':'')+(q.crop||q.kind)+(q.hp<q.max?' · '+q.hp:''))
+ for(const q of world.players)if(q.voice)tag('voice'+q.id,q.x,heightAt(q.x,q.y,q.zone)+3.6,q.y,q.voice,true)
  for(const q of points){
    if(q.zone!==p.zone||near(q.x,q.y)>(q.id==='orra'?12:q.to?10:q.id.startsWith('vein')?4:8))continue
    if(q.to&&q.required>p.keys&&near(q.x,q.y)<5){

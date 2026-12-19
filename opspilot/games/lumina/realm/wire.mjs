@@ -84,7 +84,7 @@ export function openSocket(req, socket, onMessage, onClose) {
   socket.on('end', () => { socket.end(); finish(); });
   socket.on('close', finish);
   return {
-    send, receive, close,
+    compactTown:true,send, receive, close,
     ping(now) {
       if (now - last > 30000) close(1001);
       else write(Buffer.alloc(0), 9);

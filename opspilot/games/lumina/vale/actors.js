@@ -757,7 +757,7 @@ function workwear(b,y,t,run,dye,hero,job){
     for(let j=0;j<6;j++)b.quad(point(j/6,-1),point(j/6,1),point((j+1)/6,1),point((j+1)/6,-1),j===4?trim:k===1?accent:cloth,[0,.58,-.81]);
   }
 }
-export function actor(b,palette=0,phase=0,pose='idle',npc=false,hero=0,skin=0,hair=0,job=0,rural=false){
+export function actor(b,palette=0,phase=0,pose='idle',npc=false,hero=0,skin=0,hair=0,job=0,rural=false,weapon,gem,cat=false){
   if(!Number.isInteger(hero)||hero<0||hero>3)hero=0;
   if(!Number.isInteger(job)||job<0||job>3)job=0;
   const dye=npc?['#1f696e','#64dbbb','#263258']:dyes[palette]||dyes[0];
@@ -823,7 +823,35 @@ export function actor(b,palette=0,phase=0,pose='idle',npc=false,hero=0,skin=0,ha
     span(b,elbow,hand,.097,.07,npc?leather:rural?skinTones[skin]||skinTones[0]:silk);
     span(b,hand,elbow.map((v,i)=>.68*hand[i]+v*.32),.073,.092,gold);
     orb(b,...hand,.082,.096,.079,npc?'#ac6746':rural?'#934c39':ink,8);
-    if(rural){
+    if(weapon&&!npc&&side<0){
+      const [u,v,w]=hand,light=gem==='Storm ruby'?[1.5,.25,.31]:gem==='Prism heart'?[1.52,.55,1.7]:gem==='Dawn opal'?lamp:cyan
+      if(weapon==='Rocket'){
+        span(b,[u,v+.02,w-.57],[u,v+.07,w+.85],.137,.132,ink,10)
+        span(b,[u,v+.07,w+.82],[u,v+.07,w+1.16],.13,.01,'#ec6458',8)
+        span(b,[u,v+.02,w-.57],[u,v+.02,w-.74],.15,.21,gold)
+      }else if(weapon==='Bomb'||weapon==='Dynamite'){
+        orb(b,u,v+.16,w,.19,.23,.19,weapon==='Bomb'?ink:'#ec5748')
+        span(b,[u,v+.3,w],[u+.08,v+.5,w],.022,.014,gold)
+      }else if(weapon==='Harvest scythe'){
+        span(b,[u,v-.6,w],[u,v+1.03,w],.043,.048,bronze)
+        span(b,[u,v+1,w],[u,v+.89,w+.54],.14,.09,light)
+        span(b,[u,v+.89,w+.54],[u,v+.52,w+.87],.09,.008,light)
+      }else if(weapon==='Gale bow'){
+        const tips=[-1,1].map(k=>[u,v+k*.73,w-.22])
+        span(b,tips[0],tips[1],.009,.009,light)
+        for(const tip of tips){
+          const mid=[u-.04,v+(tip[1]-v)*.52,w+.034]
+          span(b,hand,mid,.048,.067,gold)
+          span(b,mid,tip,.064,.012,light)
+        }
+      }else{
+        const long=weapon==='Eclipse glaive',base=[u,v+.24,w+.22]
+        span(b,[u,v-(long?.49:.12),w-(long?.44:.11)],base,.035,.045,bronze)
+        span(b,[u-.18,base[1],base[2]],[u+.18,base[1],base[2]],.04,.04,gold)
+        span(b,base,[u,v+(long?1.32:.63),w+(long?1.2:.58)],long?.14:.09,.005,light)
+      }
+      jewel(b,u-.07,v,w,.085,light)
+    }else if(rural){
       if(side<0)wicker(b,hand,job,t);
       else orb(b,hand[0]-.064,hand[1],hand[2]+.031,.04,.048,.051,'#bd7547');
     }else if(!npc){
@@ -847,9 +875,25 @@ export function actor(b,palette=0,phase=0,pose='idle',npc=false,hero=0,skin=0,ha
       jewel(b,u,1.9,w,.045,lamp);
     }
   }
+  if(cat&&!npc){
+    const fur='#39284e',cream='#ffdcc1'
+    orb(b,0,y+1.61,.02,.443,.408,.405,fur,14)
+    for(const k of sides){
+      b.cone(.26*k,y+1.83,.03,.217,.427,fur,6,.01)
+      b.cone(.26*k,y+1.89,.14,.129,.27,'#f18caa',5,.006)
+      orb(b,k*.161,y+1.63,.388,.087,.107,.049,k===1?cyan:lamp)
+      orb(b,k*.161,y+1.63,.433,.023,.072,.017,ink)
+      orb(b,k*.075,y+1.48,.41,.105,.08,.058,cream)
+      for(let i=0;i<3;i++)span(b,[k*.124,y+1.48,.435],[k*.46,y+1.44+i*.055,.411],.008,.005,cream,4)
+    }
+    orb(b,0,y+1.535,.473,.042,.032,.026,'#f18caa')
+    span(b,[0,y+.71,-.14],[.43,y+.43,-.52],.081,.091,fur)
+    span(b,[.43,y+.43,-.52],[.55+.12*sin(t),y+.99,-.61],.091,.072,fur)
+    orb(b,.55+.12*sin(t),y+.99,-.61,.091,.132,.088,cream)
+  }
   if(rural){
     workwear(b,y,t,run,dye,hero,job);
-    face(b,y,t,'farmer',hero,skin,hair,dye);
+    if(!cat)face(b,y,t,'farmer',hero,skin,hair,dye);
     return;
   }
   profile(b,0,y,0,10,[
@@ -860,7 +904,7 @@ export function actor(b,palette=0,phase=0,pose='idle',npc=false,hero=0,skin=0,ha
   b.box(0,y+.887,.157,.111,.079,.039,gold);
   orb(b,.171,y+.785,.134,.106,.112,.069,bronze);
   mantle(b,y,run,t,dye,hero,npc?null:job);
-  face(b,y,t,npc?'orra':'hero',hero,skin,hair,dye);
+  if(!cat)face(b,y,t,npc?'orra':'hero',hero,skin,hair,dye);
   if(!npc)mantleSigil(b,y,t,run,hero,dye);
   if(!npc)tabard(b,y,t,run,job);
   profile(b,0,y,0,12,[
