@@ -1,10 +1,11 @@
 // Reuses the original Tides catch book and travel pacing. Movement, casting,
 // catches and landing checks all run through the same host as town and combat.
+import {fish,tideAt,landFish} from './angling.js'
 import {dock} from './map.js'
 import {ports,hotspots,isOpenSea} from './sea.js'
 import {townAct,progress} from './town.js'
 
-export const catchList=['Bellfin','Rose carp','Pearl skate','Lantern eel','Solar marlin','Glacier cod']
+export const catchList=fish.slice(0,6).map(f=>f.name)
 export const mounts={stag:'Forest stag',wolf:'Timber wolf',elk:'Moon elk'}
 const speeds={stag:11,wolf:11,elk:14}
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
@@ -34,15 +35,16 @@ function cast(p,msg,ctx,stop){
    const u=p.x+Math.sin(p.yaw+a)*3.35,v=p.z+Math.cos(p.yaw+a)*3.35
    if(isOpenSea(u,v)){x=u;z=v;break}
   }
-  Object.assign(p.fishing,{fromX:p.x,fromZ:p.z,x,z,spot:spot?.id||''})
+  const tide=tideAt(p)
+  Object.assign(p.fishing,{tide,fromX:p.x,fromZ:p.z,x,z,spot:spot?.id||''})
   event(p,ctx,'fish')
-  return response+(spot?' · '+spot.name:'')
+  return tide!==undefined?'Rare waters · Reel on gold for a chance at the '+fish[tide].name:response+(spot?' · '+spot.name:'')
  }
  const line=p.fishing
  if(Math.hypot(p.x-line.fromX,p.z-line.fromZ)>2){p.fishing=null;return 'Line slipped. Hold still for the bite.'}
  if(ctx.time<line.bite||msg.item==='cast')return 'Hold the line · '+Math.max(0,Math.ceil(line.bite-ctx.time))+'s'
  const rich=hotspots.find(s=>s.id===line.spot&&dist(p,s)<=s.range)
- const species=catchList[rich?habitat[rich.id]:0]
+ const kind=rich?habitat[rich.id]:0,species=catchList[kind]
  const before=p.inv.fish||0, pearls=p.inv.pearl||0
  const message=townAct(p,{action:'fish',id:'pond',item:'reel'},ctx)
  if(p.fishing||!(p.inv.fish>before))return message
@@ -54,13 +56,14 @@ function cast(p,msg,ctx,stop){
  }
  const rare=(p.skills.fishing%(rich?6:30)===0)
  if(rare)p.inv.shard=(p.inv.shard||0)+1
- const fresh=!p.fishBook.includes(species)
+ const result=landFish(p,line,ctx,kind)
+ const fresh=result.kind===kind&&!p.fishBook.includes(species)
  if(fresh)p.fishBook.push(species)
  const unlock=!p.moonElk&&p.fishBook.length===catchList.length
  if(unlock)p.moonElk=true
  event(p,ctx,unlock?'quest':'fish')
  const change=(p.inv.pearl||0)-pearls
- return species+' ×'+(p.inv.fish-before)+(change?' · +'+change+' pearl':'')+(rare?' · +1 shard':'')+
+ return result.notice+' · +'+(p.inv.fish-before)+' fish'+(change?' · +'+change+' pearl':'')+(rare?' · +1 shard':'')+
   (unlock?' · Moon elk unlocked!':fresh?' · Catch book '+p.fishBook.length+'/6':'')
 }
 export function rideAct(p,msg,ctx,{stop,go,toast}){

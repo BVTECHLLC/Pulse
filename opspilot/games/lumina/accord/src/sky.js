@@ -2,8 +2,12 @@ import * as T from 'three'
 import {assetURL} from './asset-url.js'
 import {terrainMap} from './map.js'
 import {indoors} from './sim.js'
+const ashes=new T.Color(0x756370),smoke=new T.Color(0x978c92)
 const scenes={
  sea:[0x9adcec,0xffefca,0xdff6ff,0x9abade,.014],
+ orchid:[0xb7dcbe,0xffdfab,0xfff3df,0x839178,.033],
+ gale:[0xa1c9d8,0xffdfba,0xffefe2,0x94778a,.028],
+ lagoon:[0x0a536f,0x83ddf6,0x98d7ff,0x6254b0,.043],
  arena:[0xf6b99e,0xffdbab,0xfff8ec,0xad7389,.025],
  settlement:[0xbbe5f5,0xffe3bc,0xfff7e3,0x899496,.026],
  harbor:[0xa7d6eb,0xfff1ca,0xfff5da,0x987496,.027],
@@ -35,11 +39,11 @@ export class Sky{
   this.dust.frustumCulled=false;scene.add(this.dust)
  }
  set(zone){
-  this.inside=indoors(zone);this.zone=zone
+  this.inside=indoors(zone);this.zone=zone;this.ash=0;this.lastAsh=undefined
   const [fog,key,sky,ground,thickness]=scenes[this.inside?'interior':zone]
   this.scene.fog=new T.FogExp2(fog,thickness)
   this.scene.background=new T.Color(fog);this.map?.dispose()
-  if(!this.inside){
+  if(!this.inside&&zone!=='lagoon'){
    this.map=new T.TextureLoader().load(assetURL('terrain/'+terrainMap(zone)+'-sky.jpg'))
    this.map.colorSpace=T.SRGBColorSpace;this.map.mapping=T.EquirectangularReflectionMapping
    this.scene.background=this.map
@@ -64,6 +68,31 @@ export class Sky{
   u.col.value.setHex(snow?0xfeffff:ember?0xff993d:rain?0x91c8ff:0xffe58f)
   u.speed.value=ember?-.95:snow?1.8:rain?10:-.29;u.t.value=t;u.radius.value=snow?4.1:2.9
   this.dust.geometry.setDrawRange(0,Math.floor((snow||rain?1050:ember?480:160)*q))
+  if(p.zone==='gale'){
+   // All observers see the same progression. Soot clears gradually when
+   // the host resets the town, independently of the local frame rate.
+   const raid=s.siege
+   const target=raid?.left>0 && raid.hp?.length
+     ? .26+.74*raid.hp.reduce((n,hp)=>n+Number(hp<=0),0)/raid.hp.length
+     : 0
+   const dt=this.lastAsh===undefined?1:Math.max(0,Math.min(.25,t-this.lastAsh))
+   this.ash+=(target-this.ash)*(1-Math.exp(-dt*1.29))
+   this.lastAsh=t
+   this.scene.fog.color.setHex(scenes.gale[0]).lerp(ashes,this.ash*.86)
+   this.scene.fog.density=scenes.gale[4]+.012*this.ash
+   this.hemi.color.setHex(scenes.gale[2]).lerp(smoke,.36*this.ash)
+   this.scene.backgroundIntensity*=1-.29*this.ash
+   if(this.ash>.05){
+    u.col.value.setHex(0xffbf6c)
+    u.speed.value=-1.34
+    this.dust.geometry.setDrawRange(0,Math.floor((160+380*this.ash)*q))
+   }
+  }else if(p.zone==='lagoon'){
+   u.col.value.setHex(0x8dfaf9)
+   u.speed.value=-.72
+   u.radius.value=4.8
+   this.dust.geometry.setDrawRange(0,Math.floor(430*q))
+  }else if(p.zone==='orchid'&&!rain)u.col.value.setHex(0xffbbdc)
   this.dust.position.set(Math.round(p.x/14)*14,0,Math.round(p.z/14)*14)
  }
 }

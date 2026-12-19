@@ -2,6 +2,8 @@
 
 Sign in at `/arcade/lumina/`, select one of your six travelers and press **Enter Lumina**. Each traveler resumes on their last coast. One traveler per account can be active at a time.
 
+Choose **Journey → The Glasswake Isles** in Lumina Harbor for three new islands. Start with Orchid Wilds. Pair up with a nearby friend using **Crew** or G. The [field guide](docs/field-guide.md) has the raid, fishing and combat controls.
+
 In Lumina Harbor, open **Journey** to sail to **Nine Shores** or take the skiff to one of six island landings. Steer with WASD or touch, or plot a course on the chart. Stop and cast at a shoal. Watch for the bite, then reel in. Six species unlock the Moon elk. On the islands, choose **Lumina Harbor** to return to the dock. The crossing loads the destination scenery and controls automatically.
 
 Ride a stag or wolf in Explore mode. The ferry reaches Willowstead and the battle ports. Press P in the harbor for an opt-in arena duel. The [field guide](docs/field-guide.md) covers combat. See [Willowstead](docs/willowstead.md) for the eight homestead lots. Your original district still has its own building positions, structures and vaults.

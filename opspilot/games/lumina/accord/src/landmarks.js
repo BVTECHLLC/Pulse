@@ -1,8 +1,25 @@
 import {settlementPlots,settlementSites} from './map.js'
+import {surveys} from './surveys.js'
+const sigil=q=>['sigil',q.x,q.z,1.6,1.6]
 // Measured in metres at floor level. The visual builders use the same transforms
 // as the simulation. Posts, low lamps and overhanging canopies are nonblocking.
 export const scenery = {
   sea:[],
+  orchid:[
+    ['bloom',-13,8,3.2,3],['bloom',14,-9,3.3,3.2],['bloom',-18,-17,3.8,3.8],
+    ['fig',-13,-1,3,3],['fig',18,7,3.1,3.1],['fig',-11,-14,2.6,2.6],
+    ['fig',12,1,2.6,2.6],['bloom',19,-18,3.1,3.1],['bloom',-20,2,3.3,3.2],
+    sigil(surveys.petal)
+  ],
+  gale:[
+    ...[-9,9].flatMap(x=>[8,-3,-14].map(z=>['compound',x,z,5,5])),
+    sigil(surveys.brass)
+  ],
+  lagoon:[
+    ['fan',-14,7,3.1,3.1],['fan',13,-5,3.4,3.4],['fan',-18,-15,3,3],
+    ['bell',-13,-4,3.8,3.8],['bell',15,9,3.8,3.8],['bell',-11,-17,3.8,3.8],
+    ['fan',19,2,2.9,2.9],['fan',-20,-5,2.9,2.9],sigil(surveys.star)
+  ],
   arena:[
     ...Array.from({length:12},(_,j)=>{const t=(j+.5)*Math.PI/6;return ['column',16.2*Math.sin(t),-2+16.2*Math.cos(t),1.42,1.42]}),
     ['stand',-21,-3,3.8,19],['stand',21,-3,3.8,19],['dais',0,-20,10,3.7]

@@ -10,14 +10,15 @@ export const islands=[
   ['shoal','Pearl Strand',16,-2,7],
   ['mist','Moonpine Isle',-4,-24,7],
   ['sun','Sunspoke Cay',-40,-11,6],
-  ['gale','Gullwatch Reef',42,-14,5],
+  ['gale','Galehaven',42,-14,5],
   ['seals','Seal Banks',-24,-65,4],
   ['spire','Storm Crown',14,-50,4],
-  ['orchid','Orchid Reef',-41,13,4],
-  ['lagoon','Starling Lagoon',33,12,5]
+  ['orchid','Orchid Wilds',-41,13,4],
+  ['lagoon','Starling Depths',33,12,5]
 ].map(([id,name,x,z,r])=>({id,name,x,z,r}))
 export const ports=[
-  ['harbor','Lumina Harbor',0,22],['ember','Emberblast Citadel',-33,-35],
+  ['harbor','Lumina Harbor',0,22],['orchid','Orchid Wilds',-41,19],
+  ['ember','Emberblast Citadel',-33,-35],['gale','Galehaven',42,-6],['lagoon','Starling Depths',33,19],
   ['caldera','Shattered Caldera',30,-35],['frost','Frostpine Outpost',0,-57]
 ].map(([id,name,x,z])=>({id,name,x,z,range:4}))
 export const hotspots=[

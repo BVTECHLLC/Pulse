@@ -1,3 +1,4 @@
+import {landFish} from './angling.js'
 // Honeybell and the Accord use one inventory. All mutations run in the same
 // simulation in solo play or on the host. Only the host supplies time and XP.
 import {plots,npcHomes,houses,sites,dock,entrance,exit,zones} from './map.js'
@@ -16,16 +17,22 @@ const seasons=['Spring','Summer','Autumn','Winter']
 const rare={
   sunflower:'colossus',orchid:'wyvern',starfruit:'breaker',snowdrop:'yule'
 }
+import {expeditions,relicDrop} from './relics.js'
 const champions={
+  ...Object.fromEntries(Object.values(expeditions).map(d=>[d.boss,d.name])),
   colossus:'Vaultheart',wyvern:'Cinderwing',breaker:'Riftbreaker',yule:'Briarhart'
 }
 const wards={
+  briar:{crystal:24,shard:1,honey:2,scale:3,potion:1},
+  admiral:{crystal:36,shard:2,bomb:3,ore:3},
+  oracle:{crystal:44,shard:3,pearl:2,essence:4},
   colossus:{crystal:32,shard:2,sunflowerSeed:2,ironSeal:1},
   wyvern:{crystal:38,shard:2,orchidSeed:2,feather:1},
   breaker:{crystal:42,shard:2,starfruitSeed:2,crownstone:1},
   yule:{crystal:30,shard:2,snowdropSeed:2,gift:2}
 }
 const drops={
+  ray:{crystal:7,fish:2,essence:1},
   brawler:{ore:1,crystal:5},archer:{essence:1,crystal:6},
   sapper:{bomb:1,crystal:5},wolf:{scale:1,crystal:5},wisp:{essence:2,crystal:5},...wards
 }
@@ -34,6 +41,9 @@ const forage={
 }
 export const items={}
 for(const [id,name,sell] of [
+  ...Object.values(expeditions).map(e=>[e.relic,e.title,0]),
+  ['deckMortar','Brass deck mortar',0],['broadside','Thunder broadside',0],
+  ['tideCog','Tide cog',0],['starLens','Starfall lens',0],
   ['crystal','Lumen crystal',0],['fish','River fish',3],['ore','Gold ore',5],
   ['essence','Wild essence',4],['scale','Briar scale',8],['pearl','Moon pearl',22],
   ['shard','Crown shard',24],['potion','Healing tonic',0],['bomb','Fire flask',0],
@@ -124,9 +134,13 @@ export function progress(p,type,item,count=1){
   if(type!=='kill'||!own(drops,item))return ''
   const loot=drops[item]
   change(p,loot)
+  if(p.inv.roseheart&&p.hp>0)p.hp=min(p.maxHp,p.hp+4)
+  if(p.inv.fuse&&p.counts['kill:*']%4===0)change(p,{bomb:1})
   if(own(wards,item)){
     p.bosses[item]=(p.bosses[item]||0)+1
     p.lastBoss=item
+    const found=relicDrop(p,item)
+    if(found)return found+' · +'+label(loot)
   }
   return '+'+label(loot)
 }
@@ -341,19 +355,19 @@ function choices(p,{action,id},ctx={}){
     if(!p.fishing||p.fishing.end<t){
       offer('cast','Cast line','Wait for the float to dip, then reel.',false,()=>{
         const bite=t+1.5+((p.skills.fishing*7)%13)/8
-        p.fishing={bite,end:bite+4}
+        p.fishing={start:t,bite,end:bite+4}
         return 'Line cast · Reel in '+ceil(bite-t)+'s'
       })
     }else{
       const wait=ceil(p.fishing.bite-t), left=ceil(p.fishing.end-t)
       offer('reel',wait>0?'Wait for a bite':'Reel now',wait>0?wait+'s to bite':left+'s left',wait>0,()=>{
-        const loot={fish:p.town>=3?2:1}
+        const loot={fish:p.town>=3?2:1},line=p.fishing
         gain('fishing',4)
         if(p.skills.fishing%4===0)loot.pearl=1
         change(p,loot)
         p.fishing=null
         progress(p,'fish','fish',loot.fish)
-        return '+'+label(loot)
+        return (p.zone==='harbor'?landFish(p,line,ctx,9).notice+' · ':'')+'+'+label(loot)
       })
     }
   }

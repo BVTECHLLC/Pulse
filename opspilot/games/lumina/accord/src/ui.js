@@ -4,12 +4,16 @@ import {townOptions,lore,villagers,crops,journal,dialogue,produceIcon,itemName,q
 import {points,closest} from './passages.js'
 import {jobs,labels,indoors,dist,isSafe,xpGoal,voyage} from './sim.js'
 import {zones,houses,plots,dock,sites} from './map.js'
-import {abilities} from './combat.js'
+import {abilities,towerRange} from './combat.js'
+import {expeditions} from './relics.js'
+import {surveys,surveyCount} from './surveys.js'
+import {siegeOptions,siegeSummary} from './siege.js'
 import {audio} from './audio.js'
 import {scenery} from './landmarks.js'
 import {settlementOptions,settlementSummary} from './settlement.js'
 import {islands,ports,hotspots,bounds} from './sea.js'
 import {catchList} from './riding.js'
+import {fish,gauge,ground,rareFish,tideAt} from './angling.js'
 import {assetURL} from './asset-url.js'
 const portrait=job=>'<img class="portrait" alt="" src="'+assetURL('portraits/'+(jobs.includes(job)?job:'Knight')+'.webp')+'">'
 import credits from './credits.txt'
@@ -19,10 +23,10 @@ const button=(action,symbol,text='',cls='',extra='')=>`<button class="${cls}" da
 const tile=(action,symbol,name,desc='',disabled=false,graphic='')=>`<button class="row" data-go="${action}" ${disabled?'disabled':''}>${graphic||icon(symbol,24)}<span>${esc(name)}${desc?'<small>'+esc(desc)+'</small>':''}</span>${disabled?'':icon('ChevronRight',16)}</button>`
 const tools=(...args)=>args.map(([k,i,s])=>button(k,i,'','square','aria-label="'+s+'" title="'+s+'"')).join('')
 const jobsIcon=['Shield','WandSparkles','BowArrow','Axe','Swords','Moon']
-const zoneIcon={settlement:'TentTree',arena:'Trophy',sea:'Sailboat',harbor:'Anchor',ember:'Castle',caldera:'Mountain',frost:'Snowflake'}
-const scheduled=()=>['harbor','ember','caldera','frost','settlement'].filter(id=>zones[id])
+const zoneIcon={orchid:'Flower2',gale:'Castle',lagoon:'Waves',settlement:'TentTree',arena:'Trophy',sea:'Sailboat',harbor:'Anchor',ember:'Castle',caldera:'Mountain',frost:'Snowflake'}
+const scheduled=()=>['harbor','ember','caldera','frost','settlement','orchid','gale','lagoon'].filter(id=>zones[id])
 const nameOf=id=>id==='sea'?'Tidebound Passage':zones[id]?.name||houses.find(q=>q.id===id)?.name||''
-const headings={voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Party signals',credits:'Credits',help:'How to play'}
+const headings={atlas:'The Glasswake Isles',siege:'Galehaven',voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Crew & signals',credits:'Credits',help:'How to play'}
 // The outer coast and the town share one traveler. Keep story progress in
 // the journal even while that traveler is far from Dawnwell.
 const outerCoast={
@@ -48,7 +52,8 @@ function shoresJournal(p){
   '<div class="task"><span>Foes defeated on the shores</span><b>'+esc(q.kills)+'</b></div>'+
   '<p><b>Dawnwell’s bell</b> · '+esc(bell[q.quest])+'</p>'+passage(p)+'</article></details>'
 }
-const actionIcon={cross:'Ship',boat:'Sailboat',land:'Anchor',settle:'TentTree',arena:'Trophy',fish:'Fish',talk:'MessageCircle',ferry:'Ship',enter:'House',exit:'DoorOpen',plot:'Sprout',gather:'Leaf',rest:'Heart',craft:'Hammer',market:'ShoppingBag',decorate:'Sparkles',lore:'BookMarked'}
+const actionIcon={siege:'Castle',survey:'Gem',cross:'Ship',boat:'Sailboat',land:'Anchor',settle:'TentTree',arena:'Trophy',fish:'Fish',talk:'MessageCircle',ferry:'Ship',enter:'House',exit:'DoorOpen',plot:'Sprout',gather:'Leaf',rest:'Heart',craft:'Hammer',market:'ShoppingBag',decorate:'Sparkles',lore:'BookMarked'}
+const atlasLink=p=>tile('atlas','Compass','The Glasswake Isles','3 guardians · '+surveyCount(p)+'/3 sigils · '+Object.values(expeditions).filter(d=>p.inv[d.relic]).length+'/3 rare relics')
 const sprite=item=>Object.hasOwn(crops,item)?produceIcon(item):''
 function art(a){return sprite(String(a).split(':').pop().replace(/Seed$/,''))}
 const same=(node,text)=>{if(node.last!==text){node.innerHTML=text;node.last=text}}
@@ -64,6 +69,10 @@ export class UI{
   this.muted=read('mute')==='true';this.tracked=read('quest','moon')
   this.options=[];this.modal='';this.questCache=[]
   audio.mute(this.muted)
+  this.reel=document.createElement('button')
+  this.reel.id='reel';this.reel.dataset.go='interact';this.reel.hidden=true
+  this.reel.innerHTML='<span></span><i><b></b></i>'
+  $('hud').append(this.reel)
   $('crest').innerHTML=crest
   this.title();this.soundButtons()
   $('corner').innerHTML=tools(['journal','BookOpen','Quests (J)'],['bag','Backpack','Pack (I)'],['settings','Settings','Settings (Esc)'])
@@ -185,6 +194,21 @@ export class UI{
    if(!isSafe(p)||p.zone==='sea'||indoors(p.zone))return this.go('dock')
    return g.depart()
   }
+  if(k==='mate'){
+   const q=this.s.players.find(a=>a.id===this.s.mate?.id)
+   if(q&&!p.arena){this.close();return g.go({...q,range:2},false)}
+   return this.go('dock')
+  }
+  if(k.startsWith('route-')){
+   const to=k.slice(6)
+   if(p.zone===to)return this.open('map')
+   if(p.arena||indoors(p.zone))return this.go('dock')
+   const atSea=p.zone==='sea'
+   const dest=points(this.s).find(q=>atSea?q.action==='land'&&q.id===to:q.action==='ferry')
+   if(!dest)return this.go('dock')
+   this.close()
+   return g.go(atSea?dest:{...dest,action:'sailTo',item:to},true)
+  }
   if(k==='interact'){
    if(p.arena)return this.open('arena')
    if(p.zone==='sea'&&(p.fishing||!closest(this.s)))return this.go('line')
@@ -236,7 +260,7 @@ export class UI{
   if(k.startsWith('opt-')){
    const q=this.options[Number(k.slice(4))];if(!q)return
    g.act(q.action,q.id,q.item)
-   if(['seed','plot','emote','ferry','pet','boat','land','arena','mount'].includes(q.action))this.close()
+   if(['seed','plot','emote','ferry','pet','boat','land','arena','mount','siege','crew'].includes(q.action))this.close()
    else this.refreshSoon=true
    return
   }
@@ -269,6 +293,9 @@ export class UI{
    this.open('map');return
   }
   const a=q.action
+  if(a==='sailTo')return this.game.act('ferry','dock',q.item)
+  if(a==='siege'&&q.id!=='cart')return this.game.act('siege',q.id,'breach')
+  if(a==='survey')return this.game.act('survey',q.id)
   if(a==='cross'){
    const port=this.s.landings?.find(v=>v.id===q.id)
    if(!port||dist(this.p,port)>port.range+.12)return toast('Sail closer to the pilot lights.')
@@ -312,9 +339,11 @@ export class UI{
    if(g.portal)html+=tile('travelers','UsersRound','Change traveler','Go to your six traveler slots.')
   }else if(key==='help'){
    html='<h3>In the harbor</h3><p>Tap the map to walk to a house, garden, fishing pier or ferry. Tap a name to walk over and interact. Plant a turnip, water it, then take your harvest to Mira. Craft equipment and trade at the market.</p>'+
-    '<h3>Adventures</h3><p>Tap Journey or press V. Ride a stag or wolf in Explore mode with R. Launch a boat at the dock, sail between ports and cast anywhere at sea with L. Find shoals for a bonus. Collect six species to unlock the Moon Elk.</p>'+
+    '<h3>Adventures</h3><p>Tap Journey or press V. Ride a stag or wolf in Explore mode with R. Launch a boat at the dock, sail between ports and cast anywhere at sea with L. Find shoals for a bonus. Reel when the marker crosses gold for crystals. Collect six species to unlock the Moon Elk. The Angler’s log plots a course to rare fish.</p>'+
     '<p>Take the ferry to the settlement. Visit its board or walk to a plot to start building. From Lumina Harbor press P to practice a duel or challenge another player online.</p>'+
     '<h3>Beyond the safety line</h3><p>Switch stance at any time. Combat starts north of the glowing line, even while farming. Watch the warning rings. Roll clear or raise your guard just before impact to parry. Fire flasks ignite powder kegs.</p>'+
+    '<h3>Fight together</h3><p>Tap a foe or its name to lock on. Every class can strike a sentry from 12 m with Skyhook. Dodge just as a blow lands for bonus charge. Land two players’ third strikes within 2.4 seconds for a Duet against a guardian.</p>'+
+    '<p>Open Crew with G and invite a friend on the same shore. Share a tonic within 7 m. Each fighter who helps gets their own reward. Crew links last until you disconnect or cross to Nine Shores.</p>'+
     '<h3>Movement</h3><p>WASD or arrows to walk, Shift to run. Drag to orbit, wheel to zoom. Tap ground to walk. On touch, use the left stick and drag the world to look around.</p>'+
     '<h3>Shortcuts</h3><p>F changes stance. E interacts. Tab cycles enemies. Space strikes. Right mouse guards or interacts. Q rolls. 1, 2 and 3 cast abilities. B throws a flask. H heals. T switches auto-strike. M opens the map, I the pack, J the journal and Esc the menu.</p>'+
     '<p>Controller · Left stick moves, right stick orbits. A interacts or strikes, B rolls, X changes stance, Y casts, left trigger guards and Start opens settings.</p>'
@@ -322,25 +351,44 @@ export class UI{
    if(p)html+='<h3>Your abilities</h3>'+abilities(p.job).map((a,i)=>'<p><b>'+(i+1)+' · '+a.name+'</b> '+a.detail+'</p>').join('')
   }else if(key==='credits'){
    html='<h3>Realm of Lumina</h3><p>BVTech Arcade · The Crystal Accord</p><p class="copy">'+esc(credits)+'</p>'
+  }else if(key==='siege'){
+   heading='Mara’s powder cart'
+   intro='<p>'+esc(siegeSummary(s))+'</p><p>'+p.inv.crystal+' crystals · '+(p.inv.tideCog||0)+' tide cogs</p>'
+   for(const a of siegeOptions(s))html+=this.option(a,a.label,a.detail,'Castle',a.disabled)
+   html+='<p>Cross the glowing line in Fight mode. Tap a building label to approach and fire. Return to the rubble to loot it. Every raider gets a share. Galehaven rebuilds 15 minutes after the first hit.</p>'
+   html+=tile('map','Map','Choose a target','Six vaults, from the mint to the clock tower')
+  }else if(key==='atlas'){
+   intro='<p>Find the three sigils engraved on the back of the Accord. Each guardian has a unique relic. Every win gives you a 1 in 5 chance. Your fifth victory guarantees it.</p>'
+   const where=p.zone==='sea'?'Plot course':indoors(p.zone)?'Exit to town':p.arena?'Leave arena':'Take ferry'
+   for(const [id,d] of Object.entries(expeditions)){
+    const z=zones[id],q=Object.values(surveys).find(a=>a.zone===id),found=p.sigils?.[q.id],has=p.inv[d.relic]
+    const clears=p.bosses[d.boss]||0
+    html+='<section class="expedition '+id+'"><header>'+icon(zoneIcon[id],32)+'<div><small>DANGER '+z.rating+' / 4</small><strong>'+z.name+'</strong></div></header>'+
+     '<b>'+esc(d.name)+'</b><p>'+esc(d.tactic)+'</p><small>'+esc(d.loot)+' · '+clears+' wins</small>'+
+     '<div class="loot">'+icon(has?'Check':'Gem',18)+'<span>'+d.title+(has?' · Equipped':' · Rare')+'<small>'+d.power+'</small></span></div>'+
+     (found?'<blockquote>'+esc(q.story)+'</blockquote>':'<small>Missing · '+q.name+'</small>')+
+     button('route-'+id,p.zone===id?'Map':'Navigation',p.zone===id?'Local map':where,'mini')+'</section>'
+   }
   }else if(key==='voyages'){
    const onFoot=ports.some(d=>d.id===p.zone)
    if(p.arena)html=tile('arena','Trophy','Duel options','Match status and return to harbor')
-   else if(p.zone==='sea')html=tile('map','Sailboat','Nautical chart',g.portal?'Set a course for Nine Shores, a port or shoal':'Set a course for a port or shoal')+tile('line','Fish','Fish here','Stay still until you see the bite')
+   else if(p.zone==='sea')html=atlasLink(p)+tile('map','Sailboat','Nautical chart',g.portal?'Set a course for Nine Shores, a port or shoal':'Set a course for a port or shoal')+tile('line','Fish','Fish here','Stay still and reel on gold for a bonus')
    else if(indoors(p.zone))html=tile('dock','DoorOpen','Leave house','Return to the harbor to begin an adventure.')
    else{
+    html+=atlasLink(p)
     if(onFoot)html+=tile('ride','Footprints',p.mount?'Dismount':'Ride a mount','Forest stag, timber wolf and Moon elk')+
-      tile('boat','Sailboat','Launch your skiff',g.portal?'Sail to ten ports across Lumina and Nine Shores.':'Walk to the dock, then sail freely between four ports.')
+      tile('boat','Sailboat','Launch your skiff',g.portal?'Sail to thirteen ports across Lumina and Nine Shores.':'Walk to the dock, then sail freely between seven ports.')
     if(g.portal)html+=passage(p)
-    html+=tile('dock','Ship','Ferry routes',g.portal?'Lumina Harbor, Nine Shores, Willowstead and three battle islands':'Harbor, three battle islands and Willowstead')
+    html+=tile('dock','Ship','Ferry routes',g.portal?'Lumina Harbor, Nine Shores, Willowstead and six battle islands':'Harbor, six battle islands and Willowstead')
     if(p.zone==='settlement')html+=tile('settle','TentTree','Visit the village board','Trade supplies and visit other settlements')
     else html+=tile('willow','TentTree','Build at Willowstead','Choose the settlement on the ferry map.')
     html+=tile('arena','Trophy','Sunspire Arena',p.zone==='harbor'?'Train or challenge a player':'Enter from Lumina Harbor')
    }
-   html+=tile('fishBook','FishSymbol','Angler’s log',(p.fishBook?.length||0)+' of 6 species')+tile('emote','MessageCircle','Party signals')
+   html+=tile('fishBook','FishSymbol','Angler’s log',(p.fishBook?.length||0)+' of 6 species')+tile('emote','MessageCircle','Crew & signals')
    if(p.zone==='harbor')html+=tile('seed','Leaf','Choose seeds')
   }else if(key==='mounts'){
    const can=ports.some(d=>d.id===p.zone)&&p.mode==='farm'
-   intro='<p>'+(!can?'Ride outdoors in Explore mode on one of the four main shores.':'Choose a mount to ride. Entering a building, boarding a ship or drawing a weapon ends your ride.')+'</p>'
+   intro='<p>'+(!can?'Ride outdoors in Explore mode on any of the seven main shores.':'Choose a mount to ride. Entering a building, boarding a ship or drawing a weapon ends your ride.')+'</p>'
    if(p.mount)html+=this.option({action:'mount',item:''},'Dismount','Continue on foot','Footprints')
    if(p.mode==='fight'&&!p.arena)html+=tile('mode','Sprout','Switch to Explore')
    for(const [id,name,sym] of [[p.moonElk?'elk':'stag',p.moonElk?'Moon elk':'Forest stag','TreePine'],['wolf','Timber wolf','Dog']]){
@@ -348,10 +396,28 @@ export class UI{
    }
    html+=tile('fishBook','FishSymbol','Angler’s log',p.moonElk?'Moon elk unlocked':'Catch all six species to unlock the Moon elk')
   }else if(key==='fishBook'){
-   const places=['Open water','Honeykelp beds','Pearl shallows','Lantern trench','Coral shelf','Glacier run']
+   const sailing=p.zone==='sea',log=p.angling
+   this.destinations=[]
+   const record=i=>{
+    const q=ground(i),best=log?.best?.[i]
+    const caught=i<6?p.fishBook?.includes(fish[i].name):!!best
+    const badge=caught?'Check':'FishSymbol'
+    const name=fish[i].name+(best?' · '+best+' cm':'')
+    const area=(q?.name||'Fisher’s pier')+(log?.attempts?.[i]?' · '+log.attempts[i]+'/4 perfect':'')
+    if(sailing&&q){
+     this.destinations.push({...q,action:'fish'})
+     return tile('walk-'+(this.destinations.length-1),badge,name,area)
+    }
+    if(!sailing&&i===9&&p.zone==='harbor')return tile('pier',badge,name,area)
+    return '<div class="task">'+icon(badge)+'<span>'+esc(name)+'</span><b>'+esc(area)+'</b></div>'
+   }
    intro='<p>'+esc(p.fishBook?.length||0)+' / 6 species · '+(p.moonElk?'Moon elk unlocked':'Complete the log to unlock the Moon elk')+'</p>'
-   html+=catchList.map((f,i)=>'<div class="task">'+icon(p.fishBook?.includes(f)?'Check':'FishSymbol')+'<span>'+esc(f)+'</span><b>'+places[i]+'</b></div>').join('')
-   html+=p.zone==='sea'?tile('map','Sailboat','Nautical chart','Choose a fishing ground'):tile('voyages','Compass','Adventures','Cast from a skiff to record a species')
+   html+='<p>'+(sailing?'Choose a fish to sail there and cast. ':'Launch your skiff to follow a fish. ')+'Reel on gold for two crystals and a shot at a bigger catch.</p>'
+   html+=catchList.map((_,i)=>record(i)).join('')
+   html+='<h3>Rare waters · '+rareFish.filter(i=>log?.best?.[i]).length+' / 3</h3><p>A perfect reel within 6 m of these landings draws a rare fish one time in four. Your fourth perfect reel there guarantees one. Each rare catch earns 12 more crystals.</p>'
+   html+=rareFish.map(record).join('')
+   html+='<h3>Harbor record</h3>'+record(9)
+   html+=sailing?tile('map','Sailboat','Nautical chart','Choose a fishing ground'):tile('voyages','Compass','Adventures','Cast from a skiff to record a species')
   }else if(key==='arena'){
    const a=p.arena, active=a&&['countdown','fight'].includes(a.state)
    intro='<p>Fight a 90-second duel with equalized equipment. Stay inside the ring. Consumables are disabled, and your pack stays intact.</p>'
@@ -370,9 +436,15 @@ export class UI{
    for(const a of settlementOptions(s,q))html+=this.option(a,a.label,a.detail,a.item.startsWith('visit:')?'UsersRound':q.id.startsWith('plot')?'Hammer':'Package',a.disabled)
    html+=tile('map','Map','Village map','Find more plots and gathering sites')
   }else if(key==='ferry'){
-   const north=g.portal?'<path d="M42 85Q54 26 104 30" stroke="#ffdc96" fill="none" stroke-dasharray="4 5"/>':''
-   const pin=g.portal?'<span class="northern">'+icon('Ship',21)+'N</span>':''
-   html=`<div class="routes"><svg aria-hidden="true" viewBox="0 0 320 146"><path d="M42 85Q108 -4 169 35T273 57M42 85Q128 137 210 110T273 57M42 85Q82 120 169 35M42 85Q73 138 106 118" stroke="#cfae6e" fill="none" stroke-dasharray="4 5"/><path d="M12 62l39-30 31 21-8 41-43 15zM150 17l20-15 33 21-28 29-30-9zM252 45l36-25 17 62-27 8-28-13zM81 117l16-15 31 8-8 21-33 4zM174 125l16-27 36-8 20 19-29 26z" fill="#508692" opacity=".48"/>${north}</svg>${pin}${scheduled().map((id,i)=>`<span style="left:${[15,54,87,65,33][i]}%;top:${[51,20,39,77,81][i]}%" class="${p.zone===id?'here':''}">${icon(zoneIcon[id],22)}${zones[id].route}</span>`).join('')}</div>`
+   const docks={harbor:[178,166],orchid:[42,153],lagoon:[292,153],gale:[317,88],frost:[170,26],caldera:[250,52],ember:[82,47],settlement:[118,102]}
+   const routes=scheduled().filter(id=>id!==p.zone).map(id=>{
+    const [sx,sy]=docks[p.zone],[x,y]=docks[id]
+    return `<path d="M${sx} ${sy} Q${(sx+x)*.5+13} ${(sy+y)*.5-25} ${x} ${y}"/>`
+   }).join('')
+   html=atlasLink(p)+'<div class="ferry-lines"><svg aria-hidden="true" viewBox="0 0 360 200"><g fill="none" stroke="#e6c881" stroke-opacity=".7" stroke-dasharray="3 5">'+routes+'</g>'+
+    '<g fill="#3e7979" stroke="#89b7a0"><path d="M18 153l11-24 34-3 14 30-21 20-30-3zM147 191l-10-31 51-24 32 41-32 14zM246 159l13-24 46-6 18 20-12 27-33 6zM301 109l-20-8 10-38 39-2 14 36zM134 19l30-12 40 8-14 28-37 3zM225 38l21-24 39 22-16 35-38 6zM50 35l24-18 39 8 5 32-31 13-26-3zM80 94l15-13 43-3 12 27-23 25-43-12z"/></g>'+
+    '<g fill="#c2e3e1" font-size="11" text-anchor="middle"><text x="26" y="23">N</text><path d="M26 28l-6 17 6-4 6 4z"/></g></svg>'+
+    scheduled().map(id=>button('route-'+id,zoneIcon[id],zones[id].route,id===p.zone?'here':'',`style="left:${docks[id][0]/3.6}%;top:${docks[id][1]/2}%" aria-label="${zones[id].name}" title="${zones[id].name}" ${id===p.zone?'disabled':''}`)).join('')+'</div>'
    html+='<p>Moored at '+zones[p.zone].name+'. Choose your next stop.</p>'
    if(g.portal)html+=passage(p,true)
    for(const [id,z] of Object.entries(zones))if(id!==p.zone&&scheduled().includes(id))
@@ -385,9 +457,10 @@ export class UI{
    if(!indoors(p.zone)){
     html='<canvas id="chart" width="480" height="400"></canvas>'
     if(p.zone==='sea'){
+     html+=atlasLink(p)
      html+='<p>Tap a port to sail there. '+(s.landings?'Turquoise pilot lights lead to Nine Shores. Gold marks local docks. ':'')+'Blue shoals double the catch.</p>'
      if(s.landings)html+='<h3>Nine Shores</h3>'+s.landings.map(add).join('')
-     html+=tile('fishBook','FishSymbol','Angler’s log','Record all six catches')
+     html+=tile('fishBook','FishSymbol','Angler’s log','Six sea fish, three rarities and pier records')
     }
     else if(p.arena)html+=tile('arena','Trophy','Duel options')
     else {
@@ -398,9 +471,9 @@ export class UI{
      if(p.zone==='harbor')html+=tile('garden','Sprout','Garden','Tend the twelve beds')
     }
    }
-   for(const type of ['land','settle','enter','talk','gather','fish','exit','other']){
+   for(const type of ['siege','survey','land','settle','enter','talk','gather','fish','exit','other']){
     const group=this.destinations.filter(q=>type==='other'?indoors(p.zone)&&q.action!=='exit':q.action===type)
-    if(group.length)html+='<h3>'+({land:'Ports',settle:'Willowstead',enter:'Homes and shops',talk:'Neighbors',gather:'Gathering',fish:'Fishing',exit:'Door',other:'Here'}[type])+'</h3>'+group.map(add).join('')
+    if(group.length)html+='<h3>'+({siege:'Galehaven raid',survey:'Chart fragments',land:'Ports',settle:'Willowstead',enter:'Homes and shops',talk:'Neighbors',gather:'Gathering',fish:'Fishing',exit:'Door',other:'Here'}[type])+'</h3>'+group.map(add).join('')
    }
    if(s.enemies.some(a=>a.boss&&a.hp>0)){
     html+='<h3>Guardians</h3>'
@@ -410,7 +483,7 @@ export class UI{
    }
   }else if(key==='journal'){
    const quests=journal(p)
-   html=(g.portal?shoresJournal(p)+'<h3>Lumina Harbor</h3>':'')+
+   html=atlasLink(p)+(g.portal?shoresJournal(p)+'<h3>Lumina Harbor</h3>':'')+
     '<p>'+quests.filter(q=>q.done).length+' / '+quests.length+' completed · Select a quest to track it.</p>'+tile('lore','BookMarked','The Crystal Accord','History and the four factions')
    for(const a of quests.sort((a,b)=>(a.done-b.done)||(b.ready-a.ready)||((b.id===this.tracked)-(a.id===this.tracked)))){
     html+=`<details ${a.id===this.tracked?'open':''}><summary>${icon(a.done?'Check':a.ready?'Star':'ScrollText')}<span>${a.title}<small>${a.done?'Complete':a.detail}</small></span></summary><article><b>${a.faction} · ${villagers[a.npc].name}</b><p>${a.story}</p>${a.steps.map(r=>'<div class="task"><span>'+r.label+'</span><b>'+r.n+'/'+r.goal+'</b></div>').join('')}<p>Reward · ${a.reward}</p>${a.done?'':button('pin-'+a.id,'Navigation','Track quest','mini')}</article></details>`
@@ -421,7 +494,27 @@ export class UI{
     '<h3>Skills</h3>'+Object.entries(p.skills).map(([k,n])=>'<div class="task"><span>'+k+'</span><b>'+n+'</b></div>').join('')+tile('role','Shirt','Change class')
    html+=tile('voyages','Compass','Adventures','Ride, fish, duel and build')+tile('seed','Leaf','Seed pouch')
   }else if(key==='emote'){
-   html=['Wave','Cheer','Hello!','Follow me','Thank you!','To the ferry!','Help!'].map(item=>this.option({action:'emote',item},item,'','Hand')).join('')
+   if(!g.offline&&!p.arena){
+    const buddy=s.mate,invite=s.invite
+    if(buddy){
+     const q=s.players.find(a=>a.id===buddy.id)
+     const location=buddy.heading?'Sailing to '+nameOf(buddy.heading):nameOf(buddy.zone)
+     const distance=q?Math.ceil(dist(p,q))+' m · ':''
+     html=tile('mate','Navigation',buddy.name,distance+location+' · '+Math.ceil(buddy.hp)+' / '+buddy.maxHp+' HP')
+     html+=this.option({action:'crew',item:'aid',id:buddy.id},'Share a tonic','Restore up to 35 HP within 7 m · '+p.inv.potion+' left','HeartPulse',!q||!p.inv.potion)
+     html+=this.option({action:'crew',item:'leave'},'Leave crew','','DoorOpen')
+    }else{
+     if(invite){
+      html+=this.option({action:'crew',item:'accept',id:invite.id},'Join '+invite.name,'Share location and health until you leave the crew or disconnect.','UsersRound')
+      html+=this.option({action:'crew',item:'decline'},'Decline','','X')
+     }
+     html+='<p>Meet on the same shore and pair up to track each other and share tonics. Both players can fight and earn loot even without a crew.</p>'
+     for(const a of s.players)if(!a.travel&&a.id!==invite?.id)html+=this.option({action:'crew',id:a.id,item:'invite'},'Invite '+a.name,'Level '+a.level+' · '+Math.ceil(dist(p,a))+' m','UsersRound')
+     if(!s.players.length)html+=tile('dock','Ship','No other travelers here','Meet at Lumina Harbor or choose the same island.')
+    }
+    html+='<h3>Signals</h3>'
+   }
+   html+=['Wave','Cheer','Hello!','Follow me','Thank you!','To the ferry!','Help!'].map(item=>this.option({action:'emote',item},item,'','Hand')).join('')
   }else if(key==='lore'){
    html=lore.history.map(t=>'<p>'+t+'</p>').join('')+lore.factions.map(f=>'<h3>'+f.name+'</h3><p>'+f.detail+'</p>').join('')
   }else{
@@ -462,7 +555,7 @@ export class UI{
  }
  radar(canvas,large=false){
   const s=this.s,p=s.self,c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
-  const colors={harbor:'#446d60',ember:'#905446',caldera:'#513e6b',frost:'#7292a5',settlement:'#486e54',arena:'#3f3952'}
+  const colors={orchid:'#634165',gale:'#815942',lagoon:'#234e65',harbor:'#446d60',ember:'#905446',caldera:'#513e6b',frost:'#7292a5',settlement:'#486e54',arena:'#3f3952'}
   const sea=p.zone==='sea'
   c.fillStyle='#16334b';c.fillRect(0,0,w,h)
   c.save();c.translate(w/2,h/2)
@@ -523,9 +616,20 @@ export class UI{
   }else if(!sea&&!p.arena){
    for(const [,x,z,b,d] of scenery[p.zone]||[])rect(x,z,b,d,'#17243a80')
    if(!indoors(p.zone))rect(0,15,46,.24,'#7cffee')
+   for(const point of points(s))if(point.action==='survey'||point.action==='siege'){
+    const color=point.action==='survey'?'#94fbe2':point.id==='cart'?'#fff3b7':'#ffb475'
+    dot(point,1.2,'#0b1626');dot(point,.83,color)
+    if(large&&point.action==='survey')caption('Sigil',point.x,point.z-1.7,color,1.52)
+    if(large&&point.id==='cart')caption('Mara',point.x+3,point.z+.4,color,1.52)
+   }
   }
   for(const m of s.enemies)if(m.hp)dot(m,m.boss?1.4:.78,m.boss?'#ffac4e':'#ff5359')
-  for(const q of s.players)dot(q,.78,p.arena?'#ff8063':'#68d6ff')
+  for(const q of s.players){
+   const paired=q.id===s.mate?.id
+   if(paired)dot(q,1.72,'#07243b')
+   dot(q,paired?1.22:.78,p.arena?'#ff8063':paired?'#63ffab':'#68d6ff')
+   if(large&&paired)caption(q.name,q.x,q.z-2.3,'#a4ffda',sea?2.7:1.5)
+  }
   const q=this.trackedGoal
   if(q&&!indoors(p.zone)&&!p.arena&&!sea&&p.zone!=='settlement'){
    c.lineWidth=.35;c.strokeStyle='#ffe197';c.beginPath();c.arc(q.x,q.z,1.55,0,6.29);c.stroke()
@@ -544,6 +648,10 @@ export class UI{
    const opts=settlementOptions(s,this.subject)
    const stamp=JSON.stringify(opts)
    if(this.lastOffer!==stamp){this.lastOffer=stamp;this.refreshSoon=true}
+  }
+  if(this.modal==='emote'){
+   const roster=[s.mate?.id,s.invite?.id,...s.players.map(a=>a.id)].join(',')
+   if(roster!==this.crewStamp){this.crewStamp=roster;this.refreshSoon=true}
   }
   if(this.modal==='arena'&&this.lastDuel!==p.arena?.state)this.refreshSoon=true
   if(p.arena?.state==='countdown'&&this.lastDuel!=='countdown'&&this.modal)this.close()
@@ -565,7 +673,7 @@ export class UI{
   same($('stats'),`<button data-go="role" class="medallion" aria-label="Change hero">${portrait(p.job)}<b>${p.level}</b></button><div class="meters"><strong>${esc(p.name)} <small>${labels[role]}</small></strong>
     <div class="life"><i style="width:${p.hp/p.maxHp*100}%"></i><b>${Math.ceil(p.hp)} / ${p.maxHp}</b></div>
     <div class="power"><i style="width:${fight?p.charge:p.xp/xpGoal(p)*100}%"></i></div>
-    <button data-go="bag">${icon('Gem',14)} ${p.inv.crystal} ${p.buff>0?' · Buff '+Math.ceil(p.buff)+'s':''}${g.offline?'':icon('UsersRound',15)+' '+s.online}</button></div>`)
+    <div class="stat-actions"><button data-go="bag">${icon('Gem',14)} ${p.inv.crystal} ${p.buff>0?' · Buff '+Math.ceil(p.buff)+'s':''}</button>${g.offline||p.arena?'':button('emote','UsersRound',s.invite?'Join?':s.mate?Math.ceil(s.mate.hp*100/s.mate.maxHp)+'%':'Crew','crew'+(s.invite?' invitation':''),'title="Crew (G) · '+s.online+' online"')}</div></div>`)
   const sky=p.zone==='frost'?'Snow':s.weather
   same($('place'),`<span>${nameOf(p.zone)}</span><small>${icon(safe?'ShieldCheck':'Swords',14)} ${safe?'Sanctuary':'Battle zone'} <em>◆</em> ${icon(({Snow:'Snowflake',Rain:'CloudRain',Mist:'CloudFog'})[sky]||(s.hour>18||s.hour<6?'Moon':'Sun'),14)} ${String(Math.floor(s.hour)).padStart(2,'0')}∶${String(Math.floor(s.hour%1*60)).padStart(2,'0')}</small>`)
   const duel=p.arena,sea=p.zone==='sea',estate=p.zone==='settlement'
@@ -573,10 +681,18 @@ export class UI{
   document.body.classList.toggle('duel',!!duel)
   document.body.classList.toggle('sailing',sea)
   const objective=$('objective')
-  objective.dataset.go=duel?'arena':sea?'fishBook':estate?'map':'track'
-  if(duel||sea||estate){
+  const expedition=expeditions[p.zone]
+  objective.dataset.go=expedition?'map':duel?'arena':sea?'fishBook':estate?'map':'track'
+  if(duel||sea||estate||expedition){
+   if(expedition){
+    const note=p.zone==='gale'?siegeSummary(s):'Map · Find the sigil and guardian'
+    same(objective,'<b>'+icon(zoneIcon[p.zone],17)+' '+(p.zone==='gale'?'Galehaven raid':expedition.name)+'</b><small>'+esc(note)+'</small>')
+   }
    this.nextJournal=0;this.trackedGoal=null
-   if(sea)same(objective,'<b>'+icon('FishSymbol',17)+' Angler’s log · '+p.fishBook.length+'/6</b><small>'+(p.moonElk?'Moon elk unlocked':'Cast at blue shoals for double catches')+'</small>')
+   if(sea){
+    const rare=tideAt(p),hint=rare!==undefined?'Rare waters · '+fish[rare].name:p.moonElk?'Moon elk unlocked · Hunt rare fish':'Cast at blue shoals for double catches'
+    same(objective,'<b>'+icon('FishSymbol',17)+' Angler’s log · '+p.fishBook.length+'/6</b><small>'+esc(hint)+'</small>')
+   }
    if(estate)same(objective,'<b>'+icon('TentTree',17)+' Willowstead</b><small>'+esc(settlementSummary(s))+'</small>')
    if(duel)same(objective,'<b>'+icon('Trophy',17)+' '+(duel.training?'Practice duel':'Player duel')+'</b><small>Stay inside the ring</small>')
   }else if(!this.nextJournal||now>this.nextJournal||this.lastTrack!==this.tracked){
@@ -595,19 +711,31 @@ export class UI{
    const status=duel.state==='result'?duel.result:duel.state==='queued'?'Finding a rival · '+sec+'s':
     duel.state==='countdown'?'Get ready · '+sec:duel.opponent+' · '+sec+'s'
    same($('boss'),'<b>'+esc(status)+'</b>'+(rival?'<div class="life"><i style="width:'+100*rival.hp/rival.maxHp+'%"></i></div>':''))
-  }else if(m)same($('boss'),'<b>'+esc(m.name)+' · '+m.phase+'/3</b><div class="life"><i style="width:'+m.hp/m.maxHp*100+'%"></i></div>')
+  }else if(m)same($('boss'),'<b>'+esc(m.name)+' · '+m.phase+'/3</b>'+(m.state==='windup'&&m.tell?'<small>'+esc(m.tell)+'</small>':'')+'<div class="life"><i style="width:'+m.hp/m.maxHp*100+'%"></i></div>')
   const q=duel?null:closest(s),skills=abilities(p.job)
   let text=q?.name
   if(q?.action==='fish')text=sea&&!p.fishing?'Cast here · ×2':reel
   if(['land','cross'].includes(q?.action)&&p.fishing)text=reel
   if(q?.action==='talk')text='Talk to '+q.name
-  $('interact').hidden=!q
+  this.reel.hidden=!p.fishing||(!sea&&q?.action!=='fish')
+  if(!this.reel.hidden){
+   const line=p.fishing,waiting=s.time<line.bite,{position,perfect}=gauge(line,s.time)
+   if(this.bite!==line.bite){this.bite=line.bite;this.nibble=false}
+   if(!waiting&&!this.nibble){this.nibble=true;g.profile.buzz(30);audio.play('fish')}
+   this.reel.classList.toggle('perfect',perfect)
+   this.reel.classList.toggle('waiting',waiting)
+   this.reel.firstChild.textContent=waiting?'Watch the float · '+Math.ceil(line.bite-s.time)+'s':(perfect?'Perfect! Reel now':'Reel · Aim for gold')+' · '+Math.max(0,Math.ceil(line.end-s.time))+'s'
+   this.reel.lastChild.firstChild.style.left=(waiting?(s.time-line.start)/(line.bite-line.start):position)*100+'%'
+  }
+  $('interact').hidden=!q||!this.reel.hidden
   if(q)same($('interact'),icon(sea&&p.fishing?'Fish':actionIcon[q.action],19)+esc(text)+'<kbd>E</kbd>')
   const stance=$('stance')
   stance.dataset.go=duel?'returnArena':sea?'map':'mode'
   same(stance,icon(duel?'DoorOpen':sea?'Compass':fight?'Sprout':'Swords',23)+'<span>'+(duel?'Leave':sea?'Chart':fight?'Explore':'Fight')+'</span>'+(duel?'':'<kbd>F</kbd>'))
+  const lock=s.enemies.find(m=>m.id===p.target&&m.hp)
+  const skyhook=lock?.kind==='archer'&&dist(lock,p)<=towerRange
   let row=fight?[
-   ['attack','Swords','Strike','Space'],['roll','Wind','Dodge','Q'],['block','Shield','Guard','RMB'],
+   ['attack',skyhook?'Zap':'Swords',skyhook?'Skyhook':'Strike','Space'],['roll','Wind','Dodge','Q'],['block','Shield','Guard','RMB'],
    ['skill','Zap',skills[0].name,'1'],['support','Sparkles',skills[1].name,'2'],['ultimate','Sunrise',Math.floor(p.charge)+'%','3'],
    ['bomb','Bomb','Flask ×'+p.inv.bomb,'B'],['potion','FlaskConical','Heal ×'+p.inv.potion,'H'],
    ['cycle','Crosshair','Target','Tab'],['auto','RotateCw',p.auto?'Auto on':'Auto off','T']
@@ -644,8 +772,9 @@ export class UI{
    el.classList.toggle('charging',cd>.1)
   }
   if(!this.tipUntil)this.tipUntil=now+8100
-  const tip=!fight&&p.zone==='harbor'&&now<this.tipUntil&&!this.modal&&!g.hasMoved?(g.profile.touch?'Use the stick to move · Drag to look around':'WASD to move · Drag to look around · E to interact'):''
-  $('tip').textContent=tip
+  const tip=!fight&&p.zone==='harbor'&&now<this.tipUntil&&!this.modal&&!g.hasMoved?
+   (this.tipUntil-now<4200?'Journey · Discover the Glasswake Isles':g.profile.touch?'Use the stick to move · Drag to look around':'WASD to move · Drag to look around · E to interact'):''
+  $('tip').textContent=tip||(!duel&&fight&&lock&&lock.kind==='archer'?(skyhook?'Skyhook ready · Strike':'Close to 12 m for Skyhook'):'')
   document.body.classList.toggle('inside',indoors(p.zone))
  }
 }

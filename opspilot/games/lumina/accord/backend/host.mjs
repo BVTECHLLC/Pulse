@@ -1,4 +1,5 @@
 import {WebSocketServer,WebSocket} from 'ws';
+import {advanceSiege} from '../src/siege.js';
 import {createWorld,join,leave,command,tick,snapshot,persist,drain} from '../src/sim.js';
 import {routes} from './web.mjs';
 import {entrant,intent,inView} from './protocol.mjs';
@@ -134,7 +135,7 @@ export function createHost(config,store) {
     const now=performance.now();
     debt+=Math.min(.2,(now-last)/1000);
     last=now;
-    if(!players.size){debt=0;return;}
+    if(!players.size){advanceSiege(world,debt);debt=0;return;}
     let send=false;
     while(debt>=STEP) {
       debt-=STEP;

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {hero} from './assets.js'
+import {sternWake} from './tidewater.js'
 
 const {sin,cos,PI}=Math
 const ink=0x193347,teal=0x107575,mint=0x6eecd9,gold=0xf8bb56,wood=0x824226,
@@ -64,6 +65,17 @@ function skiff(actor){
     beam(wood,[a[0],.07,z],a,.04)
     gem(gold,...a,.081,.122,.081)
    }
+   // A gilded rail follows the hull, with inlaid turquoise navigation lights.
+   for(const [z,w,lip] of ribs.slice(1,-1)){
+    oval(ink,side*(w+.016),lip+.021,z,.058,.105,.116)
+    gem(mint,side*(w+.064),lip+.026,z,.034,.084,.084)
+    beam(gold,[side*w,lip+.14,z],[side*w,lip+.29,z],.032)
+    gem(gold,side*w,lip+.317,z,.064,.071,.064)
+   }
+   for(let i=1;i<ribs.length-2;i++){
+    const [z,w,h]=ribs[i],[zn,wn,hn]=ribs[i+1]
+    beam(teal,[side*w,h+.28,z],[side*wn,hn+.28,zn],.023)
+   }
    beam(gold,[side*.79,.2,-1.47],[side*.75,.22,.4],.025)
    box(wood,side*.56,.14,-1.32,.22,.14,.44)
    beam(ink,[side*.56,.16,-1.29],[side*1.62,-.33,-2.04],.047)
@@ -78,44 +90,77 @@ function skiff(actor){
   box(wood,0,.175,.56,1.66,.12,.199)
   for(let j=-3;j<=3;j++)box(0xe6a76c,j*.195,.079,-.36,.182,.016,2.03)
   beam(wood,[0,.22,1.21],[0,3.44,1.21],.075,.042)
-  beam(gold,[-1.15,1.1,1.16],[1.18,1.1,1.16],.038)
   beam(gold,[0,.19,1.65],[0,.96,2.26],.128,.065)
+  // A winged figurehead, flying fish and carved stern sunburst.
+  for(const k of [-1,1]){
+   beam(gold,[0,.65,2.11],[k*.38,.88,1.92],.068,.053)
+   for(let j=0;j<3;j++){
+    const x=k*(.18+.12*j)
+    beam(j===1?linen:mint,[x,.73+.063*j,2.02-j*.048],[x+k*.21,1.05+.126*j,1.76-j*.154],.091,.008)
+    beam(gold,[k*.11,.06,-1.881],[k*(.29+.12*j),.065-.051*j,-1.89],.028,.016)
+   }
+  }
   gem(mint,0,1.05,2.26,.18,.31,.18)
+  gem(gold,0,.14,-1.894,.19,.21,.052)
+  gem(mint,0,.14,-1.944,.139,.166,.043)
   for(const d of [-1,1])beam(linen,[0,3.04,1.21],[d*.84,.238,.74],.013)
   gem(gold,0,3.46,1.21,.091,.16,.091)
  })
- const sail=part('Lumen lateen',({quad,push})=>{
-  // Curved striped panels swell in the running wind.
-  const sheet=(u,v)=>[(u-.5)*2.21*(1-v*.928),1.14+1.99*v,1.21+.45*sin(v*PI)*(.45+.55*sin(u*PI))]
-  for(let i=0;i<10;i++)for(let j=0;j<8;j++){
-   const a=i/10,b=(i+1)/10,c=j/8,d=(j+1)/8
-   const color=i===0||i===9?red:j===0?gold:i===4||i===5?teal:linen
-   quad(color,sheet(a,c),sheet(b,c),sheet(b,d),sheet(a,d))
+ const sail=part('Crest of the North Star',({quad,push,beam})=>{
+  // A curved doubled panel with an applique compass rose on both faces.
+  // The rig pivots about the mast, so the seam never slips off its spar.
+  const sheet=(x,v,d=0)=>[x,1.13+2.11*v,.39*sin(v*PI)*(.93-.39*x*x)+d]
+  const at=(u,v)=>sheet((u-.5)*2.34*(1-v*.88),v)
+  for(let i=0;i<14;i++)for(let j=0;j<12;j++){
+   const a=i/14,b=(i+1)/14,c=j/12,d=(j+1)/12
+   const color=i===0||i===13?teal:j===0?gold:i===1||i===12?mint:linen
+   quad(color,at(a,c),at(b,c),at(b,d),at(a,d))
   }
-  push(red,[0,3.39,1.21],[.97,3.25,1.02],[0,3.07,1.21])
-  push(gold,[0,3.15,1.21],[.79,3.08,.97],[0,2.97,1.21])
+  for(const k of [-1,1]){
+   const point=(i,r,d=0)=>sheet(r*sin(i*PI/8),.37+r*.474*cos(i*PI/8),k*(.044+d))
+   const center=point(0,0)
+   for(let i=0;i<16;i++){
+    const radius=j=>j%2?.155:j%4?.31:.464
+    push(i%2?ink:teal,center,point(i,radius(i)),point(i+1,radius(i+1)))
+    quad(gold,point(i,.323,.015),point(i+1,.323,.015),point(i+1,.362,.015),point(i,.362,.015))
+    push(i%2?gold:mint,point(0,0,.044),point(i,.127,.044),point(i+1,.127,.044))
+   }
+  }
+  beam(gold,[-1.18,1.11,0],[1.18,1.11,0],.034)
  })
- const wake=part('Twin wake',({quad})=>{
-  for(const s of [-1,1])for(let i=0;i<12;i++){
-   const dz=-i*.33-.19,x=s*(1+.106*i),l=i%3===1?.39:.23
-   quad(i%2?mint:linen,[x,0,dz],[x+s*.15,0,dz-.04],[x+s*.28,0,dz-l],[x+s*.17,0,dz-l+.041])
+ sail.position.z=1.21
+ const pennant=part('Swallowtail',({push,quad})=>{
+  quad(red,[0,0,0],[.68,.084,-.087],[.68,-.277,-.087],[0,-.28,0])
+  for(const i of [0,1])push(i?gold:red,[.68,.084-.361*i,-.087],[1.13,.131-.449*i,.041],[.68,-.092,-.087])
+  push(linen,[0,0,.009],[.5,-.089,-.05],[0,-.28,.009])
+ })
+ pennant.position.set(0,3.42,1.21)
+ const wake=sternWake()
+ const spray=part('Bow spray',({gem})=>{
+  for(const k of [-1,1])for(let i=0;i<19;i++){
+   const a=i*.873,f=(i*.4271)%1
+   gem(i%3?linen:mint,k*(.71+f*1.04+.08*sin(a)),.24*sin(f*PI)+.089*cos(a),1.4-f*2.87,.021,.027+i%4*.009,.033+i%3*.024)
   }
  },true)
- hull.add(boat,sail,actor);root.add(wake)
+ hull.add(boat,sail,pennant,actor);root.add(wake,spray)
  actor.position.set(0,.092,-.319)
  let t=0,speed=0,drive=false
  root.userData={
   play(label,force){drive=label==='run'||label==='walk';actor.userData.play(drive?'idle':label,force)},
-  fight(){},dispose(){actor.userData.dispose()},
-  update(dt){
+  fight(){},dispose(){actor.userData.dispose();wake.material.dispose()},
+  update(dt,worldTime){
    t+=dt;speed+=((drive?1:0)-speed)*(1-Math.exp(-6*dt))
-   hull.position.y=.027*sin(2.71*t)+speed*.026*sin(5.46*t)
-   hull.rotation.z=.047*sin(t*1.65)
+   const phase=worldTime??t,x=root.position.x,z=root.position.z
+   hull.position.y=.063*sin(.83*x+.39*z-phase*1.42)+.045*sin(-.35*x+1.26*z-phase*1.92)+.061*sin(.43*x-.22*z+phase*.87)
+   hull.rotation.z=.047*sin(t*1.65)+speed*.031*cos(t*4.75)
    hull.rotation.x=-speed*.042+.018*cos(t*2.4)
    sail.rotation.y=.13*sin(2.3*t)-.077
-   wake.visible=speed>.07
-   wake.scale.z=.51+speed*.55+.04*sin(13*t)
-   wake.position.set(0,-.216,-.11+.14*sin(13*t))
+   pennant.rotation.y=.32*sin(4*t)+.18*sin(11*t)+speed*.55
+   pennant.rotation.z=.065*cos(5*t)
+   wake.userData.advance(phase,speed)
+   spray.visible=speed>.1
+   spray.scale.y=speed*(.74+.32*sin(12*t))
+   spray.position.set(0,-.201+hull.position.y,.068*sin(16*t))
    actor.userData.update(dt)
   }
  }

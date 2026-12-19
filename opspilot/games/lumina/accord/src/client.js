@@ -219,6 +219,7 @@ class Game{
  }
  go(q,activate){
   if(!q||!this.state||this.departing)return
+  if(q.action==='lock')return this.act('lock',q.id)
   this.ui.close()
   const p=this.state.self
   if(activate&&q.action&&dist(p,q)<(q.action==='plot'?.7:q.range)){this.ui.interact(q);return}
@@ -274,6 +275,13 @@ class Game{
    if(e.pointerId===this.drag?.id){
     const drag=this.drag;this.drag=null
     if(e.type==='pointerup'&&!drag.moved&&this.state){
+     const me=this.state.self
+     const foe=me.mode==='fight'&&!me.arena&&this.view.foeAt(e.clientX,e.clientY,this.state)
+     if(foe){
+      if(me.target===foe.id)this.act('attack')
+      else this.act('lock',foe.id)
+      return
+     }
      if(e.pointerType!=='touch'&&this.state.self.mode==='fight')this.act('attack')
      else{
       const hit=this.view.pick(e.clientX,e.clientY)
