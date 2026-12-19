@@ -100,8 +100,9 @@ def unsubscribe_page(request: Request, e: str = "", db: Session = Depends(get_db
     from ...services import suppression
     email = suppression.email_from_token(e) if e else None
     already = bool(email and suppression.is_suppressed(db, email))
-    return _page("unsubscribe.html", request, token=e or "",
-                 email=email or "", already=already)
+    resp = _page("unsubscribe.html", request, email=email or "", already=already)
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    return resp
 
 
 @router.get("/dashboard", response_class=HTMLResponse)

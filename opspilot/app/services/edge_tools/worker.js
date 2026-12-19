@@ -18,10 +18,82 @@ const CORS = { "access-control-allow-origin": "https://bvtech.org",
   "access-control-allow-methods": "GET,POST,OPTIONS",
   "access-control-allow-headers": "content-type", "vary": "Origin" };
 
+// The public form shares the site origin. Send only an address to the fixed
+// suppression endpoint. Keep all account data out of URLs, logs and replies.
+const OPT_OUT = "https://portal.bvtech.org/api/public-tools/unsubscribe";
+
+function preferenceResponse(status) {
+  const headers = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer"
+  };
+  if (status === 405) headers.allow = "POST";
+  return new Response(JSON.stringify({ ok: status === 200 }), { status, headers });
+}
+
+// Bound both directions, even if a client omits Content-Length.
+async function preferenceJson(message, limit) {
+  const media = (message.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (media !== "application/json" || !message.body || Number(message.headers.get("content-length")) > limit) return null;
+  const reader = message.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0, text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function unsubscribe(request) {
+  if (request.method !== "POST") return preferenceResponse(405);
+  const url = new URL(request.url);
+  if (url.search) return preferenceResponse(400);
+  if (!["https://bvtech.org", "https://www.bvtech.org"].includes(url.origin) ||
+      request.headers.get("origin") !== url.origin) return preferenceResponse(403);
+
+  const body = await preferenceJson(request, 2048);
+  const email = typeof body?.email === "string" ? body.email.trim() : "";
+  if (!email || Object.keys(body).length !== 1 || email.length > 254 ||
+      !/^[^\s@\x00-\x1f\x7f]+@[^\s@\x00-\x1f\x7f]+\.[^\s@\x00-\x1f\x7f]+$/.test(email)) {
+    return preferenceResponse(400);
+  }
+
+  try {
+    const response = await fetch(OPT_OUT, {
+      method: "POST", body: JSON.stringify({ email }), redirect: "error",
+      headers: { "content-type": "application/json", "origin": url.origin, "accept": "application/json" },
+      signal: AbortSignal.timeout(8500)
+    });
+    if (response.status === 429) return preferenceResponse(429);
+    if (!response.ok) return preferenceResponse(503);
+    const result = await preferenceJson(response, 4096);
+    // A challenge page, redirection or error payload never confirms removal.
+    return preferenceResponse(result?.ok === true ? 200 : 503);
+  } catch {
+    return preferenceResponse(503);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
     const m = request.method;
+    if (pathname === "/tools-api/unsubscribe") return unsubscribe(request);
     if (pathname.startsWith("/tools-api/")) {
       if (m === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
       const r = { request, env, ctx };

@@ -720,7 +720,11 @@ def _apply_nav_everywhere(cfg: dict, files: dict) -> int:
     #    out instead of hammering GitLab; in-memory pages (already in `files`) are
     #    free and never sleep.
     import time as _time
-    paths = [p for p in jp_site._list_all_html(cfg) if not p.startswith("worker-tools/")]
+    # Public opt-out is a privacy action. Leave the site-owned form free of
+    # lead capture, navigation widgets and CAPTCHA on legacy installations.
+    opt_out = {"unsubscribe.html", "unsubscribe/index.html"}
+    paths = [p for p in jp_site._list_all_html(cfg)
+             if not p.startswith("worker-tools/") and p not in opt_out]
     for path in paths[:600]:
         base = files.get(path)
         if base is None:
