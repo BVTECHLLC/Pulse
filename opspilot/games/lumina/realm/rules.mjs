@@ -10,7 +10,7 @@ import {CLASSES} from '../vale/classes.js';
 import {worldMaps as islands,islandPoints} from '../vale/archipelago.js';
 import {createFarm,farmAct,farmBonus} from '../vale/hearth.js';
 import {gardenReach} from '../vale/fieldwork.js';
-import {economy} from './economy.mjs';
+import {economy,mirrorWallet} from './economy.mjs';
 
 // The fixed simulation step is independent of client input frequency.
 const FRAME = 50, SPELL_REACH = 7;
@@ -24,7 +24,7 @@ const comboNow = (p,now) => p.comboUntil>now?p.combo:0;
 const chargeKey = p => p.zone==='arena'?'duelCharge':'charge';
 const chargeNow = p => p[chargeKey(p)]||0;
 const gainCharge = (p,n) => { p[chargeKey(p)] = Math.min(100,chargeNow(p)+n); };
-const xpNeeded = p => 100 + (p.level - 1) * 35;
+const xpNeeded = p => 100 + (p.level - 1) * (p.coast?40:35);
 const canStand = (p,x,y) => sailing(p)?channel(x,y):walkable(x,y,p.zone) && passGate(x,y,p.zone,p.keys);
 const keyName = n => GUARDIANS.find(k=>k.tier===n)?.key || 'Keystone';
 const sealed = n => 'Sealed by Ancient Light — Requires '+keyName(n);
@@ -39,7 +39,7 @@ const experienceCap = 20;
 function award(p,xp,gold) {
   p.gold += gold;
   p.xp += xp;
-  while (p.xp >= xpNeeded(p) && p.level < experienceCap) {
+  while (p.xp >= xpNeeded(p) && (p.coast || p.level < experienceCap)) {
     p.xp -= xpNeeded(p);
     p.level++;
     p.hp = maxHp(p);
@@ -71,7 +71,10 @@ function publicView(p,now) {
 function privateView(p,now) {
   const {gold,xp,quest,scale,ore,fish,pearl,mining,fishing,mineAt,fishAt,
     essence=0,shard=0,potion=3,kills=0,drake=0,golem=0,crafting=0,contract=-1,spellAt=0,healAt=0} = p;
-  return {...publicView(p,now),faceX:p.faceX,faceY:p.faceY,bite:p.cast,...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
+  const h=p.atlas?.harbor;
+  const harbor=h?{zone:h.zone||'harbor',quests:Object.keys(h.claims||{}).length,
+    bosses:Object.keys(h.bosses||{}).length,town:h.town||0}:undefined;
+  return {...publicView(p,now),coast:p.coast||'harbor',harbor,faceX:p.faceX,faceY:p.faceY,bite:p.cast,...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
     charge:chargeNow(p),combo:comboNow(p,now),classAt:classAt(p),canClass:canClass(p,now),
     skillAAt:p.skillAAt||0,skillBAt:p.skillBAt||0,ultimateAt:p.ultimateAt||0,
     keys:p.keys??0,prime:p.prime??0,powerAt:p.powerAt||0,
@@ -85,7 +88,7 @@ function enemyView(m) {
   return {id,kind,name,zone,x:+x.toFixed(3),y:+y.toFixed(3),hp,maxHp,alive:hp>0,windupAt,respawnAt,range,boss};
 }
 
-export function createRealm(store) {
+export function createRealm(store,away=()=>0) {
   const online = new Map();
   const world = store.world();
   world.encounters ||= {};
@@ -119,7 +122,7 @@ export function createRealm(store) {
   }
   const district=settlements(world,online,store,save,travel,halt,maxHp,tell);
   const tides=tideRealm(online,store,tell,save,halt);
-  function save(p) { store.save(p); p.dirty = false; }
+  function save(p) { store.save(mirrorWallet(p)); p.dirty = false; }
   function halt(p) {
     p.dx = p.dy = p.inputAt = p.jumpAt = 0;
     p.sprint = p.moving = false;
@@ -152,7 +155,7 @@ export function createRealm(store) {
     p.x=arenaExit.x;
     p.y=arenaExit.y;
   }
-  function join(id,socket,expires) {
+  function join(id,socket,expires,arriving=false) {
     // The transport closes the previous controller synchronously before join.
     const p = {job:0,skillAAt:0,skillBAt:0,ultimateAt:0,charge:0,hurtAt:0,hero:0,hair:0,skin:0,keys:0,prime:0,power:'flare',powerAt:0,
       tasks:{},nodes:{},drops:[],zone:'field',essence:0,shard:0,potion:3,gear:0,kills:0,drake:0,golem:0,
@@ -173,6 +176,7 @@ export function createRealm(store) {
       save(p);
     }
     if(risky(p)||district.blocked(p,p.x,p.y)){p.x=0;p.y=16;save(p)}
+    if(arriving){p.skiffArrival=now+30000;p.arrivalPort=arriving;}
     online.set(id,p);
     socket.send({type:'welcome',player:privateView(p,now)});
     snapshot(now,p);
@@ -206,7 +210,7 @@ export function createRealm(store) {
         }
       }
       p.townZone=zone
-      p.socket.send({...view,town,offers:tides.incoming(p,now),self:privateView(p,now)});
+      p.socket.send({...view,town,online:online.size+away(),offers:tides.incoming(p,now),self:privateView(p,now)});
     }
   }
 
@@ -232,7 +236,7 @@ export function createRealm(store) {
         save(p);
         store.saveWorld(world);
       });
-      tell(p,'Orra · Hear the dawn bell? Its light will call you home.  +60 XP · +30 Lumen','quest');
+      tell(p,'Orra · Hear the dawn bell? Its light will call you home.  +60 XP · +30 crystals','quest');
       if (first) announce(p,p.name+' rekindled the dawn bell of Dawnwell.','quest',true);
     } else {
       const relic=p.drops.find(d=>d.tier===p.keys+1);
@@ -262,7 +266,7 @@ export function createRealm(store) {
     const gold = fish ? 1 : deep ? 10 : 4, xp = deep ? 17 : 8;
     award(p,xp,gold);
     save(p);
-    tell(p,'+'+bonus+(fish?' fish':' gold ore')+' · +'+xp+' XP · +'+gold+' Lumen'+(rare?' · Rare pearl!':''),
+    tell(p,'+'+bonus+(fish?' fish':' gold ore')+' · +'+xp+' XP · +'+gold+(gold===1?' crystal':' crystals')+(rare?' · Rare pearl!':''),
       fish ? 'fish' : 'mine');
   }
 
@@ -289,6 +293,15 @@ export function createRealm(store) {
     if (now<p.doorAt || now<(p.farmAt||0)) return;
     p.farmAt=now+100;
     const {action,point,item=''}=msg;
+    // Only an authenticated skiff arrival can consume this one-shot landing.
+    if (action==='land') {
+      if (item!==p.arrivalPort || !p.skiffArrival || now>p.skiffArrival || typeof item!=='string' ||
+          !['harbor','bloom','shoal','mist','sun','frost'].includes(item)) return;
+      p.skiffArrival=0;
+      if (p.zone==='arena'||risky(p)||classAt(p)>now||!p.farm) return tell(p,'Reach safety before landing.');
+      if (!Object.hasOwn(islands,p.zone)) p.trail={zone:p.zone,x:p.x,y:p.y};
+      return embark(p,now,item,0,24);
+    }
     if (action==='home') {
       if (Object.hasOwn(islands,p.zone)) return;
       if ((p.zone==='arena'&&(p.farm||p.pvp))||classAt(p)>now) return tell(p,'Leave the court or wait five seconds after combat.');
@@ -316,8 +329,12 @@ export function createRealm(store) {
     const next=structuredClone(p.farm);
     const result=farmAct(next,point,action,item);
     if (result.ok) {
-      save({...p,farm:next});
+      // A seed purchase or shipment changes the same balance as the exchange.
+      // Both fields commit before publishing either of them to the live player.
+      const gold=p.coast?next.coins:p.gold;
+      save({...p,farm:next,gold});
       p.farm=next;
+      p.gold=gold;
       p.dirty=false;
       snapshot(now,p);
     }
@@ -329,7 +346,7 @@ export function createRealm(store) {
     p.nodes={...p.nodes,[node.id]:now+node.cooldown};
     award(p,6,node.amount);
     save(p);
-    tell(p,'+'+node.amount+' Lumen Shards · +6 XP','mine');
+    tell(p,'+'+node.amount+' crystals · +6 XP','mine');
   }
   function mission(p,job,now) {
     const state=p.tasks[job.id];
@@ -350,7 +367,7 @@ export function createRealm(store) {
       award(p,40,job.reward);
       save(p);
     });
-    tell(p,job.title+' complete · +40 XP · +'+job.reward+' Lumen','loot');
+    tell(p,job.title+' complete · +40 XP · +'+job.reward+' crystals','loot');
   }
   function claimPrime(p,now) {
     if (p.keys<GUARDIANS.length) return tell(p,sealed(GUARDIANS.length),'quest');
@@ -361,7 +378,7 @@ export function createRealm(store) {
       award(p,PRIME.xp,PRIME.reward);
       save(p);
     });
-    tell(p,PRIME.name+' claimed · +'+PRIME.xp+' XP · +'+PRIME.reward+' Lumen','quest');
+    tell(p,PRIME.name+' claimed · +'+PRIME.xp+' XP · +'+PRIME.reward+' crystals','quest');
     announce(p,p.name+' restored the Heart of Lumina.','quest',true);
   }
   function interact(p,now) {
@@ -421,7 +438,7 @@ export function createRealm(store) {
     });
     const unlock=POWERS.find(a=>a.required===tier);
     const tip=tier?keyName(tier)+' collected'+(unlock?' · '+unlock.name+' unlocked':''):'';
-    const amount=gain?'+'+gain+' Lumen Shards':'';
+    const amount=gain?'+'+gain+' crystals':'';
     tell(p,[tip,amount].filter(Boolean).join(' · '),'loot');
   }
 
@@ -442,7 +459,7 @@ export function createRealm(store) {
       }
       if (m.kind==='golem' || m.kind==='drake') ally[m.kind]++;
       ally.shard+=boss.shard;
-      items.push('+'+boss.shard+' shard');
+      items.push('+'+boss.shard+' Crown shard');
     } else {
       ally.essence++;
       items.push('+1 essence');
@@ -452,7 +469,7 @@ export function createRealm(store) {
     award(ally,def.xp,def.gold);
     dropLoot(ally,m,now);
     save(ally);
-    items.push('+'+def.xp+' XP','+'+def.gold+' Lumen');
+    items.push('+'+def.xp+' XP','+'+def.gold+' crystals');
     if (rare) items.push('Rare pearl!');
     if (m.tier===ally.keys+1) items.push('Approach the beam!');
     return {ally,msg:items.join(' · ')};

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createTraveler,travelerKey} from './models/traveler.js'
 import {rider} from './models/riding.js'
 import {SettlementLayer} from './models/settlement.js'
 import {hero,loadAssets} from './models/assets.js'
@@ -9,7 +10,8 @@ import {Field} from './models/field.js'
 import {Effects} from './effects.js'
 import {Sky} from './sky.js'
 import {npcList} from './town.js'
-import {indoors,dist,points,voyage} from './sim.js'
+import {points} from './passages.js'
+import {indoors,dist,voyage} from './sim.js'
 import {audio} from './audio.js'
 import {Post} from './post.js'
 const {sin,cos,PI,exp,atan2}=Math
@@ -21,6 +23,7 @@ const ray=new T.Raycaster(),floor=new T.Plane(vec(0,1,0),0)
 const colors={sea:'#78eae9',arena:'#f8a577',settlement:'#ffdda0',harbor:'#ffe99b',ember:'#ff7666',caldera:'#c695fc',frost:'#75edff'}
 export class View{
  constructor(canvas,profile){
+  window.addEventListener('pagehide',e=>{if(!e.persisted)this.traveler?.dispose()})
   this.canvas=canvas;this.profile=profile;this.scene=new T.Scene()
   this.renderer=new T.WebGLRenderer({canvas,context:profile.gl,antialias:true,alpha:false})
   this.renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -54,7 +57,7 @@ export class View{
    this.actors.clear();this.fx.clear();this.hits.length=0
   }
   this.inside=indoors(id);this.id=id;this.sky.set(id)
-  this.world=buildWorld(id,this.profile.q)
+  this.world=buildWorld(id,this.profile.q,this.state.landings)
   this.fieldRoot=new T.Group();this.field=new Field(this.fieldRoot);this.scene.add(this.world,this.fieldRoot)
   if(id==='settlement')this.lots=new SettlementLayer(this.fieldRoot)
   audio.zone(this.inside?'interior':id)
@@ -74,7 +77,16 @@ export class View{
  }
  person(a,dt,local=false,npcIndex=-1){
   const npc=npcIndex>=0
-  const g=this.actor(a.id,npc?'npc':[a.job,a.outfit,a.gear,a.mount,a.zone].join('|'),()=>{
+  const localLook=local&&a.look&&a.mode==='farm'&&!a.mount&&!a.travel&&a.zone!=='sea'&&a.hp>0
+  const variant=localLook?'roster:'+travelerKey(a.look):npc?'npc':[a.job,a.outfit,a.gear,a.mount,a.zone].join('|')
+  const g=this.actor(a.id,variant,()=>{
+    if(localLook){
+     if(this.traveler?.key!==travelerKey(a.look)){
+      this.traveler?.dispose()
+      this.traveler=createTraveler(a.look)
+     }
+     return this.traveler.group
+    }
     if(npc)return villager(a,npcIndex)
     const m=hero(a.job,1.86);dress(m,a);return a.mount||a.zone==='sea'?rider(m,a):m
   })
@@ -93,7 +105,8 @@ export class View{
   else if(a.moving)u.play(npc?'walk':'run')
   else u.play('idle')
   if(a.gestureUntil>this.state.time&&a.gesture==='Cheer')g.position.y+=.25*Math.abs(sin(this.state.time*8))
-  u.update(dt)
+  if(localLook)u.update(dt,gap*k,a.gestureUntil>this.state.time&&a.gesture==='Wave')
+  else u.update(dt)
   if(g.visible&&a.zone!=='sea')this.shadow(g.position.x,g.position.z)
   return g
  }
@@ -151,7 +164,7 @@ export class View{
     const d=dist(q,p)
     if(q.action==='plot'&&!p.plots[q.id].ready&&(!p.plots[q.id].crop||d>4.5))continue
     const person=q.action==='talk',door=q.action==='enter',bed=q.action==='plot'
-    const main=q.action==='ferry', tagDist=main?25:door?13:bed?6:person?9:6
+    const main=q.action==='ferry', tagDist=main?25:q.action==='cross'?14:door?13:bed?6:person?9:6
     if(d>(mobile&&!main?tagDist*.73:tagDist))continue
     if(this.inside&&d<q.range)continue
     const y=person?2.06:door?2.5:bed?1:1.75

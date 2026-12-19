@@ -7,11 +7,11 @@ import {zones,terrainMap} from '../map.js'
 import {court,willowstead} from './commons.js'
 import {passage} from './passage.js'
 
-export function buildWorld(id,quality=1){
+export function buildWorld(id,quality=1,landings){
   const w=workspace(id)
   w.quality=quality
   w.b.simple=quality<.64
-  if(id==='sea')passage(w)
+  if(id==='sea')passage(w,landings)
   else if(Object.hasOwn(zones,id)){
     coast({...w,id:terrainMap(id),zone:id})
     if(id==='arena')court(w)

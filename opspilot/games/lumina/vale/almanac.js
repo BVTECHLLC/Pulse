@@ -48,8 +48,8 @@ const perks={
  Gardening:'At level 4, pick an extra crop from each bed.',
  Fishing:'Higher levels help you catch opal koi.',
  Foraging:'At level 3, gather an extra item per stop.',
- Cooking:'Each level adds 3 shells to every dish you ship.',
- Crafting:'Each level adds 3 shells to every artisan shipment.'
+ Cooking:'Each level adds 3 crystals to every dish you ship.',
+ Crafting:'Each level adds 3 crystals to every artisan shipment.'
 }
 const pointsById=new Map(islandPoints.map(q=>[q.id,q]))
 const el=(tag,css='',text)=>{
@@ -121,7 +121,7 @@ const locations={
 const place=q=>q.id.startsWith('relic_')?['star','Island relic']:locations[q.id]||locations[q.kind]||['pin',q.verb]
 const actionIcons={
  discover:'star',festival:'bell',collectAll:'bag',plant:'seed',bundle:'seed',story:'journal',request:'talk',order:'bell',talk:'talk',gift:'heart',rest:'moon',buy:'shop',equip:'sig-edge',
- craft:'gem',sell:'shell',cast:'fish',gather:'grow',waterAll:'water',till:'seed',sow:'seed',water:'water',harvest:'fruit'
+ craft:'gem',sell:'crystal',cast:'fish',gather:'grow',waterAll:'water',till:'seed',sow:'seed',water:'water',harvest:'fruit'
 }
 
 // The chart uses the same metres as the 3D world. Numbered destinations also
@@ -179,7 +179,7 @@ function meter(n,total){
  return bar
 }
 
-export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,onClose}){
+export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,onClose,passage}){
  let farm,zone='harbor',page='quest',visit=null,shownZone='harbor',destination='',messageTimer
  let snapshot='',sentAt=-Infinity,section='',albumPage='lore',seedFilter='all',shopFilter='all'
  // An ordinary region keeps the world live and tappable. Escape, movement
@@ -288,9 +288,9 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
    calendar.replaceChildren(icon(['Rain','Snow'].includes(farmWeather(farm))?'rain':'sun'),
       farmSeason(farm)+' · Day '+farm.day+' · '+farmWeather(farm))
    title.textContent=visit?visit.name:pages[page][1]
-   purse.replaceChildren(icon('shell'),String(farm.coins))
-   purse.setAttribute('aria-label',farm.coins+' shells')
-   purse.title=farm.coins+' shells'
+   purse.replaceChildren(icon('crystal'),String(farm.coins))
+   purse.setAttribute('aria-label',farm.coins+' crystals')
+   purse.title=farm.coins+' crystals'
    nav.hidden=!!visit
    for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab.dataset.page===page))
    body.replaceChildren()
@@ -362,7 +362,16 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
      body.append(history)
    }
  }
+ function harborRoute(){
+   if(!passage)return
+   const sail=button('',passage.board,null,'am-card am-ferry')
+   sail.style.setProperty('--tone','#7ce9dc')
+   sail.setAttribute('aria-label','Sail to Lumina Harbor')
+   sail.append(medallion('ship'),copy('Lumina Harbor',passage.log()),icon('arrow'))
+   body.append(sail)
+ }
  function atlas(){
+   harborRoute()
    const choices=el('div','am-islands')
    for(const [id,island] of Object.entries(islands)){
      const b=button(island.name,()=>{
@@ -398,7 +407,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
    body.append(group('Your garden'),list)
  }
  function bag(){
-   body.append(row(pointsById.get('basket'),'Ship your goods for shells.'))
+   body.append(row(pointsById.get('basket'),'Ship your goods for crystals.'))
    for(const kind of Object.keys(itemIcons)){
      const items=Object.entries(farm.bag).filter(([id,count])=>count>0&&farmItems[id]?.kind===kind)
      if(!items.length)continue
@@ -446,7 +455,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
    }
    const prize=el('section','am-hero')
    prize.append(el('div','am-label',n+' / '+crops.length+' varieties picked'),
-     el('p','',n===crops.length?'Master grower · A rare seed arrives each dawn.':'Earn shells every six varieties. Pick all '+crops.length+' to get a rare seed each dawn.'),
+     el('p','',n===crops.length?'Master grower · A rare seed arrives each dawn.':'Earn crystals every six varieties. Pick all '+crops.length+' to get a rare seed each dawn.'),
      meter(n,crops.length))
    body.append(prize,filter)
    for(const {id,harvested,source,unlocked} of crops){
@@ -510,8 +519,8 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
      ['mira','Meet Mira','Ask for the spare key. Rest here to start a new day.'],
      ['bed0','Plant your first turnip','Tap an empty bed, pick a seed and tap Next day. Tap the ripe turnip to pick it.'],
      ['well','Tend the garden','Water dry plots or pick ripe crops together. Rain and snow help too.'],
-     ['pipkin','Keep a turnip for Pipkin','Buy seeds with shells. If you run out of turnip seeds, Pipkin has a spare.'],
-     ['basket','Ship the extras','The crate pays shells for your catch, crops and cooking. Keep ingredients for requests.'],
+     ['pipkin','Keep a turnip for Pipkin','Buy seeds with crystals. If you run out of turnip seeds, Pipkin has a spare.'],
+     ['basket','Ship the extras','The crate pays crystals for your catch, crops and cooking. Keep ingredients for requests.'],
      ['dock_'+zone,'Explore by boat','Pick a shore at the pier. Find a relic on each island and open the album to see your discoveries.'],
      ['expedition','Wilds & caves','Combat is optional. Use Home after five seconds out of combat, or take the harbor gate in Dawnwell. Leave the duel court first.']
    ]){
@@ -546,6 +555,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
  function voyage(){
    calendar.replaceChildren(icon('ship'),'From '+islands[visit.zone].name)
    title.textContent='Choose a shore'
+   harborRoute()
    for(const [id,island] of Object.entries(islands)){
      if(id===visit.zone||island.raid)continue
      const b=button('',()=>travel('sail',id),null,'am-card am-ferry')
@@ -580,9 +590,9 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
      const b=intent(q,sale,'am-price')
      const n=sale===choice?1:5
      const amount=el('span','',sale.price||'Free')
-     if(sale.price)amount.append(icon('shell'))
+     if(sale.price)amount.append(icon('crystal'))
      b.append(el('span','','Buy '+n),amount)
-     b.setAttribute('aria-label','Buy '+n+' × '+plant.name+' for '+sale.price+' shells')
+     b.setAttribute('aria-label','Buy '+n+' × '+plant.name+' for '+sale.price+' crystals')
      card.append(b)
    }
    return card
@@ -649,7 +659,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
    if(market){
      const field=beds.find((_,i)=>!farm.plots[i].crop)||beds[0]
      const plant=button('Plant',()=>walk(field),'seed','am-go am-plant')
-     quote.textContent='Buy five for four. Pick six varieties to earn shells.'
+     quote.textContent='Buy five for four. Pick six varieties to earn crystals.'
      shortcut.append(plant)
      marketFilter()
      if(shopFilter!=='all'){

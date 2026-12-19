@@ -1,5 +1,4 @@
-import {existsSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {confluence} from './confluence.mjs';
 import {roster, activeId, closeRoster} from './roster.mjs';
 import {enroll,verifyWinter} from './enroll.mjs'
 // Realm of Lumina sidecar. Direct adaptation of Signal 199X's Node HTTP, scrypt,
@@ -86,7 +85,8 @@ const privateSession=token=>{
   const current=store.session(tokenHash(token),privateMode);
   return current?.player_id===privateId?current:null;
 };
-const realm = createRealm(store);
+let accord,unified;
+const realm = createRealm(store,()=>accord?.size()||0);
 const recent = new Map();
 let stopping = false, hashing = 0;
 function allow(req,category,limit,span=60000,globalLimit=false) {
@@ -121,40 +121,40 @@ const session = req => {
   if (current && portal && store.portalId(portal.issuer,subject)!==current.player_id) return null;
   return current;
 };
-// Preserve all prior slots and the original simulation. The Accord stores
-// its own state in a separate file, keyed by the verified owner and character.
-let accord;
+// One save authority, one controller per account and one shared population.
+// Complete reconciliation before advertising readiness or allowing writes.
 const accordBase=base+'accord/';
-if(env.LUMINA_ACCORD!=='0'){
-  try{
-    const {mountAccord}=await import('../accord/mount.mjs');
-    if(production || env.LUMINA_SNAPSHOT==='1'){
-      const archive=path.resolve(dataPath,'snapshot-before-accord-v1');
-      if(!existsSync(path.join(archive,'snapshot.json'))){
-        execFileSync(process.execPath,[fileURLToPath(new URL('../ops/backup.mjs',import.meta.url)),
-          'backup',path.resolve(dataPath),archive],{stdio:'pipe',timeout:90000});
-      }
-      if(!existsSync(path.join(archive,'vesper.sqlite')))throw Error('Missing snapshot');
-    }
-    accord=mountAccord({
-      base:accordBase,dist:fileURLToPath(new URL('../accord/dist/',import.meta.url)),
-      origin:secure?origin:'',dataDir:path.resolve(dataPath,'accord'),
-      authenticate(req){
-        const current=session(req);
-        if(!current)return null;
-        return {accountId:current.player_id,id:activeId(current),expires:current.expires_at,
-          mode:mailSession(cookie(req))?'mail':'portal'};
-      },
-      characterIds:owner=>store.characterIds(owner),
-      flushCharacter:id=>replaceController(realm.controller(id)),
-      loadCharacter:id=>store.player(id),
-      readLots:id=>Object.values(store.world().encounters?.districts||{})
-        .flatMap(d=>(d.items||[]).filter(q=>q.owner===id))
-    });
-  }catch(error){
-    // A failure in this optional campaign leaves the original world accessible.
-    console.error('Accord unavailable',error.code||error.name);
-  }
+try{
+  const api=await import('../accord/mount.mjs');
+  unified=await confluence({dir:dataPath,store,api,snapshot:production||env.LUMINA_SNAPSHOT==='1'});
+  accord=api.mountAccord({
+    base:accordBase,dist:fileURLToPath(new URL('../accord/dist/',import.meta.url)),
+    origin:secure?origin:'',dataDir:path.resolve(dataPath,'accord'),unified,away:realm.size,
+    authenticate(req){
+      const current=session(req);
+      if(!current)return null;
+      const id=activeId(current),accountId=current.player_id;
+      const token=cookie(req);
+      const auth=privateSession(token)?privateMode:mailSession(token)?mailMode:mode;
+      return {accountId,id,expires:current.expires_at,mode:auth===mailMode?'mail':'portal',
+        valid(){
+          const live=store.session(tokenHash(token),auth);
+          return live?.player_id===accountId&&activeId(live)===id;
+        }};
+    },
+    characterIds:owner=>store.characterIds(owner),
+    flushCharacter(owner){
+      const transferring=store.characterIds(owner).some(id=>realm.controller(id));
+      if(!transferring&&!accord.has(owner)&&realm.size()+accord.size()>=16)return false;
+      closeRoster(store,realm,owner,replaceController);
+      return true;
+    },
+    loadCharacter:id=>store.player(id)
+  });
+}catch(error){
+  log('unification_paused',{code:error.code||error.name});
+  store.close();
+  process.exit(1);
 }
 function setCookie(res,value,maxAge=lifetime) {
   res.setHeader('Set-Cookie',cookieName+'='+value+'; Path='+base+
@@ -202,9 +202,9 @@ function gallery(id){
   return roster(store,realm,{player_id:id,expires_at:Date.now()+10000},{roster:'list'},characterLook,replaceController).data.characters;
 }
 function signedIn(res,token,id) {
-  const {name,hero,hair,skin,palette,job,level,zone,region,hp,maxHp,keys,prime}=realm.me(id);
+  const {name,hero,hair,skin,palette,job,level,zone,region,hp,maxHp,keys,prime,coast}=realm.me(id);
   setCookie(res,token);
-  json(res,200,{ok:true,characters:gallery(id),player:{id,name,hero,hair,skin,palette,job,level,zone,region,hp,maxHp,keys,prime}});
+  json(res,200,{ok:true,characters:gallery(id),player:{id,name,hero,hair,skin,palette,job,level,zone,region,hp,maxHp,keys,prime,coast}});
 }
 // The Portal proxy can normalize an upstream close code. Tell the old
 // controller to stop reconnecting before a new screen takes over.
@@ -426,8 +426,8 @@ async function handler(req,res) {
   }
   if (!url.startsWith(base)) return fail(res,404,'Not found.');
   if(url.startsWith(accordBase)||url===accordBase.slice(0,-1)){
-    if(!accord)return fail(res,503,'The Crystal Accord is temporarily unavailable. Return to Nine Shores.');
-    if(url===accordBase+'health' && req.method==='GET')return json(res,200,{ok:true,edition:'tidebound-1'});
+    if(!accord.healthy())return fail(res,503,'Lumina is restarting.');
+    if(url===accordBase+'health' && req.method==='GET')return json(res,200,{ok:true,edition:'confluence-1',sharedProgress:store.united()});
     return accord.handle(req,res);
   }
   const route = url.slice(base.length);
@@ -475,8 +475,12 @@ server.on('upgrade',(req,socket,head) => {
   if (!current) return reject(socket,'401 Unauthorized');
   const id = activeId(current);
   const old = realm.controller(id);
-  if (!old && realm.size() >= 16) return reject(socket,'503 Service Unavailable');
+  if (!accord.healthy() || (!old&&!accord.has(current.player_id)&&realm.size()+accord.size()>=16))
+    return reject(socket,'503 Service Unavailable');
+  accord.disconnect(current.player_id);
+  if(!accord.healthy())return reject(socket,'503 Service Unavailable');
   replaceController(old);
+  const arriving=unified.enterNine(id);
   let lease;
   const wire = openSocket(req,socket,(msg,now) => realm.message(id,wire,msg,now),() => {
     clearTimeout(lease);
@@ -485,7 +489,7 @@ server.on('upgrade',(req,socket,head) => {
   });
   // Force a new gateway check even on an otherwise long-lived socket.
   if (portal) lease = setTimeout(()=>wire.close(4010),15*60*1000).unref();
-  realm.join(id,wire,current.expires_at);
+  realm.join(id,wire,current.expires_at,arriving);
   log('joined',{online:realm.size()});
   if (head?.length) wire.receive(head);
 });

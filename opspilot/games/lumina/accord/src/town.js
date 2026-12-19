@@ -76,7 +76,7 @@ export const itemName=id=>own(items,id)?items[id].name:String(id??'')
 const label=cost=>entries(cost).map(([id,n])=>n+' × '+itemName(id)).join(' · ')
 const enough=(p,cost)=>entries(cost).every(([id,n])=>(p.inv[id]||0)>=n)
 function change(p,bag,sign=1){
-  for(const [id,n] of entries(bag))p.inv[id]=min(1e9,(p.inv[id]||0)+n*sign)
+  for(const [id,n] of entries(bag))p.inv[id]=min(max(1e9,p.inv[id]||0),(p.inv[id]||0)+n*sign)
 }
 const emptyPlot=()=>({crop:'',age:0,duration:0,days:0,water:false,ready:false,color:'#6d422c'})
 const fresh={turnipSeed:5,carrotSeed:3,tomatoSeed:1,radishSeed:2,lettuceSeed:2,cornSeed:1}

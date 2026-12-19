@@ -355,10 +355,11 @@ test('new player email, code and age flow stays in Lumina and binds only the ver
  assert.equal(s.requests[2].body.email,true)
  assert.equal(s.requests[2].body.age13,true)
  assert.equal(s.requests[2].body.password,undefined)
- // New players choose the Accord or the original world after signup.
+ // One roster takes the selected player into Lumina after signup.
  assert.equal(s.status(),'roster')
  assert.equal(s.d.resumeName.textContent,result.player.name)
- assert.match(html,/href="\.\/accord\/" id="accordLaunch"/)
+ assert.match(html,/id="resume".*Enter Lumina/)
+ assert.doesNotMatch(html,/Continue Nine Shores|accordLaunch/)
  assert.equal(s.events.joined,undefined)
  d.resume.onclick()
  assert.equal(s.events.joined,true)

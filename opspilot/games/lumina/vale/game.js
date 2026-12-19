@@ -238,6 +238,14 @@ function notice(msg,kind='info'){
 }
 /* @network */
 let selected,crew=[]
+const approachURL=new URL(location.href)
+const inbound=approachURL.searchParams.get('shore')==='nine'
+let landingPort=''
+function crossing(on){
+ document.documentElement.classList.toggle('crossing',on)
+ if(on)text('load','Under sail · '+(islands[landingPort]?.name||'Nine Shores'))
+ show('load',on)
+}
 function showSlots(p,characters){
  crew=characters
  selected=crew.find(c=>c.id===p.id)||p
@@ -290,7 +298,7 @@ function chooseSaved(p,characters){
  if(characters?.length)text('modeLabel',characters.length+' / 6 travelers')
  text('message','');text('resumeName',p.name)
  text('rosterRole','Level '+p.level+'  ·  '+CLASSES[avatar.job].name+'  ·  '+(avatar.cat?'The Vivians':HEROES[avatar.hero].name))
- text('lastZone',p.region||ZONES[p.zone]?.name||'Dawnwell')
+ text('lastZone',p.coast==='nine'?(p.region||ZONES[p.zone]?.name||'Nine Shores'):'Lumina Harbor')
  text('savedHp',p.hp+' / '+p.maxHp)
  text('savedKeys',p.prime?'Complete':p.keys+' / 4 keystones')
 }
@@ -309,7 +317,7 @@ function auth(signup){
  el('age').required=signup
  el('password').autocomplete=signup?'new-password':'current-password'
  el('password').value=''
- text('enter',signup?'Enter Honeybell':'Sign in')
+ text('enter',signup?'Create traveler':'Sign in')
  text('swap',mailPending?'Use another account':signup?'I already have a character':'Create a new character')
  if(portal)show('swap',mailPending)
  text('message','');el('username').focus()
@@ -392,11 +400,28 @@ el('signout').onclick=()=>logout()
 /* @end */
 el('sound').onclick=()=>{
  voice=setSound(!voice)
+/* @network */
+ try{localStorage.setItem('lumina.accord.mute',String(!voice))}catch{}
+/* @end */
  el('sound').setAttribute('aria-pressed',String(voice))
  el('sound').querySelector('use').setAttribute('href',voice?'#voice':'#mute')
  el('sound').querySelector('span').textContent=voice?'Sound on':'Sound off'
  if(voice)cue('open')
 }
+/* @network */
+// Restore the shared sound setting on the first gesture, including on iOS.
+function unlockSound(e){
+ document.removeEventListener('pointerdown',unlockSound,true)
+ document.removeEventListener('keydown',unlockSound,true)
+ if(e.target.closest?.('#sound')||voice)return
+ try{
+   const muted=localStorage.getItem('lumina.accord.mute')
+   if(muted==='false'||inbound&&muted!=='true')el('sound').click()
+ }catch{}
+}
+document.addEventListener('pointerdown',unlockSound,true)
+document.addEventListener('keydown',unlockSound,true)
+/* @end */
 if(!document.fullscreenEnabled)show('full',false)
 el('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{show('full',false)}}
 /* @network */
@@ -440,6 +465,8 @@ el('gate').onsubmit=async ev=>{
  }
 }
 function leave(msg=''){
+ landingPort=''
+ crossing(false)
  lockedClass=null;el('classTab').disabled=false
  Object.assign(avatar,{build:0,cut:0,iris:0,adorn:0,mark:0,kit:0,cat:false});syncDetails()
  epoch++;locking(false)
@@ -464,11 +491,57 @@ async function logout(){
 
 }
 /* @network */
-function join(){
+function join(coast=selected?.coast){
+ if(coast!=='nine')return sailToHarbor()
  const serial=++epoch
  locking(true)
  socket?.close();retry=0;connect(serial)
 }
+// Finish the old socket before the harbor leases the same traveler. Only the
+// authenticated session picks the traveler. No balances or IDs go in the URL.
+async function sailToHarbor(){
+ if(offline||voyage||joining)return
+ const ship=socket,atSea=!!world,serial=epoch
+ journal.close();almanac.close();terrace.close()
+ if(atSea){
+   if(ship?.readyState!==1)return notice('Wait for your connection to return.')
+   const p=world.self
+   if(risky(p)||p.pvp&&!p.safe)return notice('Return to safety before boarding.')
+   resetKeys()
+ }
+ locking(true)
+ try{
+   const {player}=await api('me')
+   if(socket!==ship||!!world!==atSea){
+     if(serial===epoch&&world)notice('Connection restored. Tap the ferry again.')
+     return
+   }
+   if(!player||player.id!==(world?.self.id??selected?.id))return leave('Your traveler changed. Sign in again.')
+   if(!atSea){
+     text('message','Arriving at Lumina Harbor…')
+     location.replace(new URL('./accord/',base))
+     return
+   }
+   if(ship.readyState!==1)return notice('Wait for your connection to return.')
+   resetKeys();cue('boat')
+   text('sailTo','Lumina Harbor');show('crossing',true)
+   document.body.classList.add('sailing')
+   const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:650
+   voyage={start:performance.now(),duration:duration||1}
+   ++epoch;socket=null
+   const closed=new Promise(done=>ship.addEventListener('close',done,{once:true}))
+   ship.close(1000)
+   const wait=ms=>new Promise(done=>setTimeout(done,ms))
+   await Promise.all([wait(duration),Promise.race([closed,wait(1800)])])
+   location.replace(new URL('./accord/?shore=harbor',base))
+ }catch{
+   if(atSea&&socket===null)return leave('The ferry lost its connection. Reconnect to continue.')
+   const reason='Unable to reach Lumina Harbor. Try again shortly.'
+   if(atSea)notice(reason)
+   else text('message',reason)
+ }finally{if(serial===epoch)locking(false)}
+}
+el('toHarbor').onclick=sailToHarbor
 function connect(serial,refreshed=false){
  if(serial!==epoch)return
  const ws=socket=new WebSocket(wsURL)
@@ -479,7 +552,7 @@ function connect(serial,refreshed=false){
    const msg=JSON.parse(event.data)
    if(msg.type==='replaced')return leave('Your character entered on another screen.')
    if(msg.type==='welcome'){
-     if(world&&msg.player?.id!==world.self.id)return leave('Your signed-in traveler changed. Sign in again.')
+     if(msg.player?.id!==(world?.self.id??selected?.id))return leave('Your signed-in traveler changed. Sign in again.')
      refreshed=false;welcomed=true;clearTimeout(timeout)
      show('connection',false);retry=0;received=performance.now()
      text('message','')
@@ -536,7 +609,15 @@ function tabSelect(reverse){
  updateHUD()
 }
 let focus=null, pin=null, localRealm, seq=0, aim={dx:0,dy:0,sprint:false}, lastFrame=0, sentAt=0, lastDir='', qualityIndex=0
-const journal=createJournal({send,closeKeys:resetKeys,offline,islandMap:()=>openPanel('map'),waypoint:p=>{pin=p;updateHUD()},logout})
+const passage=offline?null:{
+  board:sailToHarbor,
+  log(){
+    const h=world?.self.harbor
+    if(!h)return 'Crystal market, skiff docks and Sunspire Arena'
+    return [h.quests+' quests',h.bosses+' bosses',Number.isInteger(h.town)?h.town+' buildings':''].filter(Boolean).join(' · ')
+  }
+}
+const journal=createJournal({send,closeKeys:resetKeys,offline,passage,islandMap:()=>openPanel('map'),waypoint:p=>{pin=p;updateHUD()},logout})
 const farming=()=>!!world&&Object.hasOwn(islands,world.self.zone)
 let farmPin=null, voyage=null, autoStrike=readAutoStrike(), started=false, farmMark=''
 function autoLabel(){
@@ -589,7 +670,7 @@ const terrace=createTerrace({camera:()=>renderer,send:farmSend,go,sound:cue})
 const almanac=createAlmanac({
  onOpen:()=>{terrace.close();resetKeys();requestAnimationFrame(frameShop)},
  onClose:()=>renderer?.frameDock(0,0),
- offline,logout,legacy:name=>journal.open(name),send:farmSend,toast:notice,go,
+ offline,logout,passage,legacy:name=>journal.open(name),send:farmSend,toast:notice,go,
  track:id=>{farmPin=id;updateHUD()}
 })
 const shop=document.querySelector('aside.am')
@@ -643,7 +724,10 @@ function accept(msg){
    started=true;applyCat=!!avatar.cat&&!p.farm
    // Keep the first expedition position for returning accounts.
    // Solo returns its transport after the first synchronous snapshot.
-   if(!p.farm&&!p.pvp)queueMicrotask(()=>{if(world?.self.id===p.id)send({type:'farm',action:'home'})})
+   if(!offline&&landingPort){
+     const item=landingPort;landingPort=''
+     queueMicrotask(()=>{if(world?.self.id===p.id)send({type:'farm',action:'land',item})})
+   }else if((offline||!inbound)&&!p.farm&&!p.pvp)queueMicrotask(()=>{if(world?.self.id===p.id)send({type:'farm',action:'home'})})
  }
  if(p.castFx?.slot>=0&&world?.self.castFx?.at!==p.castFx.at&&msg.serverTime-p.castFx.at<450)cue('class',p.job,p.castFx.slot)
  if(world&&p.charge===100&&p.ultimateAt<=msg.serverTime&&(world.self.charge<100||world.self.ultimateAt>world.serverTime))cue('ready',p.job)
@@ -680,7 +764,13 @@ function accept(msg){
  audibleWorld(world,msg)
  received=performance.now();world=msg;trail(msg)
  if(applyCat&&p.zone==='harbor'&&p.farm){applyCat=false;if(!p.cat)queueMicrotask(()=>send({type:'district',op:'cat'}))}
- if(status!=='playing'){if(!offline)locking(false);page('playing')}
+ if(status!=='playing'){
+   if(!offline){
+     locking(false);crossing(false)
+     show('toHarbor',true)
+   }
+   page('playing')
+ }
  if(p.state==='walk')cue('step')
  if(p.farm){
    if(terrace.active()&&!inGarden(p))terrace.close()
@@ -807,8 +897,15 @@ function steer(force=false){
    if(id!==null)perform('attack',id)
  }
 }
+// Compiling a large zone or waking a suspended tab can delay both messages and
+// timers. Let queued data arrive before deciding that a connection went stale.
+let stale=null
 setInterval(()=>{
- if(!offline&&world&&socket?.readyState===1&&performance.now()-received>6000)socket.close()
+ const now=performance.now()
+ if(!offline&&world&&socket?.readyState===1&&now-received>6000){
+   if(stale?.stamp!==received||stale.ship!==socket)stale={stamp:received,ship:socket,since:now}
+   else if(now-stale.since>900)socket.close()
+ }else stale=null
  steer()
 },50)
 function predict(ms){
@@ -1011,7 +1108,7 @@ function updateHUD(){
    const f=p.farm,job=farmGoal(f)
    text('farmer',islands[p.zone].name)
    text('calendar',farmSeason(f)+' crops · Day '+f.day)
-   text('shells',f.coins+' shells')
+   text('shells',f.coins+' crystals')
    text('safety',risky(p)?'Raid zone':'Peaceful island')
    const destination=point(farmPin||job.id)||point('mira')
    target=onward(destination.id)
@@ -1224,7 +1321,7 @@ function drawLabels(){
 let perfStart=0,perfCount=0
 function frame(ms){
  if(lost)return
- if(!document.hidden && !indoors.frame(world,ms)){
+ if(!document.hidden && !document.documentElement.classList.contains('crossing') && !indoors.frame(world,ms)){
    renderer.render(world?predict(ms):null,ms/1000,avatar,target,lockedId,journey?.goal)
    if(world){
      if(terrace.active())terrace.locate()
@@ -1254,7 +1351,7 @@ screen.addEventListener('webglcontextrestored',()=>{
 async function boot(){
  try{
    renderer=createRenderer(screen)
-   renderer.render(null,0,avatar)
+   if(offline||!inbound)renderer.render(null,0,avatar)
  }catch(err){
    console.error('Scene setup failed',err.message)
    text('load','Unable to open the 3D scene. Enable WebGL 2 and hardware acceleration, then reload.')
@@ -1265,6 +1362,12 @@ async function boot(){
  requestAnimationFrame(frame)
 /* @network */
  if(offline)return
+ if(inbound){
+   history.replaceState(history.state,'',base)
+   const port=approachURL.searchParams.get('port')
+   if(['harbor','shoal','bloom','mist','sun','frost'].includes(port))landingPort=port
+   crossing(true)
+ }
  try{
    const current=await api('me')
    if(current.portal){
@@ -1272,9 +1375,16 @@ async function boot(){
      if(current.traveler){text('signin','Private game sign-in');show('signin',true)}
    }
    locking(false)
+   if(inbound&&current.player&&status==='landing'&&!epoch){
+     chooseSaved(current.player,current.characters)
+     join('nine')
+     return
+   }
+   landingPort=''
+   crossing(false)
    if(current.portal&&current.email&&current.needsCharacter&&!epoch)return emailSession(current)
    if(current.player&&status==='landing'&&!epoch)chooseSaved(current.player,current.characters)
- }catch{text('message','Realm unavailable. Check the connection and reload.')}
+ }catch{landingPort='';crossing(false);text('message','Realm unavailable. Check the connection and reload.')}
 /* @end */
 
 }

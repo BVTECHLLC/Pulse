@@ -109,7 +109,7 @@ test('Portal roster and Accord share sign-in. Legacy saves survive restart and s
     baseline=[legacy.player(owner),legacy.player(alt)];
   } finally {legacy.close();}
   await f.start();
-  const archive=join(f.data,'snapshot-before-accord-v1');
+  const archive=join(f.data,'snapshot-before-union-v1');
   const digest=()=>createHash('sha256').update(readFileSync(join(archive,'vesper.sqlite'))).digest('hex');
   const manifest=JSON.parse(readFileSync(join(archive,'snapshot.json'),'utf8'));
   assert.equal(digest(),manifest.sha256);
@@ -134,15 +134,15 @@ test('Portal roster and Accord share sign-in. Legacy saves survive restart and s
   assert.deepEqual(initial.slots.map(s=>s?.name||null),['PineBirch','HollyBluff',null,null,null,null]);
   const oldSocket=f.socket('ws',subject,key);
   const welcome=await event(oldSocket);
-  assert.equal(welcome.type,'welcome');assert.equal(welcome.player.gold,71);
+  assert.equal(welcome.type,'welcome');assert.equal(welcome.player.gold,90);
   const closed=once(oldSocket,'close',{signal:signal()});oldSocket.close();await closed;
   const a=await f.accord(subject,key,1);
   const current=(await event(a)).state.self;
   assert.equal(current.name,'PineBirch');assert.equal(current.job,'Mage');
   assert.equal(current.level,6);assert.equal(current.gear,2);
   assert.equal(current.inv.crystal,90);assert.equal(current.inv.ore,8);
-  assert.equal(current.inv.shard,4);assert.equal(current.inv.timber,31);
-  assert.equal(current.inv.meals,2);assert.equal(current.inv.fish,3);
+  assert.equal(current.inv.shard,0);assert.equal(current.inv.timber,31);
+  assert.equal(current.inv.meals,2);assert.equal(current.inv.fish,0);
   assert.equal(current.bonds.mira,3);assert.equal(current.plots[0].ready,true);
   assert.equal(current.moonElk,true);
   a.send(JSON.stringify({type:'act',action:'job',item:'Ranger'}));
@@ -164,8 +164,17 @@ test('Portal roster and Accord share sign-in. Legacy saves survive restart and s
   try {
     for(const [index,id] of [owner,alt].entries()) {
       const after=verify.player(id),before=baseline[index];
-      for(const name of ['name','level','gold','job','gear','ore','farm','tasks'])
+      for(const name of ['name','level','gear','ore','quest','keys','hero'])
         assert.deepEqual(after[name],before[name],'Changed legacy '+name);
+      assert.equal(after.coast,'harbor');
+      assert.equal(after.gold,after.farm.coins);
+      if(id===owner){
+        assert.equal(after.gold,90);assert.equal(after.job,3);
+        assert.equal(after.tasks.tides.bag.Bellfin,3);
+        assert.equal(after.tasks.tides.bag.Prism,4);
+        assert.equal(after.tasks.camp.wood,31);
+        assert.equal(after.farm.bonds.mira,3);
+      }
     }
   }finally{verify.close();}
   await f.start();

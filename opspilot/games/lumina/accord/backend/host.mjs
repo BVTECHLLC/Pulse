@@ -23,13 +23,19 @@ export function createHost(config,store) {
     if(stopping||failed)return;
     try {return fn();} catch(error){suspend(error);}
   }
+  function savePlayer(p) {
+    // Fold late receipts into the live controller, not just a serialized copy.
+    store.sync?.(p);
+    store.save(p.id,persist(p));
+  }
   function exit(peer,code=1000) {
     if(peer.closed)return;
     peer.closed=true;
     connections.delete(peer);
     const p=peer.player;
     if(p&&players.get(peer.owner)===peer) {
-      if(!failed)store.save(p.id,persist(p));
+      if(!failed)savePlayer(p);
+      store.release?.(p.id);
       players.delete(peer.owner);
       leave(world,p.id);
       if(!players.size)drain(world);
@@ -84,13 +90,14 @@ export function createHost(config,store) {
           if(!old&&players.size>=CAP)return exit(peer,4016);
           const selected=config.bridge?.select(peer,msg);
           if(config.bridge&&!selected)return exit(peer,4004);
+          if(selected?.claim && !selected.claim())return exit(peer,4016);
           if(old)exit(old,4001);
           clearTimeout(deadline);
           peer.key=selected?.key??peer.owner;
           // Resolve the prior slot once, then commit the new identity and save
           // in one transaction. Never create an empty profile on an import error.
           let imported=null;
-          if(selected&&!store.read(peer.key)) {
+          if(selected&&!selected.claim&&!store.read(peer.key)) {
             try {imported=selected.load();}catch{return exit(peer,4011);}
             if(!imported)return exit(peer,4011);
           }
@@ -117,6 +124,7 @@ export function createHost(config,store) {
       if(s.readyState!==WebSocket.OPEN)continue;
       if(s.bufferedAmount>512*1024){exit(peer,1013);continue;}
       const state=snapshot(world,p.id);
+      state.online+=config.away?.()||0;
       const message={type:'state',state,events:events.filter(e=>inView(e,p))};
       s.send(JSON.stringify(message,wireNumber));
     }
@@ -137,7 +145,7 @@ export function createHost(config,store) {
   }
   function checkpoint() {
     if(!players.size)return;
-    store.atomic(()=>{for(const {player:p} of players.values())store.save(p.id,persist(p));});
+    store.atomic(()=>{for(const {player:p} of players.values())savePlayer(p);});
   }
   function heartbeat() {
     for(const peer of players.values()) {
@@ -149,6 +157,7 @@ export function createHost(config,store) {
   }
   const schedule=(fn,ms)=>setInterval(()=>run(fn),ms).unref();
   const timers=[schedule(advance,16),schedule(checkpoint,5000),
+    schedule(()=>{if(store.sync)for(const {player} of players.values())store.sync(player);},1000),
     schedule(heartbeat,10000),schedule(()=>store.reap(),60000)];
   function stop(){
     if(stopping)return;
@@ -170,5 +179,6 @@ export function createHost(config,store) {
       res.end();
     }
   }
-  return {handle,upgrade,disconnect,stop};
+  return {handle,upgrade,disconnect,stop,size:()=>players.size,has:owner=>players.has(owner),
+    healthy:()=>!failed&&!stopping};
 }

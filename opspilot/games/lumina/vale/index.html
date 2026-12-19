@@ -68,8 +68,8 @@
  <section id="intro">
   <div class="eyebrow"><svg><use href="#crystal"/></svg><span id="modeLabel">Online realm</span><i></i></div>
   <div id="appearance">
-   <h2>The Crystal Accord</h2>
-   <p class="arrival">Ride through the harbor, sail for a fresh catch or meet a rival in the arena.</p>
+   <h2>Choose your traveler</h2>
+   <p class="arrival">Sail from Lumina Harbor to the Nine Shores. Tend your garden, race the tide or hunt a guardian.</p>
    <div id="customize">
     <button id="classTab" type="button" aria-pressed="true"><svg><use href="#sig-arc"/></svg>Class</button>
     <button id="styleTab" type="button" aria-pressed="false"><svg><use href="#sig-person"/></svg>Origin</button>
@@ -104,17 +104,15 @@
   </div>
   <div id="roster" hidden>
    <div id="slots"></div>
-   <a href="./accord/" id="accordLaunch" class="primary"><svg><use href="#crystal"/></svg>Play The Crystal Accord<svg><use href="#star"/></svg></a>
-   <p class="accordNote">Your first visit copies this traveler’s eligible progress. Each campaign saves separately.</p>
+   <button class="primary" id="resume"><svg><use href="#crystal"/></svg>Enter Lumina<svg><use href="#star"/></svg></button>
    <h2 id="resumeName"></h2>
    <p id="rosterRole"></p>
    <div class="savedHero">
-     <span>Last location</span><b id="lastZone"></b>
+     <span>Destination</span><b id="lastZone"></b>
      <span>Health</span><b id="savedHp"></b>
      <span>Heart of Lumina</span><b id="savedKeys"></b>
    </div>
    <div class="slotActions"><button type="button" id="addSlot">＋ New traveler</button><button type="button" id="tuneSlot">Edit appearance</button></div>
-   <button class="primary" id="resume"><svg><use href="#star"/></svg>Continue Nine Shores<svg><use href="#star"/></svg></button>
    <button class="text" id="signout">Sign out</button>
   </div>
   <div id="welcome">
@@ -223,7 +221,7 @@
   <div id="stats"><strong id="name"></strong><span id="life"></span>
   <div class="bar"><i id="hp"></i></div><div class="bar xp"><i id="xp"></i></div>
   <div id="statusRow"><span id="jobName"></span><span id="stance"></span></div></div>
-  <div id="wallet" title="Lumen Shards"><svg><use href="#crystal"/></svg><span id="gold">0</span></div>
+  <div id="wallet" title="Crystals"><svg><use href="#crystal"/></svg><span id="gold">0</span></div>
  </aside>
  <button id="task" data-panel="quest"><svg><use href="#journal"/></svg><span><strong id="taskTitle">The Heart of Lumina</strong><span id="objective"></span><span id="sealrow"><i></i><i></i><i></i><i></i></span></span><kbd>J</kbd></button>
  <div id="targetTools" hidden>
@@ -238,7 +236,11 @@
  <button id="duel" data-action="pvp" hidden>V · Join duel</button>
  <div id="place"><span id="safety"></span><strong id="area"></strong></div>
  <div id="mapArea"><button id="map" data-panel="map" aria-label="World map" title="Map and waypoints (M)"><canvas width="320" height="320" id="radar"></canvas><span id="mapKey">M</span></button>
- <div id="online"></div></div>
+ <div id="online"></div>
+ <button type="button" id="toHarbor" aria-label="Sail to Lumina Harbor" title="Sail to Lumina Harbor" hidden>
+  <svg aria-hidden="true"><use href="#sig-tide"/></svg><span>Lumina Harbor</span>
+ </button>
+ </div>
  <div id="notice" role="status"></div>
  <div id="hint"></div>
  <div id="stick"><i></i></div>

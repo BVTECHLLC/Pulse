@@ -180,11 +180,21 @@ function fishSchool(w,q,index){
     marker.position.y=-.21+.086*cos(2.14*t+index);marker.rotation.z=.096*sin(t*2.78)
   })
 }
-export function passage(w){
+export function passage(w,landings=[]){
   seaSurface(w)
   islands.forEach((q,i)=>body(w,q,i))
   ports.forEach(p=>pier(w,p))
   hotspots.forEach((q,i)=>fishSchool(w,q,i))
+  // Turquoise pilot lights match the chart. Batch each pair into the sea mesh.
+  for(const {x,z} of landings){
+    for(const side of [-1,1]){
+      const m=w.f.at(x+side*2.32,z)
+      m.spire(0,-.44,0,.35,.81,teal,.46,8)
+      m.spire(0,.37,0,.46,.13,gold,.45,8)
+      m.spire(0,.5,0,.31,.36,teal,.12,8)
+      m.jewel(0,1.26,0,.33,.93,foam,6)
+    }
+  }
   // Pair of chart buoys at each edge of the navigable area.
   for(let i=0;i<=16;i++)for(let s=0;s<=1;s++)for(let axis=0;axis<2;axis++){
     const x=axis?bounds.left+i*6.5:s?bounds.left:bounds.right

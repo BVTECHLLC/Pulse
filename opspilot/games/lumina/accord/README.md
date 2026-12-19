@@ -1,16 +1,16 @@
-# Realm of Lumina · The Crystal Accord
+# Realm of Lumina · Nine Shores and the Crystal Accord
 
-Select a character at `/arcade/lumina/` and press **Play The Crystal Accord**. The earlier **Continue Nine Shores** action remains available. Both use the original game login and six saved travelers. Choose a slot on the Accord title screen. One character per account can be active in this world.
+Sign in at `/arcade/lumina/`, select one of your six travelers and press **Enter Lumina**. Each traveler resumes on their last coast. One traveler per account can be active at a time.
 
-**Journey** opens the skiff, ferry, homes, training duels, multiplayer matchmaking and catch log. Ride a stag or wolf in Explore mode. Steer with WASD or touch, or plot a course on the chart. Stop and cast at each shoal. Watch for the bite, then reel in. Six species unlock the Moon elk. The ferry connects Willowstead and four ports. Press P in the harbor for an opt-in arena duel. The [field guide](docs/field-guide.md) covers combat. See [Willowstead](docs/willowstead.md) for the eight homestead lots.
+In Lumina Harbor, open **Journey** to sail to **Nine Shores** or take the skiff to one of six island landings. Steer with WASD or touch, or plot a course on the chart. Stop and cast at a shoal. Watch for the bite, then reel in. Six species unlock the Moon elk. On the islands, choose **Lumina Harbor** to return to the dock. The crossing loads the destination scenery and controls automatically.
+
+Ride a stag or wolf in Explore mode. The ferry reaches Willowstead and the battle ports. Press P in the harbor for an opt-in arena duel. The [field guide](docs/field-guide.md) covers combat. See [Willowstead](docs/willowstead.md) for the eight homestead lots. Your original district still has its own building positions, structures and vaults.
 
 ## Production
 
-The parent Node realm mounts `mount.mjs` and `dist/` at `/arcade/lumina/accord/`. These are built files. The published Docker image needs no package downloads. Gateway HTTP and WebSocket assertions are bound to the exact route. Login, logout, original roster and email verification stay with the original service.
+The parent Node realm mounts `mount.mjs` and `dist/` at `/arcade/lumina/accord/`. These are built files. The published Docker image needs no package downloads. Both coast renderers use the same login and signed gateway. The server owns the roster, progress and destination.
 
-On first production boot the existing SQLite backup tool takes a checked snapshot in `DATA_DIR/snapshot-before-accord-v1`. Failure leaves the original realm available. The original database remains authoritative for identity and Nine Shores. Entering the Accord for the first time seeds an independent save per owned slot under `DATA_DIR/accord/`. Later trips use that save. It is a one-time copy of supported progress. There is no bidirectional wallet transfer or second grant. Keep both databases and their backups on the persistent volume.
-
-Original quest records, auctions, exact building positions, unmapped items, outfits, old locations and historical stats remain accessible in Nine Shores. For the new map, converters adapt the original progression, catch book, farm beds, inventory, skills, settlement supplies, vault contents and structures. See [the importer](backend/convert.mjs). A player never supplies a save payload. The gateway path has no guest fallback. Set `LUMINA_ACCORD=0` on the realm process to disable the mount if recovery is necessary. Retain both sets of saves.
+Read the [save and recovery notes](docs/multiplayer.md) before deployment. The unified database is `DATA_DIR/vesper.sqlite`. Retain the old Harbor database and the checked pre-merge snapshot on the persistent volume. Never run the split and unified versions as simultaneous writers.
 
 ## Rebuild
 

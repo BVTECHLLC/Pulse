@@ -28,7 +28,7 @@ const resources={
 }
 const describe=bag=>Object.entries(bag).map(([k,v])=>v+' × '+itemName(k)).join(' · ')
 const canPay=(p,cost)=>Object.entries(cost).every(([k,v])=>(p.inv[k]||0)>=v)
-const pay=(p,cost,sign=1)=>{for(const [k,v] of Object.entries(cost))p.inv[k]=count((p.inv[k]||0)+sign*v)}
+const pay=(p,cost,sign=1)=>{for(const [k,v] of Object.entries(cost))p.inv[k]=Math.max(0,Math.min(Math.max(1e9,p.inv[k]||0),(p.inv[k]||0)+sign*v))}
 const lot=kind=>({kind,level:1,age:0,batches:0,stock:0,crop:'',water:false})
 export function initSettlement(p){
  p.inv??={}

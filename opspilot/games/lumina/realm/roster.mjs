@@ -15,7 +15,7 @@ const failure=(status,error)=>({status,data:{error}});
 function preview(p) {
   const {id,name,level,zone,region,hp,maxHp,keys,prime,job,hero,hair,skin,palette,
     build=0,cut=0,iris=0,adorn=0,mark=0,kit=0,cat=false}=p;
-  return {id,name,level,zone,region,hp,maxHp,keys,prime,job,hero,hair,skin,palette,
+  return {id,name,level,coast:p.coast,zone,region,hp,maxHp,keys,prime,job,hero,hair,skin,palette,
     build,cut,iris,adorn,mark,kit,cat:+cat};
 }
 

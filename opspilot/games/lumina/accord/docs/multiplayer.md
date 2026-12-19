@@ -1,22 +1,20 @@
 # Multiplayer host
 
-## Portal campaign and existing travelers
+## Portal travelers
 
-Open Nine Shores at `/arcade/lumina/` to sign in or create a traveler. The Crystal Accord runs at `/arcade/lumina/accord/` inside the same process. The parent game owns account and roster changes. The campaign accepts the current Portal, verified game mail or private game session. Its game and API routes create no additional credentials. Local tests exercise signed assertions and synthetic mail identities without delivering messages.
+The Portal lobby at `/arcade/lumina/` owns sign-in, roster changes and logout. Both coast clients accept the same Portal, verified game email or private game session. The host checks the immutable account and traveler IDs at each crossing. A transfer saves the outgoing traveler and closes the old controller. The new connection uses the selected slot without prompting for another sign-in.
 
-The character picker uses the current roster and all six slots. Selecting a traveler opens a separate campaign save bound to the account ID and immutable character ID. The server checks ownership at each join. A preview never creates a campaign record. An incomplete source record prevents import and leaves the previous save untouched.
+## Save merge and recovery
 
-The first join copies the following progress when available.
+The parent host runs [the unification step](../../realm/confluence.mjs) before serving the world. It reads the previous `DATA_DIR/accord/accord.sqlite` in read-only mode if present. It takes and verifies a backup of the primary database and any previous Harbor database in `DATA_DIR/snapshot-before-union-v1/`. Retain the whole directory including its manifests.
 
-- Class, level, XP, equipment tier, gold and farm shells converted to crystals, combat resources and supported inventory items.
-- Garden beds, harvests still growing in the beds, seeds, friendship, five farm skills, the catch book and Moon elk unlock.
-- Camp stock, meals, timber, scrap and harvest count. Existing vault deposits become scrap. The settlement converter maps cabins, towers, vaults and planters into up to eight building lots and refunds remaining parts in timber.
+Every existing traveler is matched by owner and slot identity. The records and `lumina_union_v1` marker commit in one SQLite transaction. Unmatched Harbor records or a failed integrity check stop startup. Resolve the source mismatch before retrying. Never delete unmatched records or the marker to force a new import.
 
-After that first copy, achievements and spending stay in the campaign where they happened. Returning to Nine Shores restores access to its original world, earlier progression, unsupported cosmetics, quests, escrow listings and exact district layouts. Neither world can overwrite the other world’s campaign record. The downloadable solo file and local guest host also have their own saves.
+The previous importer did not record the starting values it copied. For a traveler who played both coasts the merge keeps the higher of island gold plus farm shells and Harbor crystals. It uses the higher overlapping item quantities after accounting for converted materials. This avoids granting the starting inventory twice. Independent earnings since the split cannot always be reconstructed. The stronger level and XP pair and best gear carry over. The latest save determines class and starting coast. Regional quests, houses, districts and trading records retain their own details.
 
-The Portal host uses `DATA_DIR/vesper.sqlite` for Nine Shores and `DATA_DIR/accord/accord.sqlite` for the expansion. In production the parent creates a pre-expansion backup under `DATA_DIR/snapshot-before-accord-v1/` if it does not already exist. Preserve both live databases and this backup. The one-time snapshot only covers Nine Shores. Keep ongoing backups for both campaigns. For rollback the operator can set `LUMINA_ACCORD=0` and restart the parent server, leaving both databases intact.
+After the merge, back up `DATA_DIR/vesper.sqlite` with [the backup tool](../../ops/backup.mjs). The character record includes a versioned `mission_state.luminaAtlas` for Harbor progress, last coast and levels above the legacy column limit. Use the latest unified backup for ordinary recovery. Stop writers, preserve the current volume and restore to an empty directory. Restoring the pre-merge pair with the older server rolls progress back to the time of that snapshot.
 
-The sidecar build uses `backend/mount.mjs`. Its parent handles origin checks, authenticated roster changes and logout. To repeat the integration tests inside the combined Portal source, run `node --test tests/accord.mjs` from `opspilot/games/lumina/`. This exercises the old game, signed Portal roster, verified mail session, WebSocket handoff, independent class change and restart. It checks the original player values and pre-expansion backup digest.
+Run `npm run test:lumina` from the parent directory to exercise the integration with temporary databases and synthetic identities. The standalone guest host and downloadable solo file use local identities. They never read the production database.
 
 ## Start a local world
 
@@ -34,7 +32,7 @@ Each host runs one world for up to 16 concurrent players. The shared simulation 
 
 For a short, repeatable load check, run `node backend/bench.mjs`. This creates a temporary host and 16 local clients, simulates eight seconds of Emberblast combat, prints per-client snapshot frequency and incoming bandwidth, and removes the temporary world. These measurements cover local transport and simulation. They exclude GPU rendering, remote networks and the Portal proxy.
 
-## Saves
+## Local host saves
 
 The default server stores characters in `.lumina/accord.sqlite`. Use `LUMINA_DATA_DIR` for a separate persistent volume outside the static files. Run one writer per database. The host commits saves at join, every five seconds, on disconnect and on a clean stop. A sudden crash can lose the last interval. Enemy health, scenery destruction, weather and battle timers restart with the host. An unsafe saved position returns the hero to the harbor.
 

@@ -3662,17 +3662,6 @@ var require_websocket_server = __commonJS({
   }
 });
 
-// backend/mount.mjs
-import { realpathSync as realpathSync2, mkdirSync as mkdirSync2 } from "node:fs";
-import { resolve as resolve4, sep as sep3 } from "node:path";
-
-// node_modules/ws/wrapper.mjs
-var import_stream = __toESM(require_stream(), 1);
-var import_receiver = __toESM(require_receiver(), 1);
-var import_sender = __toESM(require_sender(), 1);
-var import_websocket = __toESM(require_websocket(), 1);
-var import_websocket_server = __toESM(require_websocket_server(), 1);
-
 // src/map.js
 var zones = {
   harbor: { name: "Lumina Harbor", sub: "Honeybell village", rating: 0, route: "H", description: "Tend the garden, visit friends and furnish your cottage." },
@@ -3705,50 +3694,6 @@ var settlementSites = [
   ["grove", -18, 7, "Cider orchard"],
   ["dock", 15, 18, "Angler\u2019s dock"]
 ].map(([id, x, z, name]) => ({ id, x, z, name, kind: id }));
-
-// src/sea.js
-var bounds = { left: -52, right: 52, top: -72, bottom: 24 };
-var islands = [
-  ["harbor", "Honeybell Roads", 0, 34, 9],
-  ["ember", "Emberbreak", -33, -47, 9],
-  ["caldera", "The Violet Teeth", 30, -48, 10],
-  ["frost", "Snowbell Light", 0, -68, 8],
-  ["bloom", "Petal Isle", -16, -1, 7],
-  ["shoal", "Pearl Strand", 16, -2, 7],
-  ["mist", "Moonpine Isle", -4, -24, 7],
-  ["sun", "Sunspoke Cay", -40, -11, 6],
-  ["gale", "Gullwatch Reef", 42, -14, 5],
-  ["seals", "Seal Banks", -24, -65, 4],
-  ["spire", "Storm Crown", 14, -50, 4],
-  ["orchid", "Orchid Reef", -41, 13, 4],
-  ["lagoon", "Starling Lagoon", 33, 12, 5]
-].map(([id, name, x, z, r]) => ({ id, name, x, z, r }));
-var ports = [
-  ["harbor", "Lumina Harbor", 0, 22],
-  ["ember", "Emberblast Citadel", -33, -35],
-  ["caldera", "Shattered Caldera", 30, -35],
-  ["frost", "Frostpine Outpost", 0, -57]
-].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }));
-var hotspots = [
-  ["pearl", "Pearl shallows", 0, 6],
-  ["kelp", "Honeykelp beds", -24, -18],
-  ["reef", "Coral shelf", 24, -18],
-  ["lantern", "Lantern trench", -6, -43],
-  ["ice", "Glacier run", 40, -53]
-].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }));
-function isOpenSea(x, z) {
-  if (!Number.isFinite(x + z) || x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
-  if (x > 2.1 && x < 5.9 && z > 19.4) return false;
-  for (const p of ports) {
-    const inland = (z - p.z) * (p.id === "harbor" ? 1 : -1);
-    if (inland > 1.36 && inland < 7 && Math.abs(x - p.x) < 2.12) return false;
-  }
-  for (const i of islands) {
-    const dx = x - i.x, dz = z - i.z;
-    if (dx * dx + dz * dz < (i.r + 0.82) ** 2) return false;
-  }
-  return true;
-}
 
 // src/data/lore/villagers.json
 var villagers_default = {
@@ -5441,7 +5386,7 @@ var itemName = (id) => own(items, id) ? items[id].name : String(id ?? "");
 var label = (cost) => entries(cost).map(([id, n]) => n + " \xD7 " + itemName(id)).join(" \xB7 ");
 var enough = (p, cost) => entries(cost).every(([id, n]) => (p.inv[id] || 0) >= n);
 function change(p, bag, sign = 1) {
-  for (const [id, n] of entries(bag)) p.inv[id] = min(1e9, (p.inv[id] || 0) + n * sign);
+  for (const [id, n] of entries(bag)) p.inv[id] = min(max(1e9, p.inv[id] || 0), (p.inv[id] || 0) + n * sign);
 }
 var emptyPlot = () => ({ crop: "", age: 0, duration: 0, days: 0, water: false, ready: false, color: "#6d422c" });
 var fresh = { turnipSeed: 5, carrotSeed: 3, tomatoSeed: 1, radishSeed: 2, lettuceSeed: 2, cornSeed: 1 };
@@ -5496,9 +5441,9 @@ function rain(ctx) {
 function season(ctx) {
   return floor((ctx.time || 0) / 420) % 4;
 }
-function water(p, bed) {
-  bed.water = true;
-  progress(p, "water", bed.crop);
+function water(p, bed2) {
+  bed2.water = true;
+  progress(p, "water", bed2.crop);
 }
 function tickTown(p, dt, ctx) {
   if (p.buff > 0) p.buff = max(0, p.buff - dt);
@@ -5506,11 +5451,11 @@ function tickTown(p, dt, ctx) {
     if ((p.nodeTimers[id] -= dt) <= 0) delete p.nodeTimers[id];
   }
   if (p.fishing && (ctx.time > p.fishing.end || p.fishing.end > ctx.time + 10 || p.zone !== "harbor" && p.zone !== "sea" || p.room || p.travel)) p.fishing = null;
-  for (const bed of p.plots) {
-    if (!bed.crop || bed.ready) continue;
-    if (!bed.water && rain(ctx)) water(p, bed);
-    bed.age = min(bed.duration, bed.age + dt * (bed.water ? 1.8 : 1));
-    bed.ready = bed.age >= bed.duration;
+  for (const bed2 of p.plots) {
+    if (!bed2.crop || bed2.ready) continue;
+    if (!bed2.water && rain(ctx)) water(p, bed2);
+    bed2.age = min(bed2.duration, bed2.age + dt * (bed2.water ? 1.8 : 1));
+    bed2.ready = bed2.age >= bed2.duration;
   }
 }
 var walks = {
@@ -5641,9 +5586,9 @@ function choices(p, { action, id }, ctx = {}) {
     if (p.lastBoss) offer("boss", "Any news from the ferry?", champions[p.lastBoss], false, () => reply("boss"));
   }
   if (action === "plot" || action === "seed") {
-    const bed = Number.isInteger(id) && id >= 0 && id < p.plots.length ? p.plots[id] : null;
-    if (action === "plot" && !bed) return rows;
-    if (action === "seed" || !bed.crop) {
+    const bed2 = Number.isInteger(id) && id >= 0 && id < p.plots.length ? p.plots[id] : null;
+    if (action === "plot" && !bed2) return rows;
+    if (action === "seed" || !bed2.crop) {
       const sorted = keys(crops_default).sort((a, b) => Number(b === p.seed) - Number(a === p.seed));
       for (const crop of sorted) {
         const c = crops_default[crop], n = p.inv[c.seed] || 0;
@@ -5652,27 +5597,27 @@ function choices(p, { action, id }, ctx = {}) {
           p.seed = crop;
           if (action === "seed") return c.name + " selected";
           p.inv[c.seed]--;
-          Object.assign(bed, emptyPlot(), { crop, duration: c.duration, days: c.days, color: c.color });
+          Object.assign(bed2, emptyPlot(), { crop, duration: c.duration, days: c.days, color: c.color });
           progress(p, "plant", crop);
           return c.name + " planted \xB7 Water for faster growth";
         });
       }
       if (!rows.length) offer("empty", "Out of seeds", "Get a free turnip seed at market", true);
     } else {
-      const crop = bed.crop, c = crops_default[crop];
-      if (bed.ready) {
+      const crop = bed2.crop, c = crops_default[crop];
+      if (bed2.ready) {
         const n = 1 + Number(p.town >= 1) + Number(season(ctx) === c.season) + Number(p.skills.gardening >= 30);
         offer("harvest", "Harvest " + c.name, "Pick " + n, false, () => {
           change(p, { [crop]: n });
           gain("gardening", 3);
           progress(p, "harvest", crop, n);
-          Object.assign(bed, emptyPlot());
+          Object.assign(bed2, emptyPlot());
           return "+" + n + " " + c.name;
         });
       } else {
-        const seconds = ceil((bed.duration - bed.age) / (bed.water ? 1.8 : 1));
-        offer("water", (bed.water ? "Growing \xB7 " : "Water ") + c.name, seconds + "s to harvest" + (bed.water ? "" : " \xB7 Speed up growth"), bed.water, () => {
-          water(p, bed);
+        const seconds = ceil((bed2.duration - bed2.age) / (bed2.water ? 1.8 : 1));
+        offer("water", (bed2.water ? "Growing \xB7 " : "Water ") + c.name, seconds + "s to harvest" + (bed2.water ? "" : " \xB7 Speed up growth"), bed2.water, () => {
+          water(p, bed2);
           return c.name + " watered";
         });
       }
@@ -5792,6 +5737,50 @@ function townAct(p, msg, ctx) {
   if (!row) return "That action is no longer available.";
   if (row.disabled) return row.detail;
   return row.run();
+}
+
+// src/sea.js
+var bounds = { left: -52, right: 52, top: -72, bottom: 24 };
+var islands = [
+  ["harbor", "Honeybell Roads", 0, 34, 9],
+  ["ember", "Emberbreak", -33, -47, 9],
+  ["caldera", "The Violet Teeth", 30, -48, 10],
+  ["frost", "Snowbell Light", 0, -68, 8],
+  ["bloom", "Petal Isle", -16, -1, 7],
+  ["shoal", "Pearl Strand", 16, -2, 7],
+  ["mist", "Moonpine Isle", -4, -24, 7],
+  ["sun", "Sunspoke Cay", -40, -11, 6],
+  ["gale", "Gullwatch Reef", 42, -14, 5],
+  ["seals", "Seal Banks", -24, -65, 4],
+  ["spire", "Storm Crown", 14, -50, 4],
+  ["orchid", "Orchid Reef", -41, 13, 4],
+  ["lagoon", "Starling Lagoon", 33, 12, 5]
+].map(([id, name, x, z, r]) => ({ id, name, x, z, r }));
+var ports = [
+  ["harbor", "Lumina Harbor", 0, 22],
+  ["ember", "Emberblast Citadel", -33, -35],
+  ["caldera", "Shattered Caldera", 30, -35],
+  ["frost", "Frostpine Outpost", 0, -57]
+].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }));
+var hotspots = [
+  ["pearl", "Pearl shallows", 0, 6],
+  ["kelp", "Honeykelp beds", -24, -18],
+  ["reef", "Coral shelf", 24, -18],
+  ["lantern", "Lantern trench", -6, -43],
+  ["ice", "Glacier run", 40, -53]
+].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }));
+function isOpenSea(x, z) {
+  if (!Number.isFinite(x + z) || x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
+  if (x > 2.1 && x < 5.9 && z > 19.4) return false;
+  for (const p of ports) {
+    const inland = (z - p.z) * (p.id === "harbor" ? 1 : -1);
+    if (inland > 1.36 && inland < 7 && Math.abs(x - p.x) < 2.12) return false;
+  }
+  for (const i of islands) {
+    const dx = x - i.x, dz = z - i.z;
+    if (dx * dx + dz * dz < (i.r + 0.82) ** 2) return false;
+  }
+  return true;
 }
 
 // src/riding.js
@@ -5938,6 +5927,125 @@ function rideStep(p, dt, ctx) {
   return true;
 }
 
+// backend/garden.mjs
+var varieties = Object.keys(crops_default);
+var supplies = [
+  ...varieties.flatMap((k) => [k, crops_default[k].seed]),
+  "apple",
+  "honey",
+  "fir",
+  "bramble",
+  "jam",
+  "soup",
+  "tea",
+  "skewer",
+  "chimes",
+  "lantern",
+  "sprig",
+  "garland"
+];
+var campStock = { wood: "timber", meals: "meals", scrap: "scrap" };
+var skills = ["Gardening", "Foraging", "Fishing", "Cooking", "Crafting"];
+var amount = (n) => Number.isSafeInteger(n) && n > 0 ? n : 0;
+var stackLimit = 1e6;
+var best = (a, b) => Math.max(amount(a), amount(b));
+function discoveries(row, p) {
+  const f = row.farm;
+  if (!f.harvests) f.harvests = Object.fromEntries(varieties.filter((k) => amount(f.bag[k])).map((k) => [k, f.bag[k]]));
+  let total = 0;
+  for (const k of varieties) {
+    const key2 = "harvest:" + k, n = best(f.harvests[k], p.counts[key2]);
+    if (n) f.harvests[k] = p.counts[key2] = n;
+    total += n;
+  }
+  if (total) p.counts["harvest:*"] = best(total, p.counts["harvest:*"]);
+  for (const k of skills) {
+    const key2 = k.toLowerCase();
+    p.skills[key2] = best(p.skills[key2], f.skills[k]);
+    f.skills[k] = Math.min(50, p.skills[key2]);
+  }
+  for (const k of Object.keys(villagers_default)) f.bonds[k] = p.bonds[k] = Math.min(5, best(f.bonds[k], p.bonds[k]));
+  const tides = row.tasks.tides ??= { bag: { "Star seed": 2, "Sun seed": 1 }, book: [] };
+  const book = /* @__PURE__ */ new Set([...tides.book || [], ...p.fishBook || []]);
+  tides.book = [...book];
+  p.fishBook = catchList.filter((k) => book.has(k));
+  p.moonElk = !!(p.moonElk || tides["Moon elk"] || p.fishBook.length === catchList.length);
+  if (p.moonElk) tides["Moon elk"] = true;
+}
+function bed(crop = "", age = 0, water2 = false) {
+  if (!crop) return { crop: "", age: 0, days: 0, duration: 0, ready: false, water: false, color: "#6d422c" };
+  if (!Object.hasOwn(crops_default, crop) || !Number.isFinite(age) || age < 0) throw Error("Invalid garden bed");
+  const { days, duration: duration2, color } = crops_default[crop];
+  return { crop, age: Math.min(duration2, age), days, duration: duration2, ready: age >= duration2, water: !!water2, color };
+}
+function importBeds(f, p, initial) {
+  const reserve = p.gardenReserve || [];
+  for (const [i, old] of f.plots.entries()) {
+    const rest = old.partial && old.crop === old.partial.crop ? old.partial.seconds : 0;
+    const incoming = bed(old.crop, (old.age ?? 0) * 12 + rest, old.water);
+    const prev = p.plots[i];
+    if (initial && prev?.crop) {
+      if (!incoming.crop) continue;
+      if (incoming.crop === prev.crop) {
+        p.plots[i] = bed(prev.crop, Math.max(incoming.age, prev.age), incoming.water || prev.water);
+        continue;
+      }
+      reserve.push(bed(prev.crop, prev.age, prev.water));
+    }
+    p.plots[i] = incoming;
+  }
+  for (let i = 0; reserve.length && i < p.plots.length; i++) {
+    if (!p.plots[i].crop) p.plots[i] = reserve.shift();
+  }
+  if (reserve.length) p.gardenReserve = reserve;
+  else delete p.gardenReserve;
+}
+function toHarbor(row, p, initial = false) {
+  const f = row.farm, camp = row.tasks.camp;
+  discoveries(row, p);
+  for (const k of supplies) {
+    const held = amount(f.bag[k]) + amount(f.reserveStock?.[k]);
+    const prior = k === "fir" ? amount(p.inv.fir) - amount(row.tasks.tides.bag?.Cedar) : p.inv[k];
+    const n = initial ? best(held, prior) : held;
+    if (n) p.inv[k] = n;
+    else delete p.inv[k];
+  }
+  if (p.decor && !p.inv[p.decor]) p.decor = "";
+  if (camp) {
+    for (const [k, key2] of Object.entries(campStock)) {
+      p.inv[key2] = initial ? best(camp[k], p.inv[key2]) : amount(camp[k]);
+    }
+    p.settlement.harvest = best(camp.harvest, p.settlement.harvest);
+  }
+  importBeds(f, p, initial);
+  if (initial) toShores(row, p);
+  return p;
+}
+function toShores(row, p) {
+  const f = row.farm;
+  discoveries(row, p);
+  const reserve = {};
+  for (const k of supplies) {
+    const n = amount(p.inv[k]);
+    if (n) f.bag[k] = Math.min(n, stackLimit);
+    else delete f.bag[k];
+    if (n > stackLimit) reserve[k] = n - stackLimit;
+  }
+  if (Object.keys(reserve).length) f.reserveStock = reserve;
+  else delete f.reserveStock;
+  const camp = row.tasks.camp ??= { ammo: 8, gun: "Knife", kills: 0 };
+  for (const [k, key2] of Object.entries(campStock)) camp[k] = amount(p.inv[key2]);
+  camp.harvest = best(camp.harvest, p.settlement.harvest);
+  for (const [i, q] of p.plots.entries()) {
+    const b = f.plots[i] ??= {};
+    const { crop, age, water: water2 } = bed(q.crop, q.age, q.water);
+    Object.assign(b, { crop, age: Math.floor(age / 12), water: water2, tilled: !!(b.tilled || crop) });
+    if (age % 12) b.partial = { crop, seconds: age % 12 };
+    else delete b.partial;
+  }
+  return row;
+}
+
 // src/settlement.js
 var { min: min2, max: max2, ceil: ceil2, floor: floor2 } = Math;
 var count = (n) => Number.isSafeInteger(n) ? max2(0, min2(1e9, n)) : 0;
@@ -5966,7 +6074,7 @@ var resources = {
 var describe = (bag) => Object.entries(bag).map(([k, v]) => v + " \xD7 " + itemName(k)).join(" \xB7 ");
 var canPay = (p, cost) => Object.entries(cost).every(([k, v]) => (p.inv[k] || 0) >= v);
 var pay = (p, cost, sign = 1) => {
-  for (const [k, v] of Object.entries(cost)) p.inv[k] = count((p.inv[k] || 0) + sign * v);
+  for (const [k, v] of Object.entries(cost)) p.inv[k] = Math.max(0, Math.min(Math.max(1e9, p.inv[k] || 0), (p.inv[k] || 0) + sign * v));
 };
 var lot = (kind) => ({ kind, level: 1, age: 0, batches: 0, stock: 0, crop: "", water: false });
 function initSettlement(p) {
@@ -6222,6 +6330,64 @@ function settlementAct(w, p, msg) {
   return response2;
 }
 
+// backend/convert.mjs
+var count2 = (v, max5 = 1e9) => Number.isSafeInteger(v) ? Math.min(max5, Math.max(0, v)) : 0;
+var classMap = ["Mage", "Knight", "Rogue", "Ranger"];
+var aliases = {
+  dace: "fish",
+  carp: "fish",
+  cod: "fish",
+  skate: "fish",
+  koi: "fish",
+  stone: "ore",
+  glass: "pearl",
+  cap: "essence",
+  ice: "essence"
+};
+var fish = ["Bellfin", "Rose carp", "Pearl skate", "Lantern eel", "Solar marlin", "Glacier cod"];
+function profileOf(row) {
+  if (!row || !Number.isSafeInteger(row.id) || row.id < 1) throw Error("Missing historical traveler");
+  const name = row.name ?? row.username;
+  if (typeof name !== "string" || !name.trim()) throw Error("Missing historical name");
+  return { name: name.slice(0, 18), job: classMap[row.job] || "Knight", level: Math.max(1, count2(row.level, 20)) };
+}
+function convert(row, pieces = []) {
+  const tasks = row.tasks ?? JSON.parse(row.mission_state || "{}");
+  const farm = row.farm ?? (tasks?.homestead?.v === 1 ? tasks.homestead.farm : null);
+  const tides = tasks?.tides?.bag || {};
+  const p = initTown({ ...profileOf(row), xp: count2(row.xp), gear: count2(row.gear, 3) });
+  if (farm?.bag) p.inv = { bomb: 2 };
+  p.inv.crystal = count2(count2(row.gold) + count2(farm?.coins));
+  for (const id of ["potion", "ore", "fish", "pearl", "scale", "essence", "shard"]) p.inv[id] = count2(row[id]);
+  const add = (id, n) => {
+    p.inv[id] = count2((p.inv[id] || 0) + count2(n));
+  };
+  for (const [key2, n] of Object.entries(farm?.bag || {})) {
+    if (Object.hasOwn(aliases, key2)) add(aliases[key2], n);
+    else if (Object.hasOwn(items, key2)) add(key2, n);
+  }
+  for (const kind of fish) add("fish", tides[kind]);
+  add("fir", tides.Cedar);
+  add("ore", tides.Obsidian);
+  add("shard", tides.Prism);
+  for (const id of Object.keys(p.bonds)) p.bonds[id] = count2(farm?.bonds?.[id], 5);
+  for (const id of Object.keys(p.skills)) {
+    const legacy = id[0].toUpperCase() + id.slice(1);
+    p.skills[id] = count2(farm?.skills?.[legacy]);
+  }
+  for (const [i, plot] of p.plots.entries()) {
+    const old = farm?.plots?.[i];
+    if (typeof old?.crop !== "string" || !Object.hasOwn(crops_default, old.crop)) continue;
+    const { days, color, duration: duration2 } = crops_default[old.crop], age = 12 * count2(old.age, days);
+    Object.assign(plot, { crop: old.crop, age, duration: duration2, days, water: !!old.water, ready: age >= duration2, color });
+  }
+  p.moonElk = !!tasks?.tides?.["Moon elk"];
+  p.mount = row.ride ? p.moonElk ? "elk" : "stag" : "";
+  p.fishBook = fish.filter((name) => Array.isArray(tasks?.tides?.book) && tasks.tides.book.includes(name));
+  importSettlement(p, tasks?.camp || {}, pieces);
+  return p;
+}
+
 // src/combat.js
 var { sin, cos: cos2, min: min3, max: max3, hypot, atan2, round } = Math;
 var dist2 = (a, b) => hypot(b.x - a.x, b.z - a.z);
@@ -6420,11 +6586,11 @@ function select(w, p, r, allowProps) {
   return !enemy || prop && dist2(p, prop) < dist2(p, enemy) - 0.2 ? prop : enemy;
 }
 function heal(ctx, p, n) {
-  const amount = min3(p.maxHp - p.hp, n);
-  if (amount <= 0) return 0;
-  p.hp += amount;
-  emit(ctx, p, "heal", { who: p.id, amount: round(amount) });
-  return amount;
+  const amount2 = min3(p.maxHp - p.hp, n);
+  if (amount2 <= 0) return 0;
+  p.hp += amount2;
+  emit(ctx, p, "heal", { who: p.id, amount: round(amount2) });
+  return amount2;
 }
 function push(q, from, speed) {
   const a = angle(from, q);
@@ -6461,22 +6627,22 @@ function hurt(w, p, power, source, ctx, m) {
   }
   if (defending) emit(ctx, p, "block", { who: p.id, yaw: p.yaw });
   if (m && p.shield > 0 && p.ward != null) m.hits[p.ward] = ctx.time;
-  const amount = min3(p.hp, max3(1, round(power * (defending ? 0.26 : 1) * (p.shield > 0 ? 0.5 : 1) * (p.job === "Knight" ? 0.8 : 1))));
-  p.hp -= amount;
+  const amount2 = min3(p.hp, max3(1, round(power * (defending ? 0.26 : 1) * (p.shield > 0 ? 0.5 : 1) * (p.job === "Knight" ? 0.8 : 1))));
+  p.hp -= amount2;
   p.hit = 0.18;
   p.alert = 5;
   p.invuln = 0.27;
-  if (!defending) push(p, source, amount > 15 ? 8 : 4.4);
-  emit(ctx, p, "hit", { amount: round(amount), who: p.id, ally: true, heavy: amount > 15 });
+  if (!defending) push(p, source, amount2 > 15 ? 8 : 4.4);
+  emit(ctx, p, "hit", { amount: round(amount2), who: p.id, ally: true, heavy: amount2 > 15 });
 }
 function wound(w, m, p, power, ctx, source, impact2 = 1) {
   if (m.hp <= 0) return;
   engage(w, m);
-  const amount = min3(m.hp, round(power));
-  m.hp -= amount;
+  const amount2 = min3(m.hp, round(power));
+  m.hp -= amount2;
   m.hit = 0.15;
   if (p) m.hits[p.id] = ctx.time;
-  emit(ctx, m, "hit", { amount, who: m.id, y: m.y, ally: false, heavy: impact2 >= 2 });
+  emit(ctx, m, "hit", { amount: amount2, who: m.id, y: m.y, ally: false, heavy: impact2 >= 2 });
   if (m.hp <= 0) {
     m.state = "dead";
     m.timer = m.boss ? 52 : 26;
@@ -6859,7 +7025,7 @@ function actor(w, m, dt, ctx) {
     return;
   }
   if (m.timer && ["strike", "stagger", "transition", "enrage"].includes(m.state)) return;
-  let target, best = Infinity;
+  let target, best2 = Infinity;
   for (const p of w.players) {
     if (p.zone !== m.zone || !vulnerable(p)) continue;
     const d2 = dist2(m, p);
@@ -6868,9 +7034,9 @@ function actor(w, m, dt, ctx) {
       target = p;
       break;
     }
-    if (d2 < best) {
+    if (d2 < best2) {
       target = p;
-      best = d2;
+      best2 = d2;
     }
   }
   if (!target) {
@@ -7105,10 +7271,10 @@ var charge = (p, n) => {
   p.charge = min4(100, p.charge + n);
 };
 function heal2(m, p, power) {
-  const amount = min4(power, p.maxHp - p.hp);
-  if (amount > 0) {
-    p.hp += amount;
-    event2(m, p, "heal", { amount });
+  const amount2 = min4(power, p.maxHp - p.hp);
+  if (amount2 > 0) {
+    p.hp += amount2;
+    event2(m, p, "heal", { amount: amount2 });
   }
 }
 function strike(m, p, action) {
@@ -7204,8 +7370,8 @@ function resolve(m, p, s) {
   if (s.slot !== 2) charge(p, spell2 ? 16 : 12);
   if (!spell2 && p.job === "Ranger" && p.hp > 0) heal2(m, p, 2);
   if (q.block) event2(m, q, "block", { yaw: q.yaw });
-  const amount = min4(q.hp, max4(1, round2(damage * (q.block ? 0.32 : 1) * (q.shield > 0 ? 0.5 : 1))));
-  q.hp -= amount;
+  const amount2 = min4(q.hp, max4(1, round2(damage * (q.block ? 0.32 : 1) * (q.shield > 0 ? 0.5 : 1))));
+  q.hp -= amount2;
   q.hit = 0.17;
   if (!q.block && (!spell2 && combo === 3 || s.slot === 2)) {
     const dir = facing(p, q);
@@ -7213,7 +7379,7 @@ function resolve(m, p, s) {
     q.vz = cos3(dir) * 6;
   }
   if (spell2?.interrupt && !q.block) q.stun = 0.26;
-  event2(m, q, "hit", { amount, ally: true, heavy: amount >= 18 });
+  event2(m, q, "hit", { amount: amount2, ally: true, heavy: amount2 >= 18 });
 }
 function arenaAct(w, p, msg, ctx) {
   if (!p || !w.players.includes(p) || p.travel || p.hp <= 0) return;
@@ -7433,12 +7599,12 @@ function path2(p, end, props2 = []) {
   const start2 = { x: Math.round(p.x / stride) * stride, z: Math.round(p.z / stride) * stride };
   const key2 = (x, z) => (x + 30) * 256 + z;
   const list = [start2], visited = /* @__PURE__ */ new Set([key2(start2.x, start2.z)]);
-  let best = start2, error = dist3(start2, end);
+  let best2 = start2, error = dist3(start2, end);
   for (let i = 0; i < list.length && i < (atSea ? 11e3 : 1e4); i++) {
     const a = list[i], d = dist3(a, end);
     if (d < error) {
       error = d;
-      best = a;
+      best2 = a;
     }
     if (d < Math.max(0.32, (end.range || 0) * 0.68)) break;
     for (const [u, v] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, -1], [-1, 1]]) {
@@ -7450,7 +7616,7 @@ function path2(p, end, props2 = []) {
     }
   }
   const steps = [];
-  for (let a = best; a?.prev; a = a.prev) steps.push({ x: a.x, z: a.z });
+  for (let a = best2; a?.prev; a = a.prev) steps.push({ x: a.x, z: a.z });
   return steps.reverse();
 }
 
@@ -7655,6 +7821,7 @@ function command(w, id, msg) {
   }
   if (a === "job" && jobs.includes(item) && p.zone === "harbor") {
     if (p.job !== item) {
+      if (p.look) p.look.job = { Knight: 1, Mage: 0, Rogue: 2, Barbarian: 1, Ranger: 3, Rogue_Hooded: 2 }[item];
       p.job = item;
       p.maxHp = (item === "Knight" ? 140 : 100) + 6 * (p.level - 1);
       p.hp = p.maxHp;
@@ -7792,6 +7959,27 @@ function tick(w, dt) {
   tickCombat(w, dt, ctx);
   tickArena(w, dt, ctx);
 }
+
+// src/passages.js
+var outerPorts = [
+  ["harbor", "Honeybell Harbor", -10, 22],
+  ["bloom", "Petal Isle", -16, 9],
+  ["shoal", "Pearl Strand", 16, 8],
+  ["mist", "Moonpine Isle", -4, -14],
+  ["sun", "Sunspoke Cay", -40, -2],
+  ["frost", "Snowbell Reach", -10, -61]
+].map(([id, port, x, z]) => ({ id, port, x, z, range: 3, action: "cross", name: "Dock \xB7 " + port }));
+
+// backend/mount.mjs
+import { realpathSync as realpathSync2, mkdirSync as mkdirSync2 } from "node:fs";
+import { resolve as resolve4, sep as sep3 } from "node:path";
+
+// node_modules/ws/wrapper.mjs
+var import_stream = __toESM(require_stream(), 1);
+var import_receiver = __toESM(require_receiver(), 1);
+var import_sender = __toESM(require_sender(), 1);
+var import_websocket = __toESM(require_websocket(), 1);
+var import_websocket_server = __toESM(require_websocket_server(), 1);
 
 // backend/web.mjs
 import { createReadStream } from "node:fs";
@@ -8234,13 +8422,18 @@ function createHost(config, store) {
       suspend(error);
     }
   }
+  function savePlayer(p) {
+    store.sync?.(p);
+    store.save(p.id, persist(p));
+  }
   function exit2(peer, code = 1e3) {
     if (peer.closed) return;
     peer.closed = true;
     connections.delete(peer);
     const p = peer.player;
     if (p && players.get(peer.owner) === peer) {
-      if (!failed) store.save(p.id, persist(p));
+      if (!failed) savePlayer(p);
+      store.release?.(p.id);
       players.delete(peer.owner);
       leave(world, p.id);
       if (!players.size) drain(world);
@@ -8312,11 +8505,12 @@ function createHost(config, store) {
           if (!old && players.size >= CAP) return exit2(peer, 4016);
           const selected = config.bridge?.select(peer, msg);
           if (config.bridge && !selected) return exit2(peer, 4004);
+          if (selected?.claim && !selected.claim()) return exit2(peer, 4016);
           if (old) exit2(old, 4001);
           clearTimeout(deadline);
           peer.key = selected?.key ?? peer.owner;
           let imported = null;
-          if (selected && !store.read(peer.key)) {
+          if (selected && !selected.claim && !store.read(peer.key)) {
             try {
               imported = selected.load();
             } catch {
@@ -8350,6 +8544,7 @@ function createHost(config, store) {
         continue;
       }
       const state = snapshot(world, p.id);
+      state.online += config.away?.() || 0;
       const message = { type: "state", state, events: events.filter((e) => inView(e, p)) };
       s.send(JSON.stringify(message, wireNumber));
     }
@@ -8374,7 +8569,7 @@ function createHost(config, store) {
   function checkpoint() {
     if (!players.size) return;
     store.atomic(() => {
-      for (const { player: p } of players.values()) store.save(p.id, persist(p));
+      for (const { player: p } of players.values()) savePlayer(p);
     });
   }
   function heartbeat() {
@@ -8395,6 +8590,9 @@ function createHost(config, store) {
   const timers2 = [
     schedule(advance2, 16),
     schedule(checkpoint, 5e3),
+    schedule(() => {
+      if (store.sync) for (const { player } of players.values()) store.sync(player);
+    }, 1e3),
     schedule(heartbeat, 1e4),
     schedule(() => store.reap(), 6e4)
   ];
@@ -8419,65 +8617,15 @@ function createHost(config, store) {
       res.end();
     }
   }
-  return { handle: handle2, upgrade, disconnect, stop: stop2 };
-}
-
-// backend/convert.mjs
-var count2 = (v, max5 = 1e9) => Number.isSafeInteger(v) ? Math.min(max5, Math.max(0, v)) : 0;
-var classMap = ["Mage", "Knight", "Rogue", "Ranger"];
-var aliases = {
-  dace: "fish",
-  carp: "fish",
-  cod: "fish",
-  skate: "fish",
-  koi: "fish",
-  stone: "ore",
-  glass: "pearl",
-  cap: "essence",
-  ice: "essence"
-};
-var fish = ["Bellfin", "Rose carp", "Pearl skate", "Lantern eel", "Solar marlin", "Glacier cod"];
-function profileOf(row) {
-  if (!row || !Number.isSafeInteger(row.id) || row.id < 1) throw Error("Missing historical traveler");
-  const name = row.name ?? row.username;
-  if (typeof name !== "string" || !name.trim()) throw Error("Missing historical name");
-  return { name: name.slice(0, 18), job: classMap[row.job] || "Knight", level: Math.max(1, count2(row.level, 20)) };
-}
-function convert(row, pieces = []) {
-  const tasks = row.tasks ?? JSON.parse(row.mission_state || "{}");
-  const farm = row.farm ?? (tasks?.homestead?.v === 1 ? tasks.homestead.farm : null);
-  const tides = tasks?.tides?.bag || {};
-  const p = initTown({ ...profileOf(row), xp: count2(row.xp), gear: count2(row.gear, 3) });
-  if (farm?.bag) p.inv = { bomb: 2 };
-  p.inv.crystal = count2(count2(row.gold) + count2(farm?.coins));
-  for (const id of ["potion", "ore", "fish", "pearl", "scale", "essence", "shard"]) p.inv[id] = count2(row[id]);
-  const add = (id, n) => {
-    p.inv[id] = count2((p.inv[id] || 0) + count2(n));
+  return {
+    handle: handle2,
+    upgrade,
+    disconnect,
+    stop: stop2,
+    size: () => players.size,
+    has: (owner) => players.has(owner),
+    healthy: () => !failed && !stopping
   };
-  for (const [key2, n] of Object.entries(farm?.bag || {})) {
-    if (Object.hasOwn(aliases, key2)) add(aliases[key2], n);
-    else if (Object.hasOwn(items, key2)) add(key2, n);
-  }
-  for (const kind of fish) add("fish", tides[kind]);
-  add("fir", tides.Cedar);
-  add("ore", tides.Obsidian);
-  add("shard", tides.Prism);
-  for (const id of Object.keys(p.bonds)) p.bonds[id] = count2(farm?.bonds?.[id], 5);
-  for (const id of Object.keys(p.skills)) {
-    const legacy = id[0].toUpperCase() + id.slice(1);
-    p.skills[id] = count2(farm?.skills?.[legacy]);
-  }
-  for (const [i, plot] of p.plots.entries()) {
-    const old = farm?.plots?.[i];
-    if (typeof old?.crop !== "string" || !Object.hasOwn(crops_default, old.crop)) continue;
-    const { days, color, duration: duration2 } = crops_default[old.crop], age = 12 * count2(old.age, days);
-    Object.assign(plot, { crop: old.crop, age, duration: duration2, days, water: !!old.water, ready: age >= duration2, color });
-  }
-  p.moonElk = !!tasks?.tides?.["Moon elk"];
-  p.mount = row.ride ? p.moonElk ? "elk" : "stag" : "";
-  p.fishBook = fish.filter((name) => Array.isArray(tasks?.tides?.book) && tasks.tides.book.includes(name));
-  importSettlement(p, tasks?.camp || {}, pieces);
-  return p;
 }
 
 // backend/mount.mjs
@@ -8494,7 +8642,9 @@ function mountAccord({
   characterIds,
   loadCharacter,
   readLots = () => [],
-  flushCharacter
+  flushCharacter,
+  unified,
+  away
 }) {
   if (!dist5 || !dataDir || !/^\/(?:[\w-]+\/)+$/.test(base) || ![authenticate, characterIds, loadCharacter, readLots].every((fn) => typeof fn === "function"))
     throw Error("Missing Accord mount configuration.");
@@ -8517,6 +8667,7 @@ function mountAccord({
     return {
       owner: current.accountId,
       active: current.id,
+      valid: current.valid,
       mode: current.mode === "mail" ? "mail" : "portal",
       expires: Math.min(current.expires, Date.now() + 15 * 60 * 1e3)
     };
@@ -8537,18 +8688,22 @@ function mountAccord({
       const slots3 = Array(6).fill(null);
       for (const [i, id] of ids.entries()) {
         const key2 = saveKey(owner, id);
-        const profile = preview(owner, key2) ?? profileOf(read(id));
+        const profile = preview(owner, unified ? id : key2) ?? profileOf(read(id));
         slots3[i] = { ...profile, binding: binding(key2) };
       }
       return { portal: true, signedIn: true, mode, slot, slots: slots3, hero: slots3[slot - 1] };
     },
-    select({ owner, active }, msg) {
+    select({ owner, active, valid: valid2 }, msg) {
       const ids = roster(owner);
       if (!ids.includes(active)) return;
       const slot = Object.hasOwn(msg, "slot") ? msg.slot : ids.indexOf(active) + 1;
       if (!Number.isInteger(slot) || slot < 1 || slot > ids.length) return;
       const id = ids[slot - 1], key2 = saveKey(owner, id);
       if (Object.hasOwn(msg, "binding") && msg.binding !== binding(key2)) return;
+      if (unified) {
+        if (active !== id || !valid2?.()) return;
+        return { key: id, claim: () => flushCharacter(owner) };
+      }
       return { key: key2, load() {
         flushCharacter?.(id);
         const row = read(id);
@@ -8558,14 +8713,18 @@ function mountAccord({
       } };
     }
   };
-  const db = openStore(dataDir);
+  const db = unified || openStore(dataDir);
   try {
-    return createHost({ base, dist: dist5, origin, bridge }, db);
+    return createHost({ base, dist: dist5, origin, bridge, away }, db);
   } catch (err) {
     db.close();
     throw err;
   }
 }
 export {
-  mountAccord
+  convert,
+  mountAccord,
+  outerPorts,
+  toHarbor,
+  toShores
 };

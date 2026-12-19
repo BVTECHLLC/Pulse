@@ -153,7 +153,7 @@ test('registration validates class and login previews only the saved character',
   assert.equal(register.status,200);
   const profile = register.payload.player;
   assert.deepEqual(Object.keys(profile).sort(),
-    ['id','name','hero','hair','skin','palette','job','level','zone','region','hp','maxHp','keys','prime'].sort());
+    ['id','name','hero','hair','skin','palette','job','level','zone','region','hp','maxHp','keys','prime','coast'].sort());
   assert.deepEqual([profile.name,profile.job,profile.hp,profile.maxHp,profile.hero,profile.level,profile.zone],
     [user.username,1,CLASSES[1].hp,CLASSES[1].hp,3,1,'field']);
   assert.ok(profile.region);
@@ -174,7 +174,7 @@ test('registration validates class and login previews only the saved character',
   await f.start();
   const again = await f.request('login',user);
   assert.equal(again.status,200);
-  assert.deepEqual(again.payload.player,{...profile,job:3,hero:0,hp:CLASSES[3].hp,maxHp:CLASSES[3].hp});
+  assert.deepEqual(again.payload.player,{...profile,coast:'nine',job:3,hero:0,hp:CLASSES[3].hp,maxHp:CLASSES[3].hp});
 });
 
 test('account policy, login, authoritative input, socket replacement and logout', { timeout: 20000 }, async t => {
