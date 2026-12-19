@@ -7,6 +7,7 @@ import {beast} from './beasts.js'
 import {points} from './points.js'
 import {heightAt,walkable} from './atlas.js'
 import {mineLandscape} from './land.js'
+import {sites} from './tides.js'
 import {actor,stag,npc,islandResident,gardenBed,nestHen} from './actors.js'
 import {islands,villagers,beds,trailheads} from './archipelago.js'
 import {farmCrops,farmSeason,farmWeather} from './hearth.js'
@@ -294,15 +295,40 @@ export function createRenderer(canvas){
  })
  // Poses are shared across players and reused across frames. Evict only
  // objects that aren't referenced by the current render pass.
+ const trailModels=new Map()
+ function trailMesh(key){
+   if(!trailModels.has(key))trailModels.set(key,mesh(b=>{
+     if(key==='boat'){
+       for(const k of [-1,1]){
+         b.box(k*.69,-.22,0,.14,.65,3.1,'#19546b')
+         b.box(k*.69,.43,0,.16,.08,3.1,'#ffcb73')
+         b.box(0,-.24,k*1.49,1.4,.64,.14,'#24556c')
+       }
+       for(let j=-4;j<=4;j++)b.box(0,.13,j*.31,1.32,.14,.297,'#c78851')
+       b.cone(0,.4,1.47,.092,.75,'#ffe9ad',6,.07)
+       b.box(.19,.85,1.47,.38,.26,.04,'#f36553')
+     }else if(key==='Cedar'||key==='stump'){
+       b.cone(0,0,0,.32,key==='stump'?.36:2,'#84412c',8,.23)
+       b.disc(0,.37,0,.25,'#ffca85',8)
+       if(key==='Cedar')for(let j=0;j<3;j++)b.cone(0,1+j*.72,0,1.3-j*.22,1.75,['#125947','#1d8861','#73bb68'][j],9,.05)
+     }else if(key==='Shoal'){
+       for(let i=0;i<8;i++)b.cone(cos(i*2.4)*1.3,.07,sin(i*2.4)*1.3,.13,.19,[.5,1.25,1.45])
+     }else{
+       b.cone(0,0,0,.52,.23,'#586456',8,.38)
+       for(let i=-1;i<=1;i++)b.cone(.28*i,.64,.2*i,.25,1.14-.32*Math.abs(i),key==='Obsidian'?'#895bea':key==='Sunfruit'?'#ff9e22':'#f596dc')
+     }
+   }))
+   return trailModels.get(key)
+ }
  const actors=new Map()
  function figure(id,pose,phase,look={},far=false,rural=false){
    const count=far?(pose==='idle'?1:3):pose==='walk'?12:pose==='idle'?5:8
-   const idx=Math.floor(phase*count)%count,key=[id,pose,idx,look.hero,look.hair,look.skin,look.job,count,rural].join('.')
+   const idx=Math.floor(phase*count)%count,key=[id,pose,idx,look.hero,look.hair,look.skin,look.job,look.weapon,look.gem,count,rural].join('.')
    let m=actors.get(key)
    if(!m){
      const phi=idx*2*PI/count
      m=mesh(b=>{
-       if(typeof id==='number')actor(b,id,phi,pose,false,look.hero,look.skin,look.hair,look.job,rural)
+       if(typeof id==='number')actor(b,id,phi,pose,false,look.hero,look.skin,look.hair,look.job,rural,look.weapon,look.gem)
        else if(rural)islandResident(b,id,phi)
        else if(id==='orra')actor(b,4,phi,pose,true)
        else if(['shop','craft','bounty','sage','scout','tide'].includes(id))npc(b,id==='craft'?'forge':id,phi)
@@ -446,14 +472,29 @@ export function createRenderer(canvas){
      const phase=p.state==='walk'?q.step%1:p.state==='attack'?min(.99,(t-q.cast)*3):p.state==='wave'?t*1.65%1:t*.3%1
      const jump=p.jumpAt?sin(PI*min(1,max(0,(now-p.jumpAt)/700)))*1.21:0
      const aboard=local&&sailing
-     const a=aboard?mul(deck,model(0,.327,1.55,.38,.82)):model(q.x,ground(q.x,q.y)+.057+jump,q.y,q.angle,.836)
+     const ride=island&&!aboard&&p.ride,skiff=island&&!aboard&&p.skiff
+     const bob=skiff?.055*sin(t*2.7):0
+     if(ride)poses.push({m:figure('stag','walk',phase,{},true),a:model(q.x,0,q.y,q.angle,ride==='Moon elk'?.67:.58),shadow:1})
+     if(skiff)poses.push({m:trailMesh('boat'),a:model(q.x,bob,q.y,q.angle),shadow:0})
+     const a=aboard?mul(deck,model(0,.327,1.55,.38,.82)):model(q.x,ground(q.x,q.y)+.057+jump+(ride?.89:skiff?.26+bob:0),q.y,q.angle+(p.voice==='Dance'?t*5:0),.836)
      poses.push({q,p,shadow:aboard?0:.66-jump*.14,lock:lockedId===p.id&&p.pvp&&!local ? .91 : 0,
-       m:figure(p.palette,p.state,phase,p,!local&&(low||hypot(p.x-hero.x,p.y-hero.y)>10||snapshot.players.length>5),island),a})
+       m:figure(p.palette,ride||skiff?'idle':p.state,phase,p,!local&&(low||hypot(p.x-hero.x,p.y-hero.y)>10||snapshot.players.length>5),island),a})
    }
    for(const id of visual.keys())if(!seen.has(id))visual.delete(id)
    if(splash)poses.push({shadow:.92,m:figure(look.palette||0,'idle',t*.31%1,look,false,true),
      a:model(hero.x,.033,hero.y,(look.yaw||0)-.24+.09*sin(t*.58),.91)})
    const fixed=[],moving=[]
+   if(island&&me&&!framed&&!sailing){
+     for(const {type,x,y,id} of sites(zone)){
+       if(hypot(x-me.x,y-me.y)>31)continue
+       const gone=snapshot.spent?.includes(id)
+       if(gone&&type!=='Cedar')continue
+       const m=type==='Hart'?figure('stag','idle',t*.25%1,{},true):trailMesh(gone?'stump':type)
+       fixed.push({m,a:model(x,type==='Shoal'?-.13+.04*sin(t*3):0,y,type==='Hart'?sin(t*.6):t*(type==='Shoal'?.5:0),type==='Hart'?.61:1)})
+     }
+     const plot=me.tasks?.tides?.plot
+     if(plot?.zone===zone)fixed.push({m:trailMesh(plot.crop),a:model(plot.x,0,plot.y,0,now>=plot.at?1:.43)})
+   }
    if(island){
      if(!framed){
        if(!cutters.has(zone))cutters.set(zone,mesh(b=>tideCutter(b,zone)))

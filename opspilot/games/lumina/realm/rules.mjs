@@ -1,4 +1,6 @@
 import {randomInt} from 'node:crypto';
+import {sailing,channel,pace,bonus} from '../vale/tides.js';
+import {tideRealm} from './crew.mjs';
 import {walkable,region} from '../vale/atlas.js';
 import {nearest} from '../vale/points.js';
 import {types,spawns,GATES,NODES,GUARDIANS,POWERS,MISSIONS,PRIME,ZONES,sanctuary,passGate,arenaSafe} from '../vale/luminaConfig.js';
@@ -21,7 +23,7 @@ const chargeKey = p => p.zone==='arena'?'duelCharge':'charge';
 const chargeNow = p => p[chargeKey(p)]||0;
 const gainCharge = (p,n) => { p[chargeKey(p)] = Math.min(100,chargeNow(p)+n); };
 const xpNeeded = p => 100 + (p.level - 1) * 35;
-const canStand = (p,x,y) => walkable(x,y,p.zone) && passGate(x,y,p.zone,p.keys);
+const canStand = (p,x,y) => sailing(p)?channel(x,y):walkable(x,y,p.zone) && passGate(x,y,p.zone,p.keys);
 const keyName = n => GUARDIANS.find(k=>k.tier===n)?.key || 'Keystone';
 const sealed = n => 'Sealed by Ancient Light — Requires '+keyName(n);
 const guardian = id => GUARDIANS.find(k=>k.id===id);
@@ -47,7 +49,7 @@ function award(p,xp,gold) {
 function publicView(p,now) {
   const state = p.attackedAt+340>now && (p.targetId||p.targetPlayerId||p.castFx) ? 'attack' : p.waveAt+1300>now ? 'wave' : p.moving ? 'walk' : 'idle';
   return {id:p.id,name:p.name,palette:p.palette,zone:p.zone||'field',gear:p.gear||0,
-    job:p.job??0,
+    job:p.job??0,weapon:p.tasks?.tides?.weapon,gem:p.tasks?.tides?.gem,ride:p.ride,skiff:sailing(p),voice:p.voiceUntil>now?p.voice:undefined,
     ...(p.castFx?.at+1200>now?{castFx:p.castFx}:{}),
     ...(p.mendUntil>now?{mendUntil:p.mendUntil}:{}),
     ...(p.guardUntil>now?{guardUntil:p.guardUntil}:{}),
@@ -64,7 +66,7 @@ function publicView(p,now) {
 function privateView(p,now) {
   const {gold,xp,quest,scale,ore,fish,pearl,mining,fishing,mineAt,fishAt,
     essence=0,shard=0,potion=3,kills=0,drake=0,golem=0,crafting=0,contract=-1,spellAt=0,healAt=0} = p;
-  return {...publicView(p,now),...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
+  return {...publicView(p,now),bite:p.cast,...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
     charge:chargeNow(p),combo:comboNow(p,now),classAt:classAt(p),canClass:canClass(p,now),
     skillAAt:p.skillAAt||0,skillBAt:p.skillBAt||0,ultimateAt:p.ultimateAt||0,
     keys:p.keys??0,prime:p.prime??0,powerAt:p.powerAt||0,
@@ -110,6 +112,7 @@ export function createRealm(store) {
       if (p.zone === other.zone && (!omitSelf || other!==p)) tell(other,msg,kind);
     }
   }
+  const tides=tideRealm(online,store,tell,save,halt);
   function save(p) { store.save(p); p.dirty = false; }
   function halt(p) {
     p.dx = p.dy = p.inputAt = p.jumpAt = 0;
@@ -183,9 +186,9 @@ export function createRealm(store) {
       if (!scenes.has(zone)) {
         const players = [...online.values()].filter(o=>o.zone===zone).map(o=>publicView(o,now));
         const enemies = monsters.filter(m=>m.zone===zone).map(enemyView);
-        scenes.set(zone,{type:'snapshot',zone,players,enemies,enemy:enemies[0],bell:!!world.bell,serverTime:now});
+        scenes.set(zone,{type:'snapshot',spent:tides.spent(zone,now),zone,players,enemies,enemy:enemies[0],bell:!!world.bell,serverTime:now});
       }
-      p.socket.send({...scenes.get(zone),self:privateView(p,now)});
+      p.socket.send({...scenes.get(zone),offers:tides.incoming(p,now),self:privateView(p,now)});
     }
   }
 
@@ -252,6 +255,7 @@ export function createRealm(store) {
     const destination={zone:gate.to,keys:p.keys};
     if (!canStand(destination,gate.tx,gate.ty)) return tell(p,'This passage is blocked.');
     p.doorAt=now+900;
+    p.ride=p.cast=p.offer=null;
     p.zone=gate.to;
     p.x=gate.tx; p.y=gate.ty;
     halt(p);
@@ -407,6 +411,11 @@ export function createRealm(store) {
     const def=types[m.kind], boss=guardian(m.id), items=[];
     store.claim(ally.id,m.id,m.record.spawn,now);
     ally.kills++;
+    if (boss || randomInt(16)===0) {
+      const a=ally.tasks.tides??={bag:{'Star seed':2,'Sun seed':1},book:[]};
+      a.bag.Obsidian=(a.bag.Obsidian||0)+1;
+      items.push('Obsidian');
+    }
     if (boss) {
       if (boss.scale) {
         ally.scale+=boss.scale;
@@ -571,7 +580,7 @@ export function createRealm(store) {
     const basic=action==='attack';
     let n=duel
       ? (skill?.duel ?? flare?.duelDamage ?? (basic?(p.job===2?16:13):25))
-      : (skill?.damage ?? flare?.damage ?? (basic?role(p).attack:42)) + Math.min(7,p.level-1) + 4*p.gear + (p.farm&&basic?farmBonus(p.farm):0);
+      : (skill?.damage ?? flare?.damage ?? (basic?role(p).attack:42)) + Math.min(7,p.level-1) + 4*p.gear + bonus(p.tasks?.tides,basic) + (p.farm&&basic?farmBonus(p.farm):0);
     if (skill?.finisher) {
       const fraction=duel?q.hp/maxHp(q):q.record.hp/q.maxHp;
       n+=comboNow(p,now)*(duel?4:12);
@@ -721,6 +730,7 @@ export function createRealm(store) {
     const p = online.get(id);
     if (p?.socket !== socket) return;
     if (now >= p.expires) return socket.close(4003);
+    if (msg.type==='tides') return tides.act(p,msg,now);
     if (msg.type === 'input') {
       const {dx,dy} = msg;
       if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.abs(dx)>1 || Math.abs(dy)>1) return;
@@ -838,7 +848,7 @@ export function createRealm(store) {
   }
   function move(p,now,recover) {
     if (now - p.inputAt > 350) p.dx=p.dy=0;
-    const speed=(p.sprint ? 8.5 : 5)*FRAME/1000;
+    const speed=pace({weapon:p.tasks?.tides?.weapon,gem:p.tasks?.tides?.gem,ride:p.ride,skiff:sailing(p)},p.sprint)*FRAME/1000;
     const nx=p.x+p.dx*speed, ny=p.y+p.dy*speed;
     const oldX=p.x, oldY=p.y;
     if (p.dx && canStand(p,nx,p.y)) p.x=nx;

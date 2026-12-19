@@ -5,7 +5,7 @@ import {Script} from 'node:vm'
 const file=name=>read(new URL('../vale/'+name,import.meta.url))
 const text=name=>file(name).toString('utf8')
 const media=(name,mime)=>'data:'+mime+';base64,'+file(name).toString('base64')
-const modules=['geometry','classes','archipelago','luminaConfig','hearth','fieldwork','atlas','points','navigation','interface','catalog','actors','beasts','land','village','harbor','isles','realms','radiance','light','renderer','sound','journal','produce','weather','terrace','almanac','targeting','../realm/economy.mjs','../realm/rules.mjs','../ops/solo-entry.js','game']
+const modules=['geometry','classes','archipelago','tides','trail','luminaConfig','hearth','fieldwork','atlas','points','navigation','interface','catalog','actors','beasts','land','village','harbor','isles','realms','radiance','light','renderer','sound','journal','produce','weather','terrace','almanac','targeting','../realm/economy.mjs','../realm/crew.mjs','../realm/rules.mjs','../ops/solo-entry.js','game']
 const defined=new Set()
 const idOf=path=>path.split('/').at(-1).replace(/\.m?js$/,'').replaceAll('-','_')
 function bundle(path){

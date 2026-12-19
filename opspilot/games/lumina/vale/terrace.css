@@ -165,3 +165,17 @@
 @media(prefers-reduced-motion:reduce){.island button{transition:none}}
 
 @media(max-width:1080px) and (min-width:701px){.island #islandBar button{width:69px}}
+
+#trail{position:absolute;left:12px;top:39%;z-index:17;pointer-events:auto;font:15px Jost,sans-serif;color:#f5f7ec;text-shadow:none}
+#trail button,#trail select,#origin{font:inherit;color:#f1fff6;background:#133a42;border:1px solid #67968a;border-radius:12px;margin:2px;padding:7px 10px;min-height:36px;cursor:pointer}
+#trail>button,#trail .bright,#trail button[aria-pressed=true]{background:#ffe1a0;color:#203b3e;font-weight:700;border-color:#fff1cd}
+#trail>div{background:#09272bf7;border:1px solid #7eab98;border-radius:18px;box-shadow:0 12px 35px #07162666;width:min(334px,91vw);max-height:49dvh;overflow:auto;padding:0 12px 12px;overscroll-behavior:contain;touch-action:pan-y}
+#trail nav{position:sticky;top:0;background:#09272b;display:flex;padding:8px 0;z-index:1}
+#trail nav button{flex:1;padding:4px}
+#trail p{margin:5px 2px 10px;color:#bfdbd4;font-size:14px;line-height:1.35}
+#trail strong,#trail b,#trail label{display:block;margin:9px 3px 4px;color:#ffe1a0}
+#trail button:disabled{opacity:.58}
+#trail button:hover:enabled{border-color:white}
+.tending #trail,.browsing #trail{display:none}
+#origin{width:97%;padding:4px;margin:2px auto;font-size:14px}
+@media(max-height:560px){#trail{top:24%}#trail>div{max-height:58dvh}}

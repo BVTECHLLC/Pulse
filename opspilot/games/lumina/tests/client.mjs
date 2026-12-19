@@ -70,6 +70,7 @@ test('all zones, hero designs, NPCs and combat poses have finite renderable geom
    assert.equal(b.data.length%27,0)
    assert.ok(b.data.every(Number.isFinite))
  }
+ for(const weapon of ['Reef knife','Gale bow','Eclipse glaive'])for(const rural of [true,false])verify(b=>actor(b,1,.7,'attack',false,2,0,1,2,rural,weapon,'Prism heart'))
  landscape(verify);village(verify);mineLandscape(verify)
  for(const zone of ['astral','heart','coast','arena','caldera'])extraLandscape(zone,verify)
  for(const k of ['shop','forge','bounty','tide','scout','sage'])verify(b=>npc(b,k,1))
