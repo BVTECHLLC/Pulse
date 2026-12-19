@@ -143,3 +143,152 @@ export function createPortico(page,retry){
    name.focus()
  }
 }
+
+// Lumina-only sessions. Only the opaque challenge and the one-time code
+// leave this form for verification. A Portal sign-in always uses its own path.
+export function createMailGate(page,verified,portalLogin){
+ const el=id=>document.getElementById(id)
+ const form=el('mailGate'),address=el('mailAddress'),age=el('mailAge'),digits=el('mailDigits')
+ const send=el('mailSend'),verify=el('mailVerify'),resend=el('mailResend')
+ const back=el('mailBack'),change=el('mailChange'),portal=el('mailPortal')
+ const say=msg=>{el('message').textContent=msg}
+ const hint=msg=>{el('mailStatus').textContent=msg}
+ let challenge='',pending=null,tick,readyAt=0,loading
+ function update(){
+   clearTimeout(tick)
+   const wait=Math.max(0,Math.ceil((readyAt-Date.now())/1000))
+   const locked=!!pending
+   form.setAttribute('aria-busy',String(locked))
+   address.readOnly=digits.readOnly=locked
+   age.disabled=locked||!!challenge
+   back.disabled=change.disabled=portal.disabled=locked
+   send.disabled=locked||!!challenge||wait>0
+   verify.disabled=locked||!challenge
+   resend.disabled=locked||!challenge||wait>0
+   send.textContent=!challenge&&wait?'Send again in '+wait+'s':'Email me a code'
+   resend.textContent=wait?'Resend in '+wait+'s':'Resend code'
+   if(wait&&!form.hidden){tick=setTimeout(update,1000);tick.unref?.()}
+ }
+ function stage(next=''){
+   challenge=next
+   el('mailFirst').hidden=!!challenge
+   el('mailSecond').hidden=!challenge
+   form.setAttribute('aria-labelledby',challenge?'mailHeading':'mailTitle')
+   address.disabled=!!challenge
+   digits.required=!!challenge
+   digits.disabled=!challenge
+   digits.value=''
+   el('mailDestination').textContent=challenge?'Enter the code sent to '+address.value.trim()+'.':''
+   el('intro').scrollTop=0
+   hint('');say('');update()
+ }
+ function clear(){
+   pending?.abort()
+   pending=null
+   form.hidden=true
+   age.checked=false
+   address.value=el('mailTrap').value=''
+   stage()
+ }
+ function cancel(){
+   clear()
+   page('landing')
+   el('begin').focus()
+ }
+ // Load the same human check as public Portal forms, only on demand.
+ function prepare(){
+   if(window.bvHuman)return Promise.resolve(window.bvHuman)
+   if(loading)return loading
+   loading=new Promise((resolve,reject)=>{
+     const script=document.createElement('script')
+     script.src='./api/email/human.js'
+     script.onload=()=>window.bvHuman?resolve(window.bvHuman):reject(Error())
+     script.onerror=()=>{script.remove();reject(Error())}
+     document.head.append(script)
+   }).catch(()=>{loading=null;return null})
+   return loading
+ }
+ async function submit(confirm){
+   if(form.hidden||pending||!gameLink())return
+   if((!challenge||confirm)&&!form.reportValidity())return
+   if(!confirm&&(readyAt>Date.now()||!age.checked))return
+   if(confirm&&(!challenge||!/^\d{6}$/.test(digits.value)))return
+   const request=pending=new AbortController()
+   const timeout=setTimeout(()=>request.abort(),24000)
+   update();say('');hint(confirm?'Verifying your code…':'Preparing your code…')
+   try{
+     let body
+     if(confirm){
+       body={challenge,code:digits.value}
+       digits.value=''
+     }else{
+       const check=await prepare()
+       if(pending!==request)return
+       if(!check?.ready()){
+         say(check?'Complete the verification puzzle to continue.':'Verification unavailable. Please reopen sign-in.')
+         return
+       }
+       const pow=await check.token()
+       if(!pow||request.signal.aborted||pending!==request)throw Error()
+       body={email:address.value.trim(),age13:true,hp_url:el('mailTrap').value,pow}
+       hint('Sending your code…')
+     }
+     const response=await fetch('./api/email/'+(confirm?'verify':'start'),{
+       method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',
+       headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:request.signal
+     })
+     const data=await response.json().catch(()=>null)
+     if(pending!==request)return
+     if(!response.ok){
+       if(response.status===429)readyAt=Date.now()+60000
+       const fallback=response.status===429?'Too many attempts. Please wait a minute.':
+         response.status===503?'Email sign-in is temporarily unavailable. Try again later.':
+         confirm?'Check the code or request another one.':'Unable to send a code. Check your address and try again.'
+       say(typeof data?.error==='string'?data.error:fallback)
+       return
+     }
+     if(confirm){
+       if(!data?.player&&!data?.needsCharacter)throw Error()
+       clear();verified(data)
+     }else{
+       if(data?.ok!==true||typeof data.challenge!=='string'||!data.challenge)throw Error()
+       readyAt=Date.now()+60000
+       stage(data.challenge)
+     }
+   }catch{
+     if(pending===request)say('No confirmation received. Check your connection and try again.')
+   }finally{
+     clearTimeout(timeout)
+     if(pending===request){
+       pending=null;hint('');update()
+       ;(challenge?digits:address).focus()
+       if(el('message').textContent)el('message').scrollIntoView({block:'nearest'})
+     }
+   }
+ }
+ form.onsubmit=e=>{e.preventDefault();return submit(!!challenge)}
+ digits.oninput=()=>{digits.value=digits.value.replace(/\D/g,'').slice(0,6)}
+ // Do not rely on a hidden, disabled submit button for mobile Enter.
+ digits.addEventListener('keydown',e=>{
+   if(e.key==='Enter'&&!e.isComposing){e.preventDefault();submit(true)}
+ })
+ back.onclick=cancel
+ change.onclick=()=>{stage();address.focus()}
+ portal.onclick=()=>{cancel();return portalLogin()}
+ resend.onclick=()=>submit(false)
+ form.addEventListener('keydown',e=>{
+   if(e.key==='Escape'&&!pending){e.preventDefault();cancel()}
+ })
+ addEventListener('pagehide',()=>{if(!form.hidden)cancel()})
+ return function open(){
+   if(!gameLink()){say('Open Lumina on the secure BVTech site to sign in.');return}
+   page('identity')
+   form.hidden=false
+   stage()
+   el('modeLabel').textContent='Traveler sign-in'
+   address.focus()
+   prepare().then(check=>{
+     if(!check&&!form.hidden&&!pending)say('The verification puzzle did not load. Reopen sign-in to try again.')
+   })
+ }
+}

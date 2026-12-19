@@ -25,14 +25,17 @@ import json
 import os
 import secrets
 import time
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
 from fastapi import APIRouter, Depends, Request, Response, WebSocket
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from starlette.concurrency import run_in_threadpool
 
+from ...core.db import get_db
 from ...core.deps import optional_user
 from ...models import User
-from ...services import lumina_keys
+from ...services import captcha, lumina_email, lumina_keys
 
 router = APIRouter(tags=["lumina"])
 
@@ -65,11 +68,19 @@ _RESP_HDRS = {"content-type", "cache-control", "etag",
 _client: httpx.AsyncClient | None = None
 
 
+class _PerRequestCookies(DefaultCookiePolicy):
+    """Pool TCP connections, never a player's authentication cookies."""
+
+    def set_ok(self, cookie, request):
+        return False
+
+
 def _get_client() -> httpx.AsyncClient:
     global _client
     if _client is None:
         _client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=30.0),
-                                    follow_redirects=False)
+                                    cookies=CookieJar(policy=_PerRequestCookies()),
+                                    follow_redirects=False, trust_env=False)
     return _client
 
 
@@ -84,16 +95,28 @@ def _subject(user: User) -> str:
 
 def _mint_assertion(user: User, method: str, path: str) -> str | None:
     """Fresh single-use EdDSA assertion bound to this user, method and exact path."""
+    return _sign_subject(_subject(user), method, path)
+
+
+def _sign_subject(subject: str, method: str, path: str, *, game_mail: bool = False) -> str | None:
+    # Called only after a server-side verification. The game assertion never
+    # grants Portal access or reaches the browser.
+    if subject.startswith("mail:") != game_mail:
+        return None
+    if game_mail and (method != "POST" or path != BASE + "api/portal"):
+        return None
     priv = lumina_keys.private_key()
     if priv is None:
         return None
     now = int(time.time())
     header = {"alg": "EdDSA", "typ": "vw-portal+jwt"}
     claims = {
-        "iss": ISSUER, "aud": AUDIENCE, "sub": _subject(user),
+        "iss": ISSUER, "aud": AUDIENCE, "sub": subject,
         "method": method.upper(), "path": path,
         "iat": now, "exp": now + 25, "jti": _b64u(secrets.token_bytes(16)),
     }
+    if game_mail:
+        claims["scope"] = "lumina-mail"
     signing_input = (_b64u(json.dumps(header, separators=(",", ":")).encode())
                      + "." + _b64u(json.dumps(claims, separators=(",", ":")).encode())).encode()
     return signing_input.decode() + "." + _b64u(priv.sign(signing_input))
@@ -118,6 +141,78 @@ async def _lumina_root() -> RedirectResponse:
     return RedirectResponse(url=BASE, status_code=307)
 
 
+@router.get(BASE + "api/email/human.js", include_in_schema=False)
+def _mail_widget() -> Response:
+    return Response(content=captcha.WIDGET_SRC_JS, media_type="application/javascript",
+                    headers={"Cache-Control": "no-cache"})
+
+
+def _mail_problem(status: int, reason: str) -> JSONResponse:
+    return JSONResponse({"error": reason}, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+@router.post(BASE + "api/email/start", include_in_schema=False)
+@router.post(BASE + "api/email/verify", include_in_schema=False)
+async def _mail_login(request: Request, db=Depends(get_db)) -> Response:
+    """Verify possession of an inbox for Lumina. Do not create or look up Portal users."""
+    if request.headers.get("origin") != PUBLIC_ORIGIN or request.url.query:
+        return _mail_problem(403, "Open the game again and retry.")
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        return _mail_problem(415, "Send a JSON request.")
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > 4096:
+            return _mail_problem(413, "Request is too large.")
+        raw.extend(chunk)
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        data = None
+    if not isinstance(data, dict):
+        return _mail_problem(400, "Invalid sign-in request.")
+    ip = _client_ip(request)
+    unavailable = "Email sign-in is temporarily unavailable. Try again later."
+    if lumina_keys.private_key() is None:
+        return _mail_problem(503, unavailable)
+    try:
+        if request.url.path.endswith("/start"):
+            email = data.get("email")
+            if (set(data) - {"email", "age13", "pow", "hp_url"} or data.get("age13") is not True
+                    or not isinstance(email, str) or not email.strip() or len(email) > 254
+                    or any(not isinstance(data.get(k, ""), str) for k in ("hp_url", "pow"))):
+                return _mail_problem(400, "Enter your email and confirm you are at least 13.")
+            ok, reason = captcha.guard(data, email=email.strip())
+            if not ok:
+                return _mail_problem(400, reason)
+            challenge = await run_in_threadpool(lumina_email.request_code, db, email, ip)
+            return JSONResponse({"ok": True, "challenge": challenge}, headers={"Cache-Control": "no-store"})
+        if set(data) != {"challenge", "code"}:
+            return _mail_problem(400, "Check the code and try again.")
+        sub = await run_in_threadpool(lumina_email.verify_code, data["challenge"], data["code"], ip)
+    except lumina_email.ChallengeError as exc:
+        return _mail_problem(exc.status_code, exc.detail)
+
+    path = BASE + "api/portal"
+    assertion = _sign_subject(sub, "POST", path, game_mail=True)
+    if not assertion:
+        return _mail_problem(503, unavailable)
+    # This internal exchange receives no mailbox, code, user session, query
+    # or browser-provided identity. Only a scoped game cookie comes back.
+    headers = {"origin": PUBLIC_ORIGIN, "content-type": "application/json", "cookie": "",
+               "x-vesper-assertion": assertion, "x-forwarded-for": ip}
+    try:
+        res = await _get_client().post(_LUMINA_HTTP + path, headers=headers, content=b"{}")
+    except httpx.HTTPError:
+        return _mail_problem(503, unavailable)
+    cookies = [c for c in res.headers.get_list("set-cookie") if c.startswith("vw_portal=")]
+    if res.status_code != 200 or len(cookies) != 1:
+        return _mail_problem(503, unavailable)
+    out = Response(content=res.content, media_type="application/json",
+                   headers={"Cache-Control": "no-store"})
+    out.raw_headers.append((b"set-cookie", cookies[0].encode("latin-1")))
+    return out
+
+
 @router.api_route(BASE + "{path:path}", methods=["GET", "POST", "HEAD", "OPTIONS"],
                   include_in_schema=False)
 async def _lumina_proxy(path: str, request: Request,
@@ -125,14 +220,14 @@ async def _lumina_proxy(path: str, request: Request,
     if path == "ws":  # the WebSocket is handled by the ws route, never proxied here
         return Response(status_code=426, content="Upgrade Required")
 
-    if path == "api/traveler" and request.headers.get("origin") != PUBLIC_ORIGIN:
+    if (request.method == "POST" and path in ("api/traveler", "api/portal", "api/logout")
+            and request.headers.get("origin") != PUBLIC_ORIGIN):
         return Response(status_code=403)
     full_path = BASE + path                      # exact path the realm will see
     headers = {k: v for k, v in request.headers.items() if k.lower() in _REQ_HDRS}
     headers["origin"] = PUBLIC_ORIGIN            # pin so the realm's origin guard passes
     ck = _game_cookie(request.headers.get("cookie"))
-    if ck:
-        headers["cookie"] = ck
+    headers["cookie"] = ck or ""
     ip = _client_ip(request)
     if ip:
         headers["x-forwarded-for"] = ip          # replaces any client-supplied XFF
@@ -179,7 +274,7 @@ async def _lumina_ws(ws: WebSocket) -> None:
         _db.close()
     # A game-only session must be verified by the realm before accepting.
     ck = _game_cookie(ws.headers.get("cookie"))
-    if assertion is None and (not ck or ws.headers.get("origin") != PUBLIC_ORIGIN):
+    if ws.headers.get("origin") != PUBLIC_ORIGIN or (assertion is None and not ck):
         await ws.close(code=4401)
         return
     headers = {"Origin": PUBLIC_ORIGIN}

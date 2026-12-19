@@ -179,6 +179,78 @@ test('separate accounts, signed profile, refreshed socket, replay refusal and lo
   assert.equal((await f.request('api/login',local)).status,200);
 });
 
+test('only a single-use gateway mail proof can start email signup',async t=>{
+  const f=await fixture(t);
+  await f.start();
+  const route='api/portal', sub='mail:'+randomBytes(24).toString('base64url');
+  const mail=()=>ticket(route,sub,{scope:'lumina-mail'});
+  const character={email:true,username:'SnowLark',age13:true,hero:1};
+  for (const bad of [ticket(route,sub),ticket(route,'u37',{scope:'lumina-mail'}),
+      ticket(route,'mail:bad',{scope:'lumina-mail'}),ticket(route,sub,{scope:'wrong'})]) {
+    assert.equal((await f.request(route,{},bad)).status,401);
+  }
+  assert.equal((await f.request(route,character,ticket(route))).status,401);
+  assert.equal((await f.request(route,character,mail())).status,400);
+  const proof=mail();
+  const pending=await f.request(route,{},proof);
+  assert.deepEqual(pending.data,{needsCharacter:true,email:true});
+  assert.ok(pending.secure && pending.cookie.startsWith('vw_portal='));
+  assert.equal((await f.request(route,{},proof)).status,401);
+  const {cookie}=pending;
+  assert.deepEqual((await f.request('api/me',null,ticket('api/me'),cookie)).data,
+    {player:null,portal:true,needsCharacter:true,email:true});
+  assert.equal((await f.request(route,{roster:'list'},'',cookie)).status,401);
+  assert.equal(await f.rejectUpgrade('',cookie),401);
+  const request=body=>f.request(route,body,ticket(route),cookie);
+  assert.equal((await request({...character,age13:false})).status,400);
+  assert.equal((await request({...character,sub})).status,400);
+  await f.request('api/logout',{},'',cookie);
+  assert.equal((await request(character)).status,401);
+  const old=await f.request(route,{},mail());
+  const fresh=await f.request(route,{},mail());
+  assert.equal((await f.request(route,character,'',old.cookie)).status,401);
+  await f.start();
+  assert.equal((await f.request(route,character,ticket(route),fresh.cookie)).status,401);
+  assert.deepEqual((await f.request(route,{},ticket(route))).data,{needsCharacter:true});
+});
+
+test('mail saves are isolated from Portal, survive restart and use a revocable game-only session',async t=>{
+  const f=await fixture(t);
+  await f.start();
+  const route='api/portal', sub='mail:'+randomBytes(24).toString('base64url');
+  const mail=()=>ticket(route,sub,{scope:'lumina-mail'});
+  const profile={username:'SnowLark',age13:true,hero:1};
+  const signed=await f.request(route,profile,ticket(route));
+  const pending=await f.request(route,{},mail(),signed.cookie);
+  const create=body=>f.request(route,{...body,email:true},ticket(route),pending.cookie);
+  assert.equal((await create(profile)).status,409);
+  const game=await create({...profile,username:'SnowFinch'});
+  assert.ok(game.secure && game.cookie!==pending.cookie);
+  const {player}=game.data;
+  assert.equal(player.name,'SnowFinch');
+  assert.notEqual(player.id,signed.data.player.id);
+  assert.equal((await create(profile)).status,401);
+  assert.equal((await f.request('api/me',null,'',game.cookie)).data.player.id,player.id);
+  assert.equal((await f.request('api/me',null,ticket('api/me'),game.cookie)).data.player.id,player.id);
+  assert.equal((await f.request('api/me',null,ticket('api/me'),signed.cookie)).data.player.id,signed.data.player.id);
+  const roster=await f.request(route,{roster:'list'},'',game.cookie);
+  assert.deepEqual(roster.data.characters.map(c=>c.id),[player.id]);
+  assert.equal((await f.request(route,{roster:'select',id:signed.data.player.id},ticket(route),game.cookie)).status,404);
+  const ws=await f.socket('',game.cookie);
+  const ended=once(ws,'close',{signal:AbortSignal.timeout(3000)});
+  assert.equal((await f.request('api/logout',{},'',game.cookie)).status,200);
+  assert.equal((await ended)[0].code,4003);
+  assert.equal(await f.rejectUpgrade('',game.cookie),401);
+  assert.equal((await f.request('api/me',null,'',game.cookie)).data.player,null);
+  await f.start();
+  const proof=mail(), again=await f.request(route,{},proof);
+  assert.equal(again.data.player.id,player.id);
+  assert.equal((await f.request(route,{},proof)).status,401);
+  assert.equal((await f.request('api/me',null,'',again.cookie)).data.player.id,player.id);
+  const active=await f.socket(ticket('ws'),again.cookie);
+  active.close();
+});
+
 test('private player is provisioned offline, isolated, revocable and game only',async t=>{
  const {spawnSync}=await import('node:child_process')
  const f=await fixture(t)

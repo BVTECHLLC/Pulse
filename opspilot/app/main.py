@@ -133,7 +133,8 @@ async def security_headers(request: Request, call_next):
         "script-src 'self' 'unsafe-inline'"
         + (" 'wasm-unsafe-eval'" if _game_path else "")
         + "; worker-src 'self' blob:; "
-        "frame-src 'self' blob:; frame-ancestors 'none'"
+        + ("connect-src 'self' wss://portal.bvtech.org; " if request.url.path.startswith("/arcade/lumina/") else "")
+        + "frame-src 'self' blob:; frame-ancestors 'none'"
     )
     # Game HTML (directory index / *.html) must always revalidate so a new deploy
     # shows up immediately instead of serving a stale edge/browser copy; the
@@ -157,6 +158,8 @@ _RATE_LIMITED = {
     "/api/auth/login": lambda: _s.RATE_LIMIT_LOGIN_PER_MIN,
     "/api/signup": lambda: _s.RATE_LIMIT_SIGNUP_PER_MIN,
     "/api/academy/register": lambda: _s.RATE_LIMIT_SIGNUP_PER_MIN,
+    "/arcade/lumina/api/email/start": lambda: 6,
+    "/arcade/lumina/api/email/verify": lambda: 20,
 }
 
 

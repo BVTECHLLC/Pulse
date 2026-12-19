@@ -41,6 +41,12 @@ export function portalVerifier(env) {
           !Number.isSafeInteger(iat) || !Number.isSafeInteger(exp) ||
           iat>second+2 || exp<=second || exp<=iat || exp-iat>30 ||
           typeof jti!=='string' || !/^[A-Za-z0-9_-]{22,128}$/.test(jti)) return null;
+      // A verified game inbox is never a Portal identity. Both the reserved
+      // namespace and the purpose must be present in the signed proof.
+      if (sub.startsWith('mail:') || Object.hasOwn(claims,'scope')) {
+        if (claims.scope!=='lumina-mail' || !/^mail:[A-Za-z0-9_-]{22,128}$/.test(sub) ||
+            method!=='POST' || path!==(env.BASE_PATH || '/arcade/lumina/')+'api/portal') return null;
+      }
       return store.consumeNonce(issuer,jti,exp*1000,now) ? sub : null;
     }
   };

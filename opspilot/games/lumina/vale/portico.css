@@ -18,3 +18,37 @@
  body.identity #turntable{visibility:hidden}
  #portico .bv-note{font-size:13px;margin:5px 0 10px}
 }
+
+/* Email and code both use the same portrait stage, including short phone screens. */
+#mailGate{clear:both}
+#mailGate p{font-size:15px;line-height:1.45;margin:0 0 14px;color:#d5e6ec;overflow-wrap:anywhere}
+#intro #mailGate input:not([type="checkbox"]){min-height:46px;user-select:text;-webkit-user-select:text}
+#intro #mailGate input:focus-visible,#mailGate button:focus-visible{outline:2px solid #bcefe6;outline-offset:2px}
+#intro #mailGate .mailTrap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+#intro #mailGate .mailAge{display:flex;align-items:center;gap:8px;min-height:37px;cursor:pointer;color:#e9efef}
+#mailAge{height:18px;width:18px;margin:0;accent-color:#57dbb9}
+#mailGate .bvcap{margin:8px auto 6px;background:#091b2fbb;border-color:#8ac7d363;width:100%}
+#mailGate .bvcap.ok :is(.bvcap-track,.bvcap-canvas){display:none}
+#mailGate .mailOther{border-top:1px solid var(--stroke);margin-top:17px;padding-top:13px}
+#mailGate .mailOther p,#mailGate #mailHint{font-size:14px;line-height:1.45;color:#b5d2de;margin-bottom:9px}
+#mailGate button:not(.primary),#intro #swap{font-size:14px;color:#a6e4ff;min-height:44px;padding:7px}
+#mailGate #mailPortal{width:100%;gap:7px;border:1px solid #619aad70;border-radius:9px;background:#29445e77;color:#e0fdff}
+#mailGate #mailBack{width:100%;color:var(--cream);margin-top:3px}
+#mailGate button:not(.primary):hover{color:white;text-decoration:underline;text-underline-offset:4px}
+#mailGate #mailDigits{font-size:25px;font-variant-numeric:tabular-nums;letter-spacing:.3em;text-align:center;padding-left:calc(.3em + 12px)}
+#mailGate #mailStatus{font-size:14px;color:#b1e9df;margin:8px 0 0;text-align:center}
+#mailGate #mailStatus:empty{display:none}
+#mailGate .mailActions{display:flex;gap:4px;flex-wrap:wrap;justify-content:space-around;margin-top:4px}
+#mailGate .mailActions button{flex:auto}
+#intro #mailGate button:disabled{opacity:.7}
+@media(max-width:760px),(max-height:680px){
+ #mailGate p,#mailGate .mailOther p{font-size:14px;margin-bottom:9px}
+ #mailGate .mailOther{padding-top:8px;margin-top:10px}
+ body.identity #intro{max-height:calc(100dvh - 65px - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+ body.identity :is(#turntable,#stageTools){visibility:hidden}
+}
+@media(max-height:620px){
+ #mailGate .bvcap{margin-block:4px;padding:7px 10px}
+ #mailGate .bvcap .bvcap-foot{display:none}
+ #mailGate .mailAge{min-height:30px}
+}

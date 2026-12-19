@@ -24,7 +24,7 @@ const show=(id,on)=>el(id).hidden=!on
 const text=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s}
 const screen=el('view')
 /* @network */
-import {createPortico,refreshPortico} from './portico.js'
+import {createPortico,refreshPortico,createMailGate} from './portico.js'
 const base=new URL('./',location.href)
 const wsURL=new URL('ws',base)
 if(!offline)wsURL.protocol=location.protocol==='https:'?'wss:':'ws:'
@@ -226,7 +226,7 @@ function page(mode){
    song.textContent='Play the bells • earn an outfit'
    for(const key of keys)key.hidden=true
  }
- if(!offline)text('modeLabel',mode==='roster'?'Your character':portal?'BVTech portal':'Online realm')
+ if(!offline)text('modeLabel',mode==='roster'?'Your character':portal?'Lumina online':'Online realm')
  if(!live)el('intro').scrollTop=0
  show('hud',live)
  if(!live)journal.close()
@@ -294,6 +294,7 @@ function chooseSaved(p,characters){
  text('savedHp',p.hp+' / '+p.maxHp)
  text('savedKeys',p.prime?'Complete':p.keys+' / 4 keystones')
 }
+let mailPending=false,privateAllowed=false
 function auth(signup){
  if(portal){
    el('password').disabled=signup
@@ -309,9 +310,41 @@ function auth(signup){
  el('password').autocomplete=signup?'new-password':'current-password'
  el('password').value=''
  text('enter',signup?'Enter Honeybell':'Sign in')
- text('swap',signup?'I already have a character':'Create a new character')
+ text('swap',mailPending?'Use another account':signup?'I already have a character':'Create a new character')
+ if(portal)show('swap',mailPending)
  text('message','');el('username').focus()
 }
+function emailSession(result,confirmed=false){
+ if(result.needsCharacter){
+   mailPending=true
+   text('beginLabel','Finish creating your traveler')
+   show('signin',false)
+   el('age').checked=confirmed
+   auth(true)
+   text('modeLabel','Email verified')
+   return
+ }
+ chooseSaved(result.player,result.characters)
+}
+function clearEmailSession(){
+ if(!mailPending)return
+ mailPending=false
+ el('age').checked=false
+ text('beginLabel','Sign in to Lumina')
+ show('signin',privateAllowed)
+}
+async function changeAccount(){
+ if(joining)return
+ locking(true)
+ try{
+   await api('logout',{})
+   clearEmailSession()
+   page('landing');text('message','')
+   el('begin').focus()
+ }catch{text('message','Could not sign out. Reconnect and try again.')}
+ finally{locking(false)}
+}
+const openMail=createMailGate(page,result=>emailSession(result,true),()=>enterPortal())
 const openPortico=createPortico(page,()=>enterPortal(true))
 function accessError(error,rechecked=false){
  locking(false)
@@ -327,11 +360,12 @@ async function enterPortal(rechecked=false){
  locking(true)
  try{
    const result=await api('portal',{})
-   if(result.needsCharacter){locking(false);auth(true);return}
+   if(result.needsCharacter){locking(false);return result.email?emailSession(result):auth(true)}
    chooseSaved(result.player,result.characters)
  }catch(e){accessError(e,rechecked)}
 }
-function usePortal(){
+function usePortal(allowPrivate=false){
+ privateAllowed=allowPrivate
  portal=true
  el('begin').querySelector('span').textContent='Sign in to Lumina'
  for(const id of ['swap','signin'])show(id,false)
@@ -342,9 +376,14 @@ function usePortal(){
  el('password').closest('label').hidden=true
  el('password').value=''
 }
-el('begin').onclick=()=>portal?enterPortal():auth(true)
+el('begin').onclick=()=>{
+ if(joining)return
+ if(!portal)return auth(true)
+ if(mailPending)return auth(true)
+ return openMail()
+}
 el('signin').onclick=()=>auth(false)
-el('swap').onclick=()=>register?auth(false):page('landing')
+el('swap').onclick=()=>mailPending?changeAccount():register?auth(false):page('landing')
 el('back').onclick=()=>{page('landing');el('password').value='';text('message','')}
 el('resume').onclick=()=>{if(!joining)join()}
 el('signout').onclick=()=>logout()
@@ -369,6 +408,7 @@ async function api(route,data){
  const result=await res.json()
  if(!res.ok){
    const error=Error(result.error||'The realm did not respond.')
+   error.status=res.status
    error.portalChallenge=route==='portal'&&res.status===401&&result.portal===true
    throw error
  }
@@ -386,12 +426,18 @@ el('gate').onsubmit=async ev=>{
  try{
    const input={username:el('username').value.trim()}
    if(!portal||!register)input.password=el('password').value
+   if(register&&mailPending)input.email=true
    if(register)Object.assign(input,{age13:el('age').checked,...selection()})
    const result=await api(portal?(register?'portal':'traveler'):register?'register':'login',input)
    el('password').value=''
-   if(register)join()
+   if(register){clearEmailSession();join()}
    else chooseSaved(result.player,result.characters)
- }catch(e){accessError(e)}
+ }catch(e){
+   if(mailPending&&e.status===401){
+     locking(false);clearEmailSession();openMail()
+     text('message','Your verification expired. Request a fresh code.')
+   }else accessError(e)
+ }
 }
 function leave(msg=''){
  lockedClass=null;el('classTab').disabled=false
@@ -1222,10 +1268,11 @@ async function boot(){
  try{
    const current=await api('me')
    if(current.portal){
-     usePortal()
+     usePortal(!!current.traveler)
      if(current.traveler){text('signin','Private game sign-in');show('signin',true)}
    }
    locking(false)
+   if(current.portal&&current.email&&current.needsCharacter&&!epoch)return emailSession(current)
    if(current.player&&status==='landing'&&!epoch)chooseSaved(current.player,current.characters)
  }catch{text('message','Realm unavailable. Check the connection and reload.')}
 /* @end */

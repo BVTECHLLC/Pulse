@@ -116,13 +116,39 @@
    <button class="text" id="signout">Sign out</button>
   </div>
   <div id="welcome">
-    <button class="primary" id="begin"><svg><use href="#star"/></svg><span>Create character</span><svg><use href="#star"/></svg></button>
+    <button class="primary" id="begin"><svg><use href="#star"/></svg><span id="beginLabel">Create character</span><svg><use href="#star"/></svg></button>
     <button class="text" id="signin">Sign in with an existing character</button>
   </div>
+  <form id="mailGate" method="post" aria-labelledby="mailTitle" data-bv-protect hidden>
+   <div id="mailFirst">
+    <h2 id="mailTitle">Play with your email</h2>
+    <p>Get a six-digit code to join or return. Use any personal email address.</p>
+    <label for="mailAddress">Email address</label>
+    <input id="mailAddress" type="email" placeholder="you@example.com" maxlength="254" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required>
+    <label class="mailAge"><input type="checkbox" id="mailAge" required> I’m at least 13 years old.</label>
+    <label class="mailTrap" aria-hidden="true">Website<input type="text" id="mailTrap" name="hp_url" tabindex="-1" autocomplete="off"></label>
+    <button class="primary" type="submit" id="mailSend">Email me a code</button>
+    <div class="mailOther">
+     <p>Already played with a Portal account? Use your original sign-in to keep your travelers.</p>
+     <button type="button" id="mailPortal">Portal password or single sign-on <span aria-hidden="true">→</span></button>
+    </div>
+   </div>
+   <div id="mailSecond" hidden>
+    <h2 id="mailHeading">Check your inbox</h2>
+    <p id="mailDestination"></p>
+    <label for="mailDigits">Six-digit code</label>
+    <input id="mailDigits" type="text" inputmode="numeric" enterkeyhint="go" autocomplete="one-time-code" placeholder="000000" pattern="[0-9]{6}" maxlength="6" title="Enter all six digits" aria-describedby="mailHint" disabled>
+    <p id="mailHint">Your code expires in 10 minutes. Check your junk folder if you don’t see it.</p>
+    <button type="submit" id="mailVerify" class="primary">Verify and continue</button>
+    <div class="mailActions"><button type="button" id="mailResend">Resend code</button><button type="button" id="mailChange">Change email</button></div>
+   </div>
+   <p id="mailStatus" role="status"></p>
+   <button type="button" id="mailBack">Back to selection</button>
+  </form>
   <form id="portico" action="/api/auth/login" method="post" aria-labelledby="bvTitle" aria-describedby="bvNote" hidden>
-   <h2 id="bvTitle">Welcome home</h2>
-   <p id="bvNote" class="bv-note">Your BVTech account keeps your traveler safe. Signing in here also signs you in to the BVTech portal.</p>
-   <label for="bvEmail">BVTech email</label>
+   <h2 id="bvTitle">Portal sign-in</h2>
+   <p id="bvNote" class="bv-note">Use your existing Portal account to restore its travelers. This also signs you in to the BVTech Portal.</p>
+   <label for="bvEmail">Email address</label>
    <input id="bvEmail" type="email" required autocomplete="username" inputmode="email" spellcheck="false" autocapitalize="none">
    <label for="bvPassword">Password</label>
    <div class="bv-password">
