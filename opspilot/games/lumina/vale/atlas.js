@@ -1,7 +1,7 @@
 // Shared coordinates in metres. North is negative y (rendered as Z).
 // The server checks movement here. This module has no DOM or network dependencies.
 import {ZONES,sanctuary,spawns,NODES,CAMPS} from './luminaConfig.js'
-import {islands,islandWalk} from './archipelago.js'
+import {worldMaps as islands,islandWalk} from './archipelago.js'
 const {min,max,abs,sin,cos,hypot,PI}=Math
 const clamp=t=>max(0,min(1,t))
 function ease(a,b,x){

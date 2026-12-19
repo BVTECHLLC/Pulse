@@ -1,9 +1,13 @@
 import {randomInt} from 'node:crypto';
+import {settlements} from './settlements.mjs'
+import {risky} from '../vale/frontier.js'
+import {sailing,channel,pace,bonus} from '../vale/tides.js';
+import {tideRealm} from './crew.mjs';
 import {walkable,region} from '../vale/atlas.js';
 import {nearest} from '../vale/points.js';
 import {types,spawns,GATES,NODES,GUARDIANS,POWERS,MISSIONS,PRIME,ZONES,sanctuary,passGate,arenaSafe} from '../vale/luminaConfig.js';
 import {CLASSES} from '../vale/classes.js';
-import {islands,islandPoints} from '../vale/archipelago.js';
+import {worldMaps as islands,islandPoints} from '../vale/archipelago.js';
 import {createFarm,farmAct,farmBonus} from '../vale/hearth.js';
 import {gardenReach} from '../vale/fieldwork.js';
 import {economy} from './economy.mjs';
@@ -21,7 +25,7 @@ const chargeKey = p => p.zone==='arena'?'duelCharge':'charge';
 const chargeNow = p => p[chargeKey(p)]||0;
 const gainCharge = (p,n) => { p[chargeKey(p)] = Math.min(100,chargeNow(p)+n); };
 const xpNeeded = p => 100 + (p.level - 1) * 35;
-const canStand = (p,x,y) => walkable(x,y,p.zone) && passGate(x,y,p.zone,p.keys);
+const canStand = (p,x,y) => sailing(p)?channel(x,y):walkable(x,y,p.zone) && passGate(x,y,p.zone,p.keys);
 const keyName = n => GUARDIANS.find(k=>k.tier===n)?.key || 'Keystone';
 const sealed = n => 'Sealed by Ancient Light — Requires '+keyName(n);
 const guardian = id => GUARDIANS.find(k=>k.id===id);
@@ -44,10 +48,13 @@ function award(p,xp,gold) {
   p.xp = Math.min(p.xp, xpNeeded(p));
 }
 
+function districtWeapon(p){
+ return ['willow','brass','dusk'].includes(p.zone)?p.tasks?.camp?.gun||'Knife':p.tasks?.tides?.weapon
+}
 function publicView(p,now) {
   const state = p.attackedAt+340>now && (p.targetId||p.targetPlayerId||p.castFx) ? 'attack' : p.waveAt+1300>now ? 'wave' : p.moving ? 'walk' : 'idle';
   return {id:p.id,name:p.name,palette:p.palette,zone:p.zone||'field',gear:p.gear||0,
-    job:p.job??0,
+    job:p.job??0,cat:!!p.tasks?.vivian,weapon:districtWeapon(p),gem:p.tasks?.tides?.gem,ride:p.ride,skiff:sailing(p),voice:p.voiceUntil>now?p.voice:undefined,
     ...(p.castFx?.at+1200>now?{castFx:p.castFx}:{}),
     ...(p.mendUntil>now?{mendUntil:p.mendUntil}:{}),
     ...(p.guardUntil>now?{guardUntil:p.guardUntil}:{}),
@@ -64,12 +71,12 @@ function publicView(p,now) {
 function privateView(p,now) {
   const {gold,xp,quest,scale,ore,fish,pearl,mining,fishing,mineAt,fishAt,
     essence=0,shard=0,potion=3,kills=0,drake=0,golem=0,crafting=0,contract=-1,spellAt=0,healAt=0} = p;
-  return {...publicView(p,now),...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
+  return {...publicView(p,now),faceX:p.faceX,faceY:p.faceY,bite:p.cast,...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
     charge:chargeNow(p),combo:comboNow(p,now),classAt:classAt(p),canClass:canClass(p,now),
     skillAAt:p.skillAAt||0,skillBAt:p.skillBAt||0,ultimateAt:p.ultimateAt||0,
     keys:p.keys??0,prime:p.prime??0,powerAt:p.powerAt||0,
     drops:p.drops??[],nodes:p.nodes??{},tasks:p.tasks??{},pvp:!!p.pvp,
-    region:region(p.x,p.y,p.zone),safe:sanctuary(p),spellAt,healAt,kills,drake,golem,crafting,contract,
+    region:region(p.x,p.y,p.zone),safe:!risky(p)&&sanctuary(p),spellAt,healAt,kills,drake,golem,crafting,contract,
     inventory:{scale,ore,fish,pearl,essence,shard,potion},essence,shard,potion,mining,fishing,mineAt,fishAt};
 }
 function enemyView(m) {
@@ -110,6 +117,8 @@ export function createRealm(store) {
       if (p.zone === other.zone && (!omitSelf || other!==p)) tell(other,msg,kind);
     }
   }
+  const district=settlements(world,online,store,save,travel,halt,maxHp,tell);
+  const tides=tideRealm(online,store,tell,save,halt);
   function save(p) { store.save(p); p.dirty = false; }
   function halt(p) {
     p.dx = p.dy = p.inputAt = p.jumpAt = 0;
@@ -163,6 +172,7 @@ export function createRealm(store) {
       arenaLobby(p);
       save(p);
     }
+    if(risky(p)||district.blocked(p,p.x,p.y)){p.x=0;p.y=16;save(p)}
     online.set(id,p);
     socket.send({type:'welcome',player:privateView(p,now)});
     snapshot(now,p);
@@ -183,9 +193,20 @@ export function createRealm(store) {
       if (!scenes.has(zone)) {
         const players = [...online.values()].filter(o=>o.zone===zone).map(o=>publicView(o,now));
         const enemies = monsters.filter(m=>m.zone===zone).map(enemyView);
-        scenes.set(zone,{type:'snapshot',zone,players,enemies,enemy:enemies[0],bell:!!world.bell,serverTime:now});
+        scenes.set(zone,{type:'snapshot',town:district.scene(zone,now),spent:tides.spent(zone,now),zone,players,enemies,enemy:enemies[0],bell:!!world.bell,serverTime:now});
       }
-      p.socket.send({...scenes.get(zone),self:privateView(p,now)});
+      const view=scenes.get(zone)
+      let town=view.town
+      // Socket delivery is ordered. Resend the layout after a change, warp or reconnect.
+      if(town&&p.socket.compactTown){
+        if(p.townZone===zone&&p.layout===town.revision&&!one)town={...town,items:undefined}
+        else{
+          p.layout=town.revision
+          town={...town,items:town.items.map(q=>q.owner&&q.owner!==p.id?{...q,stock:undefined}:q)}
+        }
+      }
+      p.townZone=zone
+      p.socket.send({...view,town,offers:tides.incoming(p,now),self:privateView(p,now)});
     }
   }
 
@@ -252,6 +273,7 @@ export function createRealm(store) {
     const destination={zone:gate.to,keys:p.keys};
     if (!canStand(destination,gate.tx,gate.ty)) return tell(p,'This passage is blocked.');
     p.doorAt=now+900;
+    p.ride=p.cast=p.offer=null;
     p.zone=gate.to;
     p.x=gate.tx; p.y=gate.ty;
     halt(p);
@@ -278,7 +300,7 @@ export function createRealm(store) {
     if (!p.farm || typeof action!=='string' || typeof item!=='string' || item.length>64) return;
     const spot=islandPoints.find(s=>s.id===point&&s.zone===p.zone);
     if (!spot||(!near(p,spot.x,spot.y,spot.range)&&!gardenReach(p,spot,action))) return tell(p,'Come a little closer.');
-    if (action==='sail' && spot.kind==='ferry' && Object.hasOwn(islands,item)&&item!==p.zone)
+    if (action==='sail' && spot.kind==='ferry' && Object.hasOwn(islands,item)&&!islands[item].raid&&item!==p.zone)
       return embark(p,now,item,0,24);
     if (action==='expedition' && spot.kind==='expedition') {
       const t=p.trail;
@@ -407,6 +429,11 @@ export function createRealm(store) {
     const def=types[m.kind], boss=guardian(m.id), items=[];
     store.claim(ally.id,m.id,m.record.spawn,now);
     ally.kills++;
+    if (boss || randomInt(16)===0) {
+      const a=ally.tasks.tides??={bag:{'Star seed':2,'Sun seed':1},book:[]};
+      a.bag.Obsidian=(a.bag.Obsidian||0)+1;
+      items.push('Obsidian');
+    }
     if (boss) {
       if (boss.scale) {
         ally.scale+=boss.scale;
@@ -571,7 +598,7 @@ export function createRealm(store) {
     const basic=action==='attack';
     let n=duel
       ? (skill?.duel ?? flare?.duelDamage ?? (basic?(p.job===2?16:13):25))
-      : (skill?.damage ?? flare?.damage ?? (basic?role(p).attack:42)) + Math.min(7,p.level-1) + 4*p.gear + (p.farm&&basic?farmBonus(p.farm):0);
+      : (skill?.damage ?? flare?.damage ?? (basic?role(p).attack:42)) + Math.min(7,p.level-1) + 4*p.gear + bonus(p.tasks?.tides,basic) + (p.farm&&basic?farmBonus(p.farm):0);
     if (skill?.finisher) {
       const fraction=duel?q.hp/maxHp(q):q.record.hp/q.maxHp;
       n+=comboNow(p,now)*(duel?4:12);
@@ -721,6 +748,8 @@ export function createRealm(store) {
     const p = online.get(id);
     if (p?.socket !== socket) return;
     if (now >= p.expires) return socket.close(4003);
+    if (msg.type==='district')return district.act(p,msg,now);
+    if (msg.type==='tides') return tides.act(p,msg,now);
     if (msg.type === 'input') {
       const {dx,dy} = msg;
       if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.abs(dx)>1 || Math.abs(dy)>1) return;
@@ -838,14 +867,14 @@ export function createRealm(store) {
   }
   function move(p,now,recover) {
     if (now - p.inputAt > 350) p.dx=p.dy=0;
-    const speed=(p.sprint ? 8.5 : 5)*FRAME/1000;
+    const speed=pace({weapon:p.tasks?.tides?.weapon,gem:p.tasks?.tides?.gem,ride:p.ride,skiff:sailing(p)},p.sprint)*FRAME/1000;
     const nx=p.x+p.dx*speed, ny=p.y+p.dy*speed;
     const oldX=p.x, oldY=p.y;
-    if (p.dx && canStand(p,nx,p.y)) p.x=nx;
-    if (p.dy && canStand(p,p.x,ny)) p.y=ny;
+    if (p.dx && canStand(p,nx,p.y)&&!district.blocked(p,nx,p.y)) p.x=nx;
+    if (p.dy && canStand(p,p.x,ny)&&!district.blocked(p,p.x,ny)) p.y=ny;
     p.moving=oldX!==p.x || oldY!==p.y;
     if (p.moving) p.dirty=true;
-    if (recover && !inRing(p) && p.hp<maxHp(p) && !monsters.some(m=>inReach(m,p))) {
+    if (recover && !risky(p) && !inRing(p) && p.hp<maxHp(p) && !monsters.some(m=>inReach(m,p))) {
       p.hp=Math.min(maxHp(p),p.hp+8);
       if (p.hp===maxHp(p)) p.wounds=null;
       p.dirty=true;
@@ -855,6 +884,7 @@ export function createRealm(store) {
     if (!online.size) return;
     const now=Date.now(), recover=now>=nextRecovery;
     if (recover) nextRecovery=now+1000;
+    district.tick(now);
     const byZone=Object.create(null);
     for (const p of online.values()) {
       if (now>=p.expires) p.socket.close(4003);

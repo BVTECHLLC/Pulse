@@ -1,7 +1,7 @@
 // Pointer paths are a client convenience. They feed only normalized movement
 // into the same controller as WASD. The realm still sweeps every movement step.
 import {walkable} from './atlas.js'
-import {islands,islandWalk} from './archipelago.js'
+import {worldMaps as islands,islandWalk} from './archipelago.js'
 import {passGate,ZONES} from './luminaConfig.js'
 // A delayed frame can put the camera several metres behind a walking hero.
 // Only a discontinuity between authoritative positions cancels navigation.

@@ -116,7 +116,7 @@ async function fixture(t) {
     return peer;
   }
   await start();
-  return { dir, data, start, stop, request, auth, me, connect };
+  return { dir, data, start, stop, request, auth, me, connect, origin };
 }
 
 // Follow a clear route by sending direction only. Never write a character's
@@ -328,3 +328,120 @@ test('gathering cooldowns, live backup, restore and damaged snapshot refusal', {
   await writeFile(manifest, JSON.stringify({ ...content, sha256: '0'.repeat(64) }));
   utility('restore', backup, join(f.dir, 'invalid'), 1);
 });
+
+test('two skippers share emotes, trade once and relog at sea',async t=>{
+ const f=await fixture(t)
+ const cookies=await Promise.all(['JuniperSea','HazelBay'].map(n=>f.auth(identity(n))))
+ const [a,b]=await Promise.all(cookies.map(c=>f.connect(c)))
+ for(const p of [a,b])p.send({type:'farm',action:'home'})
+ await until(()=>[a,b].every(p=>p.self.zone==='harbor'&&p.snap.players.length===2),'same harbor')
+ const act=(p,op,key,extra={})=>p.send({type:'tides',op,key,...extra})
+ act(a,'say','Ahoy!')
+ await until(()=>b.snap.players.some(q=>q.voice==='Ahoy!'),'greeting')
+ await delay(230)
+ act(a,'offer','Star seed',{want:'Sun seed',to:b.self.id})
+ await until(()=>b.snap.offers?.length,'offer')
+ const offer=b.snap.offers[0]
+ act(b,'accept',offer.id)
+ await until(()=>a.self.tasks.tides.bag['Sun seed']===2,'swap')
+ await delay(230)
+ act(b,'accept',offer.id)
+ act(a,'ride')
+ await until(()=>b.snap.players.some(q=>q.ride),'mounted')
+ assert.equal(b.self.tasks.tides.bag['Star seed'],3)
+ await walk(a,-5,16);await walk(a,0,16);await walk(a,0,25)
+ act(a,'boat')
+ await until(()=>b.snap.players.some(q=>q.skiff),'skiff')
+ await delay(250)
+ act(a,'fish')
+ await until(()=>a.self.bite&&a.snap.serverTime>=a.self.bite,'bite',6000)
+ act(a,'fish')
+ await until(()=>a.self.tasks.tides.bag.Bellfin===1,'catch')
+ a.socket.close()
+ await delay(250)
+ const c=await f.connect(cookies[0])
+ assert.ok(c.self.skiff)
+ assert.equal(c.self.tasks.tides.bag.Bellfin,1)
+})
+
+test('16 independent sockets share one moving scene and the 17th waits for a slot',{timeout:40000},async t=>{
+ const f=await fixture(t),cookies=[]
+ for(let i=0;i<17;i++){
+   // Two registration batches in a disposable test database.
+   if(i===9){await f.stop();await f.start()}
+   cookies.push(await f.auth(identity('Brook'+i)))
+ }
+ const all=await Promise.all(cookies.slice(0,16).map(c=>f.connect(c)))
+ await until(()=>all.every(p=>p.snap.players.length===16),'full group')
+ const extra=new WebSocket(f.origin.replace('http:','ws:')+route+'ws',{headers:{Origin:f.origin,Cookie:cookies[16]}})
+ await new Promise((resolve,reject)=>{extra.onerror=resolve;extra.onopen=()=>reject(Error('over capacity'))})
+ const baseline=all.map(p=>p.snapshots)
+ for(let i=0;i<15;i++){
+   all.forEach((p,j)=>p.move(j%2?1:-1,0))
+   await delay(95)
+ }
+ assert.ok(all.every((p,i)=>p.snapshots>=baseline[i]+5&&p.snap.players.length===16))
+ all[0].socket.close()
+ await until(()=>all[1].snap.players.length===15,'slot freed')
+ const replacement=await f.connect(cookies[16])
+ assert.equal(replacement.snap.players.length,16)
+})
+
+test('shared timber, private crops, forged gear and collection progress',async()=>{
+ const {tideRealm}=await import('../realm/crew.mjs')
+ const {bonus,sites,shores,recipes}=await import('../vale/tides.js')
+ const {walkable}=await import('../vale/atlas.js')
+ for(const z of shores)for(const q of sites(z))if(q.type!=='Shoal')assert.ok(walkable(q.x,q.y,z))
+ const realm=tideRealm(new Map(),{},()=>{},()=>{},()=>{})
+ const p={tasks:{},zone:'harbor',x:5,y:5},q={...p,tasks:{}}
+ let now=100000
+ const act=(who,op,key)=>realm.act(who,{op,key},now+=250)
+ act(p,'take','harbor0');act(q,'take','harbor0')
+ const a=p.tasks.tides
+ assert.equal(a.bag.Cedar,1)
+ assert.equal(q.tasks.tides.bag.Cedar,undefined)
+ act(p,'grow','Star seed');act(p,'grow')
+ assert.equal(a.bag.Starbloom,undefined)
+ now+=46000
+ act(p,'grow')
+ assert.equal(a.bag.Starbloom,2)
+ act(q,'take','harbor0')
+ assert.equal(q.tasks.tides.bag.Cedar,1)
+ act(p,'forge','Eclipse glaive')
+ assert.equal(bonus(a,true),0)
+ for(const [key,[cost]] of Object.entries(recipes)){
+   Object.assign(a.bag,cost)
+   act(p,'forge',key)
+   assert.equal(a[key],true)
+   for(const k of Object.keys(cost))assert.equal(a.bag[k],0)
+ }
+ assert.equal(bonus(a,true),19)
+})
+
+test('district clients share a layout once, see new builds and resync on reconnect',{timeout:20000},async t=>{
+ const f=await fixture(t)
+ const cookies=await Promise.all(['NightBloom','LakeBloom'].map(n=>f.auth(identity(n))))
+ const [a,b]=await Promise.all(cookies.map(c=>f.connect(c)))
+ for(const p of [a,b])p.send({type:'farm',action:'home'})
+ await until(()=>[a,b].every(p=>p.self.zone==='harbor'),'home')
+ await delay(950)
+ for(const p of [a,b])p.send({type:'district',op:'travel',key:'willow'})
+ await until(()=>a.self.zone==='willow'&&b.self.zone==='willow','willow')
+ await delay(350)
+ assert.ok(b.snap.town.revision)
+ assert.ok(!b.snap.town.items)
+ await walk(a,7,16);await walk(a,7,7)
+ let built
+ b.socket.addEventListener('message',e=>{
+   const q=JSON.parse(e.data).town?.items?.find(o=>o.owner===a.self.id)
+   if(q)built=q
+ })
+ a.send({type:'district',op:'build',key:'Vault'})
+ await until(()=>built,'shared vault')
+ assert.equal(built.kind,'Vault')
+ assert.equal(built.stock,undefined)
+ b.socket.close();await delay(260)
+ const c=await f.connect(cookies[1])
+ assert.equal(c.self.zone,'willow')
+ assert.ok(c.snap.town.revision)
+})
