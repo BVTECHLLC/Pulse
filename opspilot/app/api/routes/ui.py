@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
@@ -67,6 +67,13 @@ def chooser_page(request: Request):
     """The front door: pick BVTech (staff), Client Portal, or the Academy — so the
     three audiences are separated from the very first tap."""
     return _page("chooser.html", request)
+
+
+@router.get("/arcade", include_in_schema=False)
+@router.get("/arcade/", include_in_schema=False)
+def arcade_index() -> RedirectResponse:
+    """Keep the Portal's game directory in sync with the public Arcade."""
+    return RedirectResponse("https://bvtech.org/arcade/", status_code=307)
 
 
 @router.get("/login", response_class=HTMLResponse)
