@@ -999,8 +999,10 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
                    or "mailer-daemon" in sender or "microsoftexchange" in sender
                    or _re_ndr_subject(m.get("subject") or ""))
         if _is_ndr:
-            # NDR: find which campaign lead bounced by their address in the text
-            targets = {a.lower() for a in outreach_guard._NDR_ADDRESS.findall(text)}
+            if (not outreach_guard._notice_sender(sender) or
+                    outreach_guard.delivery_issue(m.get("subject"), m.get("preview")) != "bounce"):
+                continue
+            targets = {a.lower() for a in outreach_guard._NDR_ADDRESS.findall(m.get("preview") or "")}
             for c in (db.query(CrmContact)
                       .filter(CrmContact.email.isnot(None)).all()):
                 if c.email and c.email.strip().lower() in targets and _any_outbound_count(db, c.id) > 0:
@@ -1013,6 +1015,8 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
                                      body=text[:500], direction="inbound",
                                      meta={"campaign": CAMPAIGN, "kind": "bounce"},
                                      commit=False)
+            continue
+        if outreach_guard.automatic_reply(m.get("subject"), m.get("preview")):
             continue
         from sqlalchemy import func
         wants_stop = _is_stop(m.get("subject") or "", m.get("preview") or "")

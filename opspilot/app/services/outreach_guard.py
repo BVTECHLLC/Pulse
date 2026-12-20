@@ -62,6 +62,8 @@ def _readiness(state, mailbox, now):
         return "missing_history"
     if state.get("error") or state.get("cursor") or not state.get("checked") or not state["prior"]:
         return "incomplete_history"
+    if state.get("pause_until") and now < datetime.fromisoformat(state["pause_until"]):
+        return "mailbox_restricted"
     age = now - datetime.fromisoformat(state["checked"])
     if not timedelta() <= age <= FRESH:
         return "stale_history"
@@ -88,6 +90,37 @@ def status(db, now=None):
                 "remaining": 0, "checked_at": None}
 
 
+def delivery_issue(subject, preview):
+    """Separate sender restrictions, transient failures and recipient failures."""
+    raw = (subject or "") + " " + (preview or "")
+    if re.search(r"\b5\.1\.8\b|bad outbound sender|sending (?:email )?address was not recognized|"
+                 r"sender address (?:has been |is )?rejected|restricted from sending|"
+                 r"sender.*exceeded.*(?:limit|quota)", raw, re.I):
+        return "sender"
+    if re.search(r"\b4\.\d+\.\d+\b|\b5\.7\.\d+\b|mailbox (?:is )?full|over quota|"
+                 r"temporar|retry|delivery delayed|policy|spam filter|message too large", raw, re.I):
+        return "hold"
+    if re.search(r"\b5\.1\.(?:1|10)\b|user unknown|address not found|unknown recipient|"
+                 r"does(?:n't| not) exist|couldn't be found|no such (?:user|mailbox)", raw, re.I):
+        return "bounce"
+    return "hold"
+
+
+def _notice_sender(sender):
+    return (sender or "").strip().lower().startswith((
+        "postmaster@", "mailer-daemon@", "microsoftexchange", "mailer-daemon+"))
+
+
+def automatic_reply(subject, preview):
+    return bool(re.match(r"^\s*(?:automatic reply|auto[- ]?response|out of (?:the )?office|"
+                         r"automated (?:reply|response)|undeliverable|away from (?:my )?office|"
+                         r"we (?:have )?received your (?:message|email|request)|"
+                         r"thank you for (?:your (?:email|enquiry|inquiry)|contacting))\b",
+                         (subject or "").strip(), re.I)
+                or re.match(r"^\s*(?:this is an automatic|i am (?:currently )?out of (?:the )?office)",
+                            (preview or "").strip(), re.I))
+
+
 def _participants(rows, own):
     """All active message folders, including Sent, archived and moved mail."""
     found = {}
@@ -107,10 +140,13 @@ def _participants(rows, own):
                 found.setdefault(email, "prior_contact")
         subject, preview = row.get("subject") or "", row.get("bodyPreview") or ""
         if re.search(r"undeliverable|delivery (?:has failed|failure)|address not found|delivery status notification", subject, re.I):
-            for address in _NDR_ADDRESS.findall(subject + " " + preview):
-                if address.lower() != own:
-                    found[address.lower()] = "bounce"
-        elif sender and sender.lower() != own and any(re.match(
+            disposition = delivery_issue(subject, preview)
+            # A subject or quoted address alone is not proof of an invalid mailbox.
+            if disposition != "sender" and _notice_sender(sender):
+                for address in _NDR_ADDRESS.findall(preview):
+                    if address.lower() != own and address.lower() != sender.lower():
+                        found[address.lower()] = disposition
+        elif sender and sender.lower() != own and not automatic_reply(subject, preview) and any(re.match(
                 r"^\s*(?:stop|unsubscribe|opt[ -]?out|remove me|do not (?:contact|email))\b",
                 value, re.I) for value in (preview, subject)):
             found[sender.lower()] = "stop"
@@ -144,12 +180,13 @@ def refresh(db, graph, mailbox, now):
     cursor = initial.get("cursor") if same else ""
     start = initial["start"] if cursor else now.isoformat()
     updates = {}
+    pause = initial.get("pause_until", "") if same else ""
     try:
         if not mailbox or mailbox != _mailbox(db):
             raise ValueError("Mailbox changed")
         if not cursor:
             cursor = ("/users/" + quote(mailbox, safe="") + "/messages?$top=200"
-                      "&$select=from,toRecipients,ccRecipients,bccRecipients,isDraft,subject,bodyPreview")
+                      "&$select=from,toRecipients,ccRecipients,bccRecipients,isDraft,subject,bodyPreview,receivedDateTime")
             if same and initial.get("checked") and initial["prior"]:
                 since = datetime.fromisoformat(initial["checked"]) - timedelta(minutes=10)
                 cursor += "&$filter=lastModifiedDateTime%20ge%20" + since.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -158,8 +195,16 @@ def refresh(db, graph, mailbox, now):
             if (not isinstance(page["value"], list) or "error" in page
                     or ("@odata.nextLink" in page and not page["@odata.nextLink"])):
                 raise ValueError("Partial mailbox")
+            for msg in page["value"]:
+                address = ((msg.get("from") or {}).get("emailAddress") or {}).get("address")
+                if (_notice_sender(address) and not msg.get("isDraft")
+                        and delivery_issue(msg.get("subject"), msg.get("bodyPreview")) == "sender"):
+                    received = datetime.fromisoformat(msg["receivedDateTime"].replace("Z", "+00:00"))
+                    until = (received + timedelta(hours=48)).astimezone(timezone.utc)
+                    if until > now:
+                        pause = max(pause, until.isoformat())
             for addr, kind in _participants(page["value"], mailbox).items():
-                if kind != "prior_contact" or addr not in updates:
+                if addr not in updates or (kind != "prior_contact" and updates[addr] not in ("stop", "bounce")):
                     updates[addr] = kind
             cursor = _next(page.get("@odata.nextLink"), mailbox)
             if not cursor:
@@ -177,7 +222,7 @@ def refresh(db, graph, mailbox, now):
         for addr, kind in updates.items():
             if state["prior"].get(fingerprint(addr)) not in ("bounce", "stop"):
                 state["prior"][fingerprint(addr)] = kind
-        state.update(mailbox=mailbox, cursor=cursor, start=start, error=False,
+        state.update(mailbox=mailbox, cursor=cursor, start=start, error=False, pause_until=pause,
                      checked=(initial.get("checked") if same else None) if cursor else start)
         _save(db, state)
     except Exception:

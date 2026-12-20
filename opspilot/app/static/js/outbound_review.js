@@ -1,6 +1,7 @@
 // Business listings and observer permissions never share a form or a recipient set.
 const endpoint = '/api/campaigns/outbound/review';
 const guardMessages = {
+  mailbox_restricted: 'Microsoft reported a sending restriction. Outreach is paused for 48 hours. Check Restricted entities before resuming.',
   missing_history: 'Mailbox history has not been verified.',
   incomplete_history: 'Mailbox history is incomplete.',
   stale_history: 'Mailbox history needs a fresh check.',

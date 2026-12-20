@@ -122,9 +122,28 @@ class GuardTests(TestCase):
                 self.g.reserve(self.db, "different@example.org", when)
             self.assertEqual(self.g._read(self.db)["prior"][self.g.fingerprint(f"new{i}@example.org")], "reserved")
 
+    def test_short_sender_notice_and_automatic_acknowledgements(self):
+        result = self.g.delivery_issue("Undeliverable",
+            "The sending email address was not recognized as a valid sender")
+        self.assertEqual(result, "sender")
+        self.assertTrue(self.g.automatic_reply("Automatic reply: our proposal", ""))
+        self.assertTrue(self.g.automatic_reply("We received your request", ""))
+        self.assertFalse(self.g.automatic_reply("Re: question", "Please explain the cost."))
+
+    def test_sender_failure_is_not_a_recipient_bounce(self):
+        notice = row("postmaster@example.org", subject="Undeliverable",
+                     bodyPreview="550 5.1.8 Bad outbound sender contact@example.test",
+                     receivedDateTime=NOW.isoformat())
+        result = self.g.refresh(self.db, Graph({"value": [notice]}), BOX, NOW)
+        self.assertEqual(result["reason"], "mailbox_restricted")
+        self.assertFalse(self.suppressed)
+        self.assertNotIn("contact@example.test", self.g._participants([notice], BOX))
+        for reason in ("421 4.1.2", "550 5.7.1", "mailbox full", "Please retry later"):
+            self.assertEqual(self.g.delivery_issue("Undeliverable", reason), "hold")
+
     def test_global_stop_bounce_and_cc(self):
         pages = {"value":[row("former@example.org", subject="Unsubscribe"),
-                          row("postmaster@example.org",subject="Undeliverable",bodyPreview="dead@example.org")]}
+                          row("postmaster@example.org",subject="Undeliverable",bodyPreview="550 5.1.1 dead@example.org")]}
         self.g.refresh(self.db, Graph(pages), BOX, NOW)
         self.assertEqual(set(self.suppressed), {"dead@example.org","former@example.org"})
         for addr in self.suppressed:
