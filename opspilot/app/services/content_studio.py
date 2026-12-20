@@ -27,6 +27,11 @@ SITE = "https://bvtech.org"
 AUTHOR = "Jordan Polasek"
 AUTHOR_URL = "https://jordanpolasek.com"
 OG_IMAGE = f"{SITE}/assets/img/og-image.jpg"
+PLANTS_SITE = "https://tx-plants.com"
+_ARTICLE_IMAGES = {
+    PLANTS_SITE: f"{PLANTS_SITE}/assets/img/tunnel-entrance.jpg",
+    AUTHOR_URL: f"{AUTHOR_URL}/assets/img/jordan-network.jpg",
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -172,10 +177,15 @@ def normalize_post(post: dict) -> dict:
     site = (post.get("site") or SITE).rstrip("/")
     org = post.get("org") or "BVTech LLC"
     author_url = post.get("author_url") or AUTHOR_URL
-    og_image = post.get("og_image") or f"{site}/assets/img/og-image.jpg"
-    # URL convention: bvtech.org -> /blog/<slug>.html; jordanpolasek.com -> /<slug>/.
-    if (post.get("path_style") or "blog-file") == "slug-folder":
+    og_image = post.get("og_image") or _ARTICLE_IMAGES.get(site, f"{site}/assets/img/og-image.jpg")
+    # Public URLs are independent of the .html files in the repository.
+    if site == PLANTS_SITE:
+        url = f"{site}/blog/{slug}"
+        org = "Texas Roots"
+    elif site == AUTHOR_URL or post.get("path_style") == "slug-folder":
         url = f"{site}/{slug}/"
+        if site == AUTHOR_URL:
+            org = AUTHOR
     else:
         url = f"{site}/blog/{slug}.html"
     return {
@@ -194,6 +204,7 @@ def normalize_post(post: dict) -> dict:
         "url": url,
         "modified": post.get("modified"),
         "faq": post.get("faq") or [],
+        "section": post.get("articleSection") or post.get("section"),
     }
 
 
@@ -217,16 +228,37 @@ def _schema_blocks(p: dict) -> str:
                "datePublished": p["date"], "dateModified": p.get("modified") or p["date"],
                "image": p.get("og_image", OG_IMAGE), "inLanguage": "en",
                "description": p["description"]}
+    if site in _ARTICLE_IMAGES:
+        person = {"@type": "Person", "name": AUTHOR, "@id": AUTHOR_URL + "/#person",
+                  "url": AUTHOR_URL + "/"}
+        article["author"] = person if p["author"] == AUTHOR else {
+            "@type": "Person", "name": p["author"]}
+        if site == PLANTS_SITE:
+            article["@id"] = p["url"] + "#article"
+            article["isPartOf"] = {"@id": site + "/blog/#blog"}
+            article["publisher"] = {
+                "@type": "Organization", "name": org, "url": site + "/",
+                "@id": site + "/#organization",
+                "logo": {"@type": "ImageObject", "url": site + "/assets/favicon/icon-512.png"},
+            }
+        else:
+            article["@id"] = p["url"] + "#post"
+            article["publisher"] = person
+        if p.get("section"):
+            article["articleSection"] = p["section"]
     if p["keywords"]:
         article["keywords"] = p["keywords"]
-    out = ('<script type="application/ld+json">' + json.dumps(breadcrumb) + "</script>\n"
-           '<script type="application/ld+json">' + json.dumps(article) + "</script>")
+    def script(data: dict) -> str:
+        payload = json.dumps(data).replace("<", "\\u003c")
+        return f'<script type="application/ld+json">{payload}</script>'
+
+    out = script(breadcrumb) + "\n" + script(article)
     if p.get("faq"):                     # v1.101: FAQPage for answer engines (AEO)
         faq = {"@context": "https://schema.org", "@type": "FAQPage",
                "mainEntity": [{"@type": "Question", "name": q,
                                "acceptedAnswer": {"@type": "Answer", "text": a}}
                               for q, a in p["faq"]]}
-        out += '\n<script type="application/ld+json">' + json.dumps(faq) + "</script>"
+        out += "\n" + script(faq)
     return out
 
 
@@ -309,9 +341,45 @@ def element_inner_span(h: str, cls: str | None = None, marker: str | None = None
     return pr.found if cls else pr.best_marker
 
 
+def _article_head(h: str, p: dict) -> str:
+    """Replace only article metadata in a cloned JP or Texas Roots page.
+
+    Both sites have templates with missing, repeated or reordered attributes.
+    Do not copy the previous post's URL, publication date, headline or preview.
+    """
+    head, end, rest = h.partition("</head>")
+    if not end:
+        return h
+    head = re.sub(r"<title\b[^>]*>.*?</title>", "", head, flags=re.S | re.I)
+    head = re.sub(r'''<link\b[^>]*\brel\s*=\s*["']canonical["'][^>]*>''', "", head, flags=re.I)
+    head = re.sub(r'''<meta\b[^>]*\b(?:name|property)\s*=\s*["'](?:description|author|'''
+                  r'''og:(?:site_name|type|url|title|description|image(?::[^"']+)?)|'''
+                  r'''twitter:(?:card|url|title|description|image(?::[^"']+)?)|article:[^"']+)["'][^>]*>''',
+                  "", head, flags=re.I)
+    head = re.sub(r'''<script\b[^>]*\btype\s*=\s*["']application/ld\+json["'][^>]*>.*?</script>''',
+                  "", head, flags=re.S | re.I)
+    meta = {
+        "author": p["author"], "description": p["description"], "og:type": "article",
+        "og:site_name": p["org"], "og:title": p["title"], "og:description": p["description"],
+        "og:url": p["url"], "og:image": p["og_image"], "article:published_time": p["date"],
+        "article:modified_time": p["modified"] or p["date"],
+        "twitter:card": "summary_large_image", "twitter:title": p["title"],
+        "twitter:description": p["description"], "twitter:image": p["og_image"],
+    }
+    tags = [f'<title>{html.escape(p["title"])} | {html.escape(p["org"])}</title>',
+            f'<link rel="canonical" href="{html.escape(p["url"])}">']
+    for key, value in meta.items():
+        attr = "property" if key.startswith(("og:", "article:")) else "name"
+        tags.append(f'<meta {attr}="{key}" content="{html.escape(value)}">')
+    tags.append(_schema_blocks(p))
+    return head.rstrip() + "\n" + "\n".join(tags) + "\n" + end + rest
+
+
 def _retitle_head(h: str, p: dict) -> str:
     """Point a page's <head> at post `p`: title, description, canonical, OG
     tags, and fresh schema.org JSON-LD (all old ld+json blocks dropped)."""
+    if p["site"] in _ARTICLE_IMAGES:
+        return _article_head(h, p)
     # <title>
     h = re.sub(r"<title>.*?</title>",
                f"<title>{html.escape(p['title'])} | {p['author']} | {html.escape(p['org'])}</title>",
@@ -454,7 +522,30 @@ def render_from_skeleton(skeleton_html: str, post: dict,
                h, count=1, flags=re.S)
     # the article body — prefer a known content wrapper (preserves a sibling
     # <h1>/byline); only fall back to replacing the whole <article> interior.
-    new_body = (f'<p class="meta">By {p["author"]} · {dateline}</p>\n{p["body_html"]}')
+    body = p["body_html"]
+    byline = f'<p class="meta">By {html.escape(p["author"])} · {dateline}</p>\n'
+    if p["site"] == PLANTS_SITE and '<article class="art-body">' in h:
+        h = re.sub(r'(<div class="crumbs"><a\b[^>]*>[^<]*</a>\s*/\s*)[^<]*(</div>)',
+                   lambda m: m[1] + html.escape(p["title"]) + m[2], h, count=1)
+        h = re.sub(r'<p class="summary">.*?</p>',
+                   lambda m: '<p class="summary">' + html.escape(p["description"]) + '</p>',
+                   h, count=1, flags=re.S)
+        # Suppress the second byline only when the visible header already
+        # attributes this author and actually contains a date we can update.
+        row = re.search(r'<div class="art-meta">.*?</div>', h, re.S)
+        if row and html.escape(p["author"]) in row[0]:
+            updated, count = re.subn(r'<span>[A-Za-z]+ \d{1,2}, \d{4}</span>',
+                                     f'<span>{dateline}</span>', row[0], count=1)
+            if count:
+                h = h[:row.start()] + updated + h[row.end():]
+                byline = ""
+        footer = re.search(r'<footer\b[^>]*>.*?</footer>', h, re.S)
+        generated = post.get("generated_footer")
+        if (generated and footer and "1 Corinthians 3:7" in footer[0]
+                and all(f'href="https://{domain}' in footer[0] for domain in
+                        ("bvtech.org", "jordanpolasek.com", "autumnpolasek.com"))):
+            body = body.removesuffix(generated).rstrip()
+    new_body = byline + body
     done = False
     for cls in (content_classes or _CONTENT_CLASSES):
         # v1.99: balanced replacement of the wrapper's WHOLE interior (see
@@ -568,7 +659,7 @@ def render_standalone(post: dict) -> str:
     dateline = _date.fromisoformat(p["date"]).strftime("%B %-d, %Y")
     tag = "Security Advisory" if p["kind"] == "advisory" else "Insights"
     site_host = re.sub(r"^https?://", "", p["site"]).rstrip("/")
-    return _STANDALONE.format(
+    page = _STANDALONE.format(
         title=html.escape(p["title"]),
         title_attr=html.escape(p["title"], quote=True),
         desc_attr=html.escape(p["description"], quote=True),
@@ -579,6 +670,7 @@ def render_standalone(post: dict) -> str:
         dateline=dateline, tag=tag, body_html=p["body_html"],
         year=_date.fromisoformat(p["date"]).year,
     )
+    return _article_head(page, p) if p["site"] in _ARTICLE_IMAGES else page
 
 
 def render(post: dict, skeleton_html: str | None = None,
