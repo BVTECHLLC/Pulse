@@ -64,7 +64,7 @@ choices('skin',['#ffd6b1','#e79d76','#ad6549','#6f3c32'])
 choices('hair',['#ffc754','#492b41','#dfeaff','#da4169','#2dc1ae'])
 choices('palette',['#bf2540','#2756bb','#157d6d','#813caf','#e56a20'])
 const origins=[
- ['The Vivians • moon cats',2,2,2,2,3,'Twilight scouts with mismatched eyes. The Vivians smuggle seeds through the siege lines.'],
+ ['The Kittens',2,2,2,2,3,'The Kittens slip through the siege lines at twilight, carrying seeds for the orchards.',true],
  ['Maren • reef healer',1,3,2,4,2,'Raised on the pearl boats, Maren keeps a crew alive through a storm.'],
  ['Ash • ember duelist',2,2,3,3,0,'An escaped foundry runner who hunts one target at a time.'],
  ['Orrin • ice guardian',0,1,0,2,1,'The last keeper of the northern pass holds the line for friends.'],
@@ -78,9 +78,10 @@ origin.add(new Option('Choose a traveler • customizable',''))
 for(const [i,[name]] of origins.entries())origin.add(new Option(name,String(i)))
 origin.onchange=()=>{
  if(!origin.value)return
- const [name,h,j,s,c,d,story]=origins[Number(origin.value)]
+ const preset=Number(origin.value)
+ const [,h,j,s,c,d,story,cat=false]=origins[preset]
  for(const [k,i] of Object.entries({heroes:h,skin:s,hair:c,palette:d}))el(k).children[i].click()
- avatar.cat=name.startsWith('The Vivians');presetLook(+originIndex(name));selectClass(lockedClass??j);origin.value=String(origins.findIndex(o=>o[0]===name));text('blurb',story);origin.blur()
+ avatar.cat=cat;presetLook(preset);selectClass(lockedClass??j);origin.value=String(preset);text('blurb',story);origin.blur()
 }
 el('looks').prepend(origin)
 let lockedClass=null
@@ -91,7 +92,7 @@ const detailChoices={
  mark:['Face','Stars','Freckles','Moon','Blush','Spectacles','Beard'],
  adorn:['Crown','Heritage','None','Holly','Winter cap','Halo','Antlers'],
  kit:['Showpiece','Class gear','Sword','Axe','Staff','Dagger','Bow'],
- cat:['Kin','Human','The Vivians']
+ cat:['Kin','Human','The Kittens']
 }
 for(const [k,[title,...values]] of Object.entries(detailChoices)){
  const label=document.createElement('label'),sel=document.createElement('select')
@@ -111,7 +112,6 @@ function presetLook(i){
  Object.assign(avatar,{build,cut,iris,mark,adorn,kit});syncDetails()
  cue(avatar.cat?'cat':'wardrobe')
 }
-const originIndex=name=>origins.findIndex(row=>row[0]===name)
 for(const id of ['classTab','styleTab']){
  const activate=el(id).onclick
  el(id).onclick=()=>{show('details',false);el('detailTab').setAttribute('aria-pressed','false');activate();syncDetails()}
@@ -297,7 +297,7 @@ function chooseSaved(p,characters){
  avatar.yaw=0;dress(avatar);locking(false);page('roster')
  if(characters?.length)text('modeLabel',characters.length+' / 6 travelers')
  text('message','');text('resumeName',p.name)
- text('rosterRole','Level '+p.level+'  ·  '+CLASSES[avatar.job].name+'  ·  '+(avatar.cat?'The Vivians':HEROES[avatar.hero].name))
+ text('rosterRole','Level '+p.level+'  ·  '+CLASSES[avatar.job].name+'  ·  '+(avatar.cat?'The Kittens':HEROES[avatar.hero].name))
  text('lastZone',p.coast==='nine'?(p.region||ZONES[p.zone]?.name||'Nine Shores'):'Lumina Harbor')
  text('savedHp',p.hp+' / '+p.maxHp)
  text('savedKeys',p.prime?'Complete':p.keys+' / 4 keystones')

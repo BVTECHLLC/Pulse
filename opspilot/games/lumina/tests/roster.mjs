@@ -53,6 +53,7 @@ test('a slot inherits no login and is bound to a single player session',t=>{
     assert.equal(s.session(token,mode).player_id,first);
     assert.equal(activeId(s.session(token,mode)),id);
     assert.equal(s.player(id).gold,18);
+    assert.equal(s.player(id).tasks.vivian,true,'The Kittens selection survives a restart');
     assert.deepEqual(s.player(id).style,outfit);
     assert.equal(s.player(first).gold,86);
     assert.equal(s.player(first).tasks.camp.wood,89);
