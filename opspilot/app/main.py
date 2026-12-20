@@ -14,6 +14,7 @@ from .core.config import get_settings
 from .core.db import Base, SessionLocal, engine
 from .core.security import hash_password
 from .models import Role, User
+from .services.game_frames import game_response
 from .api.routes import (
     auth, resources, agent, ui, tickets, alerts, billing, kb, automation, security,
     scripts, signup, m365, invoices, networking, netdiag, download, contracts, reports,
@@ -102,9 +103,10 @@ app.middleware("http")(audit_mutations)
 # --------------------------------------------------------------------------- #
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    resp = await call_next(request)
+    resp, parent = await game_response(request, call_next)
     resp.headers["X-Content-Type-Options"] = "nosniff"
-    resp.headers["X-Frame-Options"] = "DENY"
+    if parent is None:
+        resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     # Browsing-context isolation (XS-leak / cross-window defense). "allow-popups"
     # keeps OAuth/popup sign-in flows working while still severing opener access
@@ -134,7 +136,7 @@ async def security_headers(request: Request, call_next):
         + (" 'wasm-unsafe-eval'" if _game_path else "")
         + "; worker-src 'self' blob:; "
         + ("connect-src 'self' wss://portal.bvtech.org; " if request.url.path.startswith("/arcade/lumina/") else "")
-        + "frame-src 'self' blob:; frame-ancestors 'none'"
+        + "frame-src 'self' blob:; frame-ancestors " + (parent or "'none'")
     )
     # Game HTML (directory index / *.html) must always revalidate so a new deploy
     # shows up immediately instead of serving a stale edge/browser copy; the

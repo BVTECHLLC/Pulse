@@ -1,0 +1,79 @@
+"""Run from opspilot with python -m unittest discover -s tests -p test_game_frames.py."""
+from pathlib import Path
+import unittest
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.testclient import TestClient
+
+from app.services.game_frames import game_response
+
+GAMES = Path(__file__).resolve().parents[1] / "games"
+PAGES = {
+    "/arcade/lumina/": ("lumina", "lumina/vale"),
+    "/arcade/lumina/accord/": ("lumina", "lumina/accord/dist"),
+    "/arena/": ("arena", "arena-web"),
+    "/kart/": ("kart", "volt-rush/dist"),
+    "/graveyard-shift/": ("graveyard", "graveyard-3d"),
+    "/graveyard-shift-beta/": ("graveyard", "graveyard-shift-beta"),
+}
+
+app = FastAPI()
+
+
+@app.middleware("http")
+async def record_parent(request: Request, call_next):
+    response, parent = await game_response(request, call_next)
+    response.headers["x-test-parent"] = parent or "DENY"
+    return response
+
+
+@app.api_route("/{path:path}", methods=["GET", "HEAD", "POST"])
+async def game(request: Request, path: str):
+    if "if-none-match" in request.headers or "if-modified-since" in request.headers:
+        return HTMLResponse("", status_code=304)
+    if "login" in request.query_params:
+        return HTMLResponse("<head></head><body>Login</body>")
+    folder = PAGES.get("/" + path, PAGES["/kart/"])[1]
+    file = GAMES / folder / "index.html"
+    mode = request.query_params.get("mode")
+    if mode in ("error", "asset"):
+        return HTMLResponse(file.read_bytes(), status_code=502 if mode == "error" else 200,
+                            media_type="application/json" if mode == "asset" else "text/html")
+    return FileResponse(file, headers={"X-Frame-Options": "DENY"})
+
+
+class GameFrameTests(unittest.TestCase):
+    def setUp(self):
+        self.client = self.enterContext(TestClient(app))
+
+    def test_real_pages(self):
+        for path, (host, _) in PAGES.items():
+            with self.subTest(path=path):
+                r = self.client.get(path + "?room=PrivateRoom", headers={
+                    "If-None-Match": '"old"', "If-Modified-Since": "Fri, 01 Jan 2027 00:00:00 GMT",
+                    "Origin": "https://untrusted.example", "Host": "untrusted.example",
+                })
+                self.assertEqual(r.status_code, 200)
+                self.assertEqual(r.headers["x-test-parent"], f"https://{host}.bvtech.org")
+                self.assertEqual(int(r.headers["content-length"]), len(r.content))
+                for header in ("etag", "last-modified", "x-frame-options"):
+                    self.assertNotIn(header, r.headers)
+                self.assertEqual(r.text.count("bv:ready"), 1)
+                self.assertNotIn("PrivateRoom", r.text)
+                self.assertNotIn("untrusted.example", r.text)
+
+    def test_every_other_document_denied(self):
+        for path in ("/", "/login", "/api/oauth/google/login", "/api/auth/login",
+                     "/academy", "/arcade/lumina/api/me", "/arcade/lumina/ws",
+                     "/kart/index.html", "/kart/health", "/kart/extra/", "/arena%2F",
+                     "/arena/?login", "/arena/?mode=asset", "/arena/?mode=error"):
+            with self.subTest(path=path):
+                self.assert_denied(self.client.get(path))
+        self.assert_denied(self.client.head("/kart/"))
+        self.assert_denied(self.client.post("/kart/"))
+        self.assert_denied(self.client.get("/kart/", headers={"Range": "bytes=0-100"}))
+
+    def assert_denied(self, r):
+        self.assertEqual(r.headers["x-test-parent"], "DENY")
+        self.assertNotIn("bv:ready", r.text)
