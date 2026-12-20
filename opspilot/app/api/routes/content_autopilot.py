@@ -53,8 +53,18 @@ def story_arc_preview(start: str | None = None, days: int = 30,
     except ValueError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "start must be YYYY-MM-DD")
     days = max(1, min(int(days), 120))
+    from ...services import publication_week
+    from datetime import timedelta
+    weekly = []
+    for offset in range(days):
+        day = d0 + timedelta(days=offset)
+        week = story_arc.week_schedule(story_arc.week_monday(day))
+        if week and day == week[0][0]:
+            lesson = publication_week.lesson(day)
+            if lesson:
+                weekly.append({"date": day.isoformat(), **lesson})
     return {"start": d0.isoformat(), "days": days, "plan_start": story_arc.PLAN_START.isoformat(),
-            "posts": story_arc.calendar(d0, days)}
+            "scheduled_weekly": weekly, "posts": story_arc.calendar(d0, days)}
 
 
 class JpIn(BaseModel):
@@ -209,10 +219,9 @@ def diagnose(db: Session = Depends(get_db),
            "autopilot": {
                "enabled": cfg["enabled"],
                "hour_utc": cfg["hour_utc"],
-               "detail": ("daily posting is ON - posts go out at "
+               "detail": ("Weekly website and LinkedIn publishing is on. Slots start at "
                           f"{cfg['hour_utc']:02d}:00 UTC" if cfg["enabled"] else
-                          "daily posting is OFF - only 'Post to all now' publishes; "
-                          "flip the Autopilot toggle to post every day automatically"),
+                          "Automatic publishing is off"),
                "last": cfg["last"], "last_error": cfg["last_error"]}}
     from ...services import ai as _ai
     out["ai"] = {"ok": _ai.enabled(),

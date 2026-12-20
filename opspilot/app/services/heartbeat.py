@@ -222,10 +222,13 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
 
     # 13.5) Website auto-blogger (v1.4) — Claude writes + publishes a bvtech.org
     #        article on its cadence; off by default, guarded, never silent.
-    from . import blog_autopilot
+    from . import blog_autopilot, publication_week
+    from .jp_site import biz_now
+    weekly_schedule = publication_week.in_effect(biz_now(now).date())
     blog = {"published": False}
     try:
-        blog = blog_autopilot.maybe_publish(db, now)
+        if not weekly_schedule:
+            blog = blog_autopilot.maybe_publish(db, now)
     except Exception:  # noqa: BLE001
         pass
 
@@ -288,7 +291,8 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     #          when the LLM is down (no filler).
     try:
         from . import news_digest as _nd
-        _nd.maybe_run_daily(db, now)
+        if not weekly_schedule:
+            _nd.maybe_run_daily(db, now)
     except Exception:  # noqa: BLE001
         db.rollback()
     # 13.557c) v1.122 INBOX GUARDIAN — AI email filter. No-ops cleanly until the
@@ -375,7 +379,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     #        guard follows the same master switch as the engine it protects.
     try:
         if content_autopilot.get_config(db)["enabled"]:
-            content_autopilot.collapse_queue(db)
+            content_autopilot.collapse_queue(db, preserve_linkedin=weekly_schedule)
             jp_site.sweep_duplicates(db, now)
             # v1.45: the LIVE CISA-KEV homepage ticker refreshes on the
             # heartbeat (self-stamped once per day) instead of waiting for the

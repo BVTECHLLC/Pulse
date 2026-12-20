@@ -624,9 +624,14 @@ def _due_channels(db: Session, cfg: dict, now: datetime) -> list[str]:
     """Channels whose cadence gap has elapsed, so a post may go there now.
     LinkedIn (and any non-Google channel) = daily; Google Business = weekly."""
     from .jp_site import biz_now
+    from . import publication_week as editorial
     due = []
     for ch in CHANNELS:
         last = _last_posted_channel(db, ch)
+        if ch == "linkedin" and editorial.in_effect(biz_now(now).date()):
+            sent = {"linkedin": biz_now(last).date().isoformat()} if last else {}
+            if not editorial.eligible(ch, biz_now(now).date(), sent):
+                continue
         if last is None:
             due.append(ch)
             continue
@@ -854,6 +859,10 @@ def maybe_refill(db: Session, now: datetime | None = None) -> list[dict]:
     if not cfg["auto_generate"]:
         return []
     channels = refill_channels(db, cfg)
+    from . import publication_week
+    from .jp_site import biz_now
+    if publication_week.in_effect(biz_now(now).date()):
+        channels = [channel for channel in channels if channel != "linkedin"]
     if not channels:
         return []
     queued = db.query(SocialPost).filter(SocialPost.status == "queued").count()

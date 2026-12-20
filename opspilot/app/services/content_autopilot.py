@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from ..models import Notification, SocialPost
-from . import ai, secure_config
+from . import ai, secure_config, publication_week as editorial
 from .jp_site import biz_now   # Central-time dates (Texas), never UTC "future" dates
 
 PROVIDER = "content_autopilot"
@@ -377,15 +377,29 @@ def _notify_fail(db: Session, channel: str, error: str) -> None:
 # --------------------------------------------------------------------------- #
 # Per-channel runners — each returns (ok, detail)
 # --------------------------------------------------------------------------- #
-def _run_bvtech(db: Session, now: datetime) -> tuple[bool, str]:
+def _check_weekly_article(db, site, post):
+    from . import jp_site
+    issue = editorial.article_problem(post)
+    if not issue and jp_site.post_exists(db, site, post["title"]):
+        issue = "an article already exists at this title's URL"
+    return "Editorial hold: " + issue if issue else None
+
+
+def _run_bvtech(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
     """bvtech.org is a static site in GitLab (deployed by Cloudflare) — publish
     there natively; WordPress only as a legacy fallback if someone connected it."""
     from . import blog_autopilot, jp_site, wordpress
     llm_err = None
     try:
-        article = blog_autopilot.generate_article(db, now, angle=bvtech_angle(now))
+        angle = ("A practical small-business IT procedure." + editorial.ADVICE
+                 if weekly else bvtech_angle(now))
+        article = blog_autopilot.generate_article(db, now, angle=angle)
     except Exception as e:  # noqa: BLE001 — LLM down/exhausted
         article, llm_err = None, str(e)
+    if weekly:
+        issue = _check_weekly_article(db, "bvtech", article or {})
+        if issue:
+            return False, issue
     _llm_status(db, "bvtech", None if article else (llm_err or "AI reply could not be parsed"), now)
     if not article:
         # v1.50: zero-token evergreen floor — the blog publishes even when no
@@ -780,7 +794,7 @@ def _run_news(db: Session, now: datetime) -> tuple[bool, str]:
     return True, out.get("url") or npost.get("title", "news edition")
 
 
-def _run_jp(db: Session, now: datetime) -> tuple[bool, str]:
+def _run_jp(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
     from . import jp_site
     if not jp_site.configured(db):
         return False, "jordanpolasek.com not connected (GitLab project + token)"
@@ -793,6 +807,8 @@ def _run_jp(db: Session, now: datetime) -> tuple[bool, str]:
     # the HTML) + JSON fallback + ONE corrective retry. v1.50: the whole LLM
     # path is wrapped — if it's down/exhausted/unparseable, fall to the
     # zero-token evergreen floor so JP publishes daily regardless.
+    if weekly:
+        prompt += editorial.ADVICE
     post, llm_err = None, None
     try:
         raw = ai.complete(_JP_SYSTEM, prompt, smart=True, max_tokens=4000)
@@ -805,6 +821,10 @@ def _run_jp(db: Session, now: datetime) -> tuple[bool, str]:
             post = ai.parse_article(raw)
     except Exception as e:  # noqa: BLE001
         post, llm_err = None, str(e)
+    if weekly:
+        issue = _check_weekly_article(db, "jp", post or {})
+        if issue:
+            return False, issue
     _llm_status(db, "jp", None if post else (llm_err or "AI reply could not be parsed"), now)
     if not post:
         post = _compose_jp_deterministic(now)
@@ -896,7 +916,7 @@ def _enqueue_social(db: Session, body: str, channel: str, link: str = "",
     return post
 
 
-def collapse_queue(db: Session) -> int:
+def collapse_queue(db: Session, *, preserve_linkedin=False) -> int:
     """Backlog self-heal (runs every heartbeat tick): keep only the NEWEST
     queued post per channel, mark older duplicates skipped. Returns how many
     were collapsed. This drains any flood that accumulated before v1.40."""
@@ -906,6 +926,8 @@ def collapse_queue(db: Session) -> int:
     collapsed = 0
     for r in rows:                                   # newest first
         chans = tuple(r.channels or ["linkedin"])
+        if preserve_linkedin and "linkedin" in chans:
+            continue  # Keep existing operator drafts intact for review.
         if all(c in seen for c in chans):
             r.status = "skipped"
             r.result = "superseded by a newer draft (1-post-per-day flood guard)"
@@ -946,13 +968,31 @@ def _social_deterministic(metro: str, kind: str, now: datetime) -> str:
             f"happy to point you in the right direction. bvtech.org")
 
 
-def _run_linkedin(db: Session, now: datetime) -> tuple[bool, str]:
+def _run_linkedin(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
     conn = secure_config.get_platform(db, "pub_linkedin")
     cfg = (conn.config if conn else None) or {}
     from ..models import OAuthToken
     has_oauth = (db.query(OAuthToken).filter(OAuthToken.provider == "linkedin").count() > 0)
     if not (secure_config.get_secret(cfg, "access_token") or has_oauth):
         return False, "LinkedIn not connected (Settings → One-click Connect)"
+    if weekly:
+        from . import autopost
+        today = biz_now(now).date()
+        last = autopost._last_posted_channel(db, "linkedin")
+        if last and editorial.monday(biz_now(last).date()) >= editorial.monday(today):
+            return False, "Editorial hold: LinkedIn already delivered this week"
+        queued = db.query(SocialPost).filter(SocialPost.status == "queued").all()
+        if any("linkedin" in (p.channels or ["linkedin"]) for p in queued):
+            return False, "Editorial hold: existing LinkedIn draft preserved for review"
+        sp = editorial.lesson(today)
+        if not sp:
+            return False, "Editorial hold: no approved standalone lesson for this week"
+        # Keep the approved series intact. A repeated lesson needs a new edit.
+        if db.query(SocialPost).filter(SocialPost.status == "posted",
+                                       SocialPost.body == sp["text"]).first():
+            return False, "Editorial hold: lesson previously published, fresh copy needed"
+        _enqueue_social(db, sp["text"], "linkedin", link=sp["link"], now=now)
+        return True, "queued weekly lesson: " + sp["title"]
     # v1.185 WEEKLY STORY ARC (default): Mon-Thu give away real value that builds
     # one story, Friday is the pitch. Weekends/holidays post nothing, and any
     # still-queued LinkedIn draft is held until the next posting day so a
@@ -1032,6 +1072,18 @@ def story_arc_owns_linkedin(db: Session) -> bool:
     return get_config(db).get("linkedin_mode") == "story_arc"
 
 
+def public_receipts(db: Session, cfg: dict) -> dict:
+    """Publish timestamps only. Never equate an enqueue with successful delivery."""
+    from . import autopost
+    receipts = dict(cfg["last"])
+    for key, service in (("linkedin", "linkedin"), ("gbp", "google_business")):
+        receipts.pop(key, None)
+        sent = autopost._last_posted_channel(db, service)
+        if sent:
+            receipts[key] = sent.date().isoformat()
+    return receipts
+
+
 def stale_story_draft(db: Session, post: SocialPost, now: datetime) -> bool:
     """v1.185: a story-arc LinkedIn draft only posts on the day it was written for.
     One left over from an earlier day (the channel was paused, say) is yesterday's
@@ -1042,6 +1094,12 @@ def stale_story_draft(db: Session, post: SocialPost, now: datetime) -> bool:
         post.scheduled_for.replace(tzinfo=timezone.utc)
     if biz_now(sf).date() >= biz_now(now).date():
         return False
+    # A weekly lesson can retry after a transient delivery failure this week.
+    if editorial.in_effect(biz_now(now).date()):
+        current = editorial.lesson(biz_now(now).date())
+        if (current and post.body == current["text"]
+                and editorial.monday(biz_now(sf).date()) == editorial.monday(biz_now(now).date())):
+            return False
     return story_arc_owns_linkedin(db)
 
 
@@ -1181,6 +1239,13 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
     # runner, where a failure degrades gracefully instead of blanking the day.
     results: dict[str, dict] = {}
     from datetime import timedelta as _timedelta
+    today = biz_now(now).date()
+    weekly = editorial.in_effect(today)
+    # Keep one publication slot on bvtech.org. Alternate practical articles
+    # with source-based security briefings when both channels are enabled.
+    preferred = "news" if editorial.story_arc.week_index(today) % 2 == 0 else "bvtech"
+    if preferred == "news" and (cfg["last_error"].get("news") or {}).get("date", "") >= editorial.monday(today).isoformat():
+        preferred = "bvtech"
     base_dt = now.replace(hour=cfg["hour_utc"], minute=0, second=0, microsecond=0)
     for ch in CHANNELS:
         if not cfg["channels"].get(ch, True):
@@ -1191,6 +1256,17 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
         slot = base_dt + _timedelta(minutes=CHANNEL_MINUTE_OFFSET.get(ch, 0))
         if not force and now < slot:
             continue
+        if weekly and ch in editorial.WEEKLY:
+            if not editorial.eligible(ch, today, cfg["last"], force=force):
+                if force:
+                    results[ch] = {"ok": True, "skipped_weekly_cap": True,
+                                   "detail": "already scheduled or published this week"}
+                continue
+            if ch in ("news", "bvtech") and ch != preferred and cfg["channels"].get(preferred):
+                continue
+            # A rejected draft must not spend tokens or notify every two minutes.
+            if (not force and (cfg["last_error"].get(ch) or {}).get("date") == _today(now)):
+                continue
         # v1.81: Google Business is WEEKLY - Mondays only (Google penalizes
         # spammy daily local-post cadence). LinkedIn now posts a DAILY SMB IT tip.
         # A deliberate force-run can still post GBP any day (capped 1/day).
@@ -1226,12 +1302,23 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
                                          "1 post per site per day"}
                 continue
         try:
-            ok, detail = _RUNNERS[ch](db, now)
+            if weekly and ch == "news":
+                from . import weekly_cyber
+                report = weekly_cyber.ensure_weekly_feature(db, now)
+                ok = bool(report.get("ok"))
+                detail = ("https://bvtech.org" + report["url"].removesuffix(".html") if report.get("url")
+                          else report.get("error") or "weekly feature already current")
+            elif weekly and ch in ("bvtech", "jp", "linkedin"):
+                ok, detail = _RUNNERS[ch](db, now, weekly=True)
+            else:
+                ok, detail = _RUNNERS[ch](db, now)
         except Exception as e:  # noqa: BLE001
             ok, detail = False, str(e)[:300]
             db.rollback()
         if not ok and str(detail).startswith("DAILY CAP"):
             ok = True                      # capped is a deliberate skip, not a failure
+        if weekly and ch in editorial.WEEKLY and ok:
+            cfg["last"][ch] = _today(now)
         _mark(db, ch, ok=ok, error=None if ok else detail, now=now)
         if not ok:
             _notify_fail(db, ch, detail)
@@ -1264,7 +1351,8 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
         # does real work only once a week). No more "October in December".
         try:
             from . import weekly_cyber
-            weekly_cyber.ensure_weekly_feature(db, now)
+            if not weekly:
+                weekly_cyber.ensure_weekly_feature(db, now)
         except Exception:  # noqa: BLE001
             db.rollback()
     # v1.33 daily receipt: on the scheduled (non-force) run, drop ONE summary
@@ -1277,7 +1365,8 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
                               for ch, r in results.items())
             db.add(Notification(client_id=None, target_user_id=None, kind="content",
                                 severity="info",
-                                message=f"📣 Today's content shipped: {lines}"[:1000]))
+                                message=(("Publishing activity: " if weekly else
+                                          "📣 Today's content shipped: ") + lines)[:1000]))
             db.commit()
         except Exception:  # noqa: BLE001
             db.rollback()
@@ -1478,6 +1567,8 @@ def status(db: Session) -> dict:
             can, last_iso, err = _queue_truth("gbp", "google_business", bool(conn_c))
             conn_c, last_c, err_c = bool(conn_c and can), last_iso, (err or err_c)
         channels_out.append({"key": c, "name": names[c],
+                             "cadence": ("weekly shared" if c in ("news", "bvtech") else
+                                         "daily" if c == "txplants" else "weekly"),
                              "enabled": cfg["channels"].get(c, True),
                              "connected": conn_c, "last_success": last_c,
                              "last_error": err_c, "setup_hint": hints[c]})
