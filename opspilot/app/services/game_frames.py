@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from html import escape
 
 from starlette.requests import Request
 from starlette.responses import Response
@@ -18,6 +19,70 @@ _GAMES = {
     "/graveyard-shift-beta/": ("https://graveyard.bvtech.org", "/beta/", b'src="/graveyard-shift-beta/assets/'),
 }
 _LINKS = {path: game[:2] for path, game in _GAMES.items()}
+
+# Keep this outside generated game bundles so a rebuild cannot undo the public
+# metadata. The wrapper and the game share one canonical, on the save origin.
+_COPY = {
+    "/arcade/lumina/": (
+        "Realm of Lumina",
+        "Choose a traveler, sail between islands, tend your farm and battle monsters in this 3D browser RPG."),
+    "/arcade/lumina/accord/": (
+        "Lumina · Grand Voyage",
+        "Set sail across Lumina, track quests and challenge island bosses in this 3D browser adventure."),
+    "/arena/": (
+        "Breach Protocol",
+        "Defend the grid in a 3D survival game. Dodge the horde, level up and choose upgrades as your weapons fire automatically."),
+    "/kart/": (
+        "VOLT RUSH",
+        "Race karts in online rooms, drift through corners and use boosts and power-ups in this 3D browser racer."),
+    "/graveyard-shift/": (
+        "Graveyard Shift: Reanimated",
+        "Choose your survivor, evolve weapons and battle the undead until dawn in this 3D survival game."),
+    "/graveyard-shift-beta/": (
+        "Graveyard Shift: Reanimated Beta",
+        "Try the preview build of Graveyard Shift: Reanimated and fight to survive the night."),
+}
+
+_HEAD_FIELDS = re.compile(
+    br'<title\b[^>]*>.*?</title>|'
+    br'<meta\b[^>]*\b(?:name|property)=["\'](?:description|(?:og|twitter):(?:title|description|url|type|card|site_name|image))["\'][^>]*>|'
+    br'<link\b[^>]*\brel=["\']canonical["\'][^>]*>', re.I | re.S)
+
+
+def _game_document(path: str, body: bytes) -> bytes:
+    name, description = _COPY[path]
+    title = escape(name) + " | BVTech Arcade"
+    desc = escape(description)
+    url = "https://portal.bvtech.org" + path
+    metadata = (
+        f'<title>{title}</title><meta name="description" content="{desc}">'
+        f'<link rel="canonical" href="{url}">'
+        '<meta property="og:type" content="website"><meta property="og:site_name" content="BVTech Arcade">'
+        f'<meta property="og:title" content="{title}"><meta property="og:description" content="{desc}">'
+        f'<meta property="og:url" content="{url}"><meta name="twitter:card" content="summary_large_image">'
+        '<meta property="og:image" content="https://bvtech.org/assets/img/og-image.jpg">'
+    )
+    if path == "/graveyard-shift-beta/":
+        metadata += '<meta name="robots" content="noindex,follow">'
+    else:
+        game = {"@context": "https://schema.org", "@type": "VideoGame", "@id": url + "#game",
+                "url": url, "name": name, "description": description, "gamePlatform": "Web browser",
+                "publisher": {"@type": "Organization", "@id": "https://bvtech.org/#org",
+                              "name": "BVTech LLC", "url": "https://bvtech.org/"}}
+        data = json.dumps(game, separators=(",", ":")).replace("<", "\\u003c")
+        metadata += f'<script type="application/ld+json">{data}</script>'
+    head, end, rest = body.partition(b"</head>")
+    # The canvas games can otherwise leave a blank, unscrollable page with JS off.
+    fallback = (
+        '<noscript><section style="position:fixed;inset:0;z-index:2147483647;overflow:auto;'
+        'padding:6vw;background:#101b29;color:#fff;font:1rem/1.6 system-ui">'
+        f'<h1>{escape(name)}</h1><p>{desc}</p><p>Enable JavaScript and reload this page to play.</p>'
+        '<nav><a style="color:#89e4ff" target="_top" href="https://bvtech.org/arcade/">Browse BVTech Arcade</a>'
+        ' · <a style="color:#89e4ff" target="_top" href="https://bvtech.org/academy/">Visit Cyber Academy</a>'
+        '</nav></section></noscript>'
+    )
+    rest = rest.replace(b"</body>", fallback.encode() + b"</body>", 1)
+    return _HEAD_FIELDS.sub(b"", head) + metadata.encode() + end + rest
 
 # Run in the head, independently of the game's asset downloads. Existing popup
 # SSO and download targets are preserved. The parent never sees authentication,
@@ -78,7 +143,7 @@ async def game_response(request: Request, call_next) -> tuple[Response, str | No
     charset = re.search(br'<meta\s+charset=[^>]+>', body[:1024], re.I)
     if charset and b"</head>" in body and _GAMES[path][2] in body:
         pos = charset.end()
-        body = body[:pos] + _BRIDGE + body[pos:]
+        body = _game_document(path, body[:pos] + _BRIDGE + body[pos:])
         parent = _GAMES[path][0]
         for key in ("x-frame-options", "etag", "last-modified", "accept-ranges"):
             if key in h:

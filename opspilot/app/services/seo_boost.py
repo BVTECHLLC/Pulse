@@ -10,12 +10,13 @@ so it can NEVER break the heartbeat. Three pillars:
     Seznam (and, through Bing, Copilot + ChatGPT search) are pinged to crawl the
     new URL within minutes instead of days. A one-time key file is auto-placed
     at the site root.
-  * AEO  — robots.txt is kept open to the answer-engine crawlers (GPTBot,
-    OAI-SearchBot, PerplexityBot, ClaudeBot, Google-Extended, …) and points at
-    the sitemap, so the sites are eligible to be quoted in AI answers.
-  * GEO  — an llms.txt file (the emerging standard AI crawlers read first) is
-    maintained at each site root: a clean, link-rich summary of what the
-    business does and its best pages, so generative engines describe it right.
+  * AEO  — existing robots.txt access policy stays under site control.
+  * GEO  — an optional llms.txt directory summarizes the site's public pages.
+
+Site maintainers can opt out per file by adding a standalone comment:
+  # pulse:preserve            in robots.txt
+  <!-- pulse:preserve -->     in llms.txt
+This leaves IndexNow and the rest of the scheduled job running.
 
 Deterministic throughout — no paid tokens spent. The HTTP call is seam-injected
 (``_HTTP_FN``) for offline tests.
@@ -24,6 +25,7 @@ from __future__ import annotations
 
 import json
 import secrets as _secrets
+from collections.abc import Callable
 from datetime import datetime, timezone
 from urllib import error as _urlerror
 from urllib import request as _urlrequest
@@ -36,8 +38,7 @@ PROVIDER = "seo_boost"
 SITES = ("bvtech", "jp", "txplants")
 INDEXNOW_ENDPOINT = "https://api.indexnow.org/indexnow"
 
-# Answer-engine + search crawlers we explicitly WELCOME (GEO/AEO depends on
-# being crawlable by these). robots.txt is kept open to every one of them.
+# Used only to bootstrap a missing robots.txt, never to override existing rules.
 AI_CRAWLERS = (
     "GPTBot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Perplexity-User",
     "ClaudeBot", "Claude-Web", "anthropic-ai", "Google-Extended", "Googlebot",
@@ -153,7 +154,7 @@ def _host(site_url: str) -> str:
 
 
 def build_llms_txt(site: str, now: datetime) -> str:
-    """The GEO standard file AI crawlers read first (llms.txt)."""
+    """Optional directory of public pages for sites without a curated version."""
     from . import jp_site
     prof = SEO_PROFILE[site]
     base = jp_site.SITES[site]["site"].rstrip("/")
@@ -178,18 +179,22 @@ def build_llms_txt(site: str, now: datetime) -> str:
     return "\n".join(lines)
 
 
+def _preserved(path: str, existing: str | None) -> bool:
+    marker = {"robots.txt": "# pulse:preserve", "llms.txt": "<!-- pulse:preserve -->"}.get(path)
+    return bool(marker and existing and any(
+        line.strip().lstrip("\ufeff") == marker for line in existing.splitlines()))
+
+
 def build_robots_txt(site: str, existing: str | None) -> str:
-    """Keep robots.txt open to answer-engine crawlers + point at the sitemap.
-    APPEND-ONLY: never removes or rewrites existing rules — only adds a Sitemap
-    line and an AI-crawler allow block when they are missing, so a site owner's
-    custom Disallow rules are always preserved."""
+    """Never add a specific bot group to a site's existing wildcard policy."""
     from . import jp_site
+    if existing is not None and _preserved("robots.txt", existing):
+        return existing
     base = jp_site.SITES[site]["site"].rstrip("/")
     sitemap_line = f"Sitemap: {base}/sitemap.xml"
     cur = (existing or "").rstrip()
     additions = []
-    # AI-crawler allow block — only if those bots aren't already named
-    if not all(b in cur for b in ("GPTBot", "PerplexityBot", "ClaudeBot")):
+    if existing is None:
         block = ["# Welcomes search + AI answer engines (added by BVTech OpsPilot)"]
         for bot in AI_CRAWLERS:
             block.append(f"User-agent: {bot}\nAllow: /")
@@ -205,9 +210,15 @@ def build_robots_txt(site: str, existing: str | None) -> str:
 # --------------------------------------------------------------------------- #
 # Daily pass
 # --------------------------------------------------------------------------- #
-def _ensure_file(ops: dict, path: str, content: str) -> str:
+def _ensure_file(ops: dict, path: str, content: str | Callable[[str | None], str]) -> str:
     """Create or update a root file only when its content actually changed."""
     cur = ops["fetch"](path)
+    if _preserved(path, cur):
+        return "preserved"
+    # Compute robots changes against the same read used to choose create/update.
+    # A failed first read must never turn into an update with default Allow rules.
+    if callable(content):
+        content = content(cur)
     if cur is not None and cur.strip() == content.strip():
         return "unchanged"
     ops["commit"](path, content, f"seo: refresh {path} (via Pulse)", cur is not None)
@@ -239,8 +250,7 @@ def run_for_site(db: Session, site: str, now: datetime,
     except Exception as e:  # noqa: BLE001
         out["llms_txt"] = f"error: {str(e)[:80]}"
     try:
-        robots = build_robots_txt(site, ops["fetch"]("robots.txt"))
-        out["robots_txt"] = _ensure_file(ops, "robots.txt", robots)
+        out["robots_txt"] = _ensure_file(ops, "robots.txt", lambda cur: build_robots_txt(site, cur))
     except Exception as e:  # noqa: BLE001
         out["robots_txt"] = f"error: {str(e)[:80]}"
     # 3) IndexNow ping — the day's new URLs + the always-refresh roots
