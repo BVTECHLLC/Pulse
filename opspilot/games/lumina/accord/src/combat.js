@@ -2,7 +2,10 @@
 // Positions are in metres, time in seconds. No scene graph or wall clock here.
 import {templates, elements, itemRules} from './data/lore/templates.js'
 import {siegeBomb} from './siege.js'
+import {isDepth,depthWalkable,depthFree,depthLOS} from './depth-plan.js'
+import {tuning} from './voyage.js'
 
+const rules=tuning.combat
 const {sin,cos,min,max,hypot,atan2,round}=Math
 const dist=(a,b)=>hypot(b.x-a.x,b.z-a.z)
 const angle=(a,b)=>atan2(b.x-a.x,b.z-a.z)
@@ -59,9 +62,33 @@ const props={
 const toughness={colossus:2.16,wyvern:2.8,breaker:3.1,yule:2.38,brawler:1,archer:1.1,wolf:1.2,wisp:1.27,sapper:1.1}
 const frontier={ray:{hp:82,damage:13},briar:{hp:560,damage:14},admiral:{hp:960,damage:21},oracle:{hp:1180,damage:23}}
 const health=kind=>frontier[kind]?.hp??round(templates[kind].hp*toughness[kind])
+const baseHP=m=>health(m.kind)*(m.elite?2:1)
+// Keep contribution records out of public snapshots. Time starts on first
+// contact, including the approach to an aggroed guardian.
+const encountersInFlight=new WeakMap()
+function book(m,p){
+  const scores=encountersInFlight.get(m)?.scores
+  if(!scores)return
+  if(!scores.has(p.id))scores.set(p.id,{damage:0,dodges:0,interrupts:0,hits:0})
+  return scores.get(p.id)
+}
+function record(w,p,key){
+  for(const m of w.enemies){
+    if(!m.boss||m.zone!==p.zone||m.hp<=0||dist(p,m)>18)continue
+    const entry=book(m,p)
+    if(entry)entry[key]++
+  }
+}
+function results(w,m,p){
+  const time=max(.1,round((w.time-encountersInFlight.get(m).start)*10)/10)
+  const entry=book(m,p)
+  return {...entry,time,dps:round(entry.damage/time*10)/10}
+}
 function engage(w,m){
-  if(!m.boss||m.party)return
-  const party=w.players.filter(p=>p.mode==='fight'&&vulnerable(p)&&p.zone===m.zone&&dist(p,m)<=14)
+  if(!m.boss)return
+  if(!encountersInFlight.has(m))encountersInFlight.set(m,{start:w.time,scores:new Map()})
+  if(m.party)return
+  const party=w.players.filter(p=>p.mode==='fight'&&vulnerable(p)&&nearby(m,p,14))
   m.party=max(1,party.length)
   // Bindings give up to 12 extra damage per strike. A gentler HP increase
   // lets geared crews see the later patterns while retaining their edge.
@@ -106,12 +133,13 @@ const kits={Mage:mage,Knight:knight,Ranger:ranger,Barbarian:barbarian,Rogue:rogu
 export const abilities=job=>Object.hasOwn(kits,job)?kits[job]:knight
 const basicRange=p=>p.job==='Ranger'?7:p.job==='Mage'?5.7:2.55
 const basicPower=p=>p.job==='Barbarian'?22:abilities(p.job)===rogue?20:p.job==='Knight'?16:15
-const boosted=(p,power)=>round((power+min(7,(p.level||1)-1)+(p.gear||0)*itemRules.sword.bonus)*(p.buff>0?1.25:1))
+const boosted=(p,power)=>round((power+min(7,(p.level||1)-1)+(p.gear||0)*itemRules.sword.bonus)*(p.buff>0?1.25:1)*(p.charmTime>0?1.1:1))
 const slots=['skill','support','ultimate']
-const timers=['roll','parry','parryCD','attack','hit','comboWindow','shield','invuln','alert']
-const battle=q=>Object.hasOwn(encounters,q.zone)&&q.z<=15&&!q.travel&&!q.ferry&&!q.room
+const timers=['roll','parry','parryCD','attack','hit','comboWindow','shield','invuln','alert','staminaDelay']
+const battle=q=>(Object.hasOwn(encounters,q.zone)||isDepth(q.zone))&&q.z<=15&&!q.travel&&!q.ferry&&!q.room
 const vulnerable=q=>q.hp>0&&battle(q)
-const nearby=(p,q,r)=>p.zone===q.zone&&q.hp>0&&dist(p,q)<=r+(q.radius||0)
+const clear=(a,b)=>!isDepth(a.zone)||(!a.depth&&b.depth?depthLOS(b,a):depthLOS(a,b))
+const nearby=(p,q,r)=>p.zone===q.zone&&q.hp>0&&dist(p,q)<=r+(q.radius||0)&&clear(p,q)
 const emit=(ctx,q,type,info)=>ctx.emit({type,x:q.x,z:q.z,zone:q.zone,...info})
 const countdown=(q,k,dt)=>{q[k]=max(0,q[k]-dt)}
 const pools=new WeakMap()
@@ -126,25 +154,32 @@ export function initCombat(w){
   w.hazards=[]
   w.shots=[]
   w.attackSerial=0
+  w.spawnSerial=0
   w.storms={ember:6,caldera:4,frost:7}
-  for(const [zone,list] of Object.entries(encounters)){
-    for(const [i,[kind,x,z,y=0,skin,name]] of list.entries()){
-      const def=types[kind], hp=health(kind)
-      w.enemies.push({
-        id:def.boss?kind:zone+'-'+kind+i, name:name||def.name, skin, kind, zone, x,y,z,homeX:x,homeZ:z,yaw:0,
-        hp,maxHp:hp,boss:def.boss,radius:def.radius,phase:1,state:'idle',timer:.35,death:0,hit:0,
-        target:null,taunt:0,rest:.4,stagger:0,sequence:0,seed:i*2.305,hits:{},vx:0,vz:0
-      })
-    }
-    for(const [i,[kind,x,z]] of props[zone].entries()){
-      const hp=explosives[kind].hp
-      w.props.push({zone,id:zone+'-prop'+i,kind,x,z,hp,maxHp:hp,fuse:0,respawn:0,by:null})
-    }
+  for(const [zone,list] of Object.entries(encounters))spawnDepth(w,zone,list,props[zone],1)
+}
+// A shared factory keeps patrol behaviour, telegraphs and reward credit
+// identical across the islands, ambush waves and the deeper tier maps.
+export function spawnDepth(w,zone,list,objects=[],tier=1){
+  const deep=isDepth(zone)
+  const affixes=rules.affixes.slice(0,clamp(tier-1,0,rules.affixes.length))
+  for(const [i,[kind,x,z,y=0,skin,name,elite=false]] of list.entries()){
+    const def=types[kind], hp=baseHP({kind,elite})
+    const id=deep?`${zone}-${kind}-${++w.spawnSerial}`:def.boss?kind:zone+'-'+kind+i
+    w.enemies.push({
+      id,name:name||def.name,skin,kind,zone,x,y,z,homeX:x,homeZ:z,yaw:0,tier,elite,affixes,status:{},
+      hp,maxHp:hp,boss:def.boss,radius:def.radius,phase:1,state:'idle',timer:.35,death:0,hit:0,poise:0,
+      target:null,taunt:0,rest:.4,stagger:0,sequence:0,seed:i*2.305,hits:{},vx:0,vz:0
+    })
+  }
+  for(const [i,[kind,x,z]] of objects.entries()){
+    const hp=explosives[kind].hp
+    w.props.push({zone,id:zone+'-prop'+(deep?++w.spawnSerial:i),kind,x,z,hp,maxHp:hp,fuse:0,respawn:0,by:null})
   }
 }
 export function initFighter(p){
   Object.assign(p,{target:null,order:[],combo:0,charge:0,vx:0,vz:0,rollYaw:0,block:false,ward:null,
-    cd:{attack:0,skill:0,support:0,ultimate:0,roll:0,bomb:0,potion:0}})
+    stamina:rules.cap,cd:{attack:0,heavy:0,skill:0,support:0,ultimate:0,roll:0,bomb:0,potion:0}})
   for(const k of timers)p[k]=0
 }
 
@@ -207,6 +242,18 @@ function push(q,from,speed){
 }
 function moveMob(w,m,x,z){
   if(m.y>0)return
+  if(isDepth(m.zone)){
+    const fits=(x,z)=>z<=14.75&&depthWalkable(m.zone,x,z)&&depthFree(m,x,z)&&!blockedByProp(w,m.zone,x,z)
+    // A dive can span several metres. Resolve the whole path to prevent
+    // teleporting through corners or closed gates.
+    const n=max(1,Math.ceil(hypot(x-m.x,z-m.z)*4))
+    const dx=(x-m.x)/n,dz=(z-m.z)/n
+    for(let i=0;i<n;i++){
+      if(fits(m.x+dx,m.z))m.x+=dx
+      if(fits(m.x,m.z+dz))m.z+=dz
+    }
+    return
+  }
   // Keep patrols in the unobstructed fighting lane. Slide around obstacles.
   const limit=m.zone==='gale'?5.85:m.boss?7.7:8.5
   x=clamp(x,-limit,limit)
@@ -214,36 +261,44 @@ function moveMob(w,m,x,z){
   if(!blockedByProp(w,m.zone,x,m.z))m.x=x
   if(!blockedByProp(w,m.zone,m.x,z))m.z=z
 }
-const poise=new WeakMap()
-function interrupt(w,m,time){
+function interrupt(w,m,time,p){
   if(m.hp<=0||m.state==='transition'||m.state==='enrage')return
   // Several players alternating stuns should still have to dodge. Phase
   // changes (zero duration) must always retire the previous warning.
-  if(m.boss&&m.party>1&&time>0){
-    if(poise.get(m)>w.time)return
-    poise.set(m,w.time+time+min(3,.75+.2*m.party))
+  if((m.boss||m.elite)&&time>0){
+    if(m.poise>0)return
+    if(isDepth(m.zone))m.poise=time+1.4+.45*m.tier
+    else if(m.party>1)m.poise=time+min(3,.75+.2*m.party)
   }
+  if(p&&time>0&&(m.state==='windup'||m.state==='strike'))record(w,p,'interrupts')
   m.state='stagger'
   m.timer=time
   m.rest=.55
   for(const h of w.hazards)if(h.mob===m.id)h.cancelled=true
 }
 const dodges=new WeakSet()
+function spend(p,cost){
+  p.stamina=max(0,p.stamina-cost)
+  p.staminaDelay=rules.delay
+}
 function hurt(w,p,power,source,ctx,m){
   if(!vulnerable(p))return
   if(p.invuln>0){
     // One reward per roll, even through an overlapping wave of hazards.
     if(m&&p.roll>0&&p.mode==='fight'&&!dodges.has(p)){
       dodges.add(p)
+      record(w,p,'dodges')
       p.charge=min(100,p.charge+10)
       emit(ctx,p,'parry',{who:p.id,yaw:p.yaw,dodge:true})
     }
     return
   }
-  const defending=p.mode==='fight'&&p.block
+  const defending=p.mode==='fight'&&p.block&&p.stamina>0
   if(defending&&p.parry>0&&m?.hp>0){
-    interrupt(w,m,m.boss?.8:1.4)
+    interrupt(w,m,m.boss?.8:1.4,p)
     p.charge=min(100,p.charge+25)
+    p.stamina=min(rules.cap,p.stamina+20)
+    p.staminaDelay=0
     p.invuln=.28
     p.parry=0
     p.yaw=angle(p,m)
@@ -251,41 +306,63 @@ function hurt(w,p,power,source,ctx,m){
     emit(ctx,p,'parry',{who:p.id,yaw:p.yaw})
     return
   }
-  if(defending)emit(ctx,p,'block',{who:p.id,yaw:p.yaw})
+  if(defending){
+    spend(p,12)
+    if(!p.stamina)p.block=false
+    emit(ctx,p,'block',{who:p.id,yaw:p.yaw})
+  }
   if(m&&p.shield>0&&p.ward!=null)m.hits[p.ward]=ctx.time
   const amount=min(p.hp,max(1,round(power*(defending?.26:1)*(p.shield>0?.5:1)*(p.job==='Knight'?.8:1))))
   p.hp-=amount
+  record(w,p,'hits')
   p.hit=.18
   p.alert=5
   p.invuln=.27
   if(!defending)push(p,source,amount>15?8:4.4)
   emit(ctx,p,'hit',{amount:round(amount),who:p.id,ally:true,heavy:amount>15})
 }
-function wound(w,m,p,power,ctx,source,impact=1){
+const eligible=(m,q,time)=>q.zone===m.zone&&m.hits[q.id]!=null&&time-m.hits[q.id]<=(m.boss?25:12)&&dist(q,m)<=18
+function wound(w,m,p,power,ctx,source,impact=1,tag=''){
   if(m.hp<=0)return
   engage(w,m)
-  const amount=min(m.hp,round(power))
+  // Third swings bypass armor. Breakers, ultimates and explosives crack
+  // the shell, leaving a short opening for the rest of the party.
+  if(impact>=3&&m.affixes.includes('armored'))m.status.breach=2.5
+  const resist=impact===1&&m.affixes.includes('armored')&&!m.status.breach
+  if(p)m.hits[p.id]=ctx.time
+  let amount=min(m.hp,round(power*(resist?.7:1)))
+  // Don't complete a hall if a stray chain reaction would leave no one
+  // eligible to see the extraction pedestal. A returning party can finish.
+  if(amount===m.hp&&m.boss&&isDepth(m.zone)&&!w.players.some(q=>eligible(m,q,ctx.time))){
+    amount=max(0,m.hp-1)
+    if(!amount)return
+  }
   m.hp-=amount
   m.hit=.15
-  if(p)m.hits[p.id]=ctx.time
-  emit(ctx,m,'hit',{amount,who:m.id,y:m.y,ally:false,heavy:impact>=2})
+  if(p&&m.boss)book(m,p).damage+=amount
+  emit(ctx,m,'hit',{amount,who:m.id,y:m.y,ally:false,heavy:impact>=2,tag:resist?'Resist':tag})
   if(m.hp<=0){
     m.state='dead'
     m.timer=m.boss?52:26
     m.death=0
     for(const h of w.hazards)if(h.mob===m.id)h.cancelled=true
     emit(ctx,m,'death',{who:m.id,boss:m.boss,kind:m.kind,y:m.y})
-    for(const q of w.players)if(q.zone===m.zone&&m.hits[q.id]!=null&&ctx.time-m.hits[q.id]<=(m.boss?25:12)&&dist(q,m)<=18){
+    for(const q of w.players)if(eligible(m,q,ctx.time)){
       if(q.target===m.id)q.target=null
+      if(m.boss&&ctx.boss){
+        ctx.boss(q,m,results(w,m,q))
+        continue
+      }
       const msg=ctx.progress(q,'kill',m.kind)
       if(msg)ctx.emit({type:'notice',to:q.id,msg})
     }
+    encountersInFlight.delete(m)
     m.hits={}
     return
   }
-  if(!m.boss&&m.y===0)push(m,source,impact*3.4)
+  if(!m.boss&&m.y===0&&impact>0)push(m,source,impact*3.4)
   if(m.boss){
-    const phase=m.hp<m.maxHp*.3?3:m.hp<m.maxHp*.65?2:1
+    const phase=m.hp<=m.maxHp*rules.phases[1]?3:m.hp<=m.maxHp*rules.phases[0]?2:1
     if(phase>m.phase){
       interrupt(w,m,0)
       m.state=phase===3?'enrage':'transition'
@@ -295,9 +372,9 @@ function wound(w,m,p,power,ctx,source,impact=1){
       emit(ctx,m,'phase',{who:m.id,phase,name:m.name,r:4})
     }else if(impact>=2&&(m.stagger+=impact)>=11+2*(m.party-1)){
       m.stagger=0
-      interrupt(w,m,.72)
+      interrupt(w,m,.72,p)
     }
-  }else if(impact>=2)interrupt(w,m,.43)
+  }else if(impact>=2)interrupt(w,m,.43,p)
 }
 
 function light(q,by,damage,delay=.15){
@@ -330,6 +407,7 @@ export function siegeBlast(w,x,z,p,ctx,r=4){
 function propsTick(w,dt,ctx){
   for(const q of w.props){
     if(q.hp<=0){
+      if(isDepth(q.zone))continue
       countdown(q,'respawn',dt)
       if(!q.respawn&&!w.players.some(p=>p.zone===q.zone&&dist(p,q)<3)&&!w.enemies.some(m=>nearby(q,m,1.65)))q.hp=q.maxHp
     }else if(q.fuse>0){
@@ -341,14 +419,15 @@ function propsTick(w,dt,ctx){
 
 // A projectile and its ground warning are the same impact. The resolved point
 // never follows a player after the warning is drawn. Reuse objects on long raids.
-function warn(w,origin,kind,x,z,r,delay,power,arc=0){
-  if(w.hazards.length>=96)return
+export function warn(w,origin,kind,x,z,r,delay,power,arc=0,shape={}){
+  if(w.hazards.length>=96||!clear(origin,{zone:origin.zone,x,z,depth:origin.depth}))return
   const pool=pooled(w)
   const h=pool.hazards.pop()||{}
   const friendly=kind==='bomb'||kind==='storm'
   const id='a'+(++w.attackSerial)
   Object.assign(h,{id,zone:origin.zone,x,z,r,t:delay,delay,power,kind,cancelled:false,
-    mob:!friendly&&origin.kind?origin.id:null,by:friendly?origin.id:null,arc})
+    mob:!friendly&&origin.kind?origin.id:null,by:friendly?origin.id:null,arc,
+    shape:'circle',halfWidth:0,halfLength:0,yaw:0,halfAngle:0},shape)
   w.hazards.push(h)
   if(arc){
     const s=pool.shots.pop()||{}
@@ -357,6 +436,17 @@ function warn(w,origin,kind,x,z,r,delay,power,arc=0){
     w.shots.push(s)
   }
 }
+// Geometry is fixed at cast time. Damage and VFX consume the same footprint.
+export function covers(h,q){
+  const dx=q.x-h.x,dz=q.z-h.z
+  if(h.shape==='lane'){
+    const across=dx*cos(h.yaw)-dz*sin(h.yaw)
+    const along=dx*sin(h.yaw)+dz*cos(h.yaw)
+    return Math.abs(across)<=h.halfWidth&&Math.abs(along)<=h.halfLength
+  }
+  const d=hypot(dx,dz)
+  return d<=h.r&&(h.shape!=='cone'||dx*sin(h.yaw)+dz*cos(h.yaw)>=cos(h.halfAngle)*d)
+}
 function impact(w,h,ctx){
   const {r,kind,power}=h
   const m=h.mob?w.enemies.find(m=>m.id===h.mob):null
@@ -364,16 +454,19 @@ function impact(w,h,ctx){
   if(kind==='dive'&&m)moveMob(w,m,h.x,h.z)
   if(h.by!=null){
     if(p&&kind==='bomb'&&h.zone==='gale')siegeBomb(w,p,h.x,h.z)
-    for(const enemy of w.enemies)if(nearby(h,enemy,r))wound(w,enemy,p,power,ctx,h,3)
+    for(const enemy of w.enemies)if(nearby(h,enemy,r)){
+      wound(w,enemy,p,power,ctx,h,3)
+      if(p&&kind==='bomb')afflict(enemy,p,'fire')
+    }
   }else{
-    for(const hero of w.players)if(nearby(h,hero,r))hurt(w,hero,power,m||h,ctx,m)
+    for(const hero of w.players)if(h.zone===hero.zone&&covers(h,hero)&&clear(h,hero))hurt(w,hero,power,m||h,ctx,m)
   }
   if(['frost','hail','volley','tide','vortex','petal','bloom'].includes(kind))emit(ctx,h,'shatter',{r,kind})
   else if(kind==='storm')emit(ctx,h,'skill',{who:h.by,element:'storm',r})
   else if(kind!=='arrow'&&(kind!=='slam'||m?.boss))emit(ctx,h,'explosion',{r,kind})
   // Ordinary arrow and melee hits do not ignite adjacent scenery.
   if(!['arrow','slam','dive','frost','petal','bloom','tide','vortex'].includes(kind)){
-    for(const q of w.props)if(nearby(h,q,r))light(q,h.by,max(power,24))
+    for(const q of w.props)if(nearby(h,q,r)&&covers(h,q))light(q,h.by,max(power,24))
   }
 }
 function hazardsTick(w,dt,ctx){
@@ -420,7 +513,7 @@ function basic(w,p,ctx,auto=false){
   if(!target){
     let best=towerRange
     for(const m of w.enemies){
-      if(m.kind!=='archer'||m.hp<=0||m.zone!==p.zone||p.target&&m.id!==p.target)continue
+      if(m.kind!=='archer'||m.hp<=0||m.zone!==p.zone||p.target&&m.id!==p.target||!clear(p,m))continue
       const d=dist(p,m)
       if(d<=best){target=m;best=d}
     }
@@ -450,7 +543,9 @@ function basic(w,p,ctx,auto=false){
   const power=boosted(p,basicPower(p)*[0,1,1.22,1.67][p.combo]*(skyhook?.82:1))+(linked?24:0)
   if(target.fuse!==undefined){light(target,p.id,power); return}
   if(skyhook&&p.combo===3)emit(ctx,target,'skill',{who:p.id,element:'storm',r:1.45,y:target.y})
-  wound(w,target,p,power,ctx,p,p.combo===3?2:1)
+  const discharge=target.status.shock&&(target.status.chill||target.status.burn)
+  if(discharge)delete target.status.shock
+  wound(w,target,p,power+(discharge?18:0),ctx,p,p.combo===3||discharge?2:1,discharge?'Discharge':'')
   // Third strikes cleave a 150 degree arc. No silent secondary targets for
   // ranged attacks, which preserve the old single-target selection rules.
   if(p.combo===3&&range<4&&!skyhook){
@@ -458,6 +553,55 @@ function basic(w,p,ctx,auto=false){
   }
   if(p.job==='Ranger')heal(ctx,p,4)
   p.charge=min(100,p.charge+12)
+}
+// Element sources stay host-only. Reapplication refreshes duration without
+// resetting the next pulse. Fire burns, bleed primes a breaker, and chilled
+// or burning targets conduct shock on the next weapon strike.
+const burns=new WeakMap()
+function afflict(m,p,element){
+  if(m.hp<=0)return
+  if(element==='fire'){
+    m.status.burn=3.1
+    burns.set(m,{by:p.id,next:burns.get(m)?.next??1})
+  }else if(element==='void'||element==='leaf')m.status.bleed=5
+  else if(element==='frost')m.status.chill=5
+  else if(element==='storm'||element==='sun')m.status.shock=5
+}
+function tickStatus(w,m,dt,ctx){
+  if(m.status.burn){
+    const burn=burns.get(m)
+    if(burn&&(burn.next-=dt)<=0){
+      burn.next+=1
+      const p=w.players.find(q=>q.id===burn.by&&q.zone===m.zone)
+      if(p)wound(w,m,p,4,ctx,p,0,'Burn')
+    }
+  }
+  for(const key of Object.keys(m.status))if((m.status[key]-=dt)<=0)delete m.status[key]
+  if(!m.status.burn)burns.delete(m)
+}
+function breaker(w,p,ctx){
+  if(p.stamina<rules.heavy)return 'Breaker needs '+rules.heavy+' stamina.'
+  const target=select(w,p,max(3.1,basicRange(p)),true)
+  if(!target)return 'Close the distance for a breaker.'
+  // Cancel second/third swing recovery into a precision breaker.
+  const crit=p.combo>=2&&p.comboWindow>0
+  const bleed=target.status?.bleed>0
+  const power=boosted(p,basicPower(p)*(crit?2.8:2.05)+(bleed?16:0))
+  spend(p,rules.heavy)
+  p.yaw=angle(p,target)
+  p.combo=p.comboWindow=0
+  p.cd.heavy=2.4
+  p.cd.attack=.64
+  p.attack=.44
+  p.alert=4
+  emit(ctx,p,'attack',{who:p.id,yaw:p.yaw,combo:3,heavy:true})
+  emit(ctx,target,'skill',{who:p.id,r:1.65,y:target.y||0,element:'storm'})
+  if(target.fuse!==undefined){light(target,p.id,power);return}
+  if(bleed)delete target.status.bleed
+  const casting=target.state==='windup'
+  wound(w,target,p,power,ctx,p,3,bleed?'Bleed':crit?'Critical':'')
+  if(casting&&target.state==='windup')interrupt(w,target,.92,p)
+  p.charge=min(100,p.charge+16)
 }
 function cast(w,p,action,ctx){
   const ability=abilities(p.job)[slots.indexOf(action)]
@@ -480,7 +624,8 @@ function cast(w,p,action,ctx){
       if(ability.single?m!==target:!nearby(center,m,radius))continue
       const extra=ability.finisher?p.combo*12+(m.hp<m.maxHp*.35?24:0):0
       wound(w,m,p,boosted(p,damage+extra),ctx,p,action==='ultimate'?3:2)
-      if(ability.interrupt)interrupt(w,m,ability.interrupt)
+      afflict(m,p,element)
+      if(ability.interrupt)interrupt(w,m,ability.interrupt,p)
       if(ability.taunt){m.target=p.id;m.taunt=ability.taunt}
       landed++
     }
@@ -514,31 +659,37 @@ export function combatAct(w,p,action,ctx,targetId){
   if(action==='cycle'||action==='reverse')return cycle(w,p,action==='cycle'?1:-1)
   if(p.cd[action]>0)return
   if(action==='block'){
-    if(!p.block&&!p.parryCD){p.parry=.205;p.parryCD=.67}
+    if(!p.stamina)return 'Recover stamina to guard.'
+    if(!p.block&&!p.parryCD){p.parry=rules.parry;p.parryCD=.67}
     p.block=true
     p.attack=0
     return
   }
   if(action==='roll'){
+    if(p.stamina<rules.dodge)return 'Dodge needs '+rules.dodge+' stamina.'
+    spend(p,rules.dodge)
     dodges.delete(p)
     p.rollYaw=hypot(p.dx||0,p.dz||0)>.05?atan2(p.dx||0,p.dz||0):p.yaw
     p.yaw=p.rollYaw
     p.block=false
     p.attack=0
     p.roll=.4
-    p.invuln=.34
+    p.invuln=rules.iframes
     p.cd.roll=1.12
     emit(ctx,p,'roll',{who:p.id,yaw:p.rollYaw})
     return
   }
   if(p.block)return
+  if(action==='heavy')return breaker(w,p,ctx)
   if(action==='attack')return basic(w,p,ctx)
   if(action==='bomb'){
     if(!(p.inv.bomb>0))return 'Craft fire flasks at the workshop.'
+    if(w.hazards.length>=96)return 'Wait for the volley to clear.'
     const q=select(w,p,9,true)
     if(p.target&&!q)return 'Locked target is out of range.'
     if(q)p.yaw=angle(p,q)
     const x=q?.x??p.x+sin(p.yaw)*5,z=q?.z??p.z+cos(p.yaw)*5
+    if(!clear(p,{zone:p.zone,x,z,depth:p.depth}))return 'A wall blocks your throw.'
     p.inv.bomb--
     p.cd.bomb=2.2
     p.attack=.35
@@ -551,14 +702,17 @@ export function combatAct(w,p,action,ctx,targetId){
 
 function plan(w,m,target,ctx){
   const def=types[m.kind], p=m.phase
-  const t=def.windup*(p===3?.79:1)
-  const n=round((frontier[m.kind]??templates[m.kind]).damage*(1+.13*(p-1)))
+  const t=max(.62,def.windup*(p===3?.79:1)*(m.affixes.includes('swift')?.88:1)*(m.status.chill?1.18:1))
+  const n=round((frontier[m.kind]??templates[m.kind]).damage*(1+.13*(p-1))*(m.elite?1.35:1))
   const k=m.sequence++
   m.yaw=angle(m,target)
   m.state='windup'
   m.timer=t
   m.windup=t
+  m.tell=m.elite?'Warden’s seal · interrupt or dodge':''
   const ring=(kind,q,r,arc=0,delay=t,power=n)=>warn(w,m,kind,q.x,q.z,r,delay,power,arc)
+  const lane=(kind,halfWidth,halfLength,delay=t)=>warn(w,m,kind,target.x,target.z,halfLength,delay,n,0,
+    {shape:'lane',yaw:m.yaw,halfWidth,halfLength})
   const fan=(kind,q,count,spread,r,arc)=>{
     for(let i=0;i<count;i++){
       const offset=(i-(count-1)/2)*spread
@@ -628,13 +782,16 @@ function plan(w,m,target,ctx){
       }
       break
     case 'colossus':
-      m.tell=k%2===0?'Vault slam · move out':'Barrage · leave the line'
-      if(k%2===0)ring('slam',m,4.26)
+      m.tell=k%2===0?'Vault slam · flank the marshal':'Barrage · leave the line'
+      if(k%2===0)warn(w,m,'slam',m.x,m.z,5.4,t,n,0,{shape:'cone',yaw:m.yaw,halfAngle:1+p*.12})
       else fan('artillery',target,2*p-1,2.7,1.9,12)
       break
     case 'wyvern':
       m.tell=k%2===0?'Dive · sidestep':'Volley · step back'
-      if(k%2===0)ring('dive',target,2+p*.28)
+      if(k%2===0){
+        ring('dive',target,2+p*.28)
+        if(p>=2)lane('volley',1.4,5,t+.47)
+      }
       else fan('volley',target,p===1?1:3,2.45,1.64,1.65)
       break
     case 'breaker':
@@ -649,12 +806,14 @@ function plan(w,m,target,ctx){
       break
     case 'yule':
       m.tell=k%2===0?'Rime · sidestep':'Hail · leave the line'
-      if(k%2===0)ring('frost',target,2.62)
+      if(k%2===0)lane('frost',1.64,5.5)
       else fan('hail',target,3,2.2,1.48,9.8)
       if(p===3)ring('frost',m,3.25,0,t+.66,n+elements.frost.power)
       break
   }
-  if(m.boss)emit(ctx,m,'danger',{kind:m.kind,r:def.range})
+  if(m.affixes.includes('volatile'))ring('volatile',target,2.2,0,t+.76,round(n*.8))
+  if(m.elite)ring('fissure',m,2.9,0,t+.32)
+  if(m.boss||m.elite)emit(ctx,m,'danger',{kind:m.kind,r:def.range})
 }
 function seek(w,m,to,speed,dt){
   const d=dist(m,to)
@@ -668,22 +827,34 @@ function seek(w,m,to,speed,dt){
     moveMob(w,m,m.x+side*cos(m.yaw)*s,m.z-side*sin(m.yaw)*s)
   }
 }
+const mend=new WeakMap()
 function resetMob(m){
   resonance.delete(m)
-  poise.delete(m)
-  Object.assign(m,{party:0,hp:health(m.kind),maxHp:health(m.kind),x:m.homeX,z:m.homeZ,yaw:0,phase:1,state:'idle',timer:.5,death:0,
+  m.poise=0
+  encountersInFlight.delete(m)
+  burns.delete(m)
+  mend.delete(m)
+  Object.assign(m,{party:0,status:{},hp:baseHP(m),maxHp:baseHP(m),x:m.homeX,z:m.homeZ,yaw:0,phase:1,state:'idle',timer:.5,death:0,
     hit:0,target:null,taunt:0,rest:.5,stagger:0,sequence:0,hits:{},vx:0,vz:0})
 }
 function actor(w,m,dt,ctx){
   countdown(m,'timer',dt)
+  if(m.hp>0)tickStatus(w,m,dt,ctx)
   if(m.hp<=0){
     m.death+=dt
-    if(!m.timer&&!w.players.some(p=>p.zone===m.zone&&hypot(m.homeX-p.x,m.homeZ-p.z)<4))resetMob(m)
+    if(!m.timer&&!isDepth(m.zone)&&!w.players.some(p=>p.zone===m.zone&&hypot(m.homeX-p.x,m.homeZ-p.z)<4))resetMob(m)
     return
+  }
+  if(m.hp<m.maxHp&&m.affixes.includes('regenerating')&&!m.status.burn&&!m.status.bleed&&
+    ctx.time-max(...Object.values(m.hits))>=4){
+    const credit=(mend.get(m)||0)+dt*m.maxHp*.013
+    m.hp=min(m.maxHp,m.hp+Math.floor(credit))
+    mend.set(m,credit%1)
   }
   countdown(m,'taunt',dt)
   countdown(m,'rest',dt)
   countdown(m,'hit',dt)
+  countdown(m,'poise',dt)
   if(hypot(m.vx,m.vz)>.04){
     moveMob(w,m,m.x+m.vx*dt,m.z+m.vz*dt)
     m.vx*=Math.exp(-10*dt);m.vz*=Math.exp(-10*dt)
@@ -701,12 +872,12 @@ function actor(w,m,dt,ctx){
   for(const p of w.players){
     if(p.zone!==m.zone||!vulnerable(p))continue
     const d=dist(m,p)
-    if(d>def.aggro+(m.hits[p.id]!=null?4:0)||hypot(p.x-m.homeX,p.z-m.homeZ)>14)continue
+    if(d>def.aggro+(m.hits[p.id]!=null?4:0)||hypot(p.x-m.homeX,p.z-m.homeZ)>14||!clear(m,p))continue
     if(m.taunt>0&&p.id===m.target){target=p; break}
     if(d<best){target=p;best=d}
   }
   if(!target){
-    if(m.hp===m.maxHp&&m.party){m.party=0;m.hp=m.maxHp=health(m.kind)}
+    if(m.hp===m.maxHp&&m.party){m.party=0;m.hp=m.maxHp=baseHP(m);encountersInFlight.delete(m)}
     m.target=null
     if(m.hp<m.maxHp&&ctx.time-max(-Infinity,...Object.values(m.hits))>30)resetMob(m)
     const a=ctx.time*.54+m.seed
@@ -722,10 +893,18 @@ function actor(w,m,dt,ctx){
   m.yaw=angle(m,target)
   const d=dist(m,target)
   if(d<=def.range&&!m.rest){plan(w,m,target,ctx);return}
-  if(d>def.range*.76&&def.speed){
+  const speed=def.speed*(m.phase===3?1.44:1)*(m.affixes.includes('swift')?1.22:1)*(m.status.chill?.64:1)
+  if(d>def.range*.76&&speed){
     m.state='chase'
-    seek(w,m,target,def.speed*(m.phase===3?1.44:1),dt)
-  }else m.state='idle'
+    seek(w,m,target,speed,dt)
+  }else{
+    m.state=m.rest?'recovery':'idle'
+    // Later phases sidestep between casts instead of locking in place.
+    if(m.boss&&m.phase>1&&m.rest){
+      const step=(m.sequence%2?-1:1)*speed*dt*(m.phase===3?.84:.53)
+      moveMob(w,m,m.x+cos(m.yaw)*step,m.z-sin(m.yaw)*step)
+    }
+  }
 }
 function weather(w,dt,ctx){
   for(const zone of Object.keys(w.storms)){
@@ -743,11 +922,14 @@ function weather(w,dt,ctx){
   }
 }
 export function tickCombat(w,dt,ctx){
+  if(!Number.isFinite(dt)||dt<=0)return
+  dt=min(dt,.05)
   for(const p of w.players){
     if(p.hp<=0||p.zone==='arena')continue
     if(!p.cd)initFighter(p)
     for(const k of timers)countdown(p,k,dt)
     for(const k in p.cd)countdown(p.cd,k,dt)
+    if(!p.staminaDelay&&!p.block)p.stamina=min(rules.cap,p.stamina+dt*rules.regen*(p.museumRank>=1?1.05:1))
     if(!p.comboWindow)p.combo=0
     if(!battle(p)||p.mode!=='fight'){
       p.block=false

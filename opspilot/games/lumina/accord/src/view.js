@@ -1,3 +1,8 @@
+import {isDepth,depthPort} from './depth-plan.js'
+import {tuning} from './voyage.js'
+import {whirlpools} from './sea.js'
+import {HomesteadLayer} from './models/homestead.js'
+import {plotSeconds} from './homestead.js'
 import {Angling} from './models/angling.js'
 import * as T from 'three'
 import {createTraveler,travelerKey} from './models/traveler.js'
@@ -18,7 +23,17 @@ import {Post} from './post.js'
 const {sin,cos,PI,exp,atan2}=Math
 const ease=(a,b,k)=>a+(b-a)*k
 const wrap=a=>atan2(sin(a),cos(a))
-const cameraPoint=new T.Vector3(), v=new T.Vector3(), matrix=new T.Matrix4()
+// Analytic critically damped response. Either endpoint may snap on travel.
+function spring(value,goal,velocity,dt,snap){
+ if(snap){velocity.setScalar(0);value.copy(goal);return}
+ const rate=16,decay=exp(-rate*dt)
+ for(const axis of ['x','y','z']){
+  const d=value[axis]-goal[axis],j=velocity[axis]+d*rate
+  value[axis]=goal[axis]+(d+j*dt)*decay
+  velocity[axis]=(velocity[axis]-j*dt*rate)*decay
+ }
+}
+const v=new T.Vector3(), matrix=new T.Matrix4()
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
 const ray=new T.Raycaster(),floor=new T.Plane(vec(0,1,0),0)
 const colors={sea:'#78eae9',arena:'#f8a577',settlement:'#ffdda0',harbor:'#ffe99b',ember:'#ff7666',caldera:'#c695fc',frost:'#75edff'}
@@ -30,6 +45,7 @@ export class View{
   this.renderer=new T.WebGLRenderer({canvas,context:profile.gl,antialias:true,alpha:false})
   this.renderer.shadowMap.type=T.PCFSoftShadowMap
   this.camera=new T.PerspectiveCamera(44,1,.08,145)
+  this.focus=new T.Vector3();this.focusSpeed=new T.Vector3();this.eyeSpeed=new T.Vector3()
   this.post=new Post(this.renderer,this.scene,this.camera)
   this.sky=new Sky(this.scene);this.fx=new Effects(this.scene)
   this.actors=new Map();this.angle=0;this.tilt=.622;this.zoom=1;this.freeze=0;this.shake=0
@@ -59,13 +75,16 @@ export class View{
    for(const g of this.actors.values()){g.userData.dispose?.();this.scene.remove(g)}
    this.actors.clear();this.fx.clear();this.angling.clear();this.hits.length=0
   }
-  this.inside=indoors(id);this.id=id;this.sky.set(id)
+  this.inside=indoors(id);this.id=id;this.deep=isDepth(id);this.biome=depthPort(id)
+  this.sky.set(this.biome,this.deep)
   this.world=buildWorld(id,this.profile.q,this.state.landings)
   this.fieldRoot=new T.Group();this.field=new Field(this.fieldRoot);this.scene.add(this.world,this.fieldRoot)
+  if(id==='harbor')this.lots=new HomesteadLayer(this.fieldRoot)
   if(id==='gale')this.lots=new SiegeLayer(this.fieldRoot)
   if(id==='settlement')this.lots=new SettlementLayer(this.fieldRoot)
   audio.zone(this.inside?'interior':id)
-  this.angle=0;this.tilt=id==='sea'?.45:.622;this.zoom=1;this.first=true;this.shake=0;this.freeze=0
+  this.angle=0;this.tilt=0;this.zoom=1;this.first=true;this.shake=0;this.freeze=0
+  this.orbit=0;this.intro=0;this.seenBoss=null;this.freeUntil=0;this.springPitch=0
   const ship=this.world.userData.ferry
   if(ship)this.moored=ship.position.clone()
  }
@@ -121,7 +140,12 @@ export class View{
   if(d>30&&!e.boss)return
   if(e.type==='landed'){this.angling.land(e,this.state,this.profile);return}
   this.fx.event(e)
-  if(d<17||e.boss)audio.play(({phase:'boss',block:'block'})[e.type]||e.type)
+  if((d<17||e.boss)&&!(e.type==='death'&&e.boss))
+   audio.play(e.type==='attack'&&e.heavy?'breaker':e.type==='phase'?'boss':e.type)
+  if(!this.profile.reduceMotion){
+   if(e.type==='victory'){this.freeze=.078;this.shake=.34;this.orbit=2.5;this.intro=0}
+   if(e.type==='startle'&&e.who===this.state.self.id)this.shake=.42
+  }
   const self=this.state.self.id===e.who, actor=this.actors.get(e.who)
   if(['skill','plant','water','harvest','fish','gather','talk','quest'].includes(e.type))
    actor?.userData.play?.(e.type==='skill'?'cast':e.type==='talk'?'interact':'pickup',true)
@@ -161,6 +185,10 @@ export class View{
  }
  tag(point,txt,cls,sub='',ratio=null,action=null){
   if(!point||point.y<18||point.y>innerHeight-16)return
+  if(action&&action.action!=='lock'){
+   const pad=Math.min(108,txt.length*3.45+11)
+   point.x=T.MathUtils.clamp(point.x,pad,innerWidth-pad)
+  }
   let node=this.labels[this.used++]
   if(!node){
    node=document.createElement('div');document.querySelector('#labels').append(node)
@@ -188,20 +216,22 @@ export class View{
     const d=dist(q,p)
     if(q.action==='plot'&&!p.plots[q.id].ready&&(!p.plots[q.id].crop||d>4.5))continue
     const person=q.action==='talk',door=q.action==='enter',bed=q.action==='plot'
-    const main=q.action==='ferry', tagDist=main?25:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
+    const main=q.action==='ferry', tagDist=q.action==='reward'?21:q.action==='depth'?17:main?25:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
     if(d>(mobile&&!main?tagDist*.73:tagDist))continue
     if(this.inside&&d<q.range)continue
-    const y=person?2.06:door?2.5:bed?1:1.75
+    if(q.id==='return'&&q.action==='depth'&&d<3)continue
+    const y=q.id==='portal'?3.1:q.id==='altar'?2.6:person?2.06:door?2.5:bed?1:1.75
     const at=this.project(q.x,y,q.z)
     if(!at||at.y<78||mobile&&at.y<106||at.x>innerWidth-164&&at.y<202)continue
+    if(q.action==='reward'&&q.id!=='chest'&&at.x<320&&at.y<204)at.y=213
     const crop=bed?p.plots[q.id]:null
-    const text=bed?(crop.ready?'Harvest':Math.ceil((crop.duration-crop.age)/(crop.water?1.8:1))+'s'):q.name
+    const text=bed?(crop.ready?'Harvest':plotSeconds(p,crop)+'s'):q.name
     this.tag(at,text,person?'friend':bed?'crop':'place','',null,q)
    }
    for(const a of [p,...s.players]){
     if(a.travel)continue
     const active=a.gestureUntil>s.time
-    if(a.id!==p.id||active)this.tag(this.project(a.x,a.mount?3.25:a.zone==='sea'?2.75:2.3,a.z),active?a.gesture:a.name,active?'speech':p.zone==='arena'?'foe locked':s.mate?.id===a.id?'peer paired':'peer','',p.zone==='arena'||s.mate?.id===a.id?a.hp/a.maxHp:null)
+    if(a.id!==p.id||active)this.tag(this.project(a.x,a.mount?3.25:a.zone==='sea'?2.75:2.3,a.z),active?a.gesture:a.name,active?'speech':p.zone==='arena'?'foe locked':s.mate?.id===a.id?'peer paired':'peer',a.museumTitle||'',p.zone==='arena'||s.mate?.id===a.id?a.hp/a.maxHp:null)
    }
    for(const m of s.enemies){
     if(m.hp<=0||dist(m,p)>16)continue
@@ -210,13 +240,14 @@ export class View{
     const height=this.actors.get(m.id)?.userData.height||2
     const at=this.project(m.x,(m.y||0)+height+.23,m.z)
     if(!at||at.y<82&&Math.abs(at.x-innerWidth/2)<170||at.x>innerWidth-155&&at.y<205)continue
+    const casting=m.state==='windup'&&m.windup>0
     this.tag(at,m.name.split(' · ')[0],
-     'foe'+(lock?' locked':''),m.kind==='archer'?(dist(p,m)>12?'Close to 12 m':'Skyhook'):m.boss?'Phase '+m.phase:'',m.hp/m.maxHp,p.mode==='fight'?{action:'lock',id:m.id}:null)
+     'foe'+(lock?' locked':'')+(casting?' casting':''),casting?(m.tell||'Windup')+' · '+m.timer.toFixed(1)+'s':m.kind==='archer'?(dist(p,m)>12?'Close to 12 m':'Skyhook'):m.boss?'Phase '+m.phase:m.elite?'Elite':'',casting?Math.max(0,1-m.timer/m.windup):m.hp/m.maxHp,p.mode==='fight'?{action:'lock',id:m.id}:null)
    }
    for(const n of this.hits){
     n.life-=dt
     this.tag(this.project(n.x+n.off,(n.y||0)+2.15+(1-n.life)*1.65,n.z),
-      n.type==='parry'?(n.dodge?'Dodge':'Parry'):(n.type==='heal'?'+':'−')+n.amount,'number '+(n.type==='heal'?'good':n.ally?'ouch':''))
+      n.type==='parry'?(n.dodge?'Dodge':'Parry'):(n.tag?n.tag+' ':'')+(n.type==='heal'?'+':'−')+n.amount,'number '+(n.type==='heal'?'good':n.ally?'ouch':''))
    }
    this.hits=this.hits.filter(e=>e.life>0)
   }
@@ -224,7 +255,7 @@ export class View{
  }
  rotate(dx,dy){
   if(this.inside)return
-  this.angle-=dx*.006;this.tilt=T.MathUtils.clamp(this.tilt+dy*.004,.26,1.22);this.freeUntil=performance.now()+2200
+  this.angle-=dx*.006;this.tilt=T.MathUtils.clamp(this.tilt+dy*.004,-.18,.78);this.freeUntil=performance.now()+2200
  }
  frame(s,dt,goal){
   this.state=s
@@ -232,7 +263,8 @@ export class View{
   if(this.id!==p.zone)this.enter(p.zone)
   if(this.profile.changed)this.resize()
   this.freeze=Math.max(0,this.freeze-dt)
-  const step=this.freeze?dt*.05:dt
+  this.orbit=Math.max(0,this.orbit-dt);this.intro=Math.max(0,this.intro-dt)
+  const step=dt*(this.freeze?.05:this.orbit>1.6?ease(.24,1,(2.5-this.orbit)/.9):1)
   this.shake*=exp(-dt*11)
   for(const g of this.actors.values())g.present=false
   this.blobs.count=0
@@ -271,19 +303,32 @@ export class View{
   }
   const target=(p.zone==='arena'?s.players:s.enemies).find(m=>m.id===p.target&&m.hp>0)
   const cam=this.camera,travel=p.travel
-  const follow=this.first?1:1-exp(-dt*8),inside=this.inside,fight=p.mode==='fight'&&!inside
+  const inside=this.inside,fight=p.mode==='fight'&&!inside
   if(target&&performance.now()>(this.freeUntil||0)){
    this.angle+=wrap(atan2(p.x-target.x,p.z-target.z)-this.angle)*(1-exp(-dt*3.8))
   }
   const u=main.position,look=vec(u.x,p.mount?1.45:.9,u.z)
   const narrow=cam.aspect<1
   const boss=fight&&s.enemies.find(a=>a.hp&&a.boss&&dist(p,a)<11)
-  const radius=(p.zone==='sea'?17.8:p.mount?18:inside?12.6:fight?(boss?14.5:target?12.1:11.4):15.5)*(narrow?1.18:1)*this.zoom
+  if(boss&&boss.id!==this.seenBoss&&!this.profile.reduceMotion){
+   this.seenBoss=boss.id;this.intro=1.2
+  }
+  const surf=p.zone==='sea'&&(p.startled>0||whirlpools.some(a=>dist(a,p)<a.radius+1.5))
+  const preset=this.orbit?'VictoryOrbit':this.intro&&boss?'BossIntro':surf?'Surf':p.zone==='sea'?'Sail':this.deep?'Dungeon':''
+  const [fov,tilt,length]=tuning.camera[preset]||[inside?44:54,inside?.77:fight?.35:.36,p.mount?16:inside?12.6:fight?(boss?14.5:target?12.1:11.4):14.5]
+  const snap=this.first||cam.position.distanceToSquared(main.position)>1600
+  const smoothing=snap?1:1-exp(-dt*7)
+  const punch=this.orbit>2.1?11*(this.orbit-2.1)/.4:0
+  const next=ease(cam.fov,fov+punch,smoothing)
+  if(Math.abs(next-cam.fov)>.002){cam.fov=next;cam.updateProjectionMatrix()}
+  this.springPitch=ease(this.springPitch,target&&!this.intro&&!this.orbit?Math.max(.45,tilt):tilt,smoothing)
+  const radius=length*(narrow?1.16:1)*this.zoom
+  if(this.orbit&&performance.now()>this.freeUntil&&!p.moving)this.angle+=dt*.52*sin(this.orbit*PI/2.5)
   if(fight){look.y=target?.y>1?2.15:boss?1.66:1.08
    look.x+=cos(this.angle)*(narrow?.34:1.14)
    look.z-=sin(this.angle)*(narrow?.34:1.14)
   }
-  const pitch=inside?.77:Math.max(.23,this.tilt-(fight?.078:0))
+  const pitch=T.MathUtils.clamp(this.springPitch+this.tilt,.19,1.22)
   const lead=inside?0:p.zone==='sea'?2.1:fight?2.3:1.15
   look.x-=sin(this.angle)*lead;look.z-=cos(this.angle)*lead
   if(inside){look.set(u.x*.44,.67,u.z*.44-.5)}
@@ -298,14 +343,16 @@ export class View{
    look.copy(ship.position);look.y=1.4
    dest.copy(look).add(vec(-9+f*4,4+sin(f*PI)*1.7,6.5+f*2))
   }
-  cam.position.lerp(dest,follow)
-  cameraPoint.lerp(look,follow)
+  const cameraPoint=this.focus
+  spring(cam.position,dest,this.eyeSpeed,dt,snap)
+  spring(cameraPoint,look,this.focusSpeed,dt,snap)
   cam.lookAt(cameraPoint.x+this.shake*(Math.random()-.5),cameraPoint.y+this.shake*(Math.random()-.5),cameraPoint.z)
+  if(surf&&p.startled>0&&!this.profile.reduceMotion)cam.rotateZ(.052*sin(p.startled*13)*p.startled/tuning.spinner.wobble)
   cam.updateMatrixWorld(true)
   this.first=false
-  this.sky.update(s,s.time,this.profile.q);this.fx.update(s,step,this.profile.q)
+  this.sky.update(s,s.time,this.profile.q,cam);this.fx.update(s,step,this.profile.q)
   this.annotate(s,dt)
   if(p.zone!=='sea'&&p.moving&&s.time-this.lastStep>(p.mount?.22:.31)){audio.play('step');this.lastStep=s.time}
-  this.post.draw(this.profile.q>.69&&!this.profile.reduceMotion,colors[p.zone])
+  this.post.draw(this.profile.q>.69&&!this.profile.reduceMotion,colors[this.biome])
  }
 }

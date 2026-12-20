@@ -43,7 +43,7 @@ export function districtUI(root,panel,send){
    const travel=id=>{panel.hidden=true;dispatch('travel',id,{consent:!!districts[id]?.raid})}
    if(tab==='Worlds'){
      if(p.zone==='harbor'){
-       button(p.cat?'Return to traveler':'Become The Vivians',()=>dispatch('cat'))
+       button(p.cat?'Return to traveler':'Become The Kittens',()=>dispatch('cat'))
        note('One hero keeps all skills and gear. Visit the east trail for PvE or Halo Court for duels.')
      }
      if(!m&&!islands[p.zone]){

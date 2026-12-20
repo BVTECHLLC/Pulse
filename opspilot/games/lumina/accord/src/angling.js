@@ -32,10 +32,11 @@ export function landFish(p,line,ctx,base,random=Math.random){
  let kind=base,reward=perfect?2:0
  if(perfect&&rareFish.includes(target)){
   const n=(log.attempts[target]||0)+1
-  if(n>=4||random()<.25){kind=target;reward+=12;log.attempts[target]=0}
+  if(n>=4||random()<(p.sonar>0?.5:.25)){kind=target;reward+=12;log.attempts[target]=0}
   else log.attempts[target]=n
  }
  const {name,min,max}=fish[kind]
+ if(p.catalog)p.catalog['fish:'+kind]=true
  const cm=min+Math.round((max-min)*(perfect?.45+.55*random():.82*random()))
  const best=cm>(log.best[kind]||0)
  if(best)log.best[kind]=cm

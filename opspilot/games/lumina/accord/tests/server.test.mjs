@@ -194,7 +194,7 @@ test('Two shipside players witness the same powder chain. The harbor receives no
   };
   const [caster,witness,far]=[a,b,c].map(watch);
   send(a,{type:'move',dx:0,dz:-1,yaw:Math.PI});
-  for(let i=0;i<20&&(await next(a)).state.self.z>14.6;i++){}
+  for(let i=0;i<20&&(await next(a)).state.self.z>14.6;i++){ /* Consume movement frames until the shoreline clears. */ }
   assert.ok(caster.last.self.z<15);
   send(a,{type:'move',dx:0,dz:0,yaw:Math.PI});
   send(a,{type:'act',action:'bomb'});

@@ -93,6 +93,13 @@ function initializeStore(db,lock) {
   // Additive extension of v5. Slot one is always the original player row.
   // Only the account row authenticates. A new token starts at slot one.
   atomic(()=>db.exec(`
+    CREATE TABLE IF NOT EXISTS voyage_before_v2 (
+      id INTEGER PRIMARY KEY, mission_state TEXT NOT NULL, changed INTEGER NOT NULL
+    ) STRICT;
+    INSERT OR IGNORE INTO voyage_before_v2
+      SELECT id,mission_state,updated_at FROM players
+      WHERE json_type(mission_state,'$.luminaAtlas.harbor')='object'
+        AND COALESCE(json_extract(mission_state,'$.luminaAtlas.harbor.saveVersion'),1)=1;
     CREATE TABLE IF NOT EXISTS character_slots (
       owner_id INTEGER NOT NULL REFERENCES players(id),
       slot INTEGER NOT NULL CHECK(slot BETWEEN 2 AND 6),
@@ -193,6 +200,14 @@ function initializeStore(db,lock) {
     markUnited(){
       db.exec("CREATE TABLE lumina_union_v1 (completed INTEGER NOT NULL) STRICT");
       query("INSERT INTO lumina_union_v1 VALUES (?)").run(Date.now());
+    },
+    voyageArchived:()=>!!query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='lumina_voyage_snapshot_v2'").get(),
+    markVoyageArchived(sha256){
+      if(!/^[a-f0-9]{64}$/.test(sha256))throw Error('Invalid voyage archive digest');
+      atomic(()=>{
+        db.exec('CREATE TABLE lumina_voyage_snapshot_v2 (completed INTEGER NOT NULL, sha256 TEXT NOT NULL) STRICT');
+        query('INSERT INTO lumina_voyage_snapshot_v2 VALUES (?,?)').run(Date.now(),sha256);
+      });
     },
     travelers:()=>query('SELECT p.id,coalesce(c.owner_id,p.id) owner,p.updated_at updated FROM players p LEFT JOIN character_slots c ON p.id=c.character_id').all(),
     create,

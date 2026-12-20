@@ -28,6 +28,8 @@ test('standalone build permits only the auto-attack preference and no network or
  assert.match(doc,/function route\(/)
  assert.match(doc,/classTab/)
  assert.match(doc,/Bastion/)
+ assert.match(doc,/The Kittens/)
+ assert.match(doc,/Become The Kittens/)
  const prefRead="localStorage.getItem('lumina.autoStrike')"
  const prefWrite="localStorage.setItem('lumina.autoStrike',enabled?'on':'off')"
  for(const op of [prefRead,prefWrite])assert.ok(doc.includes(op),op)

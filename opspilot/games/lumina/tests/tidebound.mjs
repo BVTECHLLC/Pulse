@@ -105,8 +105,22 @@ test('Two Portal travelers pilot skiffs, lock onto the same guardian and keep se
     const won=await waitFor(ws,'Shared victory',s=>boss(s)?.hp===0);
     assert.equal(won.self.bosses.briar,1);
     assert.equal(won.self.counts['kill:briar'],1);
-    assert.ok(won.self.inv.crystal>hero.inv.crystal);
     assert.ok(won.self.hp>0);
+    assert.equal(won.self.reward.kind,'briar');
+    assert.equal(won.self.reward.opened,false);
+    assert.equal(won.self.parcels.length,1);
+    const {x,z}=won.self.reward;
+    walk(ws,x,z);
+    await waitFor(ws,'Treasure in reach',s=>Math.hypot(s.self.x-x,s.self.z-z)<2.2&&s.time>s.self.actionAt);
+    act(ws,'reward','chest');
+    const opened=await waitFor(ws,'Chest opened',s=>s.self.reward?.opened);
+    assert.equal(opened.self.parcels.length,0);
+    assert.equal(opened.self.bosses.briar,1);
+    assert.equal(opened.self.counts['kill:briar'],1);
+    assert.equal(opened.self.inv.crystal,won.self.inv.crystal+24);
+    assert.ok(opened.self.inv.crystal>hero.inv.crystal);
+    assert.ok(opened.self.raidLog.cards.length>0);
+    assert.ok(opened.self.hp>0);
     const closed=once(ws,'close',{signal:signal()});ws.close();await closed;
   });
   await both(async({sub,cookie,hero})=>{

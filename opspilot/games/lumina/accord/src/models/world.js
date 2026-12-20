@@ -1,3 +1,5 @@
+import {isDepth} from '../depth-plan.js'
+import {hall,mouth} from './depths.js'
 import {workspace} from './compiler.js'
 import {coast} from './coast.js'
 import {village} from './village.js'
@@ -11,13 +13,14 @@ export function buildWorld(id,quality=1,landings){
   const w=workspace(id)
   w.quality=quality
   w.b.simple=quality<.64
-  if(id==='sea')passage(w,landings)
+  if(isDepth(id))hall(w)
+  else if(id==='sea')passage(w,landings)
   else if(Object.hasOwn(zones,id)){
     coast({...w,id:terrainMap(id),zone:id})
     if(id==='arena')court(w)
     else if(id==='settlement')willowstead(w)
     else if(id==='harbor')village(w)
-    else battleground(w)
+    else {battleground(w);mouth(w)}
   }else interior(w)
   const root=w.finalize()
   root.userData.dispose=()=>{

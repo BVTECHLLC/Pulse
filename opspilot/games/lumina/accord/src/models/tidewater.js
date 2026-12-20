@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {islands} from '../sea.js'
+import {islands,bounds} from '../sea.js'
 
 // Same displacement for the ocean and every skiff's wake. Phase uses world
 // coordinates so a turn does not rotate the water underneath the hull.
@@ -15,25 +15,54 @@ vec3 waves(vec2 p){
               dot(slope,vec3(.39,1.26,-.22)));
 }`
 
+// Read lighting from the active scene at draw time. This also works with
+// several independently clocked canvases and the offline renderer.
+export function reflectedSky(mat){
+  const u={
+    horizonTint:{value:new T.Color(0x9adcec)},topTint:{value:new T.Color(0x1375ba)},
+    highSun:{value:new T.Color(0xffffff)},sunDir:{value:new T.Vector3(-.4,.22,-1).normalize()},
+    storm:{value:0},day:{value:1}
+  }
+  const keys=Object.keys(u)
+  mat.onBeforeRender=(_renderer,scene)=>{
+    const light=scene.userData.skyLight
+    if(light)for(const k of keys)u[k].value=light[k].value
+  }
+  return u
+}
+export const reflection=`
+  uniform vec3 horizonTint,topTint,highSun,sunDir;
+  uniform float day,storm;
+  vec3 mirrorSea(vec3 water,vec3 eye,vec3 normalWS){
+    float fresnel=pow(1.-clamp(dot(eye,normalWS),0.,1.),3.);
+    vec3 ref=reflect(-eye,normalWS);
+    vec3 sky=mix(horizonTint,topTint,smoothstep(.0,.71,ref.y));
+    float sun=clamp(dot(ref,sunDir),.0,1.);
+    float sparkle=(pow(sun,82.)*.23+pow(sun,390.)*1.92)*(1.-storm*.74);
+    vec3 result=mix(water*(.17+.83*day),sky,.047+.74*fresnel);
+    return result+highSun*sparkle;
+  }
+`
+
 export function seaSurface({scene,anim,quality}){
   // Dense where the boat can sail, sparse towards the fog line. The chart's
   // coast distances are baked once, never evaluated per fragment.
-  const n=quality>.63?184:114, geom=new T.PlaneGeometry(1,1,n,n)
+  const n=quality>.63?220:142, geom=new T.PlaneGeometry(1,1,n,Math.floor(n*.82))
   geom.rotateX(-Math.PI/2)
   const pos=geom.attributes.position, shore=new Float32Array(pos.count)
-  const expand=x=>x*137+Math.sign(x)*Math.max(0,Math.abs(x)-.425)**2*18000
+  const expand=(v,lo,hi)=>(lo+hi)*.5+v*(hi-lo+9)/.86+Math.sign(v)*Math.max(0,Math.abs(v)-.43)**2*30000
   for(let j=0;j<shore.length;j++){
-    const x=expand(pos.getX(j)),z=expand(pos.getZ(j))-24
+    const x=expand(pos.getX(j),bounds.left,bounds.right),z=expand(pos.getZ(j),bounds.top,bounds.bottom)
     pos.setXYZ(j,x,-.21,z)
     let d=34
     for(const q of islands)d=Math.min(d,Math.hypot(x-q.x,z-q.z)-q.r)
     shore[j]=d
   }
   geom.setAttribute('coast',new T.BufferAttribute(shore,1))
-  const tide={value:0}, daylight={value:1}
-  const mat=new T.MeshBasicMaterial()
+  const tide={value:0}
+  const mat=new T.MeshBasicMaterial(),lighting=reflectedSky(mat)
   mat.onBeforeCompile=shader=>{
-    Object.assign(shader.uniforms,{tide,daylight})
+    Object.assign(shader.uniforms,lighting,{tide})
     shader.vertexShader=swell+`
       attribute float coast;
       varying vec3 location;
@@ -45,8 +74,8 @@ export function seaSurface({scene,anim,quality}){
       transformed.y+=wave.x;
       location=transformed;
       shoal=coast;`)
-    shader.fragmentShader=`
-      uniform float tide, daylight;
+    shader.fragmentShader=reflection+`
+      uniform float tide;
       varying vec3 location;
       varying vec3 wave;
       varying float shoal;
@@ -58,9 +87,9 @@ export function seaSurface({scene,anim,quality}){
       vec2 drift=vec2(dot(p,vec2(.71,.63)),dot(p,vec2(-.51,.92)));
       vec2 ripple=sin(drift*vec2(3.3,4.8)+tide*vec2(-2.1,1.53)+1.34*sin(p.yx*2.1-tide));
       float fine=1.-smoothstep(18.,54.,range);
-      vec2 wind=wave.yz+(ripple*.066+.029*sin(7.71*p.yx-tide*2.))*fine;
+      vec2 wind=wave.yz+(ripple*.064+.027*sin(7.71*p.yx-tide*2.))*fine;
+      wind*=1.+.44*storm;
       vec3 normalWS=normalize(vec3(-wind.x,1.,-wind.y));
-      float fresnel=pow(1.-clamp(dot(eye,normalWS),0.,1.),3.);
       float d=shoal+wave.x*2.1+.12*(ripple.x+ripple.y);
       vec3 reef=mix(vec3(.19,.88,.67),vec3(.007,.52,.53),smoothstep(-1.,5.,d));
       vec3 water=mix(reef,vec3(.008,.071,.236),smoothstep(2.,12.,d));
@@ -68,29 +97,22 @@ export function seaSurface({scene,anim,quality}){
       float caustics=(1.-smoothstep(.0,.13,streaming))*(1.-smoothstep(1.,7.,d));
       water*=.93+wave.x*.69;
       water+=vec3(.21,.38,.32)*caustics*fine;
-      vec3 sky=mix(vec3(.12,.38,.59),vec3(.57,.86,.98),daylight);
-      water=mix(water*(.33+.67*daylight),sky,.026+.84*fresnel);
-      vec3 reflected=reflect(-eye,normalWS);
-      float sun=clamp(dot(reflected,normalize(vec3(-.60,.56,.58))),0.,1.);
-      float glitter=pow(sun,49.)*.29+pow(sun,276.)*1.68;
-      float stars=smoothstep(1.83,1.99,ripple.x+ripple.y)*smoothstep(.012,.105,wave.x);
-      water+=mix(vec3(.18,.69,1.),vec3(1.,.92,.69),daylight)*(glitter+.72*stars*fine);
+      water=mirrorSea(water,eye,normalWS);
+      float stars=smoothstep(1.76,1.97,ripple.x+ripple.y)*smoothstep(.012,.105,wave.x);
+      water+=mix(vec3(.14,1.,.96),highSun*.48,day)*stars*fine;
+      water+=vec3(.038,.45,.57)*caustics*(1.-day);
       // Two lace-edged breakers travel shoreward. Thin whitecaps break on
       // swells out past the shallows in place of repeating bands.
       float foam=1.-smoothstep(.06,.39,abs(d-.47));
       float breakers=smoothstep(.83,.995,cos(d*4.3+tide*2.1+ripple.x*.35));
       foam+=breakers*(1.-smoothstep(1.,3.,d))*(.55+ripple.y*.31);
       foam+=smoothstep(.103,.15,wave.x)*smoothstep(.43,1.,ripple.x)*.43*fine;
-      diffuseColor.rgb=mix(water,vec3(.86,1.,.99)*(.62+.45*daylight),clamp(foam,0.,1.));`)
+      diffuseColor.rgb=mix(water,mix(vec3(.06,.85,1.),vec3(.86,1.,.99),day),clamp(foam,0.,1.));`)
   }
   const mesh=new T.Mesh(geom,mat)
   mesh.name='Tidebound waters'
   scene.add(mesh)
-  anim.push(t=>{
-    tide.value=t
-    const hour=(9+t/40)%24
-    daylight.value=T.MathUtils.smoothstep(Math.cos((hour-12)*Math.PI/12),-.35,.36)
-  })
+  anim.push(t=>{tide.value=t})
 }
 
 // A fan of broken foam behind the stern plus a pair of bow waves. The mesh
@@ -120,9 +142,9 @@ export function sternWake(){
         float crest=1.-smoothstep(.01,.27+age*.044,abs(line+.076*froth));
         float wash=smoothstep(.06,.43,-line)*smoothstep(2.,4.,age);
         float fade=(1.-smoothstep(3.,8.85,age))*smoothstep(0.,.58,age);
-        float alpha=(crest*(.61+.21*froth)+wash*(.29+.133*froth))*fade*drive;
+        float alpha=(crest*(.61+.21*froth)+wash*(.29+.133*froth))*fade*min(drive,1.);
         if(alpha<.01)discard;
-        gl_FragColor=vec4(mix(vec3(.12,.88,.87),vec3(.95,1.,1.),crest),alpha);
+        gl_FragColor=vec4(mix(vec3(.12,.88,.87),vec3(.95,1.,1.),crest)+vec3(.0,.28,.4)*max(.0,drive-1.),alpha);
         #include <colorspace_fragment>
       }`
   })
@@ -134,4 +156,40 @@ export function sternWake(){
     uniforms.drive.value=v
   }
   return wake
+}
+
+// GPU arcs reuse a single seed buffer. Turning the skiff changes the launch
+// direction. The ballistic age and falloff stay stable across frame rates.
+const drops=new T.BufferGeometry()
+const seed=[]
+for(let i=0;i<92;i++)seed.push(i%2?1:-1,(i*.618034)%1,(i*.8861)%1)
+drops.setAttribute('position',new T.Float32BufferAttribute(seed,3))
+drops.boundingSphere=new T.Sphere(new T.Vector3(),4.3)
+export function bowSpray(wake){
+  const material=new T.ShaderMaterial({
+    uniforms:wake.material.uniforms,transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform float drive,tide;
+      varying float alpha;
+      void main(){
+        float f=fract(tide*(1.54+.64*position.z)+position.y);
+        float k=position.z;
+        vec3 p=vec3(position.x*(.56+.25*k+f*(.77+.72*k)),
+                    -.14+f*(1.-f)*(1.45+1.17*k)*drive,
+                    1.58-k*.94-f*(1.1+drive*1.63));
+        vec4 mv=modelViewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp((24.+26.*k)*drive/max(-mv.z,1.),1.,7.);
+        alpha=(1.-f)*min(1.,drive);
+      }`,
+    fragmentShader:`
+      varying float alpha;
+      void main(){
+        gl_FragColor=vec4(.68,1.,1.,alpha*(1.-smoothstep(.11,.50,length(gl_PointCoord-.5))));
+        #include <colorspace_fragment>
+      }`
+  })
+  const spray=new T.Points(drops,material)
+  spray.name='Bow spray'
+  return spray
 }

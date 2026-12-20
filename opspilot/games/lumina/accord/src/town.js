@@ -1,3 +1,4 @@
+import {initHomestead,designs,supplies,growGarden,masteryTier,plotSeconds,plotStage} from './homestead.js'
 import {landFish} from './angling.js'
 // Honeybell and the Accord use one inventory. All mutations run in the same
 // simulation in solo play or on the host. Only the host supplies time and XP.
@@ -42,6 +43,9 @@ const forage={
 export const items={}
 for(const [id,name,sell] of [
   ...Object.values(expeditions).map(e=>[e.relic,e.title,0]),
+  ['raidDust','Raid dust',0],
+  ...entries(supplies).map(([key,s])=>[key,s.name,0]),
+  ...entries(designs).map(([key,s])=>['stored_'+key,s.name+' · stored',0]),
   ['deckMortar','Brass deck mortar',0],['broadside','Thunder broadside',0],
   ['tideCog','Tide cog',0],['starLens','Starfall lens',0],
   ['crystal','Lumen crystal',0],['fish','River fish',3],['ore','Gold ore',5],
@@ -120,29 +124,38 @@ export function initTown(p){
   p.nodeTimers??={}
   p.fishing??=null
   p.skills??={gardening:0,foraging:0,fishing:0,cooking:0,crafting:0}
+  initHomestead(p)
   return p
 }
 
 // Counters are monotonically increasing. Crafting, selling or giving away an
 // item can never erase a previous discovery or earn the same reward twice.
-export function progress(p,type,item,count=1){
+export function progress(p,type,item,count=1,deferTreasure=false){
   if(!Number.isSafeInteger(count)||count<1)return ''
   const event=type+':'+item
   p.counts[event]=min(1e9,(p.counts[event]||0)+count)
   const total=type+':*'
   if(event!==total)p.counts[total]=min(1e9,(p.counts[total]||0)+count)
   if(type!=='kill'||!own(drops,item))return ''
-  const loot=drops[item]
-  change(p,loot)
+  p.catalog['enemy:'+item]=true
+  if(item==='ray')p.catalog['creature:ray']=true
   if(p.inv.roseheart&&p.hp>0)p.hp=min(p.maxHp,p.hp+4)
   if(p.inv.fuse&&p.counts['kill:*']%4===0)change(p,{bomb:1})
   if(own(wards,item)){
     p.bosses[item]=(p.bosses[item]||0)+1
     p.lastBoss=item
-    const found=relicDrop(p,item)
-    if(found)return found+' · +'+label(loot)
+    if(deferTreasure)return ''
   }
-  return '+'+label(loot)
+  return grantTreasure(p,item,p.bosses[item])
+}
+// Only the host calls this after consuming a personal chest. The original
+// victory number is retained even if several chests are opened out of order.
+export function grantTreasure(p,item,ordinal){
+  if(!own(drops,item))return ''
+  const loot=drops[item]
+  change(p,loot)
+  const found=own(wards,item)?relicDrop(p,item,Math.random,ordinal):''
+  return (found?found+' · ':'')+'+'+label(loot)
 }
 function rain(ctx){return /rain|snow|storm|sleet/i.test(ctx.weather||'')}
 function season(ctx){return floor((ctx.time||0)/420)%4}
@@ -156,12 +169,9 @@ export function tickTown(p,dt,ctx){
     if((p.nodeTimers[id]-=dt)<=0)delete p.nodeTimers[id]
   }
   if(p.fishing&&(ctx.time>p.fishing.end||p.fishing.end>ctx.time+10||(p.zone!=='harbor'&&p.zone!=='sea')||p.room||p.travel))p.fishing=null
-  for(const bed of p.plots){
-    if(!bed.crop||bed.ready)continue
-    if(!bed.water&&rain(ctx))water(p,bed)
-    bed.age=min(bed.duration,bed.age+dt*(bed.water?1.8:1))
-    bed.ready=bed.age>=bed.duration
-  }
+  p.sonar=max(0,p.sonar-dt)
+  p.charmTime=max(0,p.charmTime-dt)
+  growGarden(p,dt,rain(ctx),water)
 }
 
 // Every route follows a short walk along a clear path near a workplace. The
@@ -302,7 +312,7 @@ function choices(p,{action,id},ctx={}){
       for(const crop of sorted){
         const c=crops[crop], n=p.inv[c.seed]||0
         if(!n)continue
-        offer(crop,(action==='seed'?'Select ':'Plant ')+c.name,n+' seeds · '+c.duration+'s · '+seasons[c.season]+' bonus',false,()=>{
+        offer(crop,(action==='seed'?'Select ':'Plant ')+c.name,n+' seeds · '+plotSeconds(p,{...c,crop,age:0})+'s · '+seasons[c.season]+' bonus',false,()=>{
           p.seed=crop
           if(action==='seed')return c.name+' selected'
           p.inv[c.seed]--
@@ -315,17 +325,18 @@ function choices(p,{action,id},ctx={}){
     }else{
       const crop=bed.crop, c=crops[crop]
       if(bed.ready){
-        const n=1+Number(p.town>=1)+Number(season(ctx)===c.season)+Number(p.skills.gardening>=30)
+        const n=1+Number(p.town>=1)+Number(season(ctx)===c.season)+Number(p.skills.gardening>=30)+Number(masteryTier(p,crop)>=2)
         offer('harvest','Harvest '+c.name,'Pick '+n,false,()=>{
           change(p,{[crop]:n})
           gain('gardening',3)
           progress(p,'harvest',crop,n)
+          p.mastery[crop]=max(p.mastery[crop]||0,p.counts['harvest:'+crop])
           Object.assign(bed,emptyPlot())
           return '+'+n+' '+c.name
         })
       }else{
-        const seconds=ceil((bed.duration-bed.age)/(bed.water?1.8:1))
-        offer('water',(bed.water?'Growing · ':'Water ')+c.name,seconds+'s to harvest'+(bed.water?'':' · Speed up growth'),bed.water,()=>{
+        const seconds=plotSeconds(p,bed)
+        offer('water',(bed.water?plotStage(bed)+' · ':'Water ')+c.name,seconds+'s to harvest'+(bed.water?'':' · Speed up growth'),bed.water,()=>{
           water(p,bed)
           return c.name+' watered'
         })
@@ -343,11 +354,13 @@ function choices(p,{action,id},ctx={}){
   if(action==='gather'&&own(forage,id)){
     const loot={...forage[id]}, wait=ceil(p.nodeTimers[id]||0)
     if(p.town>=2)loot[keys(loot)[0]]++
+    if(masteryTier(p,id)>=2)loot[keys(loot)[0]]++
     offer('gather','Gather '+itemName(keys(loot)[0]),wait?'Replenishes in '+wait+'s':label(loot),wait,()=>{
       change(p,loot)
-      p.nodeTimers[id]=12
+      p.nodeTimers[id]=masteryTier(p,id)>=1?9:12
       gain('foraging')
       progress(p,'gather',id)
+      p.mastery[id]=p.counts['gather:'+id]
       return '+'+label(loot)
     })
   }
@@ -406,7 +419,7 @@ function choices(p,{action,id},ctx={}){
     for(const [key,c] of entries(crops)){
       const boss=rare[key], locked=boss&&!p.bosses[boss]
       const price=key==='turnip'&&!p.inv.turnipSeed?0:ceil(c.buy*(p.bonds.pipkin>=4 ? .9 : 1))
-      offer('seed:'+key,c.name+' seed',locked?'Defeat '+champions[boss]:(price?price+' crystals':'Free refill')+' · '+c.duration+'s · '+(p.inv[c.seed]||0)+' held',locked||p.inv.crystal<price,()=>{
+      offer('seed:'+key,c.name+' seed',locked?'Defeat '+champions[boss]:(price?price+' crystals':'Free refill')+' · '+plotSeconds(p,{...c,crop:key,age:0})+'s · '+(p.inv[c.seed]||0)+' held',locked||p.inv.crystal<price,()=>{
         change(p,{crystal:-price,[c.seed]:1})
         progress(p,'buy',key)
         p.seed=key

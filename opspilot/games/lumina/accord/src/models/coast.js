@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {reflection,reflectedSky} from './tidewater.js'
 import {assetURL} from '../asset-url.js'
 import {builder} from './honeybell/geometry.js'
 import {frame,lantern} from './honeybell/village.js'
@@ -90,20 +91,24 @@ function ground({scene,id,zone,rng,quality,anim}){
 function ocean({scene,id,anim,quality}){
   const [hi,lo]=palette[id]
   const material=new T.MeshBasicMaterial({color:hi})
-  const tick={value:0}
+  const tick={value:0},lighting=reflectedSky(material)
   material.onBeforeCompile=shader=>{
+    Object.assign(shader.uniforms,lighting)
     shader.uniforms.t=tick
     shader.uniforms.deep={value:new T.Color(lo)}
     shader.vertexShader='uniform float t; varying vec3 wave;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       vec3 transformed=position;
       transformed.y+=.06*sin(position.x*.88+t*1.42+position.z*.6)+.039*sin(position.z*2.56+.68*t);
       wave=transformed;`)
-    shader.fragmentShader='uniform float t;uniform vec3 deep;varying vec3 wave;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    shader.fragmentShader=reflection+'uniform float t;uniform vec3 deep;varying vec3 wave;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       float tide=sin(wave.x*.51+t*1.3)*.19+sin(wave.z*.83-wave.x*.33)*.11;
       float edge=wave.z-20.45+tide;
       float crest=sin(wave.z*7.+sin(wave.x*2.24+t*.4)+t*1.62)*.54+cos(wave.x*.67+wave.z*17.+t*.81)*.49;
       diffuseColor.rgb=mix(diffuseColor.rgb,deep,smoothstep(0.,21.,edge+wave.y*8.));
-      diffuseColor.rgb+=smoothstep(.86,1.1,crest)*vec3(.34,.42,.47);
+      vec2 grad=.073*cos(wave.xz*vec2(1.2,2.47)+t*vec2(1.72,-2.1))+.036*sin(wave.zx*5.4+t*1.21);
+      vec3 ripples=normalize(vec3(grad.x,1.,grad.y));
+      diffuseColor.rgb=mirrorSea(diffuseColor.rgb,normalize(cameraPosition-wave),ripples);
+      diffuseColor.rgb+=smoothstep(.86,1.1,crest)*mix(vec3(.017,.57,.69),vec3(.34,.42,.47),day);
       diffuseColor.rgb+=.66*(1.-smoothstep(.02,.19,abs(edge-.56))); `)
   }
   const sea=new T.Mesh(new T.PlaneGeometry(225,215,quality>.64?68:36,quality>.64?58:32).rotateX(-PI/2).translate(0,-.53,37),material)

@@ -32,7 +32,7 @@ function fenceLine({id,f,put}){
   }
   if(frozen){
     canopy(f.at(0,19.35),2.35)
-    put('candy-cane-red',4.12,18.535,1.96)
+    put('candy-cane-red',8.12,18.535,1.96)
     put('snowman-hat',-3.67,18.553,1.74)
   }else if(red){
     put('siege-catapult',-6.5,18.21,2.844,0,-2.013)

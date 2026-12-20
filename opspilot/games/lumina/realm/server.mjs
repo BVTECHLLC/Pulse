@@ -427,7 +427,10 @@ async function handler(req,res) {
   if (!url.startsWith(base)) return fail(res,404,'Not found.');
   if(url.startsWith(accordBase)||url===accordBase.slice(0,-1)){
     if(!accord.healthy())return fail(res,503,'Lumina is restarting.');
-    if(url===accordBase+'health' && req.method==='GET')return json(res,200,{ok:true,edition:'confluence-1',sharedProgress:store.united()});
+    if(url===accordBase+'health' && req.method==='GET')return json(res,200,{
+      ok:true,edition:'confluence-1',sharedProgress:store.united(),release:'grand-voyage',
+      saveVersion:2,preLaunchSnapshot:store.voyageArchived()
+    });
     return accord.handle(req,res);
   }
   const route = url.slice(base.length);

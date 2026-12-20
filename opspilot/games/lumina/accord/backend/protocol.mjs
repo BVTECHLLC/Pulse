@@ -1,6 +1,7 @@
 import {safeUsername} from './moderation.mjs';
 
 import {jobs} from '../src/sim.js';
+import {seaLimit} from '../src/sea.js';
 export function entrant(msg,id) {
   const name=typeof msg.name==='string'?msg.name.normalize('NFKC').trim().slice(0,18):'';
   return {
@@ -16,7 +17,7 @@ function key(v) {
 }
 export function intent(m) {
   if(!m || typeof m!=='object' || Array.isArray(m))return;
-  if(m.type==='walk'&&[m.x,m.z,m.range].every(Number.isFinite)&&Math.abs(m.x)<=80&&Math.abs(m.z)<=80)
+  if(m.type==='walk'&&[m.x,m.z,m.range].every(Number.isFinite)&&Math.abs(m.x)<=seaLimit&&Math.abs(m.z)<=seaLimit)
     return {type:'walk',x:m.x,z:m.z,range:bound(m.range,.3,2)}
   if(m.type==='move') {
     const {dx,dz,yaw=0}=m;

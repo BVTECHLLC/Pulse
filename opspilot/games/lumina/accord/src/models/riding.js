@@ -1,16 +1,15 @@
 import * as T from 'three'
 import {hero} from './assets.js'
-import {sternWake} from './tidewater.js'
+import {sternWake,bowSpray} from './tidewater.js'
 
 const {sin,cos,PI}=Math
 const ink=0x193347,teal=0x107575,mint=0x6eecd9,gold=0xf8bb56,wood=0x824226,
  leather=0x5a2b23,linen=0xfff0ce,red=0xdc4050,sea=0x115268
 const prototypes=new Map()
 const cloth=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.76})
-const foam=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,opacity:.67,depthWrite:false})
 // Bake the handcrafted parts once. Every subsequent boat or saddle shares
 // geometry, materials and GPU buffers with the first, including remote players.
-function part(name,build,water=false){
+function part(name,build){
  if(!prototypes.has(name)){
   const points=[],colors=[]
   function push(c,...vs){
@@ -41,8 +40,8 @@ function part(name,build,water=false){
   geo.computeVertexNormals()
   prototypes.set(name,geo)
  }
- const model=new T.Mesh(prototypes.get(name),water?foam:cloth)
- model.name=name;model.castShadow=model.receiveShadow=!water
+ const model=new T.Mesh(prototypes.get(name),cloth)
+ model.name=name;model.castShadow=model.receiveShadow=true
  return model
 }
 
@@ -136,21 +135,20 @@ function skiff(actor){
  })
  pennant.position.set(0,3.42,1.21)
  const wake=sternWake()
- const spray=part('Bow spray',({gem})=>{
-  for(const k of [-1,1])for(let i=0;i<19;i++){
-   const a=i*.873,f=(i*.4271)%1
-   gem(i%3?linen:mint,k*(.71+f*1.04+.08*sin(a)),.24*sin(f*PI)+.089*cos(a),1.4-f*2.87,.021,.027+i%4*.009,.033+i%3*.024)
-  }
- },true)
+ const spray=bowSpray(wake)
  hull.add(boat,sail,pennant,actor);root.add(wake,spray)
  actor.position.set(0,.092,-.319)
- let t=0,speed=0,drive=false
+ let t=0,speed=0,drive=false,prevX,prevZ
  root.userData={
   play(label,force){drive=label==='run'||label==='walk';actor.userData.play(drive?'idle':label,force)},
-  fight(){},dispose(){actor.userData.dispose();wake.material.dispose()},
+  fight(){},dispose(){actor.userData.dispose();wake.material.dispose();spray.material.dispose()},
   update(dt,worldTime){
-   t+=dt;speed+=((drive?1:0)-speed)*(1-Math.exp(-6*dt))
+   const step=Math.min(dt,.05)
+   t+=step
    const phase=worldTime??t,x=root.position.x,z=root.position.z
+   const rate=prevX===undefined||step<=.001?1:Math.hypot(x-prevX,z-prevZ)/(10*step)
+   prevX=x;prevZ=z
+   speed+=((drive?T.MathUtils.clamp(rate,.33,1.54):0)-speed)*(1-Math.exp(-6*step))
    hull.position.y=.063*sin(.83*x+.39*z-phase*1.42)+.045*sin(-.35*x+1.26*z-phase*1.92)+.061*sin(.43*x-.22*z+phase*.87)
    hull.rotation.z=.047*sin(t*1.65)+speed*.031*cos(t*4.75)
    hull.rotation.x=-speed*.042+.018*cos(t*2.4)
@@ -159,8 +157,7 @@ function skiff(actor){
    pennant.rotation.z=.065*cos(5*t)
    wake.userData.advance(phase,speed)
    spray.visible=speed>.1
-   spray.scale.y=speed*(.74+.32*sin(12*t))
-   spray.position.set(0,-.201+hull.position.y,.068*sin(16*t))
+   spray.position.y=hull.position.y
    actor.userData.update(dt)
   }
  }
