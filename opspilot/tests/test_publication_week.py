@@ -51,6 +51,9 @@ class PublicationTests(unittest.TestCase):
             self.assertNotIn("linkedin", autopost._due_channels(None, cfg, MON + timedelta(days=2)))
             self.assertIn("linkedin", autopost._due_channels(None, cfg, MON + timedelta(days=7)))
             self.assertEqual(engine.public_receipts(None, cfg)["linkedin"], "2026-12-21")
+        with patch.object(autopost, "deliver_due", return_value=[{"ok": False}]) as retry:
+            autopost.deliver_all_due(None, MON)
+            retry.assert_called_once()
         with patch.object(autopost, "_last_posted_channel", return_value=None):
             self.assertNotIn("linkedin", engine.public_receipts(None, cfg))
 
@@ -60,6 +63,28 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue(policy.article_problem(post))
         post["html"] = "<h2>Check</h2><h2>Verify</h2>" + "I helped a client. " * 100
         self.assertTrue(policy.article_problem(post))
+        self.assertEqual(policy.article_key({"html": "<p>Test dated 2026</p>"}),
+                         policy.article_key({"html": "<div>TEST dated 2027!</div>"}))
+
+    def test_editorial_clock_cannot_send_other_drafts(self):
+        post = Mock(body="An unrelated draft", channels=["linkedin"], scheduled_for=MON,
+                    link="https://bvtech.org/")
+        cfg = {"enabled": True, "hour_utc": 14, "channels": {"linkedin": True}}
+        with (patch.object(autopost, "get_config", return_value={}),
+              patch.object(engine, "get_config", return_value=cfg),
+              patch.object(autopost, "_due_channels", return_value=["linkedin"]),
+              patch.object(autopost, "_next_due_for_channels", return_value=post),
+              patch.object(autopost, "publish_one", return_value={"ok": True}) as send):
+            posters = {"linkedin": Mock()}
+            for scheduled in (MON, None):
+                post.scheduled_for = scheduled
+                self.assertEqual(autopost.deliver_due(None, MON, posters=posters), [])
+            approved = policy.lesson(MON.date())
+            post.body, post.link, post.scheduled_for = approved["text"], approved["link"], MON
+            self.assertEqual(autopost.deliver_due(None, MON - timedelta(hours=1), posters=posters), [])
+            send.assert_not_called()
+            self.assertTrue(autopost.deliver_due(None, MON, posters=posters))
+            send.assert_called_once()
 
     def test_feed_requires_recent_real_entries(self):
         with patch.object(jp_site, "_KEV_FEED", return_value=[

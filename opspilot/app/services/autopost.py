@@ -607,7 +607,9 @@ def _last_posted_channel(db: Session, channel: str) -> datetime | None:
     rows = (db.query(SocialPost).filter(SocialPost.status == "posted")
             .order_by(SocialPost.posted_at.desc()).limit(50).all())
     for r in rows:
-        if channel in (r.channels or []) and r.posted_at:
+        # Mixed rows are marked posted if ANY target succeeded. They cannot
+        # establish which recipient actually acknowledged the post.
+        if list(r.channels or []) == [channel] and r.posted_at:
             return _aware(r.posted_at)
     return None
 
@@ -647,7 +649,8 @@ def _due_channels(db: Session, cfg: dict, now: datetime) -> list[str]:
     return due
 
 
-def _next_due_for_channels(db: Session, now: datetime, channels: list[str]) -> SocialPost | None:
+def _next_due_for_channels(db: Session, now: datetime, channels: list[str], *,
+                           editorial_only=False, operator_queue=False) -> SocialPost | None:
     """Oldest queued, schedule-ready post that targets at least one due channel.
     Skips a post whose only channel isn't due yet (so a Google-only post never
     stalls the daily LinkedIn drip, and vice-versa)."""
@@ -661,6 +664,12 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str]) -> S
             continue
         pch = {c for c in (p.channels or ["linkedin"]) if c in CHANNELS} or {"linkedin"}
         if pch & want:
+            if editorial_only and "linkedin" in pch and not (operator_queue and p.created_by_user_id):
+                from . import publication_week
+                from .jp_site import biz_now
+                approved = publication_week.lesson(biz_now(now).date())
+                if not (approved and sf and p.body == approved["text"] and p.link == approved["link"]):
+                    continue
             # v1.185: yesterday's story-arc part waits for today's rewrite.
             if "linkedin" in pch and stale_story_draft(db, p, now):
                 continue
@@ -889,7 +898,8 @@ def refill_channels(db: Session, cfg: dict | None = None) -> list[str]:
     return chans
 
 
-def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | None = None) -> list[dict]:
+def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | None = None,
+                operator_queue: bool = False) -> list[dict]:
     """Deliver AT MOST ONE queued post, on the per-channel cadence (LinkedIn
     daily, Google weekly), with NO campaign-enabled gate and NO auto-generate.
 
@@ -904,10 +914,26 @@ def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | Non
     due = _due_channels(db, cfg, now)
     if not due:
         return []
-    post = _next_due_for_channels(db, now, due)
+    from . import content_autopilot as content, publication_week as editorial
+    day = content.biz_now(now).date()
+    post = _next_due_for_channels(db, now, due, editorial_only=editorial.in_effect(day),
+                                  operator_queue=operator_queue)
     if not post:
         return []
     target = [c for c in (post.channels or ["linkedin"]) if c in CHANNELS and c in due]
+    if "linkedin" in target:
+        # Keep explicit operator queue posts separate. The always-on editorial
+        # clock may only flush this week's approved lesson, never another draft.
+        if editorial.in_effect(day) and not (operator_queue and post.created_by_user_id):
+            release = content.get_config(db)
+            lesson = editorial.lesson(day)
+            slot = now.replace(hour=release["hour_utc"], minute=0, second=0, microsecond=0)
+            slot += timedelta(minutes=content.CHANNEL_MINUTE_OFFSET["linkedin"])
+            if not (release["enabled"] and release["channels"].get("linkedin")
+                    and editorial.eligible("linkedin", day, {}) and now >= slot
+                    and lesson and post.scheduled_for and post.body == lesson["text"]
+                    and post.link == lesson["link"]):
+                target.remove("linkedin")
     if not target:
         return []
     built = {ch: ((posters or {}).get(ch) if posters is not None else _poster_for(db, ch)) for ch in target}
@@ -927,6 +953,8 @@ def deliver_all_due(db: Session, now: datetime | None = None, *, posters: dict |
         if not res:
             break
         out.extend(res)
+        if not res[0].get("ok"):
+            break  # A failed row retries on a later tick, never three times now.
     return out
 
 
@@ -944,4 +972,4 @@ def publish_due(db: Session, now: datetime | None = None, *, posters: dict | Non
         maybe_refill(db, now)
     except Exception:
         pass
-    return deliver_due(db, now, posters=posters)
+    return deliver_due(db, now, posters=posters, operator_queue=True)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import re
+from hashlib import sha256
 from datetime import date, timedelta
 
 from . import story_arc
@@ -57,10 +58,15 @@ def article_problem(post):
     if re.search(r"as an ai|in today's (?:digital|fast)|game.chang|unlock the power|"
                  r"seamless(?:ly)?|revolutioniz|guarantee[ds]?|lorem ipsum|\[insert|"
                  r"\b(?:I|we) (?:recently |once )?(?:helped|saw|saved|fixed|worked with|watched)|"
-                 r"\b(?:our|a|one of our) (?:client|customer)s?\b|\d+\s*%|\bCVE-\d+|"
+                 r"\b(?:our|one of our) (?:client|customer)s?\b|\d+\s*%|\bCVE-\d+|"
                  r"according to|studies show|last (?:week|month|year)|award-winning",
                  title + " " + text, re.I):
         return "unsupported claim, anecdote or filler"
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if (re.search(r"\b(?:a|one|the) (?:client|customer|company|business) "
+                      r"(?:lost|saved|paid|asked|called|told|hired|recovered|cut|spent)\b", sentence, re.I)
+                and not re.search(r"\b(?:example|suppose|imagine|hypothetical|say)\b", sentence, re.I)):
+            return "unverified customer anecdote"
     if len(re.findall(r"<h[23]\b", body, re.I)) < 2:
         return "missing useful sections"
     actions = re.findall(r"\b(?:choose|check|compare|test|ask|record|write|measure|open|list|"
@@ -73,6 +79,13 @@ def article_problem(post):
     if len(set(groups)) < 0.9 * len(groups):
         return "repeated copy"
     return None
+
+
+def article_key(post):
+    """Remember content across renamed articles without storing drafts or prompts."""
+    text = html.unescape(re.sub(r"<[^>]+>", " ", post["html"])).casefold()
+    words = re.findall(r"[a-z]+", text)
+    return sha256(" ".join(words).encode()).hexdigest()
 
 
 def lesson(day):

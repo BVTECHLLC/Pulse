@@ -1898,7 +1898,8 @@ def sync_listings(db: Session, site: str, *, limit: int = 15) -> dict:
         all_paths = _list_post_paths(cfg, cfg["style"])
         if meta.get("backfill_prefix"):
             all_paths = [p for p in all_paths
-                         if _slug_of(p).startswith(meta["backfill_prefix"])]
+                         if _slug_of(p).startswith((meta["backfill_prefix"],
+                                                   "this-week-in-cybersecurity-"))]
         post_paths = all_paths[:60]          # repair pass stays bounded
         listings = {lp: _fetch_file(cfg, lp) for lp in meta.get("index_paths", ())}
         listings = {lp: h for lp, h in listings.items() if h is not None}

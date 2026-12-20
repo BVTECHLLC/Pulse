@@ -380,9 +380,22 @@ def _notify_fail(db: Session, channel: str, error: str) -> None:
 def _check_weekly_article(db, site, post):
     from . import jp_site
     issue = editorial.article_problem(post)
+    if not issue:
+        conn = secure_config.get_platform(db, PROVIDER)
+        previous = ((conn.config if conn else None) or {}).get("published_articles") or []
+        if editorial.article_key(post) in previous:
+            issue = "article text already used on a connected website"
     if not issue and jp_site.post_exists(db, site, post["title"]):
         issue = "an article already exists at this title's URL"
     return "Editorial hold: " + issue if issue else None
+
+
+def _remember_article(db, post):
+    conn = secure_config.get_platform(db, PROVIDER)
+    raw = dict((conn.config if conn else None) or {})
+    raw["published_articles"] = (list(raw.get("published_articles") or []) +
+                                 [editorial.article_key(post)])[-104:]
+    secure_config.upsert_platform(db, PROVIDER, "Content Autopilot", "Publishing", raw)
 
 
 def _run_bvtech(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
@@ -412,6 +425,8 @@ def _run_bvtech(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]
         out = jp_site.publish(db, article, site="bvtech")
         if not out.get("ok"):
             return False, out.get("error") or "GitLab publish failed"
+        if weekly:
+            _remember_article(db, article)
         # Record the post so (a) it shows in blog history and (b) the topic/metro
         # rotation in generate_article ADVANCES — without this row the counter
         # never moved for GitLab publishes, so every run regenerated the same
@@ -427,7 +442,7 @@ def _run_bvtech(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]
         # this SMB post, so one failing never masks or blocks the other.
         return True, ((out.get("url") or article.get("title", ""))
                       + (f" | {note}" if note else ""))
-    if wordpress.configured(db):
+    if not weekly and wordpress.configured(db):
         row = blog_autopilot.publish_article(db, article, source="autopilot")
         if row.status != "posted":
             return False, row.error or "WordPress publish failed"
@@ -833,6 +848,8 @@ def _run_jp(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
     out = jp_site.publish(db, post)
     if not out.get("ok"):
         return False, out.get("error") or "publish failed"
+    if weekly:
+        _remember_article(db, post)
     note = _pub_note(out)
     return True, (out.get("url") or post["title"]) + (f" | {note}" if note else "")
 
@@ -981,17 +998,21 @@ def _run_linkedin(db: Session, now: datetime, *, weekly=False) -> tuple[bool, st
         last = autopost._last_posted_channel(db, "linkedin")
         if last and editorial.monday(biz_now(last).date()) >= editorial.monday(today):
             return False, "Editorial hold: LinkedIn already delivered this week"
-        queued = db.query(SocialPost).filter(SocialPost.status == "queued").all()
-        if any("linkedin" in (p.channels or ["linkedin"]) for p in queued):
-            return False, "Editorial hold: existing LinkedIn draft preserved for review"
         sp = editorial.lesson(today)
         if not sp:
             return False, "Editorial hold: no approved standalone lesson for this week"
+        queued = db.query(SocialPost).filter(SocialPost.status == "queued").all()
+        if any("linkedin" in (p.channels or []) and p.body == sp["text"] and p.link == sp["link"]
+               for p in queued):
+            return True, "weekly lesson already queued"
         # Keep the approved series intact. A repeated lesson needs a new edit.
         if db.query(SocialPost).filter(SocialPost.status == "posted",
                                        SocialPost.body == sp["text"]).first():
             return False, "Editorial hold: lesson previously published, fresh copy needed"
-        _enqueue_social(db, sp["text"], "linkedin", link=sp["link"], now=now)
+        # Never overwrite, auto-send or remove unrelated owner drafts.
+        db.add(SocialPost(body=sp["text"], link=sp["link"], channels=["linkedin"],
+                          status="queued", scheduled_for=now))
+        db.commit()
         return True, "queued weekly lesson: " + sp["title"]
     # v1.185 WEEKLY STORY ARC (default): Mon-Thu give away real value that builds
     # one story, Friday is the pitch. Weekends/holidays post nothing, and any
@@ -1080,7 +1101,7 @@ def public_receipts(db: Session, cfg: dict) -> dict:
         receipts.pop(key, None)
         sent = autopost._last_posted_channel(db, service)
         if sent:
-            receipts[key] = sent.date().isoformat()
+            receipts[key] = biz_now(sent).date().isoformat()
     return receipts
 
 
@@ -1427,7 +1448,7 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
             ra = _ap.get_reauth(db, ap_key)
             if ra:
                 return f"  [!!]   {site_names[ch]} — paused: {str(ra.get('reason',''))[:90]}"
-            return f"  [--]   {site_names[ch]} — queued; delivers on cadence"
+            return f"  [--]   {site_names[ch]} — no confirmed delivery today"
         if last.get(ch) == today:
             return f"  [OK]   {site_names[ch]}"
         e = lerr.get(ch)
@@ -1568,7 +1589,8 @@ def status(db: Session) -> dict:
             can, last_iso, err = _queue_truth("gbp", "google_business", bool(conn_c))
             conn_c, last_c, err_c = bool(conn_c and can), last_iso, (err or err_c)
         channels_out.append({"key": c, "name": names[c],
-                             "cadence": ("weekly shared" if c in ("news", "bvtech") else
+                             "cadence": ("off" if not cfg["enabled"] or not cfg["channels"].get(c) else
+                                         "weekly shared" if c in ("news", "bvtech") else
                                          "daily" if c == "txplants" else "weekly"),
                              "enabled": cfg["channels"].get(c, True),
                              "connected": conn_c, "last_success": last_c,

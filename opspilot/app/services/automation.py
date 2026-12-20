@@ -213,6 +213,8 @@ def _act_send_email(db: Session, action: dict, ctx: dict) -> str:
 
 
 def _act_linkedin_post(db: Session, action: dict, ctx: dict) -> str:
+    if ctx.get("scheduled"):
+        return "linkedin_post held (weekly Content Autopilot owns scheduled LinkedIn delivery)"
     text = _interpolate(action.get("text") or "", ctx)
     if not text.strip():
         return "linkedin_post skipped (no text configured)"

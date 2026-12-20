@@ -320,7 +320,8 @@ def health():
                 "last_tick_age_seconds": age,
                 "daily_enabled": cfg["enabled"],
                 "post_hour_utc": cfg["hour_utc"],
-                "weekly_schedule": ["bvtech+news", "jp", "linkedin"],
+                "weekly_schedule": [key for key in ("bvtech", "news", "jp", "linkedin")
+                                    if cfg["enabled"] and cfg["channels"].get(key)],
                 "last_success": content_autopilot.public_receipts(db, cfg),
             }
         finally:
