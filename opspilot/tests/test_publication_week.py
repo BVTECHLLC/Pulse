@@ -16,10 +16,10 @@ class PublicationTests(unittest.TestCase):
         self.assertTrue(policy.eligible("txplants", date(2026, 12, 25), {}))
         self.assertFalse(policy.eligible("news", date(2027, 1, 1), {"bvtech": "2026-12-28"}, force=True))
         self.assertTrue(policy.eligible("jp", date(2027, 1, 4), {"jp": "2026-12-28"}))
-        lessons = [policy.lesson(MON.date() + timedelta(weeks=i)) for i in range(6)]
-        self.assertEqual(len({p["text"] for p in lessons}), 6)
+        lessons = [policy.lesson(MON.date() + timedelta(weeks=i)) for i in range(18)]
+        self.assertEqual(len({p["text"] for p in lessons}), 18)
         for post in lessons:
-            self.assertNotRegex(post["text"].lower(), r"yesterday|tomorrow|part \d")
+            self.assertNotRegex(post["text"].lower(), r"yesterday:|yesterday was|tomorrow|part \d")
             self.assertTrue(post["link"].startswith("https://bvtech.org/"))
 
     def test_weekly_runner_and_force_cap(self):
@@ -35,10 +35,10 @@ class PublicationTests(unittest.TestCase):
             for i in range(7):
                 engine.run_daily(Mock(), MON + timedelta(days=i))
             engine.run_daily(Mock(), MON + timedelta(days=3), force=True)
-            report.assert_called_once()
+            report.assert_not_called()
             runners["jp"].assert_called_once()
             runners["linkedin"].assert_called_once()
-            runners["bvtech"].assert_not_called()
+            runners["bvtech"].assert_called_once()
             engine.run_daily(Mock(), MON + timedelta(days=7))
             runners["bvtech"].assert_called_once()
             self.assertEqual(runners["linkedin"].call_count, 2)
@@ -65,3 +65,15 @@ class PublicationTests(unittest.TestCase):
         with patch.object(jp_site, "_KEV_FEED", return_value=[
                 {"cveID": "CVE-2026-10001", "dateAdded": "2026-12-14"}]):
             self.assertIsNone(weekly_cyber.weekly_post(None, MON))
+
+    def test_legacy_catalogue_hold_before_first_pin(self):
+        pages = {"news/index.html": '<a href="/blog/bvtech-news-december-20.html">News</a>',
+                 "blog/bvtech-news-december-20.html": "CVE-2026-10001 CVE-2026-10002"}
+        with (patch.object(jp_site, "_fetch_file", side_effect=lambda cfg, path: pages.get(path)),
+              patch.object(jp_site, "get_config", return_value={"configured": True}),
+              patch.object(weekly_cyber.secure_config, "get_platform", return_value=None),
+              patch.object(weekly_cyber, "weekly_post", return_value={"kev_ids": ["CVE-2026-10002"]}),
+              patch.object(jp_site, "publish") as publish):
+            result = weekly_cyber.ensure_weekly_feature(Mock(), MON, scheduled=True)
+            self.assertIn("repeats", result["error"])
+            publish.assert_not_called()

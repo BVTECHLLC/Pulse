@@ -1099,7 +1099,7 @@ def stale_story_draft(db: Session, post: SocialPost, now: datetime) -> bool:
         current = editorial.lesson(biz_now(now).date())
         if (current and post.body == current["text"]
                 and editorial.monday(biz_now(sf).date()) == editorial.monday(biz_now(now).date())):
-            return False
+            return not editorial.eligible("linkedin", biz_now(now).date(), {})
     return story_arc_owns_linkedin(db)
 
 
@@ -1243,7 +1243,8 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
     weekly = editorial.in_effect(today)
     # Keep one publication slot on bvtech.org. Alternate practical articles
     # with source-based security briefings when both channels are enabled.
-    preferred = "news" if editorial.story_arc.week_index(today) % 2 == 0 else "bvtech"
+    # Open with practical advice after the previous weekend's two KEV editions.
+    preferred = "bvtech" if editorial.story_arc.week_index(today) % 2 == 0 else "news"
     if preferred == "news" and (cfg["last_error"].get("news") or {}).get("date", "") >= editorial.monday(today).isoformat():
         preferred = "bvtech"
     base_dt = now.replace(hour=cfg["hour_utc"], minute=0, second=0, microsecond=0)
@@ -1304,7 +1305,7 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
         try:
             if weekly and ch == "news":
                 from . import weekly_cyber
-                report = weekly_cyber.ensure_weekly_feature(db, now)
+                report = weekly_cyber.ensure_weekly_feature(db, now, scheduled=True)
                 ok = bool(report.get("ok"))
                 detail = ("https://bvtech.org" + report["url"].removesuffix(".html") if report.get("url")
                           else report.get("error") or "weekly feature already current")
@@ -1432,7 +1433,7 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
         e = lerr.get(ch)
         if e and e.get("date") == today:
             return f"  [FAIL] {site_names[ch]} — {str(e.get('error',''))[:120]} (retries automatically)"
-        return f"  [--]   {site_names[ch]} — not yet today"
+        return f"  [--]   {site_names[ch]} — no new publication today"
 
     lines = [_line(c) for c in ("bvtech", "news", "jp", "txplants", "linkedin", "gbp")]
 

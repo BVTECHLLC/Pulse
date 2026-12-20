@@ -82,11 +82,18 @@ def lesson(day):
     if key is None:
         return None
     campaign = story_arc.CAMPAIGNS[key]
-    lesson = campaign["days"]["lesson"]
-    # The first paragraph refers to a separate post from 'Yesterday'.
-    body = lesson["body"].partition("\n\n")[2].strip()
-    if len(body.split()) < 65 or re.search(r"\b(?:tomorrow|yesterday)\b", body, re.I):
+    # Rotate distinct reviewed pieces. Keep unverified anecdotes and the
+    # time-sensitive sales finale out of the automatic queue.
+    cycle = story_arc.campaign_cycle(idx)
+    role = ("lesson", "tool", "proof")[cycle % 3]
+    lesson = campaign["days"][role]
+    body = lesson["body"].strip()
+    if role != "proof":
+        body = body.partition("\n\n")[2].strip()
+    if role == "tool" and key in ("fake_favor", "forgotten_doors"):
+        body = body.partition('." ')[2].strip()
+    if len(body.split()) < 65 or re.search(r"\b(?:tomorrow|yesterday:|yesterday was)\b", body, re.I):
         return None
     link = lesson["link"].removesuffix(".html")
-    return {"campaign": key, "title": campaign["title"], "link": link,
+    return {"campaign": key, "title": campaign["title"], "link": link, "role": role,
             "text": campaign["title"] + "\n\n" + body + "\n\n" + campaign["tags"]}

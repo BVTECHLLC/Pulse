@@ -630,7 +630,9 @@ def _due_channels(db: Session, cfg: dict, now: datetime) -> list[str]:
         last = _last_posted_channel(db, ch)
         if ch == "linkedin" and editorial.in_effect(biz_now(now).date()):
             sent = {"linkedin": biz_now(last).date().isoformat()} if last else {}
-            if not editorial.eligible(ch, biz_now(now).date(), sent):
+            # Weekly delivery cap applies even to the separate campaign queue.
+            # Operator-scheduled posts keep their explicit choice of weekday.
+            if not editorial.eligible(ch, biz_now(now).date(), sent, force=True):
                 continue
         if last is None:
             due.append(ch)

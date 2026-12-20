@@ -331,7 +331,25 @@ def _pin_from_post(post: dict) -> dict:
     }
 
 
-def ensure_weekly_feature(db: Session, now: datetime | None = None) -> dict:
+def _legacy_ids(cfg, previous_url):
+    """Read the actual last editions during migration from daily news and pins."""
+    archive = jp_site._fetch_file(cfg, "news/index.html")
+    if not archive:
+        return None
+    urls = re.findall(r'/blog/bvtech-news-[a-z0-9-]+(?:\.html)?', archive)
+    paths = list(dict.fromkeys(urls))[:3]
+    if re.fullmatch(r"/blog/this-week-in-cybersecurity-[a-z0-9-]+\.html", previous_url or ""):
+        paths.append(previous_url)
+    seen = set()
+    for url in paths:
+        page = jp_site._fetch_file(cfg, url.lstrip("/").removesuffix(".html") + ".html")
+        if not page:
+            return None
+        seen.update(re.findall(r"\bCVE-\d{4}-\d{4,}\b", page.upper()))
+    return seen or None
+
+
+def ensure_weekly_feature(db: Session, now: datetime | None = None, *, scheduled=False) -> dict:
     """Heartbeat hook. If the pinned feature isn't from the current ISO week,
     generate this week's report, publish it, and re-pin the homepage feature.
     Idempotent per week; safe to call every tick."""
@@ -342,10 +360,22 @@ def ensure_weekly_feature(db: Session, now: datetime | None = None) -> dict:
         cur = dict((conn.config if conn else None) or {})
         if cur.get("iso_week") == want and cur.get("url"):
             return {"ok": True, "status": "current", "week": want}
+        previous = set(cur.get("kev_ids") or [])
+        if scheduled:
+            import os
+            if os.environ.get("PULSE_DISABLE_KEV_TICKER"):
+                return {"ok": False, "error": "news disabled"}
+            cfg = jp_site.get_config(db, "bvtech_news")
+            if not cfg.get("configured"):
+                return {"ok": False, "error": "news site not connected"}
+            if not previous:
+                previous = _legacy_ids(cfg, cur.get("url"))
+                if previous is None:
+                    return {"ok": False, "error": "Editorial hold: prior news unavailable for comparison"}
         post = weekly_post(db, now)
         if not post:
             return {"ok": False, "error": "no KEV data to build a report"}
-        if post["kev_ids"] == cur.get("kev_ids"):
+        if set(post["kev_ids"]).issubset(previous):
             return {"ok": False, "error": "Editorial hold: briefing repeats the same CISA records"}
         res = jp_site.publish(db, post, "bvtech_news")
         if not res.get("ok"):
