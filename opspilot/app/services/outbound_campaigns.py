@@ -1,44 +1,21 @@
-"""v1.174 — Multi-campaign outbound.
+"""Three business campaigns and one non-deliverable civic preview.
 
-The engine (outbound.py) used to run ONE campaign (BVTech client acquisition).
-This registry turns it into four parallel campaigns that share one M365 mailbox
-and ONE global warm-up cap (so the mailbox is never over-driven and banned),
-each with its own audience, its own tight message sequence, its own researched
-opener, and its own de-dup. A global cross-campaign cooldown means one person is
-never hit by two campaigns at once.
-
-Campaigns
----------
-* court_support — community/character support ahead of a legal matter. Audience:
-  faith & community organizations. HARD RULE: these emails NEVER contain any
-  detail of the case — only an honest, dignified ask for support. One-click opt
-  out on every message, same as all the others.
-* bvtech_acq    — the core client pitch (managed IT, cybersecurity, cameras,
-  VoIP, cabling, backup) to Texas business owners, benefit-led and researched.
-* bvtech_tools  — "these free tools exist, no signup" to Texas businesses — led
-  by the free PDF e-signer. Pure value, soft intro to BVTech.
-* bvtech_academy— the free, self-paced cybersecurity training for a business's
-  team. Pure value, soft intro to BVTech.
-
-Design notes
-------------
-* Copy is short on purpose. Cold email that reads like one human wrote it to one
-  person gets replies; a wall of features gets deleted. {opener} is one
-  researched sentence; the rest is skimmable and benefit-led with ONE CTA.
-* The three business campaigns share the Texas-business pool and are assigned
-  round-robin at lead creation, so a given business gets exactly ONE of them —
-  not three pitches. The court campaign has its own faith/community pool.
+Keep the historical court_support key for old activity records and suppression.
+The owner reviews a separate organization directory in civic_observers.py.
+Only the three business campaigns receive a share of the outbound budget.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+
+from .civic_observers import SUBJECT, BODY
 
 
 @dataclass(frozen=True)
 class Campaign:
     key: str
     label: str
-    audience: str                 # "business" | "faith_community"
+    audience: str                 # "business" | "review_only"
     sequence: list               # [{subject, body}, ...] — {first}/{company}/{opener} filled
     opener_system: str            # Groq system prompt for the ONE researched opener ("" = none)
     opener_facts: str             # how to describe the lead to the model
@@ -52,58 +29,17 @@ class Campaign:
 
 
 # --------------------------------------------------------------------------- #
-# 1) COURT SUPPORT — faith & community organizations.
-#    HARD RULE: no case details, ever. Honest, brief, dignified. One ask.
+# Keep this preview out of automated budgets, personalization and follow-ups.
 # --------------------------------------------------------------------------- #
 _COURT = Campaign(
     key="court_support",
-    label="Community Support",
-    audience="faith_community",
-    weight=3,
-    opener_system=(
-        "You write ONE short, warm, respectful opening sentence for a sincere "
-        "personal email from Jordan Polasek, a Texas small-business owner, to a "
-        "church or community organization he is asking for support. Acknowledge "
-        "the organization and the community it serves, using the facts given. "
-        "No flattery overload, no exclamation marks, no links, no emoji, 25 words "
-        "max, plain text, no quotes. Do NOT mention lawsuits, charges, courts or "
-        "any legal detail — only that he values this community."),
-    opener_facts=(
-        "Organization: {company}{market_clause}. Write one genuine sentence that "
-        "honors the community they serve. No legal references of any kind."),
-    sequence=[
-        {
-            "subject": "A respectful request from a local business owner",
-            "body": (
-                "Hello,\n\n"
-                "{opener}"
-                "My name is Jordan Polasek. I'm a Texas small-business owner, and "
-                "I'm facing a serious and difficult season in my life. I'm "
-                "reaching out — humbly — to people and communities of good faith "
-                "who believe in second chances and in standing by their neighbors.\n\n"
-                "I'm not asking for money. I'm looking for people willing to know "
-                "my character and, if they're comfortable, to offer a word of "
-                "support. If that's something you or someone in your community "
-                "would be open to, I would be grateful for a brief conversation.\n\n"
-                "Thank you for the work you do for others. It matters.\n\n"
-                "— Jordan Polasek"
-            ),
-        },
-        {
-            "subject": "Following up — with gratitude",
-            "body": (
-                "Hello,\n\n"
-                "I wrote a short while ago and know inboxes are full, so this is "
-                "my last note — I won't crowd yours.\n\n"
-                "If anyone in your community would be open to learning about my "
-                "situation and offering support or guidance, I'd welcome a short "
-                "call or reply whenever it's convenient. If not, I completely "
-                "understand, and I'm thankful for your time either way.\n\n"
-                "With respect,\n"
-                "— Jordan Polasek"
-            ),
-        },
-    ],
+    label="Public trial observation (review only)",
+    audience="review_only",
+    weight=0,
+    enabled_default=False,
+    opener_system="",
+    opener_facts="",
+    sequence=[{"subject": SUBJECT, "body": BODY}],
 )
 
 # --------------------------------------------------------------------------- #
@@ -131,13 +67,12 @@ _ACQ = Campaign(
             "body": (
                 "Hi {first},\n\n"
                 "{opener}"
-                "Quick question — are you happy with your current IT provider? "
-                "Fast support, real security, a fair bill?\n\n"
-                "We're BVTech — local since 2013. Managed IT, cybersecurity, "
-                "cameras, phones, cabling and backup, under one roof. Most Texas "
-                "businesses we take on were paying more for slower service than "
-                "they realized.\n\n"
-                "Worth a free 15-minute look at {company}? bvtech.org/book\n\n"
+                "I run BVTech, a Texas IT support company. One question that helps "
+                "when reviewing a provider is when they last restored a file from backup. "
+                "Ask them to show you the restored copy and how long recovery took. "
+                "A successful backup report alone can't tell you that.\n\n"
+                "If a second opinion would help {company}, I can walk through a "
+                "15-minute backup review. Reply here or visit https://bvtech.org/book.\n\n"
                 "— Jordan Polasek, BVTech LLC"
             ),
         },
@@ -259,18 +194,11 @@ _ACADEMY = Campaign(
 CAMPAIGNS: dict[str, Campaign] = {c.key: c for c in (_COURT, _ACQ, _TOOLS, _ACADEMY)}
 
 # Business campaigns share the Texas-business pool (assigned round-robin so a
-# business gets exactly one of them). The court campaign has its own audience.
+# business gets exactly one of them).
 BUSINESS_CAMPAIGN_KEYS = [c.key for c in (_ACQ, _TOOLS, _ACADEMY)]
 
-# The faith/community audience (court_support). These OSM query keys are added to
-# prospecting.OSM_SELECTORS; prospecting.run tags each scraped lead with the query
-# string, which is how _assigned_campaign routes it to court_support. Kept OUT of
-# the business INDUSTRIES so the business scraper never pulls churches.
-FAITH_QUERIES: list[str] = ["church", "charity or nonprofit", "community center"]
-FAITH_SELECTORS: dict[str, list[str]] = {
-    "church": ['["amenity"="place_of_worship"]'],
-    "charity or nonprofit": ['["office"="charity"]', '["office"="association"]',
-                             '["office"="ngo"]'],
-    "community center": ['["amenity"="community_centre"]', '["amenity"="social_facility"]'],
-}
-FAITH_TAG_SET: set = {q.lower() for q in FAITH_QUERIES}
+# Legacy tags are for excluding previously collected contacts from sales.
+# These compatibility names must never supply new search queries.
+FAITH_TAG_SET = frozenset({"church", "charity or nonprofit", "community center"})
+FAITH_QUERIES: list[str] = []
+FAITH_SELECTORS: dict[str, list[str]] = {}

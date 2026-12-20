@@ -12,7 +12,7 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from ..models import CrmContact
-from . import crm
+from . import crm, outreach_guard, suppression
 
 
 import re as _re
@@ -74,7 +74,7 @@ def select_contacts(db: Session, *, ids: list[int] | None, status: str | None,
                     market: str | None, channel: str) -> list[CrmContact]:
     """Resolve the audience and apply per-channel compliance filters."""
     q = db.query(CrmContact)
-    if ids:
+    if ids is not None:
         q = q.filter(CrmContact.id.in_(ids))
     if status:
         q = q.filter(CrmContact.status == status)
@@ -82,7 +82,14 @@ def select_contacts(db: Session, *, ids: list[int] | None, status: str | None,
         q = q.filter(CrmContact.market == market)
     rows = q.all()
     if channel == "email":
-        return [c for c in rows if c.email and not c.do_not_contact]
+        blocked = outreach_guard.holds(db)
+        chosen = []
+        for c in rows:
+            addr = suppression.normalize(c.email)
+            if addr and outreach_guard.fingerprint(addr) not in blocked and not c.do_not_contact:
+                chosen.append(c)
+                blocked.add(outreach_guard.fingerprint(addr))
+        return chosen
     if channel == "sms":
         return [c for c in rows if c.phone and c.sms_opt_in and not c.do_not_contact]
     return rows
@@ -93,13 +100,20 @@ def run_email(db: Session, send_fn, contacts: list[CrmContact], subject: str,
               user_id: int | None = None) -> dict:
     """send_fn(to: str, subject: str, body: str) -> None. Logs + returns counts."""
     sent, failed, errors = 0, 0, []
-    footer = email_footer(sender)
+    from . import outbound
+    cfg = outbound.get_config(db)
     for c in contacts:
-        msg = personalize(body, c) + footer
+        msg = personalize(body, c) + outbound.compliant_footer(sender, cfg["physical_address"], c.email)
         subj = personalize(subject, c)
         if dry_run:
             continue
         try:
+            from datetime import datetime, timezone
+            if (not cfg["physical_address"] or not cfg["enabled"]
+                    or outbound._env_mode() in ("off", "test")
+                    or not outbound.during_business_hours(datetime.now(timezone.utc))):
+                raise RuntimeError("Sending paused, outside business hours or missing postal address.")
+            outreach_guard.reserve(db, c.email, sender=sender)
             send_fn(c.email, subj, msg)
         except Exception as e:  # noqa: BLE001
             failed += 1

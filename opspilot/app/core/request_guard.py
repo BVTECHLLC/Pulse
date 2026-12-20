@@ -10,9 +10,8 @@ layer makes the portal a dead end for both:
     declared Content-Length is refused up front; a chunked body (no declared
     length) is counted as it streams and cut off the moment it crosses the cap,
     so a client can't lie its way past the check.
-  * No multipart. The portal has no upload endpoints — every inbound body is
-    JSON — so multipart/form-data is refused with 415 and the multipart parser
-    is never reached. Paths that ever need uploads go in MULTIPART_ALLOW.
+  * No multipart uploads. Only the exact RFC 8058 POST accepts a bounded
+    one-field multipart form. The handler refuses files.
   * PHP / WordPress probe paths (*.php, /wp-admin, /xmlrpc.php, phpunit, …)
     get a tiny 404 here, before the audit logger, rate limiter or database ever
     see them. Mass scanners burn nothing on us.
@@ -60,7 +59,11 @@ class RequestGuard:
             return await _send_plain(send, 404, "Not Found")
         headers = {k.lower(): v for k, v in scope.get("headers") or []}
         ctype = headers.get(b"content-type", b"").decode("latin-1").lower()
-        if "multipart/" in ctype and not path.startswith(MULTIPART_ALLOW or ("\0",)):
+        oneclick = path == "/api/public-tools/unsubscribe/oneclick" and scope["method"] == "POST"
+        optout = path in ("/unsubscribe", "/api/public-tools/unsubscribe") or oneclick
+        budget = min(8192, self.max_body) if optout else self.max_body
+        marker = oneclick and ctype.split(";", 1)[0].strip() == "multipart/form-data"
+        if "multipart/" in ctype and not marker and not path.startswith(MULTIPART_ALLOW or ("\0",)):
             return await _send_plain(send, 415, "multipart uploads are not accepted here")
         clen = headers.get(b"content-length")
         if clen is not None:
@@ -68,7 +71,7 @@ class RequestGuard:
                 declared = int(clen)
             except ValueError:
                 return await _send_plain(send, 400, "bad Content-Length")
-            if declared > self.max_body:
+            if declared > budget:
                 return await _send_plain(send, 413, "request body too large")
 
         seen = 0
@@ -80,7 +83,7 @@ class RequestGuard:
             msg = await receive()
             if msg["type"] == "http.request":
                 seen += len(msg.get("body", b""))
-                if seen > self.max_body:
+                if seen > budget:
                     exceeded = True
                     raise _BodyTooLarge()
             return msg

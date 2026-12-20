@@ -4261,24 +4261,24 @@ def main():
         _lr = c.post("/api/public-tools/lead", headers=_LH, json={
             "email": "owner@lonestarcpa.com", "company": "Lone Star CPA", "pow": _pow62(),
             "tool": "Security Scoreboard", "result": "Grade D - no DMARC, MFA gaps"}).json()
-        assert _lr["ok"] is True and "way" in _lr["message"].lower(), _lr
+        assert _lr["ok"] is True and _lr["emailed"] is False, _lr
         _sess62 = _ESL()
         try:
             _lead62 = _sess62.query(_CC62).filter(
                 _CC62.email == "owner@lonestarcpa.com").first()
-            assert _lead62 and _lead62.source == "tool" and _lead62.status == "new"
+            assert _lead62 and _lead62.source == "tool" and _lead62.status == "review" and _lead62.do_not_contact
             assert (_lead62.score or 0) >= 72 and "Website Tool Lead" in (_lead62.tags or [])
             assert "Security Scoreboard" in (_lead62.tags or [])
             assert _sess62.query(_CA62).filter(
                 _CA62.contact_id == _lead62.id, _CA62.type == "tool").count() == 1
             assert _sess62.query(_N62).filter(
                 _N62.message.like("%inbound lead from the Security Scoreboard%")).count() >= 1
-            # the outbound engine will pick this up (emailable, new, not DNC)
+            # A requested report is not a marketing subscription.
             import datetime as _dt62
             from app.services import outbound as _ob62
             _due62 = {c2.id for c2, _ in _ob62.select_due(
                 _sess62, _dt62.datetime(2026, 8, 4, 16, tzinfo=_dt62.timezone.utc))}
-            assert _lead62.id in _due62, "tool lead must enter the outbound sequence"
+            assert _lead62.id not in _due62, "tool lead needs consent and review before outreach"
             # a returning CUSTOMER using a tool is NOT re-solicited
             _cust62 = _CC62(name="Existing Client", email="cfo@currentclient.com",
                             company="Current Client", status="customer",
@@ -4395,26 +4395,46 @@ def main():
         _subj52, _body52 = _ob52.render(0, _C52(), "BVTech <help@bvtech.org>", "BVTech LLC, San Antonio, TX 78205")
         assert "San Antonio, TX 78205" in _body52 and "STOP" in _body52, _body52
         assert _ob52.sequence_length() == 3, "finite multi-touch sequence (no infinite mailing)"
-        # v1.174: four campaigns share one mailbox + one warm-up cap.
+        # The registry keeps the old key only for a disabled, static preview.
         from app.services import outbound_campaigns as _oc174
         assert set(_oc174.CAMPAIGNS) == {"court_support", "bvtech_acq",
                                          "bvtech_tools", "bvtech_academy"}
-        # COURT SUPPORT must carry NO case detail of any kind, only an opt-out.
-        _court174 = _ob52.render(0, _C52(), "BVTech <help@bvtech.org>",
-                                 "BVTech LLC, San Antonio, TX 78205",
-                                 campaign_key="court_support")[1].lower()
-        assert not any(w in _court174 for w in (
-            "lawsuit", "charge", "charged", "court", "trial", "case", "prosecut",
-            "crimin", "convict", "defendant", "jail", "prison", "indict", "felony")), \
-            "court-support email must contain NO case details"
-        assert ("stop" in _court174 or "unsubscribe" in _court174), "court email needs an opt-out"
+        from app.services import civic_observers as _civic174
+        _court_cfg174 = _oc174.CAMPAIGNS["court_support"]
+        assert not _court_cfg174.enabled_default and _court_cfg174.weight == 0
+        assert _court_cfg174.audience == "review_only"
+        assert "court_support" not in _oc174.BUSINESS_CAMPAIGN_KEYS
+        assert not _oc174.FAITH_QUERIES and not _oc174.FAITH_SELECTORS
+        _court174 = _ob52.render(0, _C52(), "private sender", "private address",
+                                 opener="private opener", campaign_key="court_support")
+        assert _court174 == (_civic174.SUBJECT, _civic174.BODY)
+        _body174 = _court174[1].lower()
+        assert not any(w in _body174 for w in (
+            "lawsuit", "charge", "case", "prosecut", "crimin", "convict", "defendant",
+            "jail", "prison", "indict", "felony", "guilt", "verdict", "bvtech", "private ",
+            "sam lee", "lee co", "@", "http", "county", "district", "2026", "2027"))
+        assert "public trial" in _body174 and "reply stop" in _body174
+        assert "do not contact jurors, parties, witnesses, the court" in _body174
         assert "pdf" in _ob52.render(0, _C52(), "x", "y",
                                      campaign_key="bvtech_tools")[1].lower(), "tools email leads with the PDF signer"
         print("v1.52.0: outbound engine — warm-up ramp (20→target), CAN-SPAM gate (physical "
               "address required, OFF by default), finite 3-touch sequence, suppression + "
               "daily-cap idempotency OK")
-        print("v1.174.0: four campaigns (court support / acquisition / free tools / academy) "
-              "share one mailbox + one warm-up cap; court email carries zero case details OK")
+        print("Civic preview isolated from business outreach and personalization OK")
+
+        # Owner-only outreach review. Reading creates no campaign or send action.
+        _review_api = "/api/campaigns/outbound/review"
+        assert ca_c.get(_review_api).status_code == 403
+        _preview = c.get(_review_api)
+        assert _preview.status_code == 200
+        assert "no-store" in _preview.headers["cache-control"]
+        assert _preview.json()["review_only"] is True
+        assert _preview.json()["observers"]["review_only"] is True
+        assert len(_preview.json()["business"]["rows"]) <= 12
+        assert c.get(_review_api + "?offset=-1").status_code == 422
+        assert ca_c.post(_review_api + "/observers/revoke",
+                         json={"email": "office@review.example"}).status_code == 403
+        print("Business and civic previews restricted to the owner OK")
 
         # ==== v1.175.0: autopilot status tells the TRUTH (no "live" hallucination) ====
         # LinkedIn + Google Business queue to the autopost engine; a runner returns
@@ -5520,6 +5540,11 @@ def main():
                        "email": "rick@reach.test", "phone": "+15125550900", "sms_opt_in": True}).json()["id"]
         c.post("/api/crm/contacts", json={"name": "DNC Dan", "company": "DanCo",
                "email": "dan@dnc.test", "do_not_contact": True})
+        assert c.patch(f"/api/crm/contacts/{em_id}", json={"tags":["outreach:approved"]}).status_code == 403
+        from app.models import CrmContact as _ContactFixture
+        with SessionLocal() as _fixtures:
+            _fixtures.get(_ContactFixture, em_id).tags = ["outreach:approved"]
+            _fixtures.commit()
         # email dry-run: audience counts only the reachable one, sends nothing, no creds needed
         er = c.post("/api/campaigns/email", json={"subject": "Hi {first}", "body": "Hello {company}",
                     "dry_run": True}).json()
@@ -6944,6 +6969,11 @@ def main():
             def __init__(self, *a):
                 pass
 
+            def _get(self, path):
+                assert "/messages?" in path
+                return {"value": [{"isDraft": False, "toRecipients": [], "ccRecipients": [],
+                                   "bccRecipients": [], "from": {"emailAddress": {"address": "archived@example.org"}}}]}
+
             def send_mail(self, mailbox, to, subject, body, **k):
                 _sent56.append((mailbox, tuple(to), subject, body, k))
 
@@ -6984,9 +7014,9 @@ def main():
             _edb6.query(_CC56).update({"do_not_contact": True})
             _edb6.commit()
             # leads: two eligible + one do-not-contact that must NEVER be touched
-            _lead_a = _CC56(name="Pat Aldis", email="pat@leadco-a.com",
+            _lead_a = _CC56(name="Pat Aldis", email="pat@leadco-a.com", tags=["outreach:approved"],
                             company="LeadCo A", score=90, status="new")
-            _lead_b = _CC56(name="Sam Boone", email="sam@leadco-b.com",
+            _lead_b = _CC56(name="Sam Boone", email="sam@leadco-b.com", tags=["outreach:approved"],
                             company="LeadCo B", score=80, status="new")
             _lead_x = _CC56(name="Nope Never", email="no@optout.com",
                             company="OptOut", score=99, status="new",
@@ -7051,9 +7081,15 @@ def main():
             _os56.environ["PULSE_OUTBOUND"] = "live"
             _early56 = _hour56.replace(hour=13)
             assert _ob56.tick(_edb6, _early56)["reason"] == "outside_send_window"
+            assert not _ob56.during_business_hours(_hour56.replace(day=26))
+            assert not _ob56.during_business_hours(_hour56.replace(month=1, hour=14))
+            assert _ob56.during_business_hours(_hour56.replace(month=1, hour=15))
             _n56_before = len(_sent56)
             _r56d = _ob56.tick(_edb6, _hour56)
-            assert _r56d["ran"] is True and _r56d["sent"] == 2, _r56d
+            assert _r56d["ran"] is True and _r56d["sent"] == 1, _r56d
+            assert _ob56.tick(_edb6, _hour56).get("sent", 0) == 0
+            _r56next = _ob56.tick(_edb6, _hour56.replace(minute=16))
+            assert _r56next.get("sent") == 1, _r56next
             _tos56 = {t[1][0] for t in _sent56[_n56_before:]}
             assert _tos56 == {"pat@leadco-a.com", "sam@leadco-b.com"}, _tos56
             assert all("STOP" in t[3] and "San Antonio, TX 78205" in t[3]
@@ -7065,7 +7101,7 @@ def main():
             # v1.77: the branded signature is BAKED IN (not a fragile server-side
             # Exchange rule) — every send must carry the banner: logo tile, name,
             # tagline, and a mailto. The "lost banner" can never come back silent.
-            assert all(("<table" in t[3] and ">BV</div>" in t[3]
+            assert all(("<table" in t[3] and ">BV</div>" in t[3] and "jordan-polasek-signature.gif" in t[3]
                         and "Jordan Polasek" in t[3] and "Managed IT" in t[3]
                         and "mailto:help@bvtech.org" in t[3])
                        for t in _sent56[_n56_before:]), "branded signature missing"
@@ -7074,7 +7110,7 @@ def main():
             assert len(_acts56) == 2 and all(
                 (a.meta or {}).get("campaign") == "bvtech_acq" for a in _acts56)
             # same-day re-tick: both leads already touched today -> nothing new
-            _r56e = _ob56.tick(_edb6, _hour56)
+            _r56e = _ob56.tick(_edb6, _hour56.replace(minute=16))
             assert _r56e.get("sent", 0) == 0, _r56e
             assert len(_sent56) == _n56_before + 2
             # v1.83: the operator's REAL signature (vault `signature_html`, e.g.
@@ -7104,145 +7140,47 @@ def main():
             assert _off_body.rstrip().endswith("</div>"), "OFF: body ends at the div, sig-free"
             assert "Clean body for Exchange." in _off_body
             _ob56.save_config(_edb6, signature_html="")     # restore default for later blocks
-            # 5) v1.57 AUTO-PROSPECTING: low pool -> scrape next rotation combo,
-            #    enrich the lead's email from its OWN website, once per day.
-            _sc56.upsert_platform(_edb6, "google_places", "Google Places",
-                                  "Prospecting", {"api_key": "places-key-56"})
+            # Business discovery is isolated from sending. All source data is synthetic.
+            from app.services import prospecting as _prosp57
+            from unittest.mock import patch as _patch57
 
-            class _FakePlaces56:
-                def __init__(self, key):
-                    assert "places" in key
-
+            class _Directory57:
                 def text_search(self, query, lat, lng, radius):
-                    return [{"place_id": "p1", "name": "Lone Star Dental",
-                             "rating": 4.6, "user_ratings_total": 120,
+                    assert query == "law firm"
+                    return [{"place_id": "osm/node/1", "name": "Fixture Law PLLC",
+                             "business_status": "OPERATIONAL"},
+                            {"place_id": "osm/node/2", "name": "Fixture National Law",
                              "business_status": "OPERATIONAL"}]
 
                 def place_details(self, pid):
-                    return {"formatted_phone_number": "210-555-0101",
-                            "website": "https://lonestardental.com",
-                            "formatted_address": "1 Main St, San Antonio, TX"}
+                    return {"website": "https://fixturelaw.com",
+                            "email": "unconfirmed@fixturelaw.com",
+                            "formatted_address": "1 Main St, Austin, TX"}
 
-            def _fake_fetch56(url):
-                assert "lonestardental.com" in url, url
-                return '<a href="mailto:frontdesk@lonestardental.com">Email us</a>'
+            def _page57(url, **kwargs):
+                assert url == "https://fixturelaw.com"
+                return ('Locally owned law firm. <a href="mailto:direct@fixturelaw.com">Staff</a>'
+                        '<a href="mailto:office@fixturelaw.com">Contact</a>')
 
-            _orig_pf56 = _ob56._PLACES_FACTORY
-            _orig_ff56 = _ob56._FETCH_PAGE
-            _ob56._PLACES_FACTORY = _FakePlaces56
-            _ob56._FETCH_PAGE = _fake_fetch56
-            try:
-                # earlier armed ticks stamped today via the no-key path — reset
-                # so this direct call exercises the full scrape+enrich flow
-                # v1.174: this block tests BUSINESS scraping only — turn the
-                # court_support faith scrape off so it doesn't add faith leads
-                # that would change the enriched/pool counts asserted here.
-                _ob56.save_config(_edb6, prospected_on="", prospect_cycle=0,
-                                  campaigns={"court_support": False})
-                _r57 = _ob56._ensure_leads(_edb6, _ob56.get_config(_edb6), _hour56)
-                assert _r57["ran"] is True and _r57["scraped"] == 1, _r57
-                assert _r57["enriched"] == 1 and _r57["pool"] >= 1, _r57
+            with _patch57.object(_prosp57, "OverpassClient", _Directory57), \
+                    _patch57.object(_prosp57, "_FETCH_PAGE", _page57), \
+                    _patch57.dict(_os56.environ, {"PULSE_PROSPECT": "on"}):
+                _r57 = _prosp57.discover_daily(_edb6, _hour56)
+                assert _r57["ran"] and _r57["review"] == 1 and _r57["emailable"] == 0, _r57
+                assert "samples" not in _r57
                 _lead57 = (_edb6.query(_CC56)
-                           .filter(_CC56.company == "Lone Star Dental").first())
-                assert _lead57 and _lead57.email == "frontdesk@lonestardental.com"
-                assert (_lead57.score or 0) >= 60 and _lead57.source == "scrape"
-                _cfg57 = _ob56.get_config(_edb6)
-                # v1.172: a daily top-up now scrapes up to MAX_SCRAPE_COMBOS
-                # rotation combos while the untouched pool is under the low-water
-                # mark (one 50-lead combo can't feed the 200/day ceiling), so the
-                # rotation cursor advances by the number of combos consumed. The
-                # fake yields a single (deduped) place, so the pool never clears
-                # the mark and the loop spends its whole budget -> cursor == budget
-                # (and scraped stays 1, proving cross-combo dedup).
-                assert _cfg57["prospected_on"] and \
-                    _cfg57["prospect_cycle"] == _ob56.MAX_SCRAPE_COMBOS, _cfg57
-                _r57b = _ob56._ensure_leads(_edb6, _cfg57, _hour56)
-                assert _r57b["reason"] == "already_today", _r57b
+                           .filter(_CC56.company == "Fixture Law PLLC").first())
+                assert _lead57 and _lead57.email == "office@fixturelaw.com"
+                assert _lead57.score >= 60 and _lead57.status == "review" and _lead57.source == "scrape"
+                assert not _prosp57.discover_daily(_edb6, _hour56)["ran"]
+                _dup57 = _prosp57.run(_edb6, _Directory57(), "austin", "law firm")
+                assert _dup57["created"] == 0 and _dup57["skipped_existing"] >= 1
                 _os56.environ["PULSE_PROSPECT"] = "off"
-                try:
-                    assert _ob56._ensure_leads(_edb6, _cfg57, _hour56)["reason"] == "disabled"
-                finally:
-                    _os56.environ.pop("PULSE_PROSPECT", None)
-            finally:
-                _ob56._PLACES_FACTORY = _orig_pf56
-                _ob56._FETCH_PAGE = _orig_ff56
-            # 5a2) v1.88.2 SCRAPER BOUNCE-HARDENING: only trust mailto: links,
-            #      and prefer a real named person over a generic role box.
+                assert _prosp57.discover_daily(_edb6, _hour56)["reason"] == "disabled"
             _xe = _ob56._extract_email
-            # bare-text role address (loose in markup, no mailto) is IGNORED —
-            # this is the stale info@ that bounces. Named mailto wins.
-            _html_mix = ('random footer info@bounces-here.com '
-                         '<a href="mailto:jane.doe@realbiz.com">Jane</a> '
-                         '<a href="mailto:info@realbiz.com">General</a>')
-            assert _xe(_html_mix, "realbiz.com") == "jane.doe@realbiz.com", \
-                _xe(_html_mix, "realbiz.com")
-            # only a role mailto present -> used as last resort (still real)
-            _html_roleonly = '<a href="mailto:info@realbiz.com">Contact</a>'
-            assert _xe(_html_roleonly, "realbiz.com") == "info@realbiz.com"
-            # NO mailto anywhere -> nothing trusted (bare text never scraped)
-            _html_bare = 'reach us at info@realbiz.com or sales@realbiz.com'
-            assert _xe(_html_bare, "realbiz.com") is None, _xe(_html_bare, "realbiz.com")
-            # a foreign/aggregator generic mailto is not used for this lead
-            _html_foreign = '<a href="mailto:info@some-directory.com">Listing</a>'
-            assert _xe(_html_foreign, "realbiz.com") is None
-            # 5b) v1.78 FREE LEAD SOURCE: with NO Google Places key, the engine
-            #     falls back to the zero-cost OpenStreetMap source so the tank
-            #     still fills and cold email actually sends. A lead whose OSM
-            #     entry lists an email directly is instantly emailable (no scrape);
-            #     one with only a website is enriched as usual.
-            from app.models import IntegrationConnection as _IC78
-            (_edb6.query(_IC78).filter(_IC78.provider == "google_places")
-             .delete(synchronize_session=False))
-            _edb6.commit()
-
-            class _FakeOverpass78:
-                def text_search(self, query, lat, lng, radius):
-                    return [
-                        {"place_id": "osm/node/1", "name": "Alamo Law Group",
-                         "business_status": "OPERATIONAL"},
-                        {"place_id": "osm/way/2", "name": "Hill Country CPA",
-                         "business_status": "OPERATIONAL"}]
-
-                def place_details(self, pid):
-                    if pid == "osm/node/1":
-                        return {"email": "clerk@alamolawgroup.com",
-                                "website": "https://alamolawgroup.com",
-                                "formatted_phone_number": "210-555-0200",
-                                "formatted_address": "9 Commerce St, San Antonio, TX",
-                                "business_status": "OPERATIONAL"}
-                    return {"website": "https://hillcountrycpa.com",
-                            "formatted_phone_number": "512-555-0300",
-                            "formatted_address": "5 Congress Ave, Austin, TX",
-                            "business_status": "OPERATIONAL"}
-
-            def _fake_fetch78(url):
-                if "hillcountrycpa.com" in url:
-                    return '<a href="mailto:info@hillcountrycpa.com">Contact</a>'
-                return "<html>no public email here</html>"
-
-            _ob56._OVERPASS_FACTORY = lambda: _FakeOverpass78()
-            _ob56._FETCH_PAGE = _fake_fetch78
-            try:
-                # v1.174: this block tests BUSINESS scraping only — turn the
-                # court_support faith scrape off so it doesn't add faith leads
-                # that would change the enriched/pool counts asserted here.
-                _ob56.save_config(_edb6, prospected_on="", prospect_cycle=0,
-                                  campaigns={"court_support": False})
-                _r78 = _ob56._ensure_leads(_edb6, _ob56.get_config(_edb6), _hour56)
-                assert _r78["ran"] is True and _r78["source"] == "free", _r78
-                assert _r78["scraped"] == 2, _r78
-                _law = (_edb6.query(_CC56)
-                        .filter(_CC56.company == "Alamo Law Group").first())
-                # OSM listed the email directly -> emailable with no website scrape
-                assert _law and _law.email == "clerk@alamolawgroup.com", _law
-                _cpa = (_edb6.query(_CC56)
-                        .filter(_CC56.company == "Hill Country CPA").first())
-                # website-only lead got enriched from its own /contact page
-                assert _cpa and _cpa.email == "info@hillcountrycpa.com", _cpa
-                assert _r78["pool"] >= 2, _r78
-            finally:
-                _ob56._OVERPASS_FACTORY = _ob56._overpass_factory
-                _ob56._FETCH_PAGE = _orig_ff56
+            assert _xe('info@fixturelaw.com', "fixturelaw.com") is None
+            assert _xe('<a href="mailto:info@other.com">Contact</a>', "fixturelaw.com") is None
+            assert _xe(_page57("https://fixturelaw.com"), "fixturelaw.com") == "office@fixturelaw.com"
             # v1.88: scraper widened — more Texas metros + MSP-ready verticals,
             # and every vertical maps to an OSM selector (no silent default-only).
             from app.services import prospecting as _prosp88
@@ -7388,7 +7326,8 @@ def main():
                 assert "Guadalupe County" not in _tt["body"] and "April 26, 2027" not in _tt["body"]
                 # the media- publicity pitches are HELD (never auto-sent) by default;
                 # check against the REAL task list saved before the test swap.
-                _held = [t for t in _orig_tasks881
+                assert not _orig_enabled881 and not _orig_tasks881, "A legacy queue must never resume"
+                _held = [t for t in _os881._HISTORICAL_TASKS
                          if t["id"].startswith(_os881._HOLD_PREFIXES)]
                 assert _held, "expected some media- tasks held"
                 assert all(t["id"].startswith("media-") for t in _held), "only media- is held"
@@ -7421,7 +7360,7 @@ def main():
                 {"id": "m3", "subject": "Undeliverable",
                  "from": {"address": "mailer-daemon@outlook.com"},
                  "received": "2026-07-28T16:07:00Z",
-                 "preview": "delivery failed for casey@leadco-c.com"},
+                 "preview": "550 5.1.1 delivery failed for casey@leadco-c.com"},
                 {"id": "m4", "subject": "hi",
                  "from": {"address": "stranger@nowhere.example"},
                  "received": "2026-07-28T16:08:00Z", "preview": "unrelated note"},
@@ -7470,7 +7409,7 @@ def main():
                 {"id": "x1", "subject": "Undeliverable",
                  "from": {"address": "postmaster@grace-xcamp.org"},
                  "received": "2026-07-28T18:05:00Z",
-                 "preview": "delivery failed for pastor@grace-xcamp.org"},
+                 "preview": "550 5.1.1 delivery failed for pastor@grace-xcamp.org"},
                 {"id": "x2", "subject": "re: tools",
                  "from": {"address": "tim@toolshop-xcamp.com"},
                  "received": "2026-07-28T18:06:00Z", "preview": "STOP"},
@@ -7524,9 +7463,10 @@ def main():
                 # isolate: suppress every other lead so run_daily only sees this one.
                 _edb6.query(_CC56).update({"do_not_contact": True})
                 _dead = _CC56(name="Ghost LLC", company="Ghost LLC",
-                              email="info@deaddomain.example", score=95, status="new")
+                              email="info@deaddomain.example", tags=["outreach:approved"], score=95, status="new")
                 _edb6.add(_dead); _edb6.commit()
                 _n_before87 = len(_sent56)
+                _ob56.outreach_guard.refresh(_edb6, _FakeGraph56(), "jordan@bvtech.org", _hour56.replace(hour=18))
                 _r87 = _ob56.run_daily(_edb6, _fn56, _hour56.replace(hour=18), force=True)
                 assert _r87.get("sent", 0) == 0, _r87   # nothing deliverable -> nothing sent
                 _edb6.refresh(_dead)
@@ -7597,8 +7537,7 @@ def main():
             for _k56 in ("PULSE_OUTBOUND", "PULSE_OUTBOUND_ADDRESS"):
                 _os56.environ.pop(_k56, None)
             _edb6.close()
-        print("free lead source: no Places key -> zero-cost OpenStreetMap prospecting "
-              "(direct-email leads instant, website-only leads enriched) OK")
+        print("Business review: bounded daily discovery, role-only contact, dedup and hold OK")
         print("outbound engine WIRED: Graph transport from m365_mailbox creds + TEST mode "
               "(self-inbox plan+sample, leads untouched, once/day) + LIVE mode (business "
               "hours, DNC excluded, CAN-SPAM footer, CRM-logged, same-day idempotent) OK")
@@ -8673,7 +8612,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.186.0"
+    assert _gs101().APP_VERSION == "1.187.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9138,7 +9077,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.186.0"
+    assert _gs101().APP_VERSION == "1.187.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9174,7 +9113,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.186.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.187.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9194,7 +9133,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.186.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.187.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9859,7 +9798,7 @@ def main():
     for _pin in ('data-work="settings"', 'data-work="integrations"', 'id="pref-connect"', 'id="pref-find"'):
         assert _pin in _boot
     assert _boot.count(' data-pref="') == 16
-    print("\n=== OpsPilot v1.186.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.187.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()

@@ -26,14 +26,9 @@ PER_TICK = 6           # send at most this many per heartbeat — spreads a big
 #                        batch across ticks (~2 min apart) so a burst can't
 #                        hurt the mailbox's sender reputation.
 
-# v1.163 — court-support outreach is ON, but every body is now the SHORT,
-# lawyer-safe version (see the templates below): NO case details and nothing
-# that could ever be used against the sender — no stop, no firearm, no warrants,
-# no detention, no stalker, no dates, no attorney names. The long originals were
-# removed from the source entirely. Every email also carries a real one-click
-# unsubscribe (List-Unsubscribe header via the shared transport + a visible link
-# appended in tick()). Flip to False to pause the whole channel.
-ENABLED = True
+# Historical entries are retained for reconciliation only. No old queue can
+# resume by flipping a setting or restarting a worker.
+ENABLED = False
 
 # The pure-press ("media-") pitches stay HELD by default: their original purpose
 # was to broadcast the case story to newsrooms, which the owner asked to never do
@@ -985,6 +980,10 @@ for _t in TASKS:
         _t["not_before"] = _MONDAY_9AM_CT
 
 
+_HISTORICAL_TASKS = tuple(TASKS)
+TASKS = []
+
+
 def _eligible(task: dict, now: datetime) -> bool:
     nb = task.get("not_before")
     if not nb:
@@ -1034,7 +1033,8 @@ def tick(db: Session, now: datetime | None = None) -> dict:
         try:
             # Append a visible one-click unsubscribe line (the transport also adds
             # the List-Unsubscribe header for the native Gmail/Outlook button).
-            from . import suppression as _sup
+            from . import suppression as _sup, outreach_guard
+            outreach_guard.check_optout(db, [task["to"], *(task.get("cc") or [])])
             _body = task["body"] + "\n\n—\n" + _sup.unsubscribe_line(task["to"])
             if task.get("cc"):
                 send_fn(task["to"], task["subject"], _body, cc=task["cc"])

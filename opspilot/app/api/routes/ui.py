@@ -92,16 +92,48 @@ def signup_page(request: Request):
     return _page("signup.html", request)
 
 
+def _preferences(request: Request, *, token="", done=False, error="", status=200):
+    return _templates.TemplateResponse(
+        request=request, name="unsubscribe.html",
+        context=_ctx(request, token=token, done=done, error=error),
+        status_code=status, headers={"Cache-Control": "private, no-store",
+                                     "X-Robots-Tag": "noindex, nofollow"})
+
+
 @router.get("/unsubscribe", response_class=HTMLResponse)
 def unsubscribe_page(request: Request, e: str = "", db: Session = Depends(get_db)):
-    """Public unsubscribe page. The email link carries a signed token (?e=...);
-    we resolve it server-side to show the address, but the actual opt-out only
-    happens when the visitor clicks the button (so link-scanners can't do it)."""
+    """Read only. Link scanners must never change an email preference."""
     from ...services import suppression
-    email = suppression.email_from_token(e) if e else None
-    already = bool(email and suppression.is_suppressed(db, email))
-    return _page("unsubscribe.html", request, token=e or "",
-                 email=email or "", already=already)
+    email = suppression.email_from_token(e)
+    if not email:
+        return _preferences(request, error="This link is incomplete. Enter your email below." if e else "")
+    if suppression.is_suppressed(db, email):
+        return _preferences(request, done=True)
+    # Rewrap legacy links. No plaintext address or legacy token in the HTML.
+    return _preferences(request, token=suppression.token_for(email))
+
+
+async def _preferences_input(request: Request) -> dict:
+    async with request.form(max_files=0, max_fields=2) as data:
+        return dict(data)
+
+
+@router.post("/unsubscribe", response_class=HTMLResponse)
+def unsubscribe_submit(request: Request, body: dict = Depends(_preferences_input),
+                       db: Session = Depends(get_db)):
+    from .public_tools import _limited, save_optout
+    from ...services import suppression
+    token = body.get("token", "")
+    if not token and _limited(request):
+        return _preferences(request, error="Please wait a minute and try again.", status=429)
+    status = save_optout(db, token, body.get("email"), "public_unsubscribe")
+    if status == 200:
+        return _preferences(request, done=True)
+    if status == 503:
+        email = suppression.email_from_token(token)
+        return _preferences(request, error="We could not save your choice. Please try again.",
+                            token=suppression.token_for(email) if email else "", status=status)
+    return _preferences(request, error="Enter a valid email address to unsubscribe.", status=400)
 
 
 @router.get("/dashboard", response_class=HTMLResponse)

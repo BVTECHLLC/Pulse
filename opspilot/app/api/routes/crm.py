@@ -19,6 +19,10 @@ from ...services import audit, crm
 router = APIRouter(prefix="/api/crm", tags=["crm"])
 
 
+def _approval_tags(tags):
+    return {str(t).strip().lower() for t in (tags or [])} & {"outreach:approved", "email:opt_in"}
+
+
 def _ip(req: Request) -> str:
     return req.headers.get("cf-connecting-ip") or (req.client.host if req.client else "?")
 
@@ -88,6 +92,8 @@ def create_contact(body: ContactIn, request: Request, db: Session = Depends(get_
                    user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     if not body.name.strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "name is required")
+    if _approval_tags(body.tags):
+        raise HTTPException(403, "Use the owner review for business approval.")
     st = (body.status or "new").lower()
     if st not in CRM_STATUSES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"status must be one of {CRM_STATUSES}")
@@ -140,6 +146,13 @@ def update_contact(contact_id: int, body: ContactUpdate, request: Request,
                    user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     c = _get(db, contact_id)
     data = body.model_dump(exclude_unset=True)
+    existing = _approval_tags(c.tags)
+    if ("tags" in data and _approval_tags(data["tags"]) - existing):
+        raise HTTPException(403, "Use the owner review for business approval.")
+    if existing and ((data.get("email", c.email) != c.email)
+                     or (user.role != Role.OWNER and ("status" in data or
+                         data.get("do_not_contact") is False))):
+        raise HTTPException(409, "Remove the approval before changing the mailbox or eligibility.")
     old_status = c.status
     if "status" in data and data["status"]:
         if data["status"].lower() not in CRM_STATUSES:
