@@ -500,7 +500,10 @@ def listings_self_heal(db: Session, now: "datetime | None" = None, *,
     # v1.98: bvtech_news too (news/index.html had no backfill at all), and the
     # capped homepage previews are refreshed to the newest posts.
     try:
-        out["feature"] = ensure_feature_published(db)
+        # Listing maintenance must not create a second unscheduled article.
+        from . import publication_week
+        if not publication_week.in_effect(biz_now(now).date()):
+            out["feature"] = ensure_feature_published(db)
     except Exception as e:  # noqa: BLE001
         db.rollback()
         out["feature"] = {"ok": False, "error": str(e)[:200]}
@@ -634,7 +637,7 @@ def listings_freshness_audit(db: Session, now: "datetime | None" = None) -> dict
                 continue
             age = (today_d - newest).days
             out["sites"][site] = {"newest": newest.isoformat(), "age_days": age}
-            if age > LISTING_STALE_DAYS:
+            if age > (9 if site in ("bvtech", "jp") else LISTING_STALE_DAYS):
                 stale.append(f"{meta['site']} (newest {newest.isoformat()}, {age}d old)")
         except Exception as e:  # noqa: BLE001
             db.rollback()
@@ -1895,7 +1898,8 @@ def sync_listings(db: Session, site: str, *, limit: int = 15) -> dict:
         all_paths = _list_post_paths(cfg, cfg["style"])
         if meta.get("backfill_prefix"):
             all_paths = [p for p in all_paths
-                         if _slug_of(p).startswith(meta["backfill_prefix"])]
+                         if _slug_of(p).startswith((meta["backfill_prefix"],
+                                                   "this-week-in-cybersecurity-"))]
         post_paths = all_paths[:60]          # repair pass stays bounded
         listings = {lp: _fetch_file(cfg, lp) for lp in meta.get("index_paths", ())}
         listings = {lp: h for lp, h in listings.items() if h is not None}

@@ -235,7 +235,10 @@ def _cta() -> str:
 def weekly_post(db: Session | None, now: datetime | None = None) -> dict | None:
     """Assemble the weekly report post dict (same shape as feature_articles)."""
     today = _biz_today(now)
-    recent = _raw_recent(now)
+    # Include only the last seven dates. Never recycle the feed's oldest fallback.
+    recent = [v for v in _raw_recent(now)
+              if re.fullmatch(r"CVE-\d{4}-\d{4,}", str(v.get("cveID")))
+              and 0 <= today.toordinal() - (_ordinal(v.get("dateAdded")) or 0) < 7]
     if not recent:
         return None
     top = _pick_top(recent, today)
@@ -251,7 +254,7 @@ def weekly_post(db: Session | None, now: datetime | None = None) -> dict | None:
     kev_simple = [{"cve": v.get("cveID"), "vendor": v.get("vendorProject"),
                    "product": v.get("product"), "added": v.get("dateAdded"),
                    "due": v.get("dueDate")} for v in recent]
-    lead = (_groq_lead(top, n) if db is not None else "") or _deterministic_lead(top, n, today)
+    lead = _deterministic_lead(top, n, today)
     ransom_n = sum(1 for v in recent
                    if (v.get("knownRansomwareCampaignUse") or "").lower() == "known")
     stats = (
@@ -267,11 +270,10 @@ def weekly_post(db: Session | None, now: datetime | None = None) -> dict | None:
     body = (
         feature_articles._CSS + "\n"
         + stats
-        + f"<p>Every week, CISA — the U.S. government's cyber-defense agency — "
-        f"publishes the vulnerabilities it has caught being used in real attacks. "
-        f"It's the single most useful free security list there is, and most "
-        f"business owners have never heard of it. Here's the plain-English version "
-        f"for the week of {_html.escape(jp_site._long_date(today))}.</p>\n"
+        + '<p>These entries joined the <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">'
+        'CISA Known Exploited Vulnerabilities catalog</a> in the seven days ending '
+        f"{_html.escape(jp_site._long_date(today))}. The dates below record when CISA "
+        "added each entry, not when exploitation began.</p>\n"
         + "<h2>The one that matters most this week</h2>\n"
         + lead
         + "<h2>Everything CISA flagged this week</h2>\n"
@@ -301,6 +303,7 @@ def weekly_post(db: Session | None, now: datetime | None = None) -> dict | None:
     tags = (tags[:4] + ["CISA KEV", "This Week in Cyber"])[:6]
     return {
         "title": title, "slug": slug, "date": today.isoformat(), "html": body,
+        "kev_ids": sorted({v["cveID"] for v in recent}),
         "description": excerpt, "excerpt": excerpt,
         "keywords": ("CISA KEV, known exploited vulnerabilities, "
                      + ", ".join(t for t in tags) + ", small business cybersecurity, "
@@ -324,10 +327,29 @@ def _pin_from_post(post: dict) -> dict:
         "cta": "Read this week's breakdown →",
         "until": (date.fromordinal(today.toordinal() + 21)).isoformat(),
         "iso_week": "%d-%02d" % _iso_week(today),
+        "kev_ids": post.get("kev_ids", []),
     }
 
 
-def ensure_weekly_feature(db: Session, now: datetime | None = None) -> dict:
+def _legacy_ids(cfg, previous_url):
+    """Read the actual last editions during migration from daily news and pins."""
+    archive = jp_site._fetch_file(cfg, "news/index.html")
+    if not archive:
+        return None
+    urls = re.findall(r'/blog/bvtech-news-[a-z0-9-]+(?:\.html)?', archive)
+    paths = list(dict.fromkeys(urls))[:3]
+    if re.fullmatch(r"/blog/this-week-in-cybersecurity-[a-z0-9-]+\.html", previous_url or ""):
+        paths.append(previous_url)
+    seen = set()
+    for url in paths:
+        page = jp_site._fetch_file(cfg, url.lstrip("/").removesuffix(".html") + ".html")
+        if not page:
+            return None
+        seen.update(re.findall(r"\bCVE-\d{4}-\d{4,}\b", page.upper()))
+    return seen or None
+
+
+def ensure_weekly_feature(db: Session, now: datetime | None = None, *, scheduled=False) -> dict:
     """Heartbeat hook. If the pinned feature isn't from the current ISO week,
     generate this week's report, publish it, and re-pin the homepage feature.
     Idempotent per week; safe to call every tick."""
@@ -338,10 +360,24 @@ def ensure_weekly_feature(db: Session, now: datetime | None = None) -> dict:
         cur = dict((conn.config if conn else None) or {})
         if cur.get("iso_week") == want and cur.get("url"):
             return {"ok": True, "status": "current", "week": want}
+        previous = set(cur.get("kev_ids") or [])
+        if scheduled:
+            import os
+            if os.environ.get("PULSE_DISABLE_KEV_TICKER"):
+                return {"ok": False, "error": "news disabled"}
+            cfg = jp_site.get_config(db, "bvtech_news")
+            if not cfg.get("configured"):
+                return {"ok": False, "error": "news site not connected"}
+            if not previous:
+                previous = _legacy_ids(cfg, cur.get("url"))
+                if previous is None:
+                    return {"ok": False, "error": "Editorial hold: prior news unavailable for comparison"}
         post = weekly_post(db, now)
         if not post:
             return {"ok": False, "error": "no KEV data to build a report"}
-        res = jp_site.publish(db, post, "bvtech")
+        if set(post["kev_ids"]).issubset(previous):
+            return {"ok": False, "error": "Editorial hold: briefing repeats the same CISA records"}
+        res = jp_site.publish(db, post, "bvtech_news")
         if not res.get("ok"):
             return {"ok": False, "error": f"publish failed: {res.get('error')}"}
         pin = _pin_from_post(post)
