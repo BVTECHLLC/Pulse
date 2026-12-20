@@ -68,6 +68,21 @@ def tick(db: Session, *, source: str = "auto") -> dict:
         db.rollback()
         ok = False
         result = {"error": str(e)[:400]}
+    # Discovery is independent of the sending switches. A staff preview,
+    # CI run or manual "run checks" must never start a network crawl.
+    if source == "auto" and enabled_by_env():
+        try:
+            from . import prospecting
+            discovery = prospecting.discover_daily(db, now)
+            result["prospect_discovery"] = {
+                key: discovery[key] for key in (
+                    "ran", "reason", "market", "industry", "found", "created",
+                    "review", "skipped_existing", "rejected"
+                ) if key in discovery
+            }
+        except Exception:
+            db.rollback()
+            result["prospect_discovery"] = {"ran": False, "reason": "unavailable"}
     run = SchedulerRun(ran_at=now, source=source, ok=ok,
                        duration_ms=int((time.monotonic() - t0) * 1000),
                        summary=json.dumps(result, default=str)[:4000])

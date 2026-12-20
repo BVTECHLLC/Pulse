@@ -18,8 +18,8 @@ def _from_addr(s) -> str:
 
 
 def send(to: str, subject: str, body: str, attachments: list[tuple] | None = None,
-         headers: dict | None = None) -> bool:
-    """Send a plain-text email, optionally with attachments. Each attachment is a
+         headers: dict | None = None, *, html_body: str | None = None) -> bool:
+    """Send plain text with optional HTML and attachments. Each attachment is a
     (filename, content_str_or_bytes, mimetype) tuple, e.g.
     ('report.csv', csv_text, 'text/csv'). ``headers`` adds extra RFC 5322 headers
     (e.g. List-Unsubscribe). Returns True if handed to SMTP."""
@@ -35,6 +35,9 @@ def send(to: str, subject: str, body: str, attachments: list[tuple] | None = Non
         msg["To"] = to
         msg["Subject"] = subject
         msg.set_content(body)
+        if html_body:
+            from .mail_signature import add_html_alternative
+            add_html_alternative(msg, html_body)
         for hk, hv in (headers or {}).items():
             if hv is not None and hk.lower() not in ("from", "to", "subject"):
                 msg[hk] = str(hv)

@@ -425,7 +425,7 @@
       <div class="flex" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
         <h3 style="margin:0">📣 Content Autopilot <span class="pill" id="cap-state">off</span></h3>
         <div class="flex" style="gap:10px;align-items:center">
-          <label class="flex" style="margin:0;gap:6px;color:var(--muted)"><input type="checkbox" id="cap-enabled" style="width:auto" onchange="saveCap()"> Daily posts to all channels</label>
+          <label class="flex" style="margin:0;gap:6px;color:var(--muted)"><input type="checkbox" id="cap-enabled" style="width:auto" onchange="saveCap()"> Weekly publishing</label>
           <button class="btn sm ghost" onclick="capDiagnose(this)">🩺 Doctor</button>
           <button class="btn sm ghost" onclick="capSyncListings(this)">🧩 Sync listings</button>
           <button class="btn sm ghost" onclick="capCleanupDupes(this)">🧹 Remove duplicates</button>
@@ -433,7 +433,7 @@
         </div>
       </div>
       <div id="cap-doctor" class="hidden" style="margin:4px 0 12px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:13px"></div>
-      <p class="muted" style="margin:4px 0 12px">One switch: every day Claude writes and ships <b>channel-customized</b> content — a full SEO article to bvtech.org, a founder post to jordanpolasek.com (with the Cloudflare build verified &amp; auto-reverted if it fails), a punchy LinkedIn post, and a local Google Business update. Failures notify you and retry — never silent.</p>
+      <p class="muted" style="margin:4px 0 12px">Review weekly publishing for BVTech, JordanPolasek.com and LinkedIn. Check each enabled channel for its most recent publication.</p>
       <div id="cap-grid" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px"><div class="muted">Loading…</div></div>
       <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
         <label style="font-size:12px">🔑 Site repos (GitLab) — <b>one token connects BOTH sites</b>. Both are static sites deployed by Cloudflare on push; Pulse verifies every deploy and auto-reverts failures. On the BVTech server, Pulse also auto-discovers the token your old cron already used — so this may already show connected.</label>
@@ -449,7 +449,7 @@
     </div>
     <div class="card" style="margin-bottom:16px">
       <h3 style="margin:0">📚 Published articles</h3>
-      <p class="muted" style="margin:4px 0 10px">Every article the Content Autopilot has shipped to your sites — written by Claude, committed to GitLab, deployed by Cloudflare. Daily posting is managed in the Content Autopilot card above.</p>
+      <p class="muted" style="margin:4px 0 10px">Published articles from your connected sites appear here. Manage the weekly schedule above.</p>
       <table style="margin-top:10px"><thead><tr><th>Article</th><th>Status</th><th>Link</th><th>When</th></tr></thead>
       <tbody id="t-blog"><tr><td colspan=4 class="muted">No articles yet.</td></tr></tbody></table>
     </div>
@@ -1382,7 +1382,7 @@
         <h3 style="margin:0">🔎 Find new leads</h3>
         <span class="muted" id="crm-prospect-state" style="font-size:12px"></span>
       </div>
-      <p class="muted" style="margin:4px 0 10px">Discover &amp; score real local businesses (Google Places) straight into the pipeline.</p>
+      <p class="muted" style="margin:4px 0 10px">Qualified listings appear in Outreach for owner review. Finding a business does not schedule a message.</p>
       <div class="flex">
         <select id="pr-market" style="background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--ink)"></select>
         <select id="pr-industry" style="flex:1;min-width:160px;background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--ink)"></select>
@@ -2075,14 +2075,14 @@
         <span id="ac-live" class="ac-chip"></span>
       </div>
       <div class="ac-meter" style="margin:10px 0 4px"><div id="ac-bar" style="width:0"></div></div>
-      <p class="muted" style="font-size:12px;margin:4px 0 0">Flip the items below to turn the machine fully on. Everything else already runs itself on your box every day.</p>
+      <p class="muted" style="font-size:12px;margin:4px 0 0">Check each connection and its latest result before enabling a channel.</p>
     </div>
     <div class="card" style="margin-bottom:14px">
       <h3 style="margin-top:0">✅ Go-live checklist</h3>
       <div id="ac-checklist"><p class="muted">Loading…</p></div>
     </div>
     <div class="ac-cols">
-      <div class="card"><div class="flex" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><h3 style="margin:0">📣 Daily content channels</h3><span id="ac-aibrain"></span></div><div id="ac-content" class="ac-grid" style="margin-top:10px"></div></div>
+      <div class="card"><div class="flex" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px"><h3 style="margin:0">📣 Weekly content channels</h3><span id="ac-aibrain"></span></div><div id="ac-content" class="ac-grid" style="margin-top:10px"></div></div>
       <div class="card"><h3 style="margin-top:0">📧 Outreach engine</h3><div id="ac-outbound"></div>
         <h3 style="margin:16px 0 6px">🛡️ Compliance &amp; safety</h3><div id="ac-compliance"></div></div>
     </div>
@@ -2091,16 +2091,16 @@
   <section id="outreach" class="hidden">
     <div class="card" style="margin-bottom:14px;border-left:3px solid #6c63ff">
       <h2 style="margin:0 0 4px">📣 Client Outreach Engine</h2>
-      <p class="muted" style="margin:0 0 8px">Four campaigns run on autopilot from here, all sharing <b>one mailbox</b> and <b>one safe warm-up ramp</b> so you can scale without getting your domain flagged. Prospecting fills the lead tank; every email carries your physical address + a one-click unsubscribe. Enable it, send yourself a test, then watch the numbers.</p>
+      <p class="muted" style="margin:0 0 8px">Business campaigns share one mailbox and one limit. No court email will be sent. The observer directory holds permissions and a draft only.</p>
       <div id="ob-campaigns" class="ac-grid" style="margin-top:4px"></div>
     </div>
     <div class="card" style="margin-bottom:16px">
       <h3>🚀 Outreach Engine <span class="pill" id="ob-pill">loading…</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Shared settings for all four campaigns above: Groq-written openers, finite touch sequences, one-click unsubscribe, and a <b>warm-up ramp</b> (~20/day to start, climbing to your target) that protects your sending domain. <b>Daily target</b> is the ceiling shared across every campaign — raise it only with more mailboxes.</p>
+      <p class="muted" style="margin:4px 0 10px">Business outreach requires current mailbox history and clear opt-out checks. Attempts are spaced at least 15 minutes apart with at most five in a rolling 24 hours.</p>
       <div id="ob-status" class="muted" style="font-size:12px;margin-bottom:10px">—</div>
       <div class="grid2">
         <label>From address<input id="ob-sender" placeholder="help@bvtech.org"></label>
-        <label>Daily target (ramp ceiling)<input id="ob-target" type="number" placeholder="50"></label>
+        <label>Business email limit per day<input id="ob-target" type="number" min="0" max="5" placeholder="5"></label>
       </div>
       <label style="display:block;margin-top:8px">Physical mailing address <span class="muted" style="font-weight:normal">(required — CAN-SPAM)</span><input id="ob-addr" placeholder="BVTech LLC, 1902 Kirby Rd, El Campo, TX 77437"></label>
       <label style="display:block;margin-top:8px">Email signature (HTML) <span class="muted" style="font-weight:normal">— your GIF footer, saved &amp; reloaded here</span><textarea id="ob-sig" rows="5" placeholder="Paste signature HTML…" style="width:100%;font-family:ui-monospace,monospace;font-size:11px"></textarea></label>
@@ -2114,7 +2114,7 @@
     </div>
     <div class="card" style="margin-bottom:16px">
       <h3>🔎 Prospecting <span class="pill" id="set-gp-pill">free source active</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Auto-finds &amp; scores real local businesses as CRM leads for the engine to email. Runs <b>free</b> on OpenStreetMap — no key needed. Optionally add a Google Places API key for richer ratings/review data.</p>
+      <p class="muted" style="margin:4px 0 10px">Discovery checks company websites and local business listings. Use Outreach review to check sources and record individual CRM decisions.</p>
       <div class="grid2"><label>Google API key <span class="muted" style="font-weight:normal">(optional — leave blank to use the free source)</span><input id="set-gp-key" type="password" placeholder="(unchanged)"></label></div>
       <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveProspecting()">Save</button>
         <span class="muted" id="set-gp-msg" style="font-size:12px"></span></div>
@@ -2923,7 +2923,7 @@ const RULE_EXAMPLES={
   'alert.opened':{cond:{"severity":"critical"},actions:[{type:"create_ticket",priority:"high"},{type:"notify"},{type:"send_email",to:"oncall@bvtech.org",subject:"Critical: {hostname}",body:"{message}"}]},
   'ticket.created':{cond:{"priority":"urgent"},actions:[{type:"assign",auto:true},{type:"add_note",body:"Escalated by automation."}]},
   'ticket.sla_breached':{cond:{},actions:[{type:"notify",message:"SLA breached — needs attention",severity:"warning"}]},
-  'schedule':{cond:{"every":"day","at":"07:00","tz":"America/Chicago"},actions:[{type:"send_digest",to:"jordan@bvtech.org"},{type:"linkedin_post",text:"Daily MSP tip from BVTech 👇"}]},
+  'schedule':{cond:{"every":"day","at":"07:00","tz":"America/Chicago"},actions:[{type:"send_digest",to:"jordan@bvtech.org"}]},
 };
 function ruleExample(){
   const ex=RULE_EXAMPLES[document.getElementById('ar-trigger').value];
@@ -4160,14 +4160,14 @@ async function loadWebsite(){
      <td><span class="badge ${r.status==='posted'?'ok':'bad'}">${esc(r.status)}</span>${r.error?` <span class="muted" title="${esc(r.error)}">ⓘ</span>`:''}</td>
      <td>${r.url?`<a href="${esc(r.url)}" target="_blank">view →</a>`:'—'}</td>
      <td class="muted">${r.created_at?new Date(r.created_at).toLocaleDateString():''}</td></tr>`).join('')
-    :'<tr><td colspan=4 class="muted">No articles yet — the daily Autopilot fills this automatically.</td></tr>';
+    :'<tr><td colspan=4 class="muted">No articles yet — scheduled articles will appear here.</td></tr>';
 }
-// ---- 📣 Content Autopilot (v1.20): one switch, four channels, daily ----
+// ---- 📣 Content Autopilot (v1.20): weekly publication status ----
 async function loadCap(){
   const d=await api('/api/content-autopilot/status'); if(!d)return;
   document.getElementById('cap-enabled').checked=!!d.enabled;
   const st=document.getElementById('cap-state');
-  st.textContent=d.enabled?(d.ai_connected?'ON — daily':'ON (connect Claude!)'):'off';
+  st.textContent=d.enabled?'Weekly schedule enabled':'off';
   st.style.background=d.enabled?'rgba(46,204,113,.15)':'';
   document.getElementById('cap-grid').innerHTML=(d.channels||[]).map(ch=>{
     const dot=ch.connected?(ch.enabled?'🟢':'⚪'):'🔴';
@@ -4236,7 +4236,7 @@ async function capDiagnose(btn){
       h+=(s.checks||[]).map(c=>`${c.ok?'✅':'❌'} <b>${_esc(c.name)}</b>: ${_esc(c.detail)}${c.fix?` — <i>${_esc(c.fix)}</i>`:''}`).join('<br>');
       h+='</div>';
     }
-    const a=j.autopilot||{};h+=`<div>${a.enabled?'✅':'⚠️'} <b>Daily autopilot</b>: ${_esc(a.detail||'')}</div>`;
+    const a=j.autopilot||{};h+=`<div>${a.enabled?'✅':'⚠️'} <b>Weekly publishing</b>: ${_esc(a.detail||'')}</div>`;
     const ai=j.ai||{};h+=`<div>${ai.ok?'✅':'❌'} <b>Claude</b>: ${_esc(ai.detail||'')}</div>`;
     for(const ch of (j.channels||[]))
       h+=`<div>${ch.ok?'✅':'❌'} <b>${_esc(ch.name)}</b>: ${_esc(ch.detail||'')}${ch.fix?` — <i>${_esc(ch.fix)}</i>`:''}</div>`;
@@ -5063,7 +5063,7 @@ async function runProspect(){
   const body={market:document.getElementById('pr-market').value,industry:document.getElementById('pr-industry').value,
     max_results:parseInt(document.getElementById('pr-max').value)||20};
   const r=await post('/api/prospecting/run',body); const j=await r.json().catch(()=>({}));
-  if(r.ok){msg.textContent=`Found ${j.found}, added ${j.created} new leads (${j.skipped_existing} already in pipeline).`;loadCrm();}
+  if(r.ok){msg.textContent=`Found ${j.found} listings. Added ${j.created} for review and skipped ${j.skipped_existing} existing records.`;loadCrm();}
   else msg.textContent=j.detail||'Prospecting failed';
 }
 async function loadSSO(){
@@ -5370,33 +5370,33 @@ async function loadOutbound(){
   const s=await api('/api/campaigns/outbound/status'); if(!s)return;
   const c=s.config||{}, t=s.today||{};
   document.getElementById('ob-sender').value=c.sender||'';
-  document.getElementById('ob-target').value=c.target||50;
+  document.getElementById('ob-target').value=Math.min(5,Math.max(0,c.target??5));
   document.getElementById('ob-addr').value=c.physical_address||'BVTech LLC, 1902 Kirby Rd, El Campo, TX 77437';
   document.getElementById('ob-sig').value=c.signature_html||'';
   document.getElementById('ob-enabled').checked=!!c.enabled;
-  const pill=document.getElementById('ob-pill'); pill.textContent=c.enabled?'LIVE':'off'; pill.style.background=c.enabled?'#1c7a4a':'';
-  document.getElementById('ob-status').innerHTML='Transport: <b>'+(s.transport_ready?s.transport:'⚠ connect M365 mailbox')+'</b> · Leads w/ email: <b>'+(s.leads_with_email||0)+'</b> · Today: <b>'+(t.already_sent||0)+'</b>/<b>'+(t.cap||0)+'</b> sent · <b>'+(t.eligible||0)+'</b> eligible · ramp day '+(t.day_index||0);
-  // v1.174: the four campaigns sharing this engine (each can be paused).
+  const pill=document.getElementById('ob-pill'); pill.textContent=s.env_mode==='test'?'Test mode':(c.enabled||s.env_mode==='live')?'Configured':'Off';
+  const h=s.outreach_history||{}; document.getElementById('ob-status').textContent=[s.transport_ready?s.transport:'Connect M365', (s.leads_with_email||0)+' CRM addresses', (t.already_sent||0)+' accepted today', (h.daily_limit??5)+' maximum per 24 hours', h.ready?'Mailbox check passed':'Sending held'].join(' · ');
+  // Observer permissions are managed outside of the business campaign controls.
   window._obCampaigns = s.campaigns || [];
   const cc=document.getElementById('ob-campaigns');
   if(cc){ cc.innerHTML=(s.campaigns||[]).map(c=>
     `<div class="ac-ch"><div class="flex" style="justify-content:space-between;align-items:center;gap:6px">
       <b style="font-size:13px">${esc(c.label)}</b>
-      <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" ${c.enabled?'checked':''} onchange="toggleCampaign('${c.key}',this.checked)" style="width:auto"> live</label></div>
+      ${c.review_only?'<span class="pill">Review only</span>':`<label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" ${c.enabled?'checked':''} onchange="toggleCampaign('${c.key}',this.checked)" style="width:auto"> enabled</label>`}</div>
       <div class="muted" style="font-size:11px;margin-top:4px;line-height:1.35">${esc(c.desc||'')}</div></div>`).join(''); }
 }
 async function toggleCampaign(key,on){
-  const all={}; (window._obCampaigns||[]).forEach(c=>all[c.key]=c.enabled); all[key]=on;
+  const all={}; (window._obCampaigns||[]).filter(c=>!c.review_only).forEach(c=>all[c.key]=c.enabled); all[key]=on;
   const r=await put('/api/campaigns/outbound/config',{campaigns:all});
   if(r&&r.ok)loadOutbound();
 }
 async function saveOutbound(){
   const m=document.getElementById('outbound-feedback'); m.textContent='Saving…';
   const sig=document.getElementById('ob-sig').value.trim();
-  const body={enabled:document.getElementById('ob-enabled').checked,sender:document.getElementById('ob-sender').value.trim(),physical_address:document.getElementById('ob-addr').value.trim(),target:parseInt(document.getElementById('ob-target').value)||50};
+  const body={enabled:document.getElementById('ob-enabled').checked,sender:document.getElementById('ob-sender').value.trim(),physical_address:document.getElementById('ob-addr').value.trim(),target:Math.max(0,Math.min(5,parseInt(document.getElementById('ob-target').value)||0))};
   if(sig)body.signature_html=sig;
   const r=await put('/api/campaigns/outbound/config',body);
-  if(r&&r.ok){const j=await r.json().catch(()=>({}));m.textContent='Saved — '+(j.enabled?'LIVE ✅':'off');loadOutbound();}
+  if(r&&r.ok){m.textContent='Settings saved.';loadOutbound();}
   else m.textContent='Save failed';
 }
 async function testOutbound(){
@@ -5439,7 +5439,7 @@ async function sendSmsCampaign(dry){
 }
 
 // ===================== CRM (native lead/contact pipeline) =====================
-const CRM_STATUSES=['new','contacted','qualified','proposal','customer','lost'];
+const CRM_STATUSES=['review','new','contacted','qualified','proposal','customer','lost'];
 let _crmFilterInit=false;
 async function loadCrm(){
   if(!_prospectInit)initProspecting();
@@ -5798,7 +5798,7 @@ async function crmOpen(id){
   const d=document.getElementById('crm-detail'); d.innerHTML='<p class="muted">Loading…</p>';
   const r=await api(`/api/crm/contacts/${id}`); if(!r||r.detail){d.innerHTML='<p class="err">Could not load.</p>';return;}
   const c=r.contact;
-  const statusOpts=CRM_STATUSES.map(s=>`<option value="${s}" ${s===c.status?'selected':''}>${s}</option>`).join('');
+  const statusOpts=[...new Set([c.status,...CRM_STATUSES.filter(s=>s!=='review')])].map(s=>`<option value="${esc(s)}" ${s===c.status?'selected':''}>${esc(s)}</option>`).join('');
   const acts=(r.activities||[]).map(a=>
     `<div style="border-left:2px solid var(--line);padding:4px 0 4px 10px;margin:6px 0">
       <div style="font-size:12px"><b>${esc(a.type)}</b>${a.subject?' · '+esc(a.subject):''}
@@ -5813,7 +5813,8 @@ async function crmOpen(id){
     <p class="muted" style="margin:4px 0;font-size:12px">${esc(c.company||'')} ${c.title?'· '+esc(c.title):''}<br>
       ${esc(c.email||'')} ${c.phone?'· '+esc(c.phone):''}</p>
     <div class="flex" style="margin:8px 0">
-      <select id="crm-status" onchange="crmStatus(${c.id},this.value)" style="background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--ink)">${statusOpts}</select>
+      <select id="crm-status" ${c.status==='review'?'disabled':''} onchange="crmStatus(${c.id},this.value)" style="background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--ink)">${statusOpts}</select>
+      ${c.status==='review'&&prefUser==='owner'?`<button class="btn sm ghost" onclick="tab('outreach')">Verify in Outreach review</button>`:''}
       ${c.phone?`<button class="btn sm ghost" onclick="dialpadCallCrm('${esc(c.phone)}',${c.id})">📞 Call</button>`:''}
     </div>
     <hr style="border-color:var(--line)">
@@ -7233,7 +7234,7 @@ async function load(){
   if(_qp.get('oauth_connected')==='linkedin'){
     document.body.insertAdjacentHTML('afterbegin',
       `<div style="position:sticky;top:0;z-index:400;background:#12301f;border-bottom:1px solid var(--good,#2ecc71);padding:10px 16px;font-size:13px">
-        ✅ <b>LinkedIn connected.</b> Daily posting is back on. LinkedIn logins last 60 days; Pulse reminds you a week before this one runs out.
+        ✅ <b>LinkedIn connected.</b> Check the weekly schedule and latest posting result in Content Studio.
         <button class="btn sm ghost" style="margin-left:10px" onclick="this.parentElement.remove()">Dismiss</button></div>`);
     history.replaceState(null,'',location.pathname);
   }

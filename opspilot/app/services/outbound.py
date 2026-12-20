@@ -34,14 +34,14 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from ..models import CrmActivity, CrmContact
-from . import campaigns, crm, secure_config
+from . import campaigns, crm, secure_config, outreach_guard
 
 PROVIDER = "outbound_campaign"
 CAMPAIGN = "bvtech_acq"          # tags every send's CRM activity meta
 GAP_DAYS = 3                     # days between touches in a sequence
 # Statuses that must never receive cold outreach.
 SUPPRESSED_STATUS = {"customer", "client", "won", "closed", "disqualified",
-                     "unsubscribed", "bounced", "do_not_contact",
+                     "unsubscribed", "bounced", "do_not_contact", "invalid", "review", "contacted",
                      # v1.58: a lead who REPLIED leaves the sequence instantly —
                      # the conversation is human now, not automated.
                      "replied"}
@@ -132,7 +132,7 @@ def get_config(db: Session) -> dict:
     raw = dict((conn.config if conn else None) or {})
     return {
         "enabled": bool(raw.get("enabled", False)),   # OFF until explicitly armed
-        "target": int(raw.get("target", 500)),        # daily ceiling the ramp climbs to (shared by all campaigns; M365-safe with the gentle ramp + MX validation; raise via PULSE_OUTBOUND_TARGET only with more mailboxes)
+        "target": min(outreach_guard.DAILY, max(0, int(raw.get("target", outreach_guard.DAILY)))),
         "sender": raw.get("sender") or "",            # From: address
         "reply_to": raw.get("reply_to") or raw.get("sender") or "",
         "physical_address": raw.get("physical_address") or "",  # CAN-SPAM: required
@@ -223,11 +223,11 @@ def _assigned_campaign(db: Session, contact: CrmContact) -> str:
     """
     from .outbound_campaigns import CAMPAIGNS, BUSINESS_CAMPAIGN_KEYS, FAITH_TAG_SET
     tags = {str(t).lower() for t in (contact.tags or [])}
+    if tags & FAITH_TAG_SET or "campaign:court_support" in tags:
+        return "court_support"
     for key in CAMPAIGNS:
         if f"campaign:{key}" in tags:
             return key
-    if tags & FAITH_TAG_SET:
-        return "court_support"
     for key in BUSINESS_CAMPAIGN_KEYS:
         if _position(db, contact.id, key) < len(CAMPAIGNS[key].sequence):
             return key
@@ -250,11 +250,18 @@ def select_due(db: Session, now: datetime, *, gap_days: int = GAP_DAYS,
                    if hasattr(CrmContact.score, "desc") else CrmContact.id.asc(),
                    CrmContact.created_at.asc())
     out: list[tuple[CrmContact, int]] = []
+    if campaign_key == "court_support" or (limit is not None and limit <= 0):
+        return out
+    blocked = outreach_guard.holds(db)
     for c in q.all():
+        address = (c.email or "").strip().lower()
+        if not address or outreach_guard.fingerprint(address) in blocked:
+            continue
         if _assigned_campaign(db, c) != campaign_key:
             continue
         pos = _position(db, c.id, campaign_key)
         if _due(c, pos, _last_send_at(db, c.id, campaign_key), now, gap_days, seq_len):
+            blocked.add(outreach_guard.fingerprint(address))
             out.append((c, pos))
             if limit is not None and len(out) >= limit:
                 break
@@ -270,9 +277,8 @@ def compliant_footer(sender: str, physical_address: str,
     — run_daily refuses to send if physical_address is blank. When the recipient
     is known we add a one-click unsubscribe link alongside the reply-STOP option,
     so every outreach email carries a real, instant way out."""
-    opt = ("You received this because we believe managed IT may help your "
-           "business. Reply STOP or simply say the word and we'll never contact "
-           "you again.")
+    opt = ("Business advertisement from BVTech LLC. Reply STOP or use the link below "
+           "to stop future marketing emails.")
     if recipient_email:
         from . import suppression
         opt += "\n" + suppression.unsubscribe_line(recipient_email)
@@ -288,6 +294,9 @@ def render(step_index: int, contact: CrmContact, sender: str,
     takes an optional personalized value paragraph (the domain snapshot) —
     both collapse cleanly to the evergreen defaults when absent."""
     from .outbound_campaigns import CAMPAIGNS
+    if campaign_key == "court_support":
+        from .civic_observers import SUBJECT, BODY
+        return SUBJECT, BODY
     seq = CAMPAIGNS[campaign_key].sequence if campaign_key in CAMPAIGNS else _SEQUENCE
     step = seq[step_index]
     subject = campaigns.personalize(step["subject"], contact)
@@ -322,6 +331,10 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
     cfg = get_config(db)
     if not force and not cfg["enabled"]:
         return {"ran": False, "reason": "disabled", "sent": 0}
+    if not dry_run and (cfg.get("campaigns") or {}).get(campaign_key) is False:
+        return {"ran": False, "reason": "campaign_paused", "sent": 0}
+    if campaign_key == "court_support":
+        return {"ran": False, "reason": "review_only", "sent": 0}
     # Compliance gate — refuse to send cold email without the legally-required
     # physical address and a From: identity. This is a hard stop, not a warning.
     if not cfg["sender"] or not cfg["physical_address"]:
@@ -329,6 +342,9 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
                 "detail": "set sender + physical_address (CAN-SPAM) before enabling",
                 "sent": 0}
 
+    gate = outreach_guard.status(db, now)
+    if not dry_run and not gate["ready"]:
+        return {"ran": False, "reason": gate["reason"], "sent": 0}
     # Warm-up ramp: how many are we allowed to send today, total?
     started = cfg["started_on"] or _today(now)
     try:
@@ -336,22 +352,20 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
     except ValueError:
         d0 = now.date()
     day_index = (now.date() - d0).days
-    cap = warmup_cap(day_index, cfg["target"])
+    cap = min(outreach_guard.DAILY, warmup_cap(day_index, cfg["target"]))
     already = int((cfg["last"] or {}).get(_today(now), 0))
     remaining = max(0, cap - already)
     if budget is not None:
         remaining = min(remaining, max(0, int(budget)))
 
-    due = select_due(db, now, limit=remaining, campaign_key=campaign_key)
+    due = select_due(db, now, limit=remaining if dry_run else min(1, remaining), campaign_key=campaign_key)
     sent, failed, errors, plan = 0, 0, [], []
     for contact, step in due:
         # v1.59 personalization — REAL sends only (dry-run previews must stay
         # instant: no LLM calls, no DNS lookups from the status card).
         opener, value = "", None
         if not dry_run:
-            if step == 0:
-                opener = _opener_for(contact, campaign_key)
-            elif step == 1 and contact.website and campaign_key == CAMPAIGN:
+            if step == 1 and contact.website and campaign_key == CAMPAIGN:
                 try:
                     value = _domain_snapshot(contact.website)
                 except Exception:  # noqa: BLE001
@@ -397,6 +411,7 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
             errors.append({"contact_id": contact.id, "error": f"undeliverable ({why})"})
             continue
         try:
+            outreach_guard.reserve(db, contact.email, now, cfg["sender"])
             send_fn(contact.email, subject, body)
         except Exception as e:  # noqa: BLE001
             failed += 1
@@ -415,7 +430,7 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
         # keep only the last ~30 days of counters
         for k in sorted(last)[:-30]:
             last.pop(k, None)
-        if not force or cfg["enabled"]:
+        if not force or cfg["enabled"] or _env_mode() == "live":
             save_config(db, started_on=started, last=last)
         db.commit()
 
@@ -448,11 +463,11 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
         d0 = datetime.fromisoformat(started).date()
     except ValueError:
         d0 = now.date()
-    cap = warmup_cap((now.date() - d0).days, cfg["target"])
+    cap = min(outreach_guard.DAILY, warmup_cap((now.date() - d0).days, cfg["target"]))
     # which campaigns are live — default all on; the portal/env can disable any
     # via config {"campaigns": {"<key>": false}}.
     toggles = dict(cfg.get("campaigns") or {})
-    order = ["court_support", "bvtech_acq", "bvtech_tools", "bvtech_academy"]
+    order = ["bvtech_acq", "bvtech_tools", "bvtech_academy"]
     active = [k for k in order if k in CAMPAIGNS and toggles.get(k, True)]
     total_w = sum(CAMPAIGNS[k].weight for k in active) or 1
     agg = {"ran": True, "sent": 0, "failed": 0, "per_campaign": {},
@@ -471,6 +486,10 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
                                   "eligible": res.get("eligible", 0)}
         agg["sent"] += res.get("sent", 0)
         agg["failed"] += res.get("failed", 0)
+        if not dry_run and (res.get("sent") or res.get("failed") or not res.get("ran")):
+            if res.get("reason"):
+                agg["reason"] = res["reason"]
+            break
     return agg
 
 
@@ -495,14 +514,8 @@ _GRAPH_FACTORY = _graph_factory   # test seam
 
 
 # --------------------------------------------------------------------------- #
-# Branded HTML signature — v1.77. The old approach leaned on a server-side
-# Exchange transport rule to staple a "photo/banner/socials" signature onto
-# every message. That rule is invisible to this code, breaks silently, and the
-# moment it stopped firing every email went out bare — the "lost banner". This
-# bakes a self-contained, email-safe signature straight into the message so it
-# ALWAYS renders: pure table + inline styles + a CSS-drawn logo tile (no
-# external image to be blocked), so it looks identical in Outlook, Gmail, and
-# Apple Mail whether or not the recipient loads remote images.
+# The signature keeps its contact details in live text. Graph and SMTP
+# attach Jordan's original GIF inline for the default BVTech identity.
 # --------------------------------------------------------------------------- #
 def _signature_identity() -> dict:
     """Signature fields, overridable from the box .env but with defaults that
@@ -522,10 +535,17 @@ def _signature_identity() -> dict:
 
 
 def _html_signature() -> str:
-    """A self-contained, images-off-safe HTML email signature. Brand navy/blue,
-    a CSS-drawn BV logo tile, name/title/company, and tappable contact links."""
+    """Retain a text monogram if the recipient disables images."""
+    from .mail_signature import PHOTO
     s = _signature_identity()
-    navy, blue, ink, mut = "#0b1f3a", "#2b7cff", "#1a2233", "#5b6472"
+    navy, blue, ink, mut = "#0b1f3a", "#16549a", "#1a2233", "#485666"
+    portrait = ""
+    if (s["name"].strip().casefold() == "jordan polasek"
+            and s["company"].strip().casefold() == "bvtech llc"):
+        portrait = (f'<img src="{PHOTO}" width="72" height="72" alt="Jordan Polasek" '
+                    'style="display:block;border:0;width:72px;height:72px">')
+        s["phone"] = s["phone"] or "(210) 538-3669 ext. 1"
+    s = {key: _H_ESC(value) for key, value in s.items()}
     rows = []
     rows.append(
         f'<a href="mailto:{s["email"]}" style="color:{blue};text-decoration:none">'
@@ -544,22 +564,20 @@ def _html_signature() -> str:
       'style="margin-top:22px;border-collapse:collapse;'
       "font-family:'Segoe UI',Calibri,Arial,sans-serif\">"
       '<tr>'
-      # logo tile — drawn with CSS so it renders even with images blocked
-      '<td valign="top" style="padding-right:16px">'
-      f'<div style="width:52px;height:52px;border-radius:12px;background:{navy};'
-      f'background:linear-gradient(135deg,{navy},{blue});text-align:center;'
-      'line-height:52px;color:#ffffff;font-size:22px;font-weight:800;'
-      "font-family:'Segoe UI',Arial,sans-serif;letter-spacing:.5px\">BV</div>"
+      '<td valign="top" style="padding-right:12px">'
+      + portrait +
+      f'<div style="width:72px;background:{navy};text-align:center;'
+      'line-height:24px;color:#ffffff;font-size:14px;font-weight:800">BV</div>'
       '</td>'
       # left brand rule + text block
       f'<td valign="top" style="border-left:3px solid {blue};padding-left:16px">'
       f'<div style="font-size:16px;font-weight:700;color:{ink};line-height:1.2">'
-      f'{_H_ESC(s["name"])}</div>'
+      f'{s["name"]}</div>'
       f'<div style="font-size:13px;color:{mut};padding-top:2px">'
-      f'{_H_ESC(s["title"])} · <span style="color:{ink};font-weight:600">'
-      f'{_H_ESC(s["company"])}</span></div>'
+      f'{s["title"]} · <span style="color:{ink};font-weight:600">'
+      f'{s["company"]}</span></div>'
       f'<div style="font-size:12px;color:{mut};font-style:italic;padding-top:4px">'
-      f'{_H_ESC(s["tagline"])}</div>'
+      f'{s["tagline"]}</div>'
       f'<div style="font-size:12.5px;padding-top:8px;line-height:1.6">{contact}</div>'
       '</td></tr></table>')
 
@@ -593,7 +611,9 @@ def _sig_from_env() -> str:
             "User-Agent": "BVTech-Pulse/1.0 (+https://bvtech.org)"})
         with urllib.request.urlopen(req, timeout=10) as r:
             html_sig = r.read(200_000).decode("utf-8", errors="replace").strip()
-        if "<" in html_sig:      # sanity: looks like markup, not an error page
+        from .mail_signature import signature_fragment
+        html_sig = signature_fragment(html_sig, hosted=True)
+        if html_sig:
             _SIG_CACHE.update({"url": url, "html": html_sig, "at": time.time()})
             return html_sig
     except Exception:  # noqa: BLE001 — unreachable host -> fall through
@@ -609,19 +629,12 @@ _SIG_OFF = {"off", "none", "disabled", "exchange", "m365", "outlook"}
 
 
 def _text_to_html(text: str, custom_sig: str | None = None) -> str:
-    """Render the message as HTML. The body keeps its exact line structure
-    (pre-wrap, escaped byte-for-byte). The signature is: the operator's own HTML
-    when set; NOTHING when set to an OFF sentinel (so the M365/Exchange rule
-    appends the real one); the hosted env signature; else the built-in tile —
-    so an email is never bare AND never double-signed."""
+    """Respect Exchange-only and custom branding before the BVTech default."""
+    from .mail_signature import render_html, signature_fragment
     raw = (custom_sig or "").strip()
-    if raw.lower() in _SIG_OFF:
-        sig = ""                                  # let Exchange append the real one
-    else:
-        sig = raw or _sig_from_env() or _html_signature()
-    return ('<div style="font-family:\'Segoe UI\',Calibri,Arial,sans-serif;'
-            'font-size:15px;color:#222222;line-height:1.5;white-space:pre-wrap">'
-            + _H_ESC(text) + "</div>" + sig)
+    sig = "" if raw.lower() in _SIG_OFF else (
+        signature_fragment(raw) or _sig_from_env() or _html_signature())
+    return render_html(text, sig)
 
 
 def _graph_and_mailbox(db: Session):
@@ -652,8 +665,7 @@ def resolve_send_fn(db: Session):
         def _send_graph(to: str, subject: str, body: str,
                         cc: list[str] | None = None) -> None:
             from . import suppression
-            if suppression.is_suppressed(db, to):
-                return  # on the do-not-contact list — never transmit
+            outreach_guard.check_optout(db, [to, *(cc or [])])
             # v1.162: M365-level one-click unsubscribe — attach the RFC 8058
             # List-Unsubscribe headers so Gmail/Outlook show a native Unsubscribe
             # button. Real outreach only; never our own status/test mail.
@@ -661,24 +673,24 @@ def resolve_send_fn(db: Session):
                     else suppression.list_unsubscribe_headers(to, mailbox))
             graph.send_mail(mailbox, [to], subject,
                             _text_to_html(body, custom_sig), html=True, cc=cc,
-                            headers=hdrs)
+                            headers=hdrs, plain_body=body)
 
         return _send_graph, f"M365 Graph as {mailbox}"
     from ..core.config import get_settings
     if get_settings().email_enabled:
         from . import email as email_svc
+        custom_sig = (get_config(db).get("signature_html") or "").strip()
         _smtp_mailto = (get_settings().SUPPORT_EMAIL or "unsubscribe@bvtech.org")
         _internal_smtp = {_smtp_mailto.strip().lower()}
 
         def _send_smtp(to: str, subject: str, body: str,
                        cc: list[str] | None = None) -> None:
             from . import suppression
-            if suppression.is_suppressed(db, to):
-                return  # on the do-not-contact list — never transmit
+            outreach_guard.check_optout(db, [to, *(cc or [])])
             # v1.162: one-click List-Unsubscribe headers for real outreach only.
             hdrs = (None if (to or "").strip().lower() in _internal_smtp
                     else suppression.list_unsubscribe_headers(to, _smtp_mailto))
-            if not email_svc.send(to, subject, body, headers=hdrs):
+            if not email_svc.send(to, subject, body, headers=hdrs, html_body=_text_to_html(body, custom_sig)):
                 raise RuntimeError("SMTP send failed")
 
         return _send_smtp, "SMTP"
@@ -688,7 +700,17 @@ def resolve_send_fn(db: Session):
 
 def _env_mode() -> str:
     import os
-    return (os.environ.get("PULSE_OUTBOUND") or "off").strip().lower()
+    configured = os.environ.get("PULSE_OUTBOUND")
+    if configured is None:
+        return "portal"
+    mode = configured.strip().lower()
+    return mode if mode in ("test", "live") else "off"
+
+
+def during_business_hours(now):
+    from zoneinfo import ZoneInfo
+    local = now.astimezone(ZoneInfo("America/Chicago"))
+    return local.weekday() < 5 and 9 <= local.hour < 18
 
 
 def _apply_env_defaults(db: Session, cfg: dict) -> dict:
@@ -781,7 +803,7 @@ def _self_test(db: Session, send_fn, transport: str, cfg: dict,
         f"Subject: {sample_subject}\n\n{sample_body}\n\n"
         "-----------------------------------------------------------------------\n"
         "Happy with it? Set PULSE_OUTBOUND=live in the box .env (or enable in "
-        "the portal) and the ramp starts at 20/day."
+        "the portal). New outreach is limited to five a day across campaigns."
     )
     # v1.56.1 NEVER-SILENT: a failed Graph/SMTP send used to bubble up into the
     # heartbeat's blanket except and vanish — "no email, no error, retries
@@ -810,7 +832,7 @@ def _self_test(db: Session, send_fn, transport: str, cfg: dict,
     _notify(db, "info",
             f"📧 Outbound TEST email sent to {inbox}: {plan.get('eligible', 0)} "
             "leads eligible, full sample included. Flip PULSE_OUTBOUND=live to "
-            "start the warm-up ramp (20/day, business hours).")
+            "use the shared five-a-day ceiling during business hours.")
     return {"ran": True, "mode": "test", "test_sent_to": inbox,
             "eligible": plan.get("eligible", 0), "transport": transport}
 
@@ -822,20 +844,12 @@ def tick(db: Session, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     mode = _env_mode()
     cfg = get_config(db)
-    if mode not in ("test", "live") and not cfg["enabled"]:
+    if mode == "off" or (mode == "portal" and not cfg["enabled"]):
         return {"ran": False, "reason": "off"}
     cfg = _apply_env_defaults(db, cfg)
     send_fn, transport = resolve_send_fn(db)
     if send_fn is None:
         return {"ran": False, "reason": "no_transport", "detail": transport}
-    # v1.57 AUTO-PROSPECTING: whenever the program is armed (test OR live),
-    # keep the lead tank full — once a day, scrape the next market×industry
-    # rotation and enrich lead emails from their own websites. Runs before the
-    # branches so even the test-mode preview fills with real leads.
-    try:
-        _ensure_leads(db, cfg, now)
-    except Exception:  # noqa: BLE001
-        db.rollback()
     # v1.58 REPLY WATCHER: listen to the mailbox — hot leads flagged, STOP
     # honored instantly, bounces retired. Every ~15 min, cheap watermark.
     try:
@@ -847,13 +861,21 @@ def tick(db: Session, now: datetime | None = None) -> dict:
         _weekly_scorecard(db, send_fn, cfg, now)
     except Exception:  # noqa: BLE001
         db.rollback()
-    if mode == "test" and not cfg["enabled"]:
+    if mode == "test":
         return _self_test(db, send_fn, transport, cfg, now)
-    # LIVE — arm the portal flag once so counters/status all agree.
-    if not cfg["enabled"]:
-        cfg = save_config(db, enabled=True)
+    # No send may rely on a partial, failed or stale mailbox scan.
+    try:
+        gm = _graph_and_mailbox(db)
+        if not gm:
+            return {"ran": False, "reason": "missing_history", "sent": 0}
+        gate = outreach_guard.refresh(db, gm[0], gm[1], now)
+    except Exception:
+        db.rollback()
+        return {"ran": False, "reason": "history_unavailable", "sent": 0}
+    if not gate["ready"]:
+        return {"ran": False, "reason": gate["reason"], "sent": 0}
     # Cold email lands (and reads) best in business hours: 9am-6pm Central.
-    if not (14 <= now.hour < 23):
+    if not during_business_hours(now):
         return {"ran": False, "reason": "outside_send_window",
                 "detail": "sends run 9am-6pm Central"}
     # cheap early-out so the 2-minute heartbeat isn't rescanning the CRM all day
@@ -865,9 +887,8 @@ def tick(db: Session, now: datetime | None = None) -> dict:
         day_index = 0
     if already >= warmup_cap(day_index, cfg["target"]):
         return {"ran": False, "reason": "daily_cap_reached", "sent_today": already}
-    # v1.174: run ALL enabled campaigns (court support, client acquisition, free
-    # tools, academy) under the one shared warm-up cap.
-    out = run_all_campaigns(db, send_fn, now)
+    # Only approved business contacts can participate. Civic review never delivers.
+    out = run_all_campaigns(db, send_fn, now, force=(mode == "live"))
     out["transport"] = transport
     if out.get("sent") or out.get("failed"):
         _per = ", ".join(f"{k}:{v['sent']}" for k, v in (out.get("per_campaign") or {}).items()
@@ -881,255 +902,11 @@ def tick(db: Session, now: datetime | None = None) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# v1.57 AUTO-PROSPECTING — keep the lead tank full, hands-free.
-#
-# The gap this closes: Google Places returns phone/website/address but NEVER an
-# email, so scraped leads could not be emailed and "eligible today" sat at 0
-# forever unless someone hand-entered addresses. Two pieces:
-#   * _ensure_leads — once a day while the program is armed: if the untouched
-#     emailable pool is below ~3× today's cap, scrape the next market×industry
-#     combo in a 52-step rotation (4 Texas metros × 13 MSP-ready verticals),
-#     then run enrichment. PULSE_PROSPECT=off disables.
-#   * enrich_emails — visit each scraped lead's own website (homepage, then
-#     /contact) and extract their PUBLIC business contact email — mailto links
-#     first, domain-matching addresses preferred, junk filtered. B2B contact
-#     discovery from the business's own published pages.
-# Both are seam-injected (places client / page fetcher) for offline testing.
-# --------------------------------------------------------------------------- #
-POOL_LOW_FACTOR = 3          # top up when untouched pool < 3× today's cap
-PROSPECT_BATCH = 50          # max new leads per rotation combo
-MAX_SCRAPE_COMBOS = 3        # combos to scrape per day when the tank runs low —
-#                              sustains a 200/day cap (one 25-lead combo couldn't).
-#                              Early-stops the moment the pool clears the low mark,
-#                              so steady-state days still scrape ~0–1 combos.
-ENRICH_BATCH = 60            # max websites visited per daily enrichment pass
-
-_EMAIL_RX = None             # compiled lazily (module import stays cheap)
-_JUNK_EMAIL = ("example.", "sentry", "wixpress", "@2x", "noreply", "no-reply",
-               "donotreply", "yourdomain", "domain.com", "email.com", ".png",
-               ".jpg", ".jpeg", ".gif", ".webp", ".svg")
-
-
-def _places_factory(key: str):
-    from .prospecting import PlacesClient
-    return PlacesClient(key)
-
-
-_PLACES_FACTORY = _places_factory     # test seam
-
-
-def _overpass_factory():
-    """FREE, no-key lead source (OpenStreetMap). Used when Google Places isn't
-    configured so the tank fills — and cold email actually sends — at $0 cost."""
-    from .prospecting import OverpassClient
-    return OverpassClient()
-
-
-_OVERPASS_FACTORY = _overpass_factory  # test seam
-
-
-def _fetch_page(url: str) -> str:
-    """Fetch one public web page (the lead's own site). Small, tolerant, capped."""
-    import urllib.request
-    req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (compatible; BVTech-Pulse/1.0; +https://bvtech.org)"})
-    with urllib.request.urlopen(req, timeout=12) as r:
-        return r.read(400_000).decode("utf-8", errors="replace")
-
-
-_FETCH_PAGE = _fetch_page             # test seam
-
-
-# Role/shared inboxes: these are the biggest bounce source on scraped SMB sites
-# (stale template defaults, abandoned generic boxes). We only fall back to one
-# if it was DELIBERATELY published as a clickable mailto: link — never a bare
-# string found loose in the page markup.
-_ROLE_PREFIXES = ("info@", "contact@", "office@", "hello@", "admin@", "sales@",
-                  "team@", "mail@", "support@", "enquiries@", "inquiries@")
-
-
-def _is_role(email: str) -> bool:
-    return email.startswith(_ROLE_PREFIXES)
-
-
+# Business review is scheduled separately in prospecting.discover_daily.
+# Existing CRM contacts without a mailbox are left untouched.
 def _extract_email(html_text: str, site_host: str) -> str | None:
-    """Best public contact email on a page. v1.88.2 — bounce-hardened:
-      * Only trust addresses published as clickable ``mailto:`` links; bare
-        email-shaped strings loose in the HTML (schema/JSON/3rd-party widgets,
-        stale template defaults) are the info@-that-doesn't-exist culprits, so
-        they are ignored.
-      * Prefer a real NAMED person's address on the business's own domain over a
-        generic role box (info@/contact@/…). A role box is used only as a last
-        resort, and only because a human made it a mailto link.
-    Junk placeholders are always filtered."""
-    import re as _re
-    global _EMAIL_RX
-    if _EMAIL_RX is None:
-        _EMAIL_RX = _re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
-    mailtos = _re.findall(r'mailto:([^"\'\s?>]+)', html_text, _re.I)
-    seen, ordered = set(), []
-    for raw in mailtos:
-        e = raw.strip().lower().split("?", 1)[0]   # drop ?subject=… params
-        if e and e not in seen and _EMAIL_RX.fullmatch(e):
-            seen.add(e)
-            ordered.append(e)
-    ordered = [e for e in ordered if not any(j in e for j in _JUNK_EMAIL)]
-    if not ordered:
-        return None
-    host = (site_host or "").lower().removeprefix("www.")
-
-    def _same_domain(e: str) -> bool:
-        return bool(host) and e.rsplit("@", 1)[-1].removeprefix("www.") in (
-            host, "www." + host)
-
-    # 1) a named person on the business's own domain — best deliverability
-    named_same = [e for e in ordered if _same_domain(e) and not _is_role(e)]
-    if named_same:
-        return named_same[0]
-    # 2) any named person's address (own domain preferred already exhausted)
-    named_any = [e for e in ordered if not _is_role(e)]
-    if named_any:
-        return named_any[0]
-    # 3) last resort: a role box, but only same-domain (a deliberately
-    #    published contact box), never a foreign/aggregator generic address
-    role_same = [e for e in ordered if _same_domain(e)]
-    if role_same:
-        return role_same[0]
-    return None
-
-
-def enrich_emails(db: Session, limit: int = ENRICH_BATCH, fetcher=None) -> dict:
-    """Fill in missing emails for scraped leads from their own websites.
-    fetcher(url)->html is injectable; failures skip quietly (site down ≠ error)."""
-    from urllib.parse import urlparse
-    fetch = fetcher or _FETCH_PAGE
-    rows = (db.query(CrmContact)
-            .filter(CrmContact.email.is_(None), CrmContact.website.isnot(None),
-                    CrmContact.do_not_contact.is_(False))
-            .order_by(CrmContact.score.desc().nullslast()
-                      if hasattr(CrmContact.score, "desc") else CrmContact.id.asc())
-            .limit(max(1, limit)).all())
-    found, checked = 0, 0
-    for c in rows:
-        checked += 1
-        site = (c.website or "").strip()
-        if not site.startswith(("http://", "https://")):
-            site = "https://" + site
-        host = urlparse(site).netloc
-        email = None
-        for candidate in (site, site.rstrip("/") + "/contact"):
-            try:
-                email = _extract_email(fetch(candidate), host)
-            except Exception:  # noqa: BLE001 — dead site/timeouts are normal
-                email = None
-            if email:
-                break
-        if email:
-            c.email = email
-            found += 1
-    if found:
-        db.commit()
-    return {"checked": checked, "emails_found": found}
-
-
-def _untouched_pool(db: Session) -> int:
-    """Emailable leads that haven't been touched yet (status still 'new')."""
-    return (db.query(CrmContact)
-            .filter(CrmContact.email.isnot(None),
-                    CrmContact.do_not_contact.is_(False),
-                    CrmContact.status == "new").count())
-
-
-def _ensure_leads(db: Session, cfg: dict, now: datetime) -> dict:
-    """Once a day while armed: scrape the next rotation combo when the pool is
-    low, then enrich emails. Never raises (tick wraps it anyway)."""
-    import os
-    if (os.environ.get("PULSE_PROSPECT") or "").strip().lower() in ("off", "0", "false"):
-        return {"ran": False, "reason": "disabled"}
-    today = _today(now)
-    if cfg.get("prospected_on") == today:
-        return {"ran": False, "reason": "already_today"}
-    # Prefer Google Places when a key is configured (richer ratings/reviews);
-    # otherwise use the FREE, no-key OpenStreetMap source so the tank still fills
-    # and cold email actually goes out at $0 API cost. Both feed the same
-    # scrape→score→enrich→email pipeline.
-    conn = secure_config.get_platform(db, "google_places")
-    pcfg = dict((conn.config if conn else None) or {})
-    key = secure_config.get_secret(pcfg, "api_key") or ""
-    source = "places" if key else "free"
-    # today's cap decides how full the tank should be
-    started = cfg.get("started_on") or today
-    try:
-        day_index = (now.date() - datetime.fromisoformat(started).date()).days
-    except ValueError:
-        day_index = 0
-    cap = warmup_cap(day_index, int(cfg.get("target") or 100))
-    pool = _untouched_pool(db)
-    scraped = {"created": 0, "market": "", "industry": ""}
-    if pool < cap * POOL_LOW_FACTOR:
-        from . import prospecting
-        combos = [(m, i["query"]) for m in prospecting.MARKETS
-                  for i in prospecting.INDUSTRIES]
-        cycle = int(cfg.get("prospect_cycle") or 0)
-        client = _PLACES_FACTORY(key) if key else _OVERPASS_FACTORY()
-        total = 0
-        # Scrape consecutive rotation combos until the untouched pool clears the
-        # low-water mark — a 200/day cap needs a real backlog, not one 25-lead
-        # combo. Bounded by MAX_SCRAPE_COMBOS so a single tick can't run away,
-        # and it early-stops as soon as the tank is full enough.
-        for _ in range(MAX_SCRAPE_COMBOS):
-            market, industry = combos[cycle % len(combos)]
-            cycle += 1
-            try:
-                got = prospecting.run(db, client, market, industry,
-                                      max_results=PROSPECT_BATCH)
-                total += int(got.get("created", 0) or 0)
-                scraped = {"created": total, "market": market, "industry": industry}
-            except Exception as e:  # noqa: BLE001
-                _notify(db, "warning",
-                        f"🎯 Auto-prospecting hit a problem ({market}/{industry}, "
-                        f"{source} source): {str(e)[:200]} — moving to the next combo.")
-            if _untouched_pool(db) >= cap * POOL_LOW_FACTOR:
-                break
-        save_config(db, prospect_cycle=cycle)
-    # v1.174 COURT-SUPPORT AUDIENCE: when that campaign is on, scrape a couple of
-    # faith/community combos a day (churches, charities, community centers) so it
-    # always has fresh organizations to reach. prospecting.run tags each lead with
-    # the query string, which routes it to the court_support campaign.
-    if (cfg.get("campaigns") or {}).get("court_support", True):
-        try:
-            from . import prospecting
-            from .outbound_campaigns import FAITH_QUERIES
-            fclient = _PLACES_FACTORY(key) if key else _OVERPASS_FACTORY()
-            fcombos = [(m, q) for m in prospecting.MARKETS for q in FAITH_QUERIES]
-            fcycle = int(cfg.get("faith_cycle") or 0)
-            for _ in range(2):            # MAX_FAITH_COMBOS/day — bounded, deduped
-                fm, fq = fcombos[fcycle % len(fcombos)]
-                fcycle += 1
-                try:
-                    prospecting.run(db, fclient, fm, fq, max_results=PROSPECT_BATCH)
-                except Exception as _fe:  # noqa: BLE001
-                    _notify(db, "warning",
-                            f"🙏 Court-support scrape hiccup ({fm}/{fq}): {str(_fe)[:150]}")
-            save_config(db, faith_cycle=fcycle)
-        except Exception:  # noqa: BLE001
-            db.rollback()
-    enriched = {"checked": 0, "emails_found": 0}
-    try:
-        enriched = enrich_emails(db)
-    except Exception:  # noqa: BLE001
-        db.rollback()
-    save_config(db, prospected_on=today)
-    if scraped.get("created") or enriched.get("emails_found"):
-        src_label = "Google Places" if source == "places" else "free OpenStreetMap"
-        _notify(db, "info",
-                f"🎯 Lead tank ({src_label}): +{scraped.get('created', 0)} new "
-                f"{scraped.get('market', '')} {scraped.get('industry', '')} lead(s) "
-                f"scraped, {enriched.get('emails_found', 0)} email(s) found on their "
-                f"websites — emailable untouched pool now {_untouched_pool(db)}.")
-    return {"ran": True, "source": source, "scraped": scraped.get("created", 0),
-            "enriched": enriched.get("emails_found", 0),
-            "pool": _untouched_pool(db)}
+    from .prospecting import _published_role
+    return _published_role(html_text, site_host)
 
 
 # --------------------------------------------------------------------------- #
@@ -1165,7 +942,7 @@ def _is_stop(subject: str, preview: str) -> bool:
             r"|do not (?:email|contact)|don'?t (?:email|contact))\b", _re.I)
     if _STOP_RX.search(f"{subject or ''} {preview or ''}"):
         return True
-    return bool(_re.match(r"\s*stop\b", preview or "", _re.I))
+    return any(_re.match(r"\s*stop\b", line or "", _re.I) for line in (preview, subject))
 
 
 _NDR_SUBJECT_RX = None
@@ -1204,7 +981,7 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
         msgs = graph.list_messages(mailbox, "inbox", top=25)
     except Exception as e:  # noqa: BLE001
         return {"ran": False, "reason": "scan_failed", "error": str(e)[:200]}
-    save_config(db, replies_checked_at=now.isoformat())
+    from . import suppression
     hot, stops, bounced = [], [], []
     for m in msgs:
         rec_dt = _parse_iso(m.get("received") or "")
@@ -1223,10 +1000,11 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
                    or _re_ndr_subject(m.get("subject") or ""))
         if _is_ndr:
             # NDR: find which campaign lead bounced by their address in the text
-            tl = text.lower()
+            targets = {a.lower() for a in outreach_guard._NDR_ADDRESS.findall(text)}
             for c in (db.query(CrmContact)
                       .filter(CrmContact.email.isnot(None)).all()):
-                if c.email and c.email.lower() in tl and _any_outbound_count(db, c.id) > 0:
+                if c.email and c.email.strip().lower() in targets and _any_outbound_count(db, c.id) > 0:
+                    suppression.suppress(db, c.email, "bounce")
                     c.status = "bounced"
                     c.do_not_contact = True   # v1.87: retire permanently, never retry
                     _hubspot_flag(db, c.email, "Pulse: email bounced — retired.")
@@ -1236,13 +1014,17 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
                                      meta={"campaign": CAMPAIGN, "kind": "bounce"},
                                      commit=False)
             continue
+        from sqlalchemy import func
+        wants_stop = _is_stop(m.get("subject") or "", m.get("preview") or "")
         c = (db.query(CrmContact)
-             .filter(CrmContact.email.ilike(sender)).first())
-        if not c or _any_outbound_count(db, c.id) == 0:
+             .filter(func.lower(func.trim(CrmContact.email)) == sender).first())
+        if wants_stop and c:
+            suppression.suppress(db, sender, "reply_stop")
+        if not c or (not wants_stop and _any_outbound_count(db, c.id) == 0):
             continue                     # not a campaign-touched lead (ANY campaign —
             # a reply/STOP/bounce must be honored even if the lead's only sends were
             # under court_support / tools / academy, not the default bvtech_acq)
-        if _is_stop(m.get("subject") or "", m.get("preview") or ""):
+        if wants_stop:
             c.do_not_contact = True
             c.status = "unsubscribed"
             stops.append(c.company or c.name)
@@ -1256,6 +1038,7 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
                          meta={"campaign": CAMPAIGN, "kind": kind}, commit=False)
     if hot or stops or bounced:
         db.commit()
+    save_config(db, replies_checked_at=now.isoformat())
     for name, company in hot:
         _notify(db, "info",
                 f"🔥 HOT LEAD: {name} ({company}) replied to the outreach — "

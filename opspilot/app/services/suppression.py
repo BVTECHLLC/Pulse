@@ -4,22 +4,22 @@ Any address on this list is NEVER emailed again by any outreach sender (client
 prospecting, and the disabled personal/legal one-shot channel). This is the
 do-not-contact backbone behind the public unsubscribe page.
 
-An unsubscribe link carries an HMAC-signed token of the recipient's address, so
-one click opts out that exact address — no login and no database lookup to build
-the link, and the token can't be forged to unsubscribe someone else's address by
-guessing. The list itself lives in the encrypted config vault (provider
-``email_suppression``) so it persists across restarts and deploys.
+Links use authenticated encryption scoped to unsubscribe. Old signed links
+remain valid. Suppressions live in the existing platform configuration.
 """
 from __future__ import annotations
 
 import base64
 import hashlib
 import hmac
+import re
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from . import secure_config
+from . import crypto, secure_config
 
 PROVIDER = "email_suppression"
 
@@ -35,20 +35,31 @@ def normalize(email: str) -> str:
 
 def valid_email(email: str) -> bool:
     e = normalize(email)
-    return "@" in e and "." in e.split("@")[-1] and len(e) <= 254 and " " not in e
+    return bool(len(e) <= 254 and re.fullmatch(r'[^\s@<>,;:"\\\x00-\x1f]+@[^\s@<>,;:"\\\x00-\x1f]+\.[^\s@<>,;:"\\\x00-\x1f]+', e))
 
 
-# --------------------------------------------------------------------------- #
-# Signed tokens (same construction as the academy certificate codes)
-# --------------------------------------------------------------------------- #
+# Reuse the platform's Fernet helper. The encrypted purpose prefix keeps
+# other payloads from being accepted here. There is no opt-out expiry.
+_PURPOSE = "bvtech:unsubscribe:v2:"
+
+
 def token_for(email: str) -> str:
-    e = normalize(email)
-    sig = hmac.new(_secret(), ("unsub:" + e).encode(), hashlib.sha256).hexdigest()[:20]
-    body = base64.urlsafe_b64encode(e.encode()).decode().rstrip("=")
-    return f"{body}.{sig}"
+    return "u2_" + crypto.encrypt(_PURPOSE + normalize(email)).rstrip("=")
 
 
 def email_from_token(token: str) -> str | None:
+    if not token or len(token) > 1600:
+        return None
+    if token.startswith("u2_") and "." not in token:
+        encrypted = token[3:]
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", encrypted):
+            return None
+        value = crypto.decrypt(encrypted + "=" * (-len(encrypted) % 4))
+        if not value or not value.startswith(_PURPOSE):
+            return None
+        email = normalize(value[len(_PURPOSE):])
+        return email if valid_email(email) else None
+    # Legacy signed links, including those already in recipients' inboxes.
     try:
         body, sig = (token or "").rsplit(".", 1)
         e = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)).decode()
@@ -64,8 +75,27 @@ def email_from_token(token: str) -> str | None:
 # --------------------------------------------------------------------------- #
 # The list
 # --------------------------------------------------------------------------- #
+_local_lock = threading.RLock()
+
+
+@contextmanager
+def _lock(db: Session):
+    # One platform-level map, including first insert. PostgreSQL serializes
+    # writers across workers until upsert_platform commits the transaction.
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text
+        db.execute(text("SELECT pg_advisory_xact_lock(476832, 8058)"))
+        yield
+    else:
+        with _local_lock:
+            yield
+
+
 def _load(db: Session) -> dict:
     conn = secure_config.get_platform(db, PROVIDER)
+    if conn is not None:
+        # Sessions may have loaded an earlier version before the lock.
+        db.refresh(conn, attribute_names=["config"])
     cfg = dict((conn.config if conn else None) or {})
     return dict(cfg.get("emails") or {})
 
@@ -82,25 +112,27 @@ def suppress(db: Session, email: str, source: str = "unsubscribe") -> bool:
     e = normalize(email)
     if not valid_email(e):
         return False
-    emails = _load(db)
-    if e not in emails:
-        emails[e] = {"ts": datetime.now(timezone.utc).isoformat(), "src": source[:40]}
-        secure_config.upsert_platform(db, PROVIDER, "Email Suppression", "System",
-                                      {"emails": emails})
-    return True
+    with _lock(db):
+        emails = _load(db)
+        if e not in emails:
+            emails[e] = {"ts": datetime.now(timezone.utc).isoformat(), "src": source[:40]}
+            secure_config.upsert_platform(db, PROVIDER, "Email Suppression", "System",
+                                          {"emails": emails})
+        return True
 
 
 def unsuppress(db: Session, email: str) -> bool:
     """Remove an address (staff action — someone re-opted-in). Returns True if it
     was present and removed."""
     e = normalize(email)
-    emails = _load(db)
-    if e in emails:
-        emails.pop(e, None)
-        secure_config.upsert_platform(db, PROVIDER, "Email Suppression", "System",
-                                      {"emails": emails})
-        return True
-    return False
+    with _lock(db):
+        emails = _load(db)
+        if e in emails:
+            emails.pop(e, None)
+            secure_config.upsert_platform(db, PROVIDER, "Email Suppression", "System",
+                                          {"emails": emails})
+            return True
+        return False
 
 
 def count(db: Session) -> int:

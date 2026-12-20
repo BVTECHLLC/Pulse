@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from ...core.db import get_db
 from ...core.deps import require_roles
 from ...models import Role, User
-from ...services import audit, campaigns, m365, secure_config
+from ...services import audit, campaigns, m365, secure_config, suppression, outreach_guard
 from .mailbox import PROVIDER as MAILBOX_PROVIDER, _client_for as _mailbox_client
 
 router = APIRouter(prefix="/api/campaigns", tags=["campaigns"])
@@ -38,7 +38,7 @@ class EmailCampaignIn(BaseModel):
     ids: list[int] | None = None
     status: str | None = None
     market: str | None = None
-    dry_run: bool = False
+    dry_run: bool = True
 
 
 @router.post("/email")
@@ -46,6 +46,8 @@ def email_campaign(body: EmailCampaignIn, request: Request, db: Session = Depend
                    user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     if not body.subject.strip() or not body.body.strip():
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "subject and body are required")
+    if not body.dry_run and (not body.ids or len(body.ids) != 1):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Select exactly one reviewed contact.")
     contacts = campaigns.select_contacts(db, ids=body.ids, status=body.status,
                                           market=body.market, channel="email")
     if not contacts:
@@ -57,7 +59,12 @@ def email_campaign(body: EmailCampaignIn, request: Request, db: Session = Depend
         graph, sender = _mailbox_client(db)  # raises 503 if mailbox unconfigured
 
     def send_fn(to: str, subject: str, text: str) -> None:
-        graph.send_mail(sender, [to], subject, text, html=False)
+        outreach_guard.check_optout(db, [to])
+        cfg = outbound_svc.get_config(db)
+        if not cfg["physical_address"]:
+            raise RuntimeError("Configure a business mailing address first.")
+        graph.send_mail(sender, [to], subject, outbound_svc._text_to_html(text, cfg["signature_html"]),
+                        html=True, plain_body=text, headers=suppression.list_unsubscribe_headers(to, sender))
 
     try:
         result = campaigns.run_email(db, send_fn, contacts, body.subject, body.body,
@@ -154,18 +161,20 @@ def outbound_status(db: Session = Depends(get_db),
     # v1.174: the engine now runs four campaigns on one shared warm-up cap.
     from ...services.outbound_campaigns import CAMPAIGNS
     toggles = cfg.get("campaigns") or {}
-    _desc = {"court_support": "Community/character support — faith & community orgs. No case details, opt-out on every email.",
+    _desc = {"court_support": "Neutral observer request. Review only. Delivery disabled.",
              "bvtech_acq": "The core pitch — IT, cybersecurity, cameras, VoIP, cabling, backup — to Texas businesses.",
              "bvtech_tools": "Free tools, no signup — led by the PDF e-signer.",
              "bvtech_academy": "Free self-paced cyber training for their team."}
     campaigns = [{"key": k, "label": c.label, "audience": c.audience,
-                  "enabled": bool(toggles.get(k, True)),
+                  "enabled": k != "court_support" and bool(toggles.get(k, True)),
+                  "review_only": k == "court_support",
                   "desc": _desc.get(k, "")} for k, c in CAMPAIGNS.items()]
     return {"config": {**{k: cfg[k] for k in ("enabled", "target", "sender", "reply_to",
                                               "physical_address", "started_on",
                                               "test_sent_on")},
                        "signature_html": cfg.get("signature_html") or "",
                        "campaigns": toggles},
+            "outreach_history": outreach_guard.status(db),
             "env_mode": outbound_svc._env_mode(),
             "transport": transport, "transport_ready": send_fn is not None,
             "leads_with_email": total, "do_not_contact": dnc,
@@ -200,7 +209,8 @@ def outbound_config(body: OutboundConfigIn, request: Request,
                                    physical_address=body.physical_address,
                                    target=body.target,
                                    signature_html=body.signature_html,
-                                   campaigns=body.campaigns)
+                                   campaigns=({**body.campaigns, "court_support": False}
+                                              if body.campaigns is not None else None))
     audit.record(db, action="outbound.config", actor_user_id=user.id,
                  actor_email=user.email, actor_role=user.role.value,
                  target_type="campaign", target_id="outbound", ip=_ip(request),
@@ -227,6 +237,8 @@ def outbound_test_send(body: OutboundTestIn, request: Request,
     if send_fn is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, transport)
     to = (body.to or _get_settings().SUPPORT_EMAIL).strip()
+    if not to or suppression.normalize(to) != suppression.normalize(_get_settings().SUPPORT_EMAIL):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Tests go only to the support inbox.")
     subject, text = outbound_svc.render(
         0, type("C", (), {"name": "Alex Carter", "company": "Carter & Co"})(),
         cfg["sender"], cfg["physical_address"])
@@ -263,6 +275,9 @@ def outbound_run(body: OutboundRunIn, request: Request,
     send_fn, transport = outbound_svc.resolve_send_fn(db)
     if send_fn is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, transport)
+    if (outbound_svc._env_mode() in ("off", "test") or
+            not outbound_svc.during_business_hours(now)):
+        raise HTTPException(409, "Sending paused or outside business hours.")
     out = outbound_svc.run_daily(db, send_fn, now)
     out["transport"] = transport
     audit.record(db, action="outbound.run", actor_user_id=user.id,
@@ -270,3 +285,7 @@ def outbound_run(body: OutboundRunIn, request: Request,
                  target_type="campaign", target_id="outbound", ip=_ip(request),
                  detail=f"sent={out.get('sent')} cap={out.get('cap')}")
     return out
+
+# Owner review routes share the existing campaigns prefix and RBAC.
+from . import outbound_review
+router.include_router(outbound_review.router)

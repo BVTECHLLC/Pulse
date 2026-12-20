@@ -134,53 +134,70 @@ def _preflight(rest: str, request: Request, resp: Response):
     return {}
 
 
-class _UnsubIn(BaseModel):
-    token: str | None = None
-    email: str | None = None
+async def _optout_input(request: Request) -> dict:
+    """Avoid echoing rejected addresses/tokens in validation errors."""
+    try:
+        data = await request.json()
+        if isinstance(data, dict):
+            return data
+    except ValueError:
+        pass
+    return {}
+
+
+def _private_response(resp: Response) -> None:
+    resp.headers["Cache-Control"] = "private, no-store"
+    resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+
+
+def save_optout(db, token, email, source):
+    from ...services import suppression
+    if not isinstance(token, (str, type(None))):
+        return 400
+    if token:
+        email = suppression.email_from_token(token)
+    if not isinstance(email, str) or not suppression.valid_email(email):
+        return 400
+    try:
+        return 200 if suppression.suppress(db, email, source=source) else 503
+    except Exception:
+        db.rollback()
+        return 503
 
 
 @router.post("/unsubscribe")
-def unsubscribe(body: _UnsubIn, request: Request, resp: Response,
+def unsubscribe(request: Request, resp: Response, body: dict = Depends(_optout_input),
                 db: Session = Depends(get_db)):
-    """Public one-click unsubscribe. Accepts a signed token (from the email link)
-    or a plain email typed on the page; adds the address to the global do-not-
-    contact list so no outreach email ever goes to it again. CORS-pinned to
-    bvtech.org, rate-limited. Always safe to call repeatedly (idempotent)."""
-    err = _guard(request, resp)
-    if err:
-        return err
-    from ...services import suppression
-    email = suppression.email_from_token(body.token) if body.token else None
-    if not email and body.email:
-        email = suppression.normalize(body.email)
-    if not email or not suppression.valid_email(email):
-        return {"ok": False,
-                "error": "Enter the email address you'd like to unsubscribe."}
-    suppression.suppress(db, email, source="public_unsubscribe")
-    return {"ok": True, "email": email,
-            "message": "Done — you've been unsubscribed. You won't receive any "
-                       "more outreach emails from BVTech."}
+    """JSON compatibility endpoint for previously deployed public pages."""
+    _private_response(resp)
+    _cors(request, resp)
+    if not body.get("token") and _limited(request):
+        resp.status_code = 429
+        return {"ok": False, "error": "Please wait a minute and try again."}
+    resp.status_code = save_optout(db, body.get("token"), body.get("email"), "public_unsubscribe")
+    if resp.status_code != 200:
+        return {"ok": False, "error": "Please try again at https://portal.bvtech.org/unsubscribe"}
+    return {"ok": True, "message": "You have unsubscribed from BVTech marketing emails."}
+
+
+async def _oneclick_marker(request: Request) -> bool:
+    """Support both RFC 8058 encodings and the legacy empty signed POST."""
+    try:
+        if not await request.body():
+            return True
+        async with request.form(max_files=0, max_fields=1) as data:
+            return data.multi_items() == [("List-Unsubscribe", "One-Click")]
+    except Exception:
+        return False
 
 
 @router.post("/unsubscribe/oneclick")
-def unsubscribe_oneclick(resp: Response, token: str = "",
+def unsubscribe_oneclick(resp: Response, token: str = "", marker: bool = Depends(_oneclick_marker),
                          db: Session = Depends(get_db)):
-    """RFC 8058 one-click unsubscribe — the HTTPS target in the List-Unsubscribe
-    header. Gmail/Outlook POST here (body ``List-Unsubscribe=One-Click``) when a
-    recipient taps the mail client's native Unsubscribe button. Deliberately NOT
-    Origin/CORS-pinned and takes no JSON body: the request comes from the mail
-    provider's servers, not a browser, and the HMAC-signed ``token`` in the query
-    string is the sole authorization (it can't be forged for another address).
-    Only a POST changes state (a GET/link-prefetch must never opt someone out),
-    and it is idempotent, so a scanner re-POST is harmless."""
-    from ...services import suppression
-    email = suppression.email_from_token((token or "").strip())
-    if email and suppression.valid_email(email):
-        suppression.suppress(db, email, source="list_unsubscribe_oneclick")
-        resp.status_code = 200
-        return {"ok": True}
-    resp.status_code = 400
-    return {"ok": False}
+    """No login, cookies, redirects, CORS, or shared mail-provider IP limit."""
+    _private_response(resp)
+    resp.status_code = save_optout(db, token.strip(), None, "list_unsubscribe_oneclick") if marker else 400
+    return {"ok": resp.status_code == 200}
 
 
 @router.get("/whoami")
@@ -556,6 +573,8 @@ async def capture_lead(request: Request, resp: Response):
         body = await request.json()
     except Exception:  # noqa: BLE001
         body = {}
+    if not isinstance(body, dict):
+        return {"ok": False, "error": "Please check the form and try again."}
     # Human check: self-hosted proof-of-work + honeypot (no third party). Blocks
     # bots that POST this endpoint directly without running the page's bvHuman
     # script. Fails closed; the message is intentionally generic.
@@ -588,37 +607,34 @@ async def capture_lead(request: Request, resp: Response):
 
     from ...core.db import SessionLocal
     from ...models import CrmContact, Notification
-    from ...services import crm, outbound
+    from ...services import crm, suppression
+    from sqlalchemy import func
     db = SessionLocal()
     try:
         existing = (db.query(CrmContact)
-                    .filter(CrmContact.email.ilike(email)).first())
+                    .filter(func.lower(CrmContact.email) == email).first())
+        consent = body.get("consent") is True
+        blocked = suppression.is_suppressed(db, email)
+        # A report or callback request is not permission to run a sequence.
+        # Never revive a stopped contact, even when this form says consent.
         note = f"Used the {tool} at bvtech.org" + (f" - result: {result}" if result else "")
         is_new = existing is None
         if existing is None:
             contact = CrmContact(
                 name=name or email.split("@")[0], email=email, company=company,
-                source="tool", status="new", score=72, market=None,
+                source="tool", status="review", score=72, market=None,
+                do_not_contact=blocked or not consent,
                 tags=["Website Tool Lead", tool], notes=note)
             db.add(contact)
             db.flush()
         else:
             contact = existing
-            # a customer or opted-out person using a tool is NOT re-solicited
-            if not contact.do_not_contact and (contact.status or "") not in (
-                    "customer", "client", "won"):
-                contact.status = "new"
-                contact.score = max(contact.score or 0, 72)
-                tags = list(contact.tags or [])
-                for t in ("Website Tool Lead", tool):
-                    if t not in tags:
-                        tags.append(t)
-                contact.tags = tags
-                if company and not contact.company:
-                    contact.company = company
+            if blocked:
+                contact.do_not_contact = True
         crm.log_activity(db, contact, "tool", subject=f"Tool: {tool}",
                          body=(note + f" (ip {ip})")[:1000], direction="inbound",
-                         meta={"campaign": "inbound_tool", "tool": tool}, commit=False)
+                         meta={"campaign": "inbound_tool", "tool": tool,
+                               "marketing_consent": consent}, commit=False)
         try:
             db.add(Notification(
                 client_id=None, target_user_id=None, kind="content",
@@ -626,44 +642,15 @@ async def capture_lead(request: Request, resp: Response):
                 message=(f"🌐 New inbound lead from the {tool}: {email}"
                          + (f" ({company})" if company else "")
                          + (f" - {result}" if result else "")
-                         + (". Already in CRM - re-engaged." if not is_new else "."))[:1000]))
+                         + (". Existing contact. Keep current outreach preferences." if not is_new else "."))[:1000]))
         except Exception:  # noqa: BLE001
             pass
         db.commit()
 
-        # Optional instant auto-reply through the M365 mailbox, if configured.
-        # Never cold-pitch an existing customer or an opted-out contact - they
-        # get logged and the team is notified, but no automated solicitation.
-        _solicit = (not contact.do_not_contact
-                    and (contact.status or "new") not in ("customer", "client", "won"))
-        sent = False
-        try:
-            send_fn, _ = outbound.resolve_send_fn(db)
-            if send_fn is not None and _solicit:
-                first = (name or "there").split(" ")[0]
-                subject = f"Your {tool} results from BVTech"
-                greet = (f"Hi {first},\n\n"
-                         f"Thanks for using the {tool} on bvtech.org"
-                         + (f" - here's what it flagged: {result}.\n\n" if result else ".\n\n")
-                         + "I'm Jordan, founder of BVTech, a Texas MSP that's kept local "
-                         "businesses secure and running since 2013. If you'd like, I'll do a "
-                         "free 15-minute review of where you stand and hand you the full "
-                         "findings - no pitch, and you keep the list either way.\n\n"
-                         "Grab any slot that suits you: bvtech.org/book\n\n"
-                         "- Jordan Polasek, BVTech LLC")
-                send_fn(email, subject, greet)
-                sent = True
-                # Count this as sequence touch 1 so the outbound engine continues
-                # at the value-add follow-up instead of re-sending the intro.
-                crm.log_activity(db, contact, "email", subject=subject,
-                                 body=greet[:1000], direction="outbound",
-                                 meta={"campaign": "bvtech_acq", "step": 0,
-                                       "via": "tool_autoreply"}, commit=True)
-        except Exception:  # noqa: BLE001
-            sent = False
-        return {"ok": True, "emailed": sent,
-                "message": "Thanks - your results are on the way, and a BVTech "
-                           "specialist will follow up shortly."}
+        # Staff receive the requested result/callback details above. Do not
+        # relay submitted text to an arbitrary mailbox or start a campaign.
+        return {"ok": True, "emailed": False,
+                "message": "Your request reached the BVTech team."}
     except Exception as e:  # noqa: BLE001
         db.rollback()
         return {"ok": False, "error": "Something went wrong saving that - please try again."}

@@ -63,3 +63,27 @@
     t.before(wrap);wrap.appendChild(t);
   }
 })();
+
+// Load the owner review panel only while Outreach is open. The API checks RBAC.
+(() => {
+  const area = document.getElementById('outreach');
+  if (!area) return;
+  const source = new URL('outbound_review.js', document.currentScript.src);
+  source.search = new URL(document.currentScript.src).search;
+  let panel;
+  function changed() {
+    panel?.remove();
+    panel = null;
+    if (area.classList.contains('hidden') || typeof prefUser === 'undefined' || prefUser !== 'owner') return;
+    const node = panel = document.createElement('div');
+    node.className = 'card';
+    node.style.marginBottom = '16px';
+    node.textContent = 'Loading outreach review…';
+    area.prepend(node);
+    import(source.href).then(module => {
+      if (node.isConnected) module.mount(node, api, post);
+    }).catch(() => { node.textContent = 'Review unavailable. Reopen Outreach to retry.'; });
+  }
+  new MutationObserver(changed).observe(area, {attributes: true, attributeFilter: ['class']});
+  changed();
+})();

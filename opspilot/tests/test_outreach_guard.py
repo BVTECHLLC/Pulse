@@ -1,0 +1,144 @@
+"""Offline mailbox fixtures. No Graph, CRM or sender credentials needed."""
+import importlib.util
+import json
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from types import ModuleType, SimpleNamespace as NS
+from unittest import TestCase
+from unittest.mock import patch, MagicMock
+import sys
+
+NOW = datetime(2026, 5, 2, 15, tzinfo=timezone.utc)
+BOX = "team@owner.example"
+NEXT = "https://graph.microsoft.com/v1.0/users/team%40owner.example/messages?$skiptoken=opaque"
+
+
+def row(sender="customer@example.test", **kwargs):
+    return {"from": {"emailAddress": {"address": sender}}, "isDraft": False,
+            "toRecipients": [], "ccRecipients": [], "bccRecipients": [], **kwargs}
+
+
+class Graph:
+    def __init__(self, *pages):
+        self.pages = iter(pages)
+        self.paths = []
+
+    def _get(self, path):
+        self.paths.append(path)
+        return next(self.pages)
+
+
+class GuardTests(TestCase):
+    def setUp(self):
+        self.store = {"m365_mailbox": NS(config={"mailbox": BOX}, enabled=True)}
+        self.suppressed = {}
+        self.db = MagicMock()
+        self.db.get_bind.return_value.dialect.name = "postgresql"
+        self.contacts = []
+        self.touches = []
+
+        class Results(list):
+            def join(self, *_): return self
+            def filter(self, *_): return self
+            def first(self): return self[0] if self else None
+
+        def query(*fields):
+            if fields == ("id",):
+                return Results([(1,)])
+            if fields == ("email",):
+                return Results(self.touches)
+            return Results(c[:len(fields)] for c in self.contacts)
+
+        self.db.query.side_effect = query
+        fake = {name: ModuleType(name) for name in [
+            "offline", "offline.services", "offline.models", "offline.services.outbound_campaigns",
+            "sqlalchemy",
+        ]}
+        fake["offline.services"].secure_config = NS(
+            get_platform=lambda db, key: self.store.get(key),
+            get_secret=lambda config, key: config[key],
+            upsert_platform=lambda db, key, name, category, cfg: self.store.update({key: NS(config=cfg)}))
+        fake["offline.services"].suppression = NS(
+            normalize=lambda addr: (addr or "").strip().lower(),
+            suppress=lambda db, addr, src: self.suppressed.update({addr: src}),
+            all_entries=lambda db: [{"email": a} for a in self.suppressed],
+            is_suppressed=lambda db, a: a in self.suppressed)
+        fake["offline.services.outbound_campaigns"].FAITH_TAG_SET = {"faith"}
+        fake["offline.models"].CrmContact = NS(id="id", email="email", do_not_contact=1, status=2,
+                                               client_id=3, tags=4)
+        fake["offline.models"].CrmActivity = NS(contact_id=1, type="email")
+        fake["sqlalchemy"].func = MagicMock()
+        fake["sqlalchemy"].text = str
+        self.enterContext(patch.dict(sys.modules, fake))
+        path = Path(__file__).resolve().parents[1] / "app/services/outreach_guard.py"
+        spec = importlib.util.spec_from_file_location("offline.services.outreach_guard", path)
+        self.g = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.g)
+
+    def test_partial_scan_and_long_catch_up(self):
+        self.assertFalse(self.g.status(self.db, NOW)["ready"])
+        self.g.PAGES = 1
+        graph = Graph({"value": [row()], "@odata.nextLink": NEXT},
+                      {"value": [row(BOX, bccRecipients=[row("hidden@example.org")["from"]])]},
+                      {"value": []})
+        self.assertFalse(self.g.refresh(self.db, graph, BOX, NOW)["ready"])
+        later = NOW + timedelta(minutes=30)
+        self.assertEqual(self.g.refresh(self.db, graph, BOX, later)["reason"], "stale_history")
+        self.assertTrue(self.g.refresh(self.db, graph, BOX, later)["ready"])
+        self.assertIn("?$skiptoken=opaque", graph.paths[1])
+        self.assertIn("lastModifiedDateTime", graph.paths[2])
+        state = self.g._read(self.db)
+        self.assertNotIn("customer@example.test", json.dumps(state))
+        self.assertNotIn("hidden@example.org", json.dumps(state))
+        for a in ("customer@example.test", "HIDDEN@example.org"):
+            with self.assertRaises(RuntimeError):
+                self.g.reserve(self.db, a, later)
+
+    def test_missing_failed_or_untrusted_history(self):
+        for page in ({"value":[]}, {}, {"value": [{}]},
+                     {"value":[row()], "@odata.nextLink":"https://untrusted.invalid/v1.0/a"}):
+            self.assertFalse(self.g.refresh(self.db, Graph(page), BOX, NOW)["ready"])
+        self.assertTrue(self.g.refresh(self.db, Graph({"value":[row()]}), BOX, NOW)["ready"])
+        self.assertFalse(self.g.refresh(self.db, Graph(), BOX, NOW+timedelta(minutes=4))["ready"])
+        with self.assertRaises(RuntimeError):
+            self.g.reserve(self.db, "blocked@example.org", NOW)
+
+    def test_lower_limit_is_respected(self):
+        self.store["outbound_campaign"] = NS(config={"target": 1})
+        self.g.refresh(self.db, Graph({"value":[row()]}), BOX, NOW)
+        self.g.reserve(self.db, "first@example.org", NOW)
+        self.assertEqual(self.g.status(self.db, NOW)["reason"], "daily_limit")
+
+    def test_shared_daily_budget_and_spacing_survive_reload(self):
+        for i in range(6):
+            when = NOW + timedelta(minutes=16*i)
+            self.g.refresh(self.db, Graph({"value":[row()]}), BOX, when)
+            if i == 5:
+                with self.assertRaisesRegex(RuntimeError, "daily_limit"):
+                    self.g.reserve(self.db, "extra@example.org", when)
+                break
+            self.g.reserve(self.db, f"new{i}@example.org", when)
+            with self.assertRaisesRegex(RuntimeError, "daily_limit" if i == 4 else "send_spacing"):
+                self.g.reserve(self.db, "different@example.org", when)
+            self.assertEqual(self.g._read(self.db)["prior"][self.g.fingerprint(f"new{i}@example.org")], "reserved")
+
+    def test_global_stop_bounce_and_cc(self):
+        pages = {"value":[row("former@example.org", subject="Unsubscribe"),
+                          row("postmaster@example.org",subject="Undeliverable",bodyPreview="dead@example.org")]}
+        self.g.refresh(self.db, Graph(pages), BOX, NOW)
+        self.assertEqual(set(self.suppressed), {"dead@example.org","former@example.org"})
+        for addr in self.suppressed:
+            with self.assertRaises(RuntimeError):
+                self.g.check_optout(self.db, ["new@example.org",addr.upper()])
+
+    def test_duplicate_record_holds_unreviewed_and_court(self):
+        self.g.refresh(self.db, Graph({"value":[row()]}), BOX, NOW)
+        self.touches.append(("previous@example.org",))
+        self.contacts.extend([("DUP@example.org", True,"new",None,[]),
+                              ("dup@example.org",False,"new",None,["outreach:approved"]),
+                              ("no-consent@example.org",False,"new",None,[]),
+                              ("review@example.org",False,"review",None,["email:opt_in"]),
+                              ("faith@example.org",False,"new",None,["faith","outreach:approved"])])
+        for local in ("dup","no-consent","review","faith","previous"):
+            with self.assertRaisesRegex(RuntimeError,"prior_contact"):
+                self.g.reserve(self.db,local+"@example.org",NOW)

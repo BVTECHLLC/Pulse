@@ -329,15 +329,18 @@ class GraphClient:
 
     def send_mail(self, mailbox: str, to: list[str], subject: str, body: str,
                   html: bool = False, cc: list[str] | None = None,
-                  headers: dict | None = None) -> None:
+                  headers: dict | None = None, *,
+                  plain_body: str | None = None) -> None:
         mb = parse.quote(mailbox)
         # When custom internet headers are required (e.g. List-Unsubscribe for
         # one-click opt-out), the normal JSON sendMail can't carry them — Graph's
         # internetMessageHeaders only accepts 'X-'-prefixed names. So we build a
         # full RFC 5322 MIME message (which owns every header) and send THAT via
         # Graph's MIME sendMail (base64 body, Content-Type: text/plain).
-        if headers:
-            raw_b64 = self._build_mime(mailbox, to, subject, body, html, cc, headers)
+        # The MIME branch also carries the plain alternative and inline portrait.
+        if headers or (html and plain_body is not None):
+            raw_b64 = self._build_mime(mailbox, to, subject, body, html, cc, headers or {},
+                                       plain_body=plain_body)
             self._post_mime(f"/users/{mb}/sendMail", raw_b64)
             return
         msg = {
@@ -353,7 +356,8 @@ class GraphClient:
 
     @staticmethod
     def _build_mime(mailbox: str, to: list[str], subject: str, body: str,
-                    html: bool, cc: list[str] | None, headers: dict) -> str:
+                    html: bool, cc: list[str] | None, headers: dict,
+                    *, plain_body: str | None = None) -> str:
         """Compose an RFC 5322 message with arbitrary headers and return it as a
         base64 string (the format Graph's MIME sendMail expects)."""
         import base64
@@ -368,8 +372,10 @@ class GraphClient:
             if hv is not None and hk.lower() not in ("from", "to", "cc", "subject"):
                 msg[hk] = str(hv)
         if html:
-            msg.set_content("This message is best viewed in an HTML-capable email client.")
-            msg.add_alternative(body, subtype="html")
+            from .mail_signature import add_html_alternative
+            msg.set_content(plain_body if plain_body is not None else
+                            "This message is best viewed in an HTML-capable email client.")
+            add_html_alternative(msg, body)
         else:
             msg.set_content(body)
         return base64.b64encode(msg.as_bytes()).decode()
