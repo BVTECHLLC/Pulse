@@ -1,5 +1,7 @@
 """Run from opspilot with python -m unittest discover -s tests -p test_game_frames.py."""
+import json
 from pathlib import Path
+import re
 import unittest
 
 from fastapi import FastAPI, Request
@@ -62,6 +64,26 @@ class GameFrameTests(unittest.TestCase):
                 self.assertEqual(r.text.count("bv:ready"), 1)
                 self.assertNotIn("PrivateRoom", r.text)
                 self.assertNotIn("untrusted.example", r.text)
+                canonical = "https://portal.bvtech.org" + path
+                self.assertEqual(r.text.count("<title>"), 1)
+                self.assertEqual(r.text.count('<meta name="description"'), 1)
+                self.assertEqual(r.text.count('rel="canonical"'), 1)
+                self.assertIn(f'<link rel="canonical" href="{canonical}">', r.text)
+                self.assertIn(f'<meta property="og:url" content="{canonical}">', r.text)
+                fallback = r.text.split("<noscript>", 1)[1].split("</noscript>", 1)[0]
+                for url in ("https://bvtech.org/arcade/", "https://bvtech.org/academy/"):
+                    self.assertIn(f'href="{url}"', fallback)
+                if path.endswith("-beta/"):
+                    self.assertIn('content="noindex,follow"', r.text)
+                    self.assertNotIn("application/ld+json", r.text)
+                else:
+                    self.assertNotIn("noindex", r.text)
+                    data = re.search(r'<script type="application/ld\+json">(.*?)</script>', r.text)
+                    game = json.loads(data.group(1))
+                    self.assertEqual(game["url"], canonical)
+                    self.assertEqual(game["@type"], "VideoGame")
+                    self.assertIn(game["name"], fallback)
+                    self.assertIn(game["description"], fallback)
 
     def test_every_other_document_denied(self):
         for path in ("/", "/login", "/api/oauth/google/login", "/api/auth/login",
@@ -77,3 +99,4 @@ class GameFrameTests(unittest.TestCase):
     def assert_denied(self, r):
         self.assertEqual(r.headers["x-test-parent"], "DENY")
         self.assertNotIn("bv:ready", r.text)
+        self.assertNotIn('rel="canonical"', r.text)
