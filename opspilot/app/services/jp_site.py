@@ -107,8 +107,9 @@ SITES = {
     "txplants": {"provider": "txplants_site", "name": "TX-Plants.com Site",
                  "default_project": "bvtechllc-group/tx-plants-site",
                  "style": "blog-file", "file_dir": "blog",
-                 "site": "https://tx-plants.com", "org": "TX-Plants",
-                 "author_url": "https://tx-plants.com", "content_classes": None,
+                 "site": "https://tx-plants.com", "org": "Texas Roots",
+                 "author_url": "https://jordanpolasek.com", "content_classes": None,
+                 "clean_blog": True,
                  "index_paths": ("blog/index.html",), "sweep": False},
 }
 
@@ -618,7 +619,8 @@ def listings_freshness_audit(db: Session, now: "datetime | None" = None) -> dict
                 out["sites"][site] = {"skipped": "not configured"}
                 continue
             meta = SITES[site]
-            lp_pat = _link_pat_for(cfg["style"], cfg.get("file_dir", "blog"))
+            lp_pat = _link_pat_for(cfg["style"], cfg.get("file_dir", "blog"),
+                                   clean=meta.get("clean_blog", False))
             newest = None
             for lp in meta.get("index_paths", ()):
                 h = _fetch_file(cfg, lp)
@@ -711,7 +713,7 @@ def redate_listings(db: Session, site: str, paths: tuple | None = None) -> dict:
         return {"ok": True, "restamped": [], "detail": "generated site - its build owns dates"}
     style = cfg["style"]
     fdir = cfg.get("file_dir", "blog")
-    lp_pat = _link_pat_for(style, fdir)
+    lp_pat = _link_pat_for(style, fdir, clean=meta.get("clean_blog", False))
     try:
         ops = _repo_ops(cfg)
         cache: dict = {}
@@ -899,7 +901,8 @@ def sitemap_sync(db: Session, site: str, extra: dict | None = None) -> dict:
         if not sm or "<urlset" not in sm:
             return {"ok": True, "detail": "no sitemap.xml"}
         style, fdir, base = cfg["style"], cfg.get("file_dir", "blog"), meta["site"]
-        pat = _link_pat_for(style, fdir)
+        clean = meta.get("clean_blog", False)
+        pat = _link_pat_for(style, fdir, clean=clean)
         caps = meta.get("preview_caps") or {}
         archive = next((lp for lp in meta.get("index_paths", ()) if lp not in caps), None)
         dates: dict = {}
@@ -916,11 +919,22 @@ def sitemap_sync(db: Session, site: str, extra: dict | None = None) -> dict:
         want.update(extra or {})
         is_post = (lambda loc: loc.startswith(f"{base}/{fdir}/") and loc.endswith(".html")
                    ) if style == "blog-file" else (lambda loc: loc in want)
+        if clean:
+            # Only single post slugs, never /blog/ itself or nested sections.
+            post_url = re.compile(re.escape(f"{base}/{fdir}/") + r"[a-z0-9-]+(?:\.html)?")
+            is_post = post_url.fullmatch
         head = sm[:sm.find("<url>")] if "<url>" in sm else sm[:sm.rfind("</urlset>")]
         out, seen, dropped = [], set(), 0
         for blk in re.findall(r"<url>.*?</url>", sm, re.S):
             m = re.search(r"<loc>\s*(.*?)\s*</loc>", blk, re.S)
             loc = m.group(1) if m else ""
+            if clean and is_post(loc):
+                if loc.endswith(".html") and loc.removesuffix(".html") in want:
+                    # Preserve dates and annotations while migrating a known URL.
+                    blk = blk.replace(loc, loc.removesuffix(".html"), 1)
+                    loc = loc.removesuffix(".html")
+                if loc in seen:
+                    continue
             if is_post(loc) and loc not in want:
                 dropped += 1
                 continue                              # post no longer exists
@@ -1172,7 +1186,7 @@ def inject_post_into_listing(listing_html: str, *, title: str, url: str,
     # Already listed under ANY href form (absolute/relative) -> never re-inject.
     if f'href="{url}"' in h or _slug_listed(h, _slug_of(url)):
         return h, False
-    link_pat = _link_pat_for(style, file_dir)
+    link_pat = _link_pat_for(style, file_dir, clean=url.startswith(SITES["txplants"]["site"] + "/"))
     # Prefer the standard posts grid (leaves any 'featured' card alone).
     grid = re.search(r'<div[^>]*class="[^"]*\bposts\b[^"]*"[^>]*>', h)
     art_re = re.compile(r'<article\b[^>]*>.*?</article>', re.S | re.I)
@@ -1203,8 +1217,9 @@ def inject_post_into_listing(listing_html: str, *, title: str, url: str,
     return h[:span[0]] + card + "\n" + h[span[0]:], True
 
 
-def _link_pat_for(style: str, file_dir: str = "blog") -> str:
-    return (r'href="[^"]*' + re.escape(file_dir) + r'/[a-z0-9\-]+\.html"'
+def _link_pat_for(style: str, file_dir: str = "blog", *, clean: bool = False) -> str:
+    suffix = r'(?:\.html)?"' if clean else r'\.html"'
+    return (r'href="[^"]*' + re.escape(file_dir) + r'/[a-z0-9\-]+' + suffix
             if style == "blog-file" else r'href="/[a-z0-9\-]{6,}/"')
 
 
@@ -1275,11 +1290,13 @@ def _inject_listing(html_text: str, *, title: str, url: str, excerpt: str,
     new_html, changed = inject_post_into_listing(
         html_text, title=title, url=url, excerpt=excerpt,
         date_str=date_str, style=style, file_dir=file_dir)
-    if changed or f'href="{url}"' in html_text or not allow_ai:
+    clean = url.startswith(SITES["txplants"]["site"] + "/")
+    if (changed or f'href="{url}"' in html_text or not allow_ai
+            or (clean and _slug_listed(html_text, _slug_of(url)))):
         return new_html, changed
     return _ai_inject_listing(html_text, title=title, url=url, excerpt=excerpt,
                               date_str=date_str,
-                              link_pat=_link_pat_for(style, file_dir))
+                              link_pat=_link_pat_for(style, file_dir, clean=clean))
 
 
 def _newest_skeleton(cfg: dict, style: str) -> str | None:
@@ -1290,7 +1307,8 @@ def _newest_skeleton(cfg: dict, style: str) -> str | None:
         tree = _HTTP("GET", f"{_proj_url(cfg)}/repository/tree?path={_fd}&ref={cfg['branch']}&per_page=100",
                      cfg["token"])
         files = sorted([t["path"] for t in tree if t.get("type") == "blob"
-                        and t["path"].endswith(".html")], reverse=True)
+                        and t["path"].endswith(".html")
+                        and t["path"] != f"{_fd}/index.html"], reverse=True)
         for path in files[:5]:
             try:
                 f = _HTTP("GET", f"{_proj_url(cfg)}/repository/files/"
@@ -1438,8 +1456,7 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
     fdir = meta.get("file_dir", "blog")
     file_path = (f"{fdir}/{slug}.html" if cfg["style"] == "blog-file"
                  else f"{slug}/index.html")
-    public_url = (f"{meta['site']}/{fdir}/{slug}.html" if cfg["style"] == "blog-file"
-                  else f"{meta['site']}/{slug}/")
+    public_url = _post_url_for(meta, file_path, cfg["style"])
     if not post.get("allow_second_today"):
         try:
             g = site_posted_today(db, site)
@@ -1491,6 +1508,7 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
                     "cache_purged": purge.get("ok"), "cache_detail": purge.get("detail")}
 
         _post = {**post, "slug": slug, "site": meta["site"], "org": meta["org"],
+                 "path_style": cfg["style"],
                  "author_url": meta["author_url"]}
         chrome = (_fetch_file(cfg, meta.get("chrome_page", "blog/index.html"))
                   if meta.get("render") == "chrome" else None)
@@ -1851,6 +1869,8 @@ def _post_meta_from_html(page_html: str) -> tuple[str, str]:
 
 def _post_url_for(meta: dict, path: str, style: str) -> str:
     if style == "blog-file":
+        if meta.get("clean_blog"):
+            path = path.removesuffix(".html")
         return f"{meta['site']}/{path}"
     return f"{meta['site']}/{path.removesuffix('index.html')}"
 
