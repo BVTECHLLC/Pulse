@@ -57,6 +57,26 @@ class PublicPostTests(unittest.TestCase):
                         self.assertEqual(article["publisher"]["@id"], "https://tx-plants.com/#organization")
                         self.assertTrue(article["publisher"]["logo"]["url"].endswith("/favicon/icon-512.png"))
 
+    def test_plants_template_updates_visible_summary_and_keeps_one_footer(self):
+        template = """<head></head><body>
+        <div class="crumbs"><a href="./">Field Notes</a> / Stale</div>
+        <h1>Stale</h1><p class="summary">Stale summary</p>
+        <div class="art-meta"><span>By Jordan Polasek</span> · <span>May 2, 2025</span></div>
+        <article class="art-body">Stale content</article>
+        <footer>1 Corinthians 3:7 <a href="https://autumnpolasek.com">Autumn</a>
+        <a href="https://bvtech.org">BVTech</a><a href="https://jordanpolasek.com">Jordan</a></footer>
+        </body>"""
+        suffix = "<p>Generated 1 Corinthians 3:7</p>"
+        post = {**self.POST, "site": "https://tx-plants.com", "html": "<p>Fresh</p>" + suffix,
+                "generated_footer": suffix}
+        page = content_studio.render(post, template)
+        self.assertNotIn("Stale", page)
+        self.assertIn("<span>March 1, 2026</span>", page)
+        self.assertIn('<p class="summary">A seasonal guide.</p>', page)
+        self.assertIn('<article class="art-body"><p>Fresh</p></article>', page)
+        self.assertEqual(page.count("1 Corinthians 3:7"), 1)
+        self.assertIn(suffix, content_studio.render(post, template.partition("<footer>")[0]))
+
     def test_clean_and_legacy_cards(self):
         url = "https://tx-plants.com/blog/spring-summer"
         for old in ("/blog/old.html", "/blog/old"):

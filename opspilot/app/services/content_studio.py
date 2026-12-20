@@ -522,7 +522,30 @@ def render_from_skeleton(skeleton_html: str, post: dict,
                h, count=1, flags=re.S)
     # the article body — prefer a known content wrapper (preserves a sibling
     # <h1>/byline); only fall back to replacing the whole <article> interior.
-    new_body = (f'<p class="meta">By {p["author"]} · {dateline}</p>\n{p["body_html"]}')
+    body = p["body_html"]
+    byline = f'<p class="meta">By {html.escape(p["author"])} · {dateline}</p>\n'
+    if p["site"] == PLANTS_SITE and '<article class="art-body">' in h:
+        h = re.sub(r'(<div class="crumbs"><a\b[^>]*>[^<]*</a>\s*/\s*)[^<]*(</div>)',
+                   lambda m: m[1] + html.escape(p["title"]) + m[2], h, count=1)
+        h = re.sub(r'<p class="summary">.*?</p>',
+                   lambda m: '<p class="summary">' + html.escape(p["description"]) + '</p>',
+                   h, count=1, flags=re.S)
+        # Suppress the second byline only when the visible header already
+        # attributes this author and actually contains a date we can update.
+        row = re.search(r'<div class="art-meta">.*?</div>', h, re.S)
+        if row and html.escape(p["author"]) in row[0]:
+            updated, count = re.subn(r'<span>[A-Za-z]+ \d{1,2}, \d{4}</span>',
+                                     f'<span>{dateline}</span>', row[0], count=1)
+            if count:
+                h = h[:row.start()] + updated + h[row.end():]
+                byline = ""
+        footer = re.search(r'<footer\b[^>]*>.*?</footer>', h, re.S)
+        generated = post.get("generated_footer")
+        if (generated and footer and "1 Corinthians 3:7" in footer[0]
+                and all(f'href="https://{domain}' in footer[0] for domain in
+                        ("bvtech.org", "jordanpolasek.com", "autumnpolasek.com"))):
+            body = body.removesuffix(generated).rstrip()
+    new_body = byline + body
     done = False
     for cls in (content_classes or _CONTENT_CLASSES):
         # v1.99: balanced replacement of the wrapper's WHOLE interior (see

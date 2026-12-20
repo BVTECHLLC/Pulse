@@ -858,7 +858,9 @@ def _run_txplants(db: Session, now: datetime) -> tuple[bool, str]:
         post = _compose_txplants_deterministic(now)
         if jp_site.post_exists(db, "txplants", post["title"]):
             return True, _SKIP_RECYCLED
-    out = jp_site.publish(db, post, site="txplants")
+    # A complete Texas Roots template already carries the shared links and
+    # Scripture. Tell the renderer exactly which generated suffix may be omitted.
+    out = jp_site.publish(db, {**post, "generated_footer": _TXP_CTA}, site="txplants")
     if not out.get("ok"):
         return False, out.get("error") or "publish failed"
     note = _pub_note(out)
