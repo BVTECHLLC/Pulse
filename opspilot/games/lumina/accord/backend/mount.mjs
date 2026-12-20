@@ -80,7 +80,8 @@ export function mountAccord({
       if(unified){
         // Late join frames cannot revive a previous selection or signed-out session.
         if(active!==id||!valid?.())return;
-        return {key:id,claim:()=>flushCharacter(owner)};
+        return {key:id,claim:()=>flushCharacter(owner),
+          siblings:()=>roster(owner).filter(other=>other!==id).map(other=>read(other).atlas?.harbor).filter(Boolean)};
       }
       return {key,load(){
         flushCharacter?.(id);

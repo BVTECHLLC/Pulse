@@ -1,3 +1,5 @@
+import {loadOffline,saveOffline} from './save.js'
+import {isDepth} from './depth-plan.js'
 import {View} from './view.js'
 import {Profile,read,save} from './device.js'
 import {createWorld,join,persist,snapshot,drain,tick,command,dist} from './sim.js'
@@ -6,7 +8,7 @@ import {audio} from './audio.js'
 import {UI,$,toast} from './ui.js'
 
 const {sin,cos,atan2,hypot,min,max}=Math
-const shortcuts={KeyE:'interact',KeyF:'mode',KeyQ:'roll',KeyI:'bag',KeyM:'map',KeyC:'craft',KeyJ:'journal',KeyB:'bomb',KeyT:'auto',KeyH:'potion',Digit1:'skill',Digit2:'support',Digit3:'ultimate',Space:'attack',Tab:'cycle',KeyG:'emote',KeyR:'mounts',KeyV:'voyages',KeyP:'arena',KeyL:'line'}
+const shortcuts={KeyE:'interact',KeyF:'mode',KeyQ:'roll',KeyX:'heavy',KeyU:'homestead',KeyI:'bag',KeyM:'map',KeyC:'craft',KeyJ:'journal',KeyB:'bomb',KeyT:'auto',KeyH:'potion',Digit1:'skill',Digit2:'support',Digit3:'ultimate',Space:'attack',Tab:'cycle',KeyG:'emote',KeyR:'mounts',KeyV:'voyages',KeyP:'arena',KeyL:'line'}
 class Game{
  constructor(){
   this.offline=!!globalThis.__luminaAssets
@@ -22,7 +24,8 @@ class Game{
  }
  async load(){
   if(this.offline){
-   try{this.saved=JSON.parse(read('save','null'))}catch{}
+   this.saved=loadOffline(read,save)
+   if(this.saved?.recovered)toast('Save recovered from the previous checkpoint.')
    if(this.saved?.player){
     this.ui.role=this.saved.player.job;this.ui.name=this.saved.player.name
     this.ui.title()
@@ -204,7 +207,7 @@ class Game{
  }
  checkpoint(){
   if(this.world&&this.state){
-   const ok=save('save',JSON.stringify({time:this.world.time,player:persist(this.state.self)}))
+   const ok=saveOffline(read,save,{time:this.world.time,player:persist(this.state.self)})
    if(!ok&&!this.warned){this.warned=true;toast('Storage disabled. This session cannot be saved.')}
   }
  }
@@ -225,7 +228,7 @@ class Game{
   if(activate&&q.action&&dist(p,q)<(q.action==='plot'?.7:q.range)){this.ui.interact(q);return}
   this.goal={...q,activate,area:p.zone};this.dx=this.dz=0;this.lastMove=0
   this.send({type:'walk',x:q.x,z:q.z,range:q.action==='plot'?.63:q.range||.35})
-  this.until=performance.now()+(p.zone==='sea'?45000:18000);this.walkStarted=performance.now()
+  this.until=performance.now()+(p.zone==='sea'?45000:isDepth(p.zone)?33000:18000);this.walkStarted=performance.now()
   this.hasMoved=true
  }
  reset(){
@@ -328,7 +331,7 @@ class Game{
   const axis=i=>Math.abs(pad?.axes[i]||0)>.19?pad.axes[i]:0
   if(pad){
    const pressed=pad.buttons.map(b=>b.pressed)
-   const actions=[p.mode==='fight'?'attack':'interact','roll','mode','skill','support','cycle','block','ultimate','map','settings']
+   const actions=[p.mode==='fight'?'attack':'interact','roll','mode','skill','support','cycle','block','ultimate','map','settings','heavy','interact']
    pressed.forEach((b,i)=>{
     if(i===6&&b!==!!this.pad[i])this.act(b?'block':'unblock')
     else if(b&&!this.pad[i]&&i<actions.length){
@@ -376,12 +379,12 @@ class Game{
  }
  frame(now){
   if(!this.running)return
-  const elapsed=max(0,(now-this.last)/1000),dt=min(.115,elapsed);this.last=now
+  const elapsed=max(0,(now-this.last)/1000),dt=min(.05,elapsed);this.last=now
   this.profile.frame(elapsed)
   this.controls(dt,now)
   if(this.world){
    const pause=this.ui.modal==='settings'||this.ui.modal==='help'||this.ui.modal==='credits'
-   if(!pause)this.debt+=min(.2,elapsed)*(this.view.freeze>0?.18:1)
+   if(!pause)this.debt+=dt*(this.view.freeze>0?.18:1)
    while(this.debt>=1/30){tick(this.world,1/30);this.debt-=1/30}
    this.state=snapshot(this.world,1);this.queue.push(...drain(this.world))
    if(now-this.lastSave>3500){this.checkpoint();this.lastSave=now}

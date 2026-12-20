@@ -123,7 +123,7 @@ test('All six slots seed exactly once. Class effects, crops and vault contents s
   assert.equal(a.settlement.lots[0].kind,'vault');
   assert.equal(a.settlement.lots[1],null);
   send(ws,'job','Ranger');
-  for(let count=0;count<6&&((await player(ws)).job!=='Ranger');count++){}
+  for(let count=0;count<6&&((await player(ws)).job!=='Ranger');count++){ /* Wait for the class change to reach this socket. */ }
   assert.equal((await h.me('slot=testA')).hero.job,'Ranger');
   const ids=new Set([a.id]);
   for(const slot of [1,2,4,5,6]){

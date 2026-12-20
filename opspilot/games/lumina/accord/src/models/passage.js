@@ -1,3 +1,4 @@
+import {spinners} from './spinners.js'
 import {seaSurface} from './tidewater.js'
 import {bounds,islands,ports,hotspots} from '../sea.js'
 import {lantern} from './honeybell/village.js'
@@ -179,8 +180,8 @@ function palm(f,h){
 function body(w,q,index){
   const {rng,part,put,anim}=w
   const {x,z,id,r}=q
-  const snow=['frost','seals'].includes(id),hot=id==='ember',rock=['caldera','spire'].includes(id)
-  const cap=id==='gale'?'#7f7882':id==='lagoon'?'#588eb5':id==='orchid'?'#2b956c':snow?'#e6f6ff':rock?'#634373':hot?'#744544':id==='bloom'?'#93ce71':'#92be57'
+  const snow=['frost','seals','aurora'].includes(id),hot=id==='ember',rock=['caldera','spire'].includes(id)
+  const cap=id==='gale'?'#7f7882':id==='lagoon'||id==='scribe'?'#588eb5':id==='orchid'?'#2b956c':snow?'#e6f6ff':rock?'#634373':hot?'#744544':id==='bloom'?'#93ce71':'#92be57'
   const side=snow?'#7fcde0':rock?'#4a345c':hot?'#5a3943':'#d3936a'
   part(q.name,x,z,g=>{
     const layers=[[-1.4,1.07,side],[-.16,1.018,side],[.246,.944,snow?cream:rock?'#9a5ba5':hot?'#cb6e46':'#f6cf85'],[.641,.782,cap],[.82,.62,cap],[.82,0,cap]]
@@ -234,7 +235,42 @@ function body(w,q,index){
     }
   })
   part(q.name+' skyline',x,z,g=>{
-    if(id==='gale'||id==='lagoon'||id==='orchid')haven(g,id)
+    if(id==='kestrel'){
+      for(let j=0;j<7;j++){
+        const t=g.rotate(j*tau/7).at(0,j?3.4:0),h=j?2.3+3.4*rng():7.1
+        t.spire(0,0,0,1.82,h,'#5e7464',1.24)
+        t.spire(0,h,0,1.34,.39,'#9ecc54',1.23)
+        t.spire(0,h+.39,0,1.22,.42,'#79ab4b')
+        t.spire(0,h+.71,0,.55,.26,'#95573a',.66)
+        for(let k=0;k<3;k++)t.rotate(k*2.1).jewel(0,h+1,.26,.13,.39,'#fff8da')
+        t.rod([0,h+1.26,0],[.47,h+1.33,0],.18,cream,.081,6)
+        t.jewel(.49,h+1.48,0,.16,.41,cream)
+        t.tri([.6,h+1.56,0],[.6,h+1.47,0],[.82,h+1.49,0],gold)
+      }
+    }else if(id==='scribe'){
+      for(let j=0;j<3;j++){
+        const t=g.rotate(j*tau/3)
+        haven(t.at(0,2.91),'lagoon')
+        t.ring(0,6.2,2.88,1.54,.12,ice,21)
+      }
+      g.jewel(0,5.61,0,2.16,9.78,'#257288',8)
+      for(let i=0;i<8;i++){
+        const t=g.rotate(i*tau/8)
+        t.chain([[0,2.17,.74],[0,5.61,2.21],[0,9.85,.31]],.088,ice)
+        t.jewel(0,5.61,2.23,.21,1.17,light)
+      }
+      g.ring(0,9.68,0,1.21,.127,light,20)
+    }else if(id==='aurora'){
+      for(let i=0;i<9;i++){
+        const t=g.rotate(i*tau/9).at(0,i?3.9:0)
+        const h=i?3+2.7*rng():8.2
+        t.spire(0,0,0,1.58,h,'#529abe',1.17,8)
+        for(let j=0;j<6;j++)t.rotate(j*tau/6).jewel(0,h*.69,1.19,.21,h*.37,ice)
+        t.spire(0,h,0,1.37,.33,cream,1.42,8)
+        t.spire(0,h+.33,0,1.42,2.77,'#9878d4',0,8)
+        t.jewel(0,h+3.12,0,.29,.8,light)
+      }
+    }else if(id==='gale'||id==='lagoon'||id==='orchid')haven(g,id)
     else if(id==='harbor')beacon(g,false,styles[0])
     else if(id==='frost')lodge(g)
     else if(rock){
@@ -334,6 +370,7 @@ function fishSchool(w,q,index){
 export function passage(w,landings=[]){
   seaSurface(w)
   seaLife(w)
+  spinners(w)
   islands.forEach((q,i)=>body(w,q,i))
   ports.forEach(p=>pier(w,p))
   hotspots.forEach((q,i)=>fishSchool(w,q,i))
@@ -348,9 +385,10 @@ export function passage(w,landings=[]){
     }
   }
   // Pair of chart buoys at each edge of the navigable area.
-  for(let i=0;i<=16;i++)for(let s=0;s<=1;s++)for(let axis=0;axis<2;axis++){
-    const x=axis?bounds.left+i*6.5:s?bounds.left:bounds.right
-    const z=axis?s?bounds.top:bounds.bottom:bounds.top+i*6
+  for(let i=0;i<24;i++)for(let s=0;s<=1;s++)for(let axis=0;axis<2;axis++){
+    const f=(i+(axis?s:1-s))/24
+    const x=axis?bounds.left+f*(bounds.right-bounds.left):s?bounds.left:bounds.right
+    const z=axis?s?bounds.top:bounds.bottom:bounds.top+f*(bounds.bottom-bounds.top)
     if(islands.some(q=>Math.hypot(x-q.x,z-q.z)<q.r+1.5))continue
     w.f.spire(x,-.43,z,.133,1.074,teal,.102,6)
     w.f.jewel(x,.787,z,.207,.404,fire)

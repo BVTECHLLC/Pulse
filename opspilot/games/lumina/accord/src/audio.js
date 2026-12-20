@@ -1,4 +1,5 @@
 import { assetURL } from './asset-url.js';
+import { depthPlan } from './depth-plan.js';
 
 // @audio-generated
 const RATE = 24000;
@@ -84,9 +85,10 @@ const scenes = {
 };
 const terrain = { orchid:'grass',gale:'concrete',lagoon:'concrete', settlement:'grass',arena:'concrete',sea:'wood',harbor:'grass', interior:'wood', frost:'snow', ember:'concrete', caldera:'concrete' };
 const spacing = { step:.17, attack:.065, hit:.065, block:.12, parry:.14, explosion:.09,
-  shatter:.09, danger:.4, horn:1.2, boss:1.5, travel:.75, death:.5 };
+  shatter:.09, danger:.4, horn:1.2, boss:1.5, travel:.75, death:.5,
+  victory:1.4, chest:.4, startle:.9, breaker:.28 };
 const last = new Map();
-let ctx, parentGain, limiter, bank, noise, delay = 0, muted = false, resuming;
+let ctx, parentGain, limiter, bank, noise, delay = 0, muted = false, resuming, deep = false;
 let location = 'harbor', loops = [], voices = 0, stride = 0, swing = 0, combo = -1;
 const pitch = (amount=.09) => 1 + (Math.random()*2-1)*amount;
 const volume = () => muted || document.hidden ? 0 : .63;
@@ -171,7 +173,7 @@ function blendScene() {
     source.loopStart = start / RATE + delay;
     source.loopEnd = source.loopStart + length / RATE;
     source.loop = true;
-    source.playbackRate.value = rate;
+    source.playbackRate.value = rate*(deep?.87:1);
     bus.gain.value = 0;
     bus.gain.setTargetAtTime(level, now, .35);
     source.connect(bus).connect(limiter);
@@ -242,7 +244,10 @@ function chime(notes, interval=.09, level=.085) {
 }
 
 function play(name) {
-  if (!ctx || muted || document.hidden || voices >= 24) return;
+  // Leave headroom for the resolution of a crowded encounter. The final
+  // blow can arrive in the same packet as a dozen other damage events.
+  const priority=name==='victory'||name==='chest';
+  if (!ctx || muted || document.hidden || voices >= (priority?24:15)) return;
   const t = ctx.currentTime;
   if (t - (last.get(name) ?? -10) < (spacing[name] ?? .05)) return;
   last.set(name, t);
@@ -263,6 +268,12 @@ function play(name) {
       if (index === 2) sample('whoosh_1', .23, .85);
       break;
     }
+    case 'breaker':
+      sample('sword_slice', .39, pitch(.08)*.71);
+      sample('impactMetal_heavy_003', .47, pitch(.11)*.75, .045);
+      tone(248, 52, .41, .26, .032, .012, .017, 'triangle');
+      burst(4270, 270, .38, .18);
+      break;
     case 'hit':
       sample(Math.random() < .5 ? 'impactPunch_heavy_000' : 'impact_heavy_dull', .49);
       sample('sword_light', .24, pitch(.18), .014);
@@ -308,6 +319,12 @@ function play(name) {
       burst(950, 180, 1.31, .17);
       break;
     case 'travel': sample('wood_creak_1', .22); sample('water_splashing', .48, .74, .18); break;
+    case 'startle':
+      sample('splash_quick', .56, pitch(.09)*.84);
+      sample('water_splashing', .32, 1.16, .11);
+      tone(255, 710, .17, .15, 0, .012, .017, 'triangle');
+      tone(645, 194, .28, .11, .112);
+      break;
     case 'plant': sample('shovel_dig', .39); sample('leaves_rustle_quick', .25, 1.1, .14); break;
     case 'water': sample('water_splashing', .43); sample('water_drop_medium', .29, pitch(), .19); break;
     case 'harvest': sample('leaves_chop', .41); sample('coins_gather_small', .26, 1.2, .14); chime([660,880]); break;
@@ -316,6 +333,21 @@ function play(name) {
     case 'ui': sample('metalClick', .13, 1.35); tone(789,960,.082,.061); break;
     case 'door': sample('doorOpen_1', .41); sample('door_clunk', .26, pitch(), .34); break;
     case 'death': sample('impact_heavy_dull', .48); chime([294,233,196,147], .24, .16); break;
+    case 'victory':
+      // D major over a sustained open fifth, synchronized to the shock wave.
+      tone(171, 73.42, 1.64, .23, 0, .09, .41, 'triangle');
+      chime([293.66,440,587.33,739.99,880], .125, .13);
+      tone(218, 220, 1.68, .103, .24, .089, .43, 'triangle');
+      tone(582, 587.33, 1.43, .082, .5, .022, .21);
+      sample('impactBell_heavy_004', .39, .68);
+      sample('stone_rumble', .19, .78, .016);
+      break;
+    case 'chest':
+      chime([739.99,880,1174.66,1479.98], .093, .113);
+      sample('chest_open', .43, .89);
+      sample('handleCoins2', .44, pitch(.09), .23);
+      sample('glass_ping_small', .31, 1.09, .4);
+      break;
     case 'heal': sample('human_gulp', .28); chime([494,587,740], .11); break;
     case 'craft': sample('impactMining_003', .44); sample('impactMetal_heavy_003', .37, 1.1, .24); break;
     case 'danger': sample('impactBell_heavy_004', .47, .79); tone(220,196,.33,.14); break;
@@ -337,7 +369,9 @@ export const audio = {
   unlock, play,
   mute(value) { muted = !!value; setVolume(); },
   zone(id) {
-    const next = Object.prototype.hasOwnProperty.call(scenes, id) ? id : 'harbor';
-    if (next !== location) { location = next; blendScene(); }
+    const match=depthPlan(id);
+    const key=match?.port||id;
+    const next = Object.hasOwn(scenes,key) ? key : 'harbor';
+    if (next !== location||deep!==!!match) { location = next; deep=!!match; blendScene(); }
   },
 };

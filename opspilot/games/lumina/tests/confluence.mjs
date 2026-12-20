@@ -11,7 +11,7 @@ import {createWorld,join as enter,persist,tick} from '../accord/src/sim.js';
 import {createFarm} from '../vale/hearth.js';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,generateKeyPairSync,randomBytes,sign} from 'node:crypto';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn,execFileSync} from 'node:child_process';
@@ -118,6 +118,8 @@ async function fixture(t) {
     await Promise.race([ready,once(deadline().signal,'abort').then(()=>assert.fail('No realm ready event. '+logs))]);
     const health=await fetch(url+'accord/health',deadline());
     assert.equal(health.status,200,logs);
+    assert.deepEqual(await health.json(),{ok:true,edition:'confluence-1',sharedProgress:true,
+      release:'grand-voyage',saveVersion:2,preLaunchSnapshot:true});
   }
   function account(sub){
     let cookie='';
@@ -283,6 +285,54 @@ test('Unowned historical hero rolls back every traveler and leaves both source s
     assert.equal(digest(file),before);
     assert.equal(store.market().length,1);
     assert.deepEqual(store.characterIds(seller),[seller,alt]);
+  }finally{store.close();}
+});
+
+test('Grand Voyage snapshots an already united roster and its latest balances once, before opening play',async t=>{
+  const tmp=mkdtempSync(join(tmpdir(),'lumina-voyage-'));
+  t.after(()=>rmSync(tmp,{recursive:true,force:true,maxRetries:3}));
+  const dir=join(tmp,'original'),api={convert,toHarbor,toShores};
+  const {seller,alt,listing}=seed(dir);
+  const archives=()=>readdirSync(dir).filter(n=>n.startsWith('snapshot-before-voyage-v2-'));
+  let store=openStore(dir);
+  try{
+    (await confluence({dir,store,api,snapshot:false})).close();
+    const p=store.player(seller);
+    p.gold=p.farm.coins=517;
+    delete p.atlas.harbor.saveVersion;
+    store.save(p);
+    assert.equal(store.united(),true);
+    assert.equal(store.voyageArchived(),false);
+  }finally{store.close();}
+  store=openStore(dir);
+  let expected;
+  try{
+    expected=store.player(seller);
+    assert.equal(expected.gold,517);
+    await assert.rejects(confluence({dir:join(tmp,'missing'),store,api}),{code:'ENOENT'});
+    assert.equal(store.voyageArchived(),false);
+    assert.deepEqual(store.player(seller),expected);
+    (await confluence({dir,store,api})).close();
+    assert.equal(store.voyageArchived(),true);
+    const p=store.player(seller);
+    p.gold=p.farm.coins=602;
+    store.save(p);
+  }finally{store.close();}
+  store=openStore(dir);
+  try{
+    (await confluence({dir,store,api})).close();
+    assert.equal(archives().length,1);
+    assert.equal(store.player(seller).gold,602);
+  }finally{store.close();}
+  const restored=join(tmp,'restored');
+  execFileSync(process.execPath,['ops/backup.mjs','restore',join(dir,archives()[0],'backup'),restored],
+    {cwd:new URL('../',import.meta.url),stdio:'pipe',timeout:10000});
+  store=openStore(restored);
+  try{
+    assert.equal(store.voyageArchived(),false);
+    assert.deepEqual(store.player(seller),expected);
+    assert.deepEqual(store.characterIds(seller),[seller,alt]);
+    assert.equal(store.market()[0].id,listing);
   }finally{store.close();}
 });
 

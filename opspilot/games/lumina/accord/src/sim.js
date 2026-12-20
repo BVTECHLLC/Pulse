@@ -1,3 +1,8 @@
+import {migrateSave} from './save.js'
+import {seaLimit} from './sea.js'
+import {homesteadAct,collidesDecor,catchUpGarden,museum} from './homestead.js'
+import {depthFree,isDepth,depthAct,depthRespawn,depthPoints,tickDepths} from './depths.js'
+import {victory,rewardPoints,rewardAct,tickRewards,recoverChests} from './rewards.js'
 import {initRide,rideAct,rideStep,seaPoints} from './riding.js'
 import {initSettlement,tickSettlement,settlementPoints,settlementAct,settlementView} from './settlement.js'
 import {arenaAct,tickArena,arenaLeave,arenaPeer,arenaSafe,arenaPersist} from './arena.js'
@@ -32,7 +37,7 @@ function emit(w,p,type,extra={}){
 }
 function notice(w,p,msg){if(msg)w.events.push({type:'notice',to:p.id,msg})}
 function context(w){
- return {...clock(w),move:(p,dx,dz)=>move(w,p,dx,dz),emit:e=>w.events.push(e),
+ return {...clock(w),boss:(p,m,stats)=>victory(w,p,m,stats),move:(p,dx,dz)=>move(w,p,dx,dz),emit:e=>w.events.push(e),
   progress(p,type,item,n=1) {
    const message=progress(p,type,item,n)
    if(type==='kill') p.xp+=(bossKinds.includes(item)?95:22)+(p.inv.deepEye?5:0)
@@ -41,20 +46,24 @@ function context(w){
 }
 export function join(w,id,saved,opts={}){
  const p={name:opts.name,job:opts.job,zone:'harbor',x:0,z:5,mode:'farm',level:1,xp:0,inv:{crystal:20,potion:3,bomb:2},
-    gear:0,bosses:{},auto:true,companion:'Fox',...saved,id,yaw:Math.PI,dx:0,dz:0,moving:false,sprint:false,travel:null,input:0,actionAt:0,fishing:null,dead:0}
+    gear:0,bosses:{},auto:true,companion:'Fox',...migrateSave(saved??{}),id,yaw:Math.PI,dx:0,dz:0,moving:false,sprint:false,travel:null,input:0,actionAt:0,fishing:null,dead:0}
  p.name=String(p.name||'Wayfarer').normalize('NFKC').replace(/[^\p{L}\p{N} _'’-]/gu,'').trim().slice(0,18)||'Wayfarer'
  if(!jobs.includes(p.job))p.job='Knight'
  if(p.zone==='arena'||!Object.hasOwn(solids,p.zone)||!valid(p.zone,p.x,p.z)||!isSafe(p))Object.assign(p,{zone:'harbor',x:0,z:5,mode:'farm'})
  p.maxHp=(p.job==='Knight'?140:100)+(p.level-1)*6
  p.hp=Math.min(p.maxHp,p.hp>0?p.hp:p.maxHp)
  initFighter(p);initTown(p);initRide(p);initSettlement(p)
+ if(collidesDecor(p,p.x,p.z))Object.assign(p,{x:0,z:5})
+ recoverChests(p)
+ notice(w,p,catchUpGarden(p,p.savedAt))
+ if(p.reward)notice(w,p,'Unopened treasure · Collect at the harbor steps.')
  w.players.push(p)
  return p
 }
 export function leave(w,id){const p=w.players.find(a=>a.id===id);disband(w,p);arenaLeave(w,p);w.players=w.players.filter(p=>p.id!==id)}
 export function persist(p){
- const saved={...p}
- for(const key of ['id','walkDistance','travel','fishing','input','target','cd','order','dx','dz','vx','vz','block','attack','roll','moving','ward','actionAt','dead','hit','sprint','doorAt','shield','invuln','parry','parryCD','combo','charge','buffUntil','action','lastEmote','gesture','gestureUntil','lastChat','pathAt'])delete saved[key]
+ const saved={...p,savedAt:Date.now()}
+ for(const key of ['id','depth','reward','confirm','stamina','staminaDelay','surge','startled','spinGrace','walkDistance','travel','fishing','input','target','cd','order','dx','dz','vx','vz','block','attack','roll','moving','ward','actionAt','dead','hit','sprint','doorAt','shield','invuln','parry','parryCD','combo','charge','buffUntil','action','lastEmote','gesture','gestureUntil','lastChat','pathAt'])delete saved[key]
  return structuredClone(arenaPersist(p,saved))
 }
 export function drain(w){return w.events.splice(0)}
@@ -62,7 +71,7 @@ export function snapshot(w,id){
  const p=w.players.find(a=>a.id===id)
  if(!p)return null
  const here=a=>a.zone===p.zone
- const players=p.zone==='arena'?arenaPeer(w,p):w.players.filter(q=>q!==p&&here(q)).map(({id,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone})=>({id,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone}))
+ const players=p.zone==='arena'?arenaPeer(w,p):w.players.filter(q=>q!==p&&here(q)).map(({id,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone,museumTitle})=>({museumTitle,id,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone}))
  return {...clock(w),...settlementView(w,p),...siegeView(w,p),...crewView(w,p),self:p,players,online:w.players.length,
    enemies:w.enemies.filter(here).map(({hits,sequence,taunt,stagger,seed,rest,...e})=>e),
    props:w.props.filter(here),hazards:w.hazards.filter(here),shots:w.shots.filter(here)}
@@ -75,11 +84,13 @@ export function points(s){
   const [action,name]={home:['decorate','Decorate'],chalet:['rest','Warm by the fire'],manor:['rest','Rest'],library:['lore','Read the Accord'],inn:['rest','Have supper'],market:['market','Browse goods'],forge:['craft','Use forge']}[p.zone]
   return [{...exit,action:'exit',name:'Leave house',range:1.95,id:'out'},{x:0,z:-.8,action,name,id:'inside',range:3}]
  }
- const list=[{...dock,action:'ferry',name:'Board ferry',range:3.3,id:'dock'}]
+ const extras=[...rewardPoints(p),...depthPoints(s)]
+ if(isDepth(p.zone))return extras
+ const list=[...extras,{...dock,action:'ferry',name:'Board ferry',range:3.3,id:'dock'}]
  if(p.zone==='gale')list.push(...siegePoints(s))
  list.push(...surveyPoints(s))
  if(p.zone==='settlement')list.push(...settlementPoints(s))
- if(p.zone==='harbor')list.push(...houses.map(h=>({...entrance(h),name:h.name,action:'enter',range:2.25,id:h.id})),
+ if(p.zone==='harbor')list.push(museum,...houses.map(h=>({...entrance(h),name:h.name,action:'enter',range:2.25,id:h.id})),
    ...sites.map(q=>({...q,range:2.4,action:q.id==='pond'?'fish':'gather'})),
    ...plots.map(q=>({...q,range:1.62,action:'plot',name:p.plots[q.id].ready?'Harvest':p.plots[q.id].crop?(p.plots[q.id].water?'Check crop':'Water'):'Plant seed'})),
    ...npcList(s).map(n=>({...n,action:'talk',range:2.9})))
@@ -90,10 +101,12 @@ export function closest(s){
 }
 function stop(p){walks.delete(p);Object.assign(p,{dx:0,dz:0,vx:0,vz:0,moving:false,block:false,target:null,roll:0,attack:0,combo:0,fishing:null})}
 function relocate(w,p,zone,x,z){
+ if(zone!==p.zone){delete p.depth;p.reward=null;p.confirm=null}
  stop(p);Object.assign(p,{mount:'',x,z,zone,travel:null,yaw:Math.PI,doorAt:w.time+.28})
 }
 function move(w,p,dx,dz){
- const can=(x,z)=>valid(p.zone,x,z)&&!blockedByProp(w,p.zone,x,z)
+ if(!Number.isFinite(dx+dz)||Math.abs(dx)+Math.abs(dz)>100)return
+ const can=(x,z)=>valid(p.zone,x,z)&&depthFree(p,x,z)&&!collidesDecor(p,x,z)&&!blockedByProp(w,p.zone,x,z)
  const n=Math.ceil(Math.hypot(dx,dz)/.25)
  for(let i=0;i<n;i++){
   if(can(p.x+dx/n,p.z))p.x+=dx/n
@@ -105,11 +118,11 @@ export function command(w,id,msg){
  if(!p||!msg||p.travel||p.hp<=0)return
  if(p.zone==='arena'&&msg.type!=='act'&&(p.arena?.state!=='fight'||p.stun>0))return
  if(msg.type==='walk'){
-  const limit=p.zone==='sea'?80:40
+  const limit=p.zone==='sea'?seaLimit:40
   if(!Number.isFinite(msg.x)||!Number.isFinite(msg.z)||Math.abs(msg.x)>limit||Math.abs(msg.z)>limit||w.time<(p.pathAt||0))return
   p.pathAt=w.time+.15
   const steps=path(p,{x:msg.x,z:msg.z,range:Math.min(2,Math.max(.3,Number(msg.range)||.3))},w.props.filter(q=>q.zone===p.zone))
-  if(steps.length)walks.set(p,{steps,until:w.time+(p.zone==='sea'?45:17)})
+  if(steps.length)walks.set(p,{steps,until:w.time+(p.zone==='sea'?45:isDepth(p.zone)?32:17)})
   return
  }
  if(msg.type==='move'){
@@ -132,9 +145,15 @@ export function command(w,id,msg){
  p.actionAt=w.time+.065
  const toast=msg=>notice(w,p,msg)
  const ctx=context(w)
+ const go=(zone,x,z)=>relocate(w,p,zone,x,z)
+ if(a==='homestead')return toast(homesteadAct(p,msg,ctx))
+ if(a==='depth'||a==='reward'){
+  if(w.time<(p.doorAt||0))return
+  return toast((a==='depth'?depthAct:rewardAct)(w,p,msg,ctx,go))
+ }
  if(a==='crew')return toast(crewAct(w,p,msg))
  if(a==='siege')return toast(siegeAct(w,p,msg))
- if(rideAct(p,msg,ctx,{stop,go:(zone,x,z)=>relocate(w,p,zone,x,z),toast}))return
+ if(rideAct(p,msg,ctx,{stop,go,toast}))return
  if(a==='settle')return toast(settlementAct(w,p,msg))
  if(a==='mode'){
   stop(p);p.mode=p.mode==='fight'?'farm':'fight'
@@ -157,7 +176,7 @@ export function command(w,id,msg){
   if(w.time<(p.gestureUntil||0)-1.2)return
   p.gesture=item;p.gestureUntil=w.time+2.6;emit(w,p,'ui');return
  }
- if(['lock','attack','roll','cycle','reverse','skill','support','ultimate','bomb','potion'].includes(a)){
+ if(['lock','attack','heavy','roll','cycle','reverse','skill','support','ultimate','bomb','potion'].includes(a)){
   toast(combatAct(w,p,a,ctx,msg.id));return
  }
  if(w.time<(p.doorAt||0))return
@@ -185,14 +204,31 @@ export function command(w,id,msg){
  toast(response)
  emit(w,p,a==='plot'?(item==='water'||item==='harvest'?item:'plant'):a==='gather'?'harvest':a==='talk'?'talk':a==='fish'?'fish':'craft')
 }
-export function tick(w,dt){
+// The live hosts use fixed 30 Hz steps. Split larger synthetic test and
+// replay intervals too, with a bounded catch-up budget after suspension.
+export function tick(w,rawDt){
+ if(!Number.isFinite(rawDt)||rawDt<=0)return
+ let remaining=Math.min(.1,rawDt)
+ while(remaining>1e-9){
+  const dt=Math.min(remaining,.05)
+  advance(w,dt)
+  remaining-=dt
+ }
+}
+function advance(w,dt){
  w.time+=dt
  const ctx=context(w)
  for(const p of w.players){
-  tickTown(p,dt,ctx);tickSettlement(p,dt)
+  tickTown(p,dt,ctx);tickSettlement(p,dt);tickRewards(w,p)
   if(p.zone==='arena'&&(p.arena?.state!=='fight'||p.stun>0)){walks.delete(p);p.dx=p.dz=0;p.moving=false;continue}
   if(p.hp<=0){
    if((p.dead+=dt)>2.3){
+    const shrine=depthRespawn(p)
+    if(shrine){
+     relocate(w,p,p.zone,shrine.x,shrine.z);p.mode='fight';p.dead=0;p.hp=p.maxHp;initFighter(p);p.invuln=2
+     notice(w,p,p.depth.lit?'The wayshrine rekindled your flame.':'Back at the expedition entrance.')
+     continue
+    }
     relocate(w,p,'harbor',0,5);p.mode='farm';p.dead=0;p.hp=p.maxHp;initFighter(p)
     notice(w,p,'The ferry brought you home with your pack intact.')
    }
@@ -227,13 +263,14 @@ export function tick(w,dt){
    move(w,p,p.dx*step,p.dz*step)
    if(!p.attack&&!p.block&&!p.target)p.yaw=Math.atan2(p.dx,p.dz)
   }
-  if(p.zone!=='arena'&&isSafe(p))p.hp=Math.min(p.maxHp,p.hp+dt*5)
+  if(p.zone!=='arena'&&isSafe(p)&&!(p.zone==='sea'&&p.startled>0))p.hp=Math.min(p.maxHp,p.hp+dt*5)
   while(p.xp>=xpGoal(p)){
    p.xp-=xpGoal(p);p.level++;p.maxHp+=6;p.hp=p.maxHp
    emit(w,p,'quest');notice(w,p,'Level '+p.level+' · +6 maximum health')
   }
  }
  tickCombat(w,dt,ctx)
+ tickDepths(w,dt,ctx)
  tickSiege(w,dt,ctx,siegeBlast)
  tickArena(w,dt,ctx)
 }

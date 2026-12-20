@@ -1,10 +1,13 @@
-import {isOpenSea} from './sea.js'
+import {depthFree,depthWalkable,isDepth} from './depth-plan.js'
+import {collidesDecor} from './homestead.js'
+import {isOpenSea,seaPath} from './sea.js'
 import {houses,zones,settlementSites} from './map.js'
 import {obstacles} from './landmarks.js'
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const anglerPier=settlementSites.find(q=>q.kind==='dock')
 export const solids={...obstacles,harbor:[...obstacles.harbor,...houses]}
 export function valid(zone,x,z) {
+  if(isDepth(zone))return depthWalkable(zone,x,z)
   if(!Number.isFinite(x+z)||!Object.hasOwn(solids,zone))return false
   if(zone==='sea')return isOpenSea(x,z)
   if(Object.hasOwn(zones,zone)){
@@ -20,20 +23,21 @@ export function valid(zone,x,z) {
 // Half-metre grid on land, one metre for skiffs with extra mid-edge tests.
 // The authority still rejects movement through closed terrain.
 export function path(p,end,props=[]){
- const free=(x,z)=>valid(p.zone,x,z)&&!props.some(q=>q.hp>0&&Math.abs(q.x-x)<(q.kind==='wall'?1.82:.98)&&Math.abs(q.z-z)<.95)
- const atSea=p.zone==='sea',stride=atSea?1:.5
+ if(p.zone==='sea')return seaPath(p,end)
+ const free=(x,z)=>valid(p.zone,x,z)&&depthFree(p,x,z)&&
+   (p.zone!=='harbor'||!collidesDecor(p,x,z))&&!props.some(q=>q.hp>0&&Math.abs(q.x-x)<(q.kind==='wall'?1.82:.98)&&Math.abs(q.z-z)<.95)
+ const stride=.5
  const start={x:Math.round(p.x/stride)*stride,z:Math.round(p.z/stride)*stride}
  const key=(x,z)=>(x+30)*256+z
  const list=[start], visited=new Set([key(start.x,start.z)])
  let best=start,error=dist(start,end)
- for(let i=0;i<list.length&&i<(atSea?11000:10000);i++){
+ for(let i=0;i<list.length&&i<10000;i++){
   const a=list[i],d=dist(a,end)
   if(d<error){error=d;best=a}
   if(d<Math.max(.32,(end.range||0)*.68))break
   for(const [u,v] of [[0,1],[1,0],[0,-1],[-1,0],[1,1],[1,-1],[-1,-1],[-1,1]]){
    const x=a.x+u*stride,z=a.z+v*stride,id=key(x,z)
    if(visited.has(id)||!free(x,z)||u&&v&&(!free(a.x,z)||!free(x,a.z)))continue
-   if(atSea&&!free((a.x+x)*.5,(a.z+z)*.5))continue
    list.push({x,z,prev:a});visited.add(id)
   }
  }

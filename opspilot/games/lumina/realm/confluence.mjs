@@ -143,6 +143,20 @@ export async function confluence({dir,store,api,snapshot=true}) {
     }finally{old?.close();}
   }
 
+  // The old union archive predates later wallet, roster and progression changes.
+  // Hold the realm writer lock until the entire current DB has a verified copy.
+  // A crash before the marker commits will take another copy on the next boot.
+  if(snapshot&&!store.voyageArchived()){
+    const folder=mkdtempSync(join(dir,'snapshot-before-voyage-v2-'));
+    const dest=join(folder,'backup');
+    execFileSync(process.execPath,[fileURLToPath(new URL('../ops/backup.mjs',import.meta.url)),
+      'backup',dir,dest],{stdio:'pipe',timeout:90000});
+    const manifest=JSON.parse(readFileSync(join(dest,'snapshot.json'),'utf8'));
+    if(manifest.format!==1||manifest.schema!==5||manifest.sha256!==hash(join(dest,'vesper.sqlite')))
+      throw Error('Grand Voyage backup mismatch');
+    store.markVoyageArchived(manifest.sha256);
+  }
+
   const visited=new Map();
   function get(id) {
     const row=store.player(id);
@@ -197,7 +211,7 @@ export async function confluence({dir,store,api,snapshot=true}) {
       const row=get(id);
       visited.set(id,observe(row));
       const saved=harbor(row);
-      if(row.coast==='nine')Object.assign(saved,{zone:'harbor',x:0,z:20,mode:'farm',mount:''});
+      if(row.coast==='nine')Object.assign(saved,{savedAt:0,zone:'harbor',x:0,z:20,mode:'farm',mount:''});
       return {id,saved};
     },
     save(id,p) {

@@ -1,6 +1,7 @@
 // All transient geometry lives in three fixed batches. No event owns a mesh,
 // material, texture, timer or render loop. Times and positions are simulation units.
 import * as T from 'three';
+import {Rewards,rewardColors} from './models/rewards.js';
 
 const TAU = Math.PI*2, {sin, cos, max, min, random, sqrt, floor} = Math;
 const clamp = n => min(1, max(0, n));
@@ -109,7 +110,7 @@ const floorShader = header + `
       float star=band(d-.47-.135*cos(theta*6.-phase),.016,aa);
       float arc=step(.15,fract(angle*12.-phase*.07));
       alpha=band(d-.955,.022,aa)+arc*band(d-.886,.013,aa)+runes+star;
-    } else {
+    } else if (k<9.5) {
       // Secondary motifs stay within the red damage warning. Distinct petal,
       // whirlpool and sight shapes also differentiate attacks without color.
       float petals=band(d-.49-.25*cos(theta*6.+phase),.039,aa);
@@ -118,6 +119,19 @@ const floorShader = header + `
       float icon=k<7.5?petals:(k<8.5?spiral:sight);
       alpha=icon*smoothstep(.03,.22,d)*(1.-smoothstep(.65,.83,d));
       c=mix(c,vec3(1.),.17+.56*u);
+    } else {
+      // Local +Y maps to the server's forward (+Z) axis. The center and
+      // extents come from the same shape data as the collision test.
+      bool cone=k<10.5;
+      float bound=cone?min(1.-d,(phase-abs(theta))*d):1.-max(abs(p.x),abs(p.y));
+      float travel=cone?d:.5+.5*p.y;
+      float w=clamp(fwidth(bound),.003,.052);
+      float edge=band(bound-.035,.023,w);
+      float line=band(travel-u,.018,aa);
+      float ticks=step(.76,fract(travel*8.))*step(bound,.11);
+      float lit=max(edge,max(line,ticks*.68));
+      c=mix(c,vec3(1.,.95,.68),lit*.91);
+      alpha=max(lit,.19+.24*step(travel,u)+.13*u)*smoothstep(-w,w,bound);
     }
   ` + footer;
 const spriteShader = header + `
@@ -131,10 +145,32 @@ const spriteShader = header + `
       alpha=1.-smoothstep(.18,.94,cloud);
     } else if (k<2.5) {
       alpha=band(min(abs(p.x),abs(p.y)),.19,aa)*step(d,.86);
-    } else {
+    } else if(k<3.5){
       float f=abs(p.x)+abs(p.y)+5.*abs(p.x*p.y);
       c=mix(c,vec3(1.),1.-smoothstep(0.,.48,d));
       alpha=(1.-smoothstep(.64,.89,f))+.35*(1.-smoothstep(.06,.85,d));
+    } else if(k<4.5){
+      float height=p.y*.5+.5;
+      float beam=abs(p.x)*(.91+.24*height);
+      float streak=.5+.5*cos(p.x*44.+sin(phase*3.+p.x*7.));
+      float center=exp(-beam*14.);
+      c=mix(c,vec3(1.),.81*center);
+      alpha=(center+(.45+.33*streak)*exp(-beam*4.))*(1.-smoothstep(.23,1.,height))*smoothstep(0.,.038,height);
+    } else {
+      float a0=atan(p.y,p.x+.00001);
+      float t=phase*1.47;
+      float whirl=sin(3.*a0+10.*d+1.7*sin(8.*d-t)-t*1.7);
+      float tide=cos(7.*a0+27.*d+1.3*whirl-t*2.4);
+      float filaments=.64*smoothstep(.68,.96,whirl)+.36*smoothstep(.77,.99,tide);
+      float stepMarks=step(.24,fract(12.*a0/6.283185-t*.57));
+      float runes=abs(fract(8.*a0/6.283185+.17*t)-.5);
+      float arc=band(d-.765,.021,aa)+stepMarks*band(d-.825,.011,aa);
+      arc+=band(abs(d-.881)+runes*.28-.047,.009,aa);
+      float flare=exp(-abs(d-.765)*17.);
+      float heat=arc+.35*flare+.31*filaments;
+      vec3 current=mix(vec3(.016,.016,.144),c,clamp(.22+.23*whirl+heat+.11*tide,0.,1.));
+      c=mix(current,vec3(.88,1.,.99),clamp(heat,0.,1.));
+      alpha=clamp(.83*(1.-smoothstep(.709,.77,d))+arc+.41*flare,0.,1.);
     }
   ` + footer;
 
@@ -225,6 +261,7 @@ export class Effects {
     this.root=new T.Group();
     this.root.name='Lumina • action effects';
     scene.add(this.root);
+    this.rewards=new Rewards(this.root);
     this.glyphs=new Batch(this.root,'Impact marks and warnings',240,floorShader);
     this.lightSprites=new Batch(this.root,'Fire, smoke and magic',640,spriteShader,true);
     this.shards=new Batch(this.root,'Debris and projectiles',640);
@@ -242,6 +279,7 @@ export class Effects {
     this.quality=.7;
   }
   clear() {
+    this.rewards.clear();
     for(const p of [this.particles,this.flashes,this.scorches,this.tracers]) p.reset();
     for(const b of this.batches){b.mesh.count=0;b.mesh.visible=false;}
     this.flashLight.intensity=0;
@@ -249,6 +287,7 @@ export class Effects {
   }
   dispose() {
     this.clear();
+    this.rewards.dispose();
     for(const b of this.batches)b.dispose();
     this.flashLight.dispose();
     this.root.removeFromParent();
@@ -297,6 +336,10 @@ export class Effects {
           break;
         }
         const third=e.combo===3, sign=e.combo===2?-1:1;
+        if(e.heavy){
+          this.mark(x,y+1.06,z,3,2.82,hue.fire,.35,yaw,Math.PI/2-.46,-1,16);
+          this.spray(frontX,y+.71,frontZ,'ribbon',12,hue.gold,2.7,3.6,.109,.48,8);
+        }
         this.mark(x,y+.96,z,3,third?2.55:2.05,third?hue.gold:0xc1fbff,.27,yaw,Math.PI/2+.19*sign,sign);
         this.spray(frontX,y+.78,frontZ,'spark',6,hue.white,1.7,1.9,.055,.29,4);
         break;
@@ -305,10 +348,13 @@ export class Effects {
         this.mark(x,FLOOR,z,2,.88,0xb2e8ef,.28);
         this.spray(x,.31,z,'smoke',6,0xbdc5b9,1.65,1,.32,.43,0);
         break;
-      case 'hit':
-        this.spray(x,y+.87,z,'spark',e.heavy?13:7,e.ally?0xff875d:0xffe277,4,3.7,.089,.4);
+      case 'hit': {
+        const tagColor={Critical:hue.gold,Discharge:hue.tide,Burn:hue.fire,Bleed:0xff5287,Resist:hue.ice}[e.tag];
+        this.spray(x,y+.87,z,'spark',e.heavy?13:7,tagColor||(e.ally?0xff875d:0xffe277),4,3.7,.089,.4);
         this.spray(x,y+.93,z,'glow',1,e.ally?0xff7139:hue.white,0,0,.69,.2,0);
+        if(tagColor)this.mark(x,y+.83,z,2,e.heavy?1.22:.72,tagColor,.27,yaw,.36,1,5);
         break;
+      }
       case 'parry': case 'block': {
         const parry=type==='parry', c=parry?hue.gold:hue.frost;
         this.mark(frontX,1,frontZ,5,parry?1.65:1.02,c,.4,yaw,0,1,parry?12:3);
@@ -354,6 +400,25 @@ export class Effects {
         this.spray(x,.97,z,'cross',8,hue.leaf,1.16,1.75,.145,1.1,.4);
         this.mark(x,FLOOR,z,6,1.32,hue.leaf,.6);
         break;
+      case 'victory':
+        this.mark(x,FLOOR,z,2,7.6,hue.gold,.92,0,Math.PI/2,1,62);
+        this.mark(x,FLOOR+.012,z,2,5.8,hue.white,1.33);
+        this.mark(x,FLOOR,z,12,8.5,hue.gold,1.92);
+        this.spray(x,.17,z,'helix',32,hue.gold,1.9,0,.14,1.86,0);
+        this.spray(x,.17,z,'helix',32,hue.ice,1.9,0,.13,1.92,0);
+        break;
+      case 'chest': {
+        const c=rewardColors[e.rarity]||hue.gold;
+        this.mark(x,FLOOR,z,2,3.4,c,.91,0,Math.PI/2,1,24);
+        this.spray(x,.75,z,'spark',31,c,3.1,5.9,.15,1.21,9);
+        this.spray(x,.75,z,'ribbon',19,hue.gold,2.3,4.6,.12,.98,9);
+        break;
+      }
+      case 'startle':
+        this.mark(x,.11,z,2,3.55,hue.ice,.78);
+        this.spray(x,.17,z,'ribbon',28,hue.tide,3.21,5.4,.18,.91,11);
+        this.spray(x,.14,z,'spark',24,hue.white,4,6,.12,1.01,13);
+        break;
       case 'death': case 'quest': case 'loot': case 'craft':
         this.spray(x,y+.64,z,'spark',e.boss?35:13,hue.gold,e.boss?4:1.72,3.7,.127,.89,5.5);
         if(e.boss||type==='quest') this.mark(x,FLOOR,z,6,e.boss?4:1.5,hue.gold,.8,0,Math.PI/2,1,16);
@@ -371,7 +436,8 @@ export class Effects {
     }
   }
   update(s,dt,q=1) {
-    this.clock+=max(0,dt);
+    dt=Number.isFinite(dt)?min(.05,max(0,dt)):0;
+    this.clock+=dt;
     this.quality=clamp(q);
     const player=s?.self, zone=player?.zone;
     for(const b of this.batches)b.mesh.count=0;
@@ -383,12 +449,16 @@ export class Effects {
       if (h.cancelled || (h.zone && h.zone!==zone))continue;
       const u=clamp(1-h.t/max(.001,h.delay));
       const c=h.kind==='bomb'||h.kind==='storm'?hue.safe:hue.hostile;
-      this.glyphs.put(h.x,FLOOR+.01,h.z,h.r,h.r,1,c,Math.PI/2,0,0,1,u,1,time);
+      if(h.shape==='cone')
+        this.glyphs.put(h.x,FLOOR+.01,h.z,h.r,h.r,1,c,Math.PI/2,h.yaw,0,10,u,1,h.halfAngle);
+      else if(h.shape==='lane')
+        this.glyphs.put(h.x,FLOOR+.01,h.z,h.halfWidth,h.halfLength,1,c,Math.PI/2,h.yaw,0,11,u,1,time);
+      else this.glyphs.put(h.x,FLOOR+.01,h.z,h.r,h.r,1,c,Math.PI/2,0,0,1,u,1,time);
       this.flights.set(h.id,h);
     }
     if(q>.4)for(const h of this.flights.values()){
       const motif=h.kind==='bloom'||h.kind==='petal'?7:h.kind==='tide'||h.kind==='vortex'?8:h.kind==='cannon'?9:0;
-      if(!motif)continue;
+      if(!motif||h.shape==='cone'||h.shape==='lane')continue;
       this.glyphs.put(h.x,FLOOR+.014,h.z,h.r,h.r,1,hue[h.kind],Math.PI/2,0,0,motif,clamp(1-h.t/max(.001,h.delay)),.81,time);
     }
     for(const shot of s?.shots||empty) {
@@ -454,6 +524,7 @@ export class Effects {
       this.guard(player);
       for (const p of s.players||empty) if(!p.zone||p.zone===zone)this.guard(p);
     }
+    this.rewards.update(s,this);
     for(const m of this.scorches.data) {
       if(!m.life)continue;
       m.age+=dt;
@@ -467,6 +538,11 @@ export class Effects {
       m.age+=dt;
       if(u>=1){m.life=0;continue;}
       const k=m.kind;
+      if(k===12){
+        const height=m.r*min(1,u*5);
+        this.lightSprites.put(m.x,m.y+height*.5,m.z,2.25,height*.5,1,m.c,0,0,0,4,u,clamp(1.71-1.75*u),time);
+        continue;
+      }
       const radius=m.r*(k===2?.08+.92*(1-(1-u)**3):k===3?.83+.17*u:k===6?.71+.29*clamp(u*4):.57+.43*u);
       const alpha=k===3?clamp((1-u)*2.5):k===6?clamp(1.45-u*1.45)*.82:1-u;
       this.glyphs.put(m.x,m.y,m.z,radius,radius,1,m.c,m.tilt,m.yaw,0,k,u,alpha,k===3?m.phase:time);

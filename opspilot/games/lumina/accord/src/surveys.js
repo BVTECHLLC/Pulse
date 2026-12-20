@@ -19,6 +19,7 @@ export function surveyAct(w,p,msg,ctx){
  if(!q||msg.action!=='survey'||p.hp<=0||p.travel||!(Math.hypot(p.x-q.x,p.z-q.z)<=q.range+.2))return 'Move closer to the sigil.'
  if(p.sigils?.[q.id])return q.story
  p.sigils={...p.sigils,[q.id]:true}
+ if(p.catalog)p.catalog['relic:'+q.id]=true
  const count=surveyCount(p),bonus=count===stations.length
  p.inv.shard=(p.inv.shard||0)+(bonus?6:1)
  p.xp+=15

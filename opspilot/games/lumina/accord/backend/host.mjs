@@ -1,4 +1,5 @@
 import {WebSocketServer,WebSocket} from 'ws';
+import {shareCatalog} from '../src/homestead.js';
 import {advanceSiege} from '../src/siege.js';
 import {createWorld,join,leave,command,tick,snapshot,persist,drain} from '../src/sim.js';
 import {routes} from './web.mjs';
@@ -102,13 +103,25 @@ export function createHost(config,store) {
             try {imported=selected.load();}catch{return exit(peer,4011);}
             if(!imported)return exit(peer,4011);
           }
-          store.atomic(()=>{
-            if(imported)store.importNew(peer.key,imported);
-            const {id,saved}=store.hero(peer.key);
-            if(selected&&!saved)throw Error('Incomplete imported slot');
-            peer.player=join(world,id,saved,entrant(msg,id));
-            store.save(id,persist(peer.player));
-          });
+          try {
+            store.atomic(()=>{
+              if(imported)store.importNew(peer.key,imported);
+              const {id,saved}=store.hero(peer.key);
+              if(selected&&!saved)throw Error('Incomplete imported slot');
+              peer.player=join(world,id,saved,entrant(msg,id));
+              if(selected?.siblings)shareCatalog(peer.player,selected.siblings());
+              store.save(id,persist(peer.player));
+            });
+          } catch {
+            // The transaction has already rolled back. A malformed slot
+            // must neither evict other accounts nor be checkpointed on exit.
+            if(peer.player){
+              leave(world,peer.player.id);
+              store.release?.(peer.player.id);
+              peer.player=null;
+            }
+            return exit(peer,4011);
+          }
           players.set(peer.owner,peer);
           return;
         }
@@ -133,7 +146,7 @@ export function createHost(config,store) {
   let last=performance.now(),debt=0,counter=0;
   function advance() {
     const now=performance.now();
-    debt+=Math.min(.2,(now-last)/1000);
+    debt+=Math.max(0,Math.min(.05,(now-last)/1000));
     last=now;
     if(!players.size){advanceSiege(world,debt);debt=0;return;}
     let send=false;

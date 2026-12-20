@@ -3452,8 +3452,8 @@ var require_websocket_server = __commonJS({
        */
       shouldHandle(req) {
         if (this.options.path) {
-          const index = req.url.indexOf("?");
-          const pathname = index !== -1 ? req.url.slice(0, index) : req.url;
+          const index2 = req.url.indexOf("?");
+          const pathname = index2 !== -1 ? req.url.slice(0, index2) : req.url;
           if (pathname !== this.options.path) return false;
         }
         return true;
@@ -3662,102 +3662,6 @@ var require_websocket_server = __commonJS({
   }
 });
 
-// src/sea.js
-var bounds = { left: -52, right: 52, top: -72, bottom: 24 };
-var islands = [
-  ["harbor", "Honeybell Roads", 0, 34, 9],
-  ["ember", "Emberbreak", -33, -47, 9],
-  ["caldera", "The Violet Teeth", 30, -48, 10],
-  ["frost", "Snowbell Light", 0, -68, 8],
-  ["bloom", "Petal Isle", -16, -1, 7],
-  ["shoal", "Pearl Strand", 16, -2, 7],
-  ["mist", "Moonpine Isle", -4, -24, 7],
-  ["sun", "Sunspoke Cay", -40, -11, 6],
-  ["gale", "Galehaven", 42, -14, 5],
-  ["seals", "Seal Banks", -24, -65, 4],
-  ["spire", "Storm Crown", 14, -50, 4],
-  ["orchid", "Orchid Wilds", -41, 13, 4],
-  ["lagoon", "Starling Depths", 33, 12, 5]
-].map(([id, name, x, z, r]) => ({ id, name, x, z, r }));
-var ports = [
-  ["harbor", "Lumina Harbor", 0, 22],
-  ["orchid", "Orchid Wilds", -41, 19],
-  ["ember", "Emberblast Citadel", -33, -35],
-  ["gale", "Galehaven", 42, -6],
-  ["lagoon", "Starling Depths", 33, 19],
-  ["caldera", "Shattered Caldera", 30, -35],
-  ["frost", "Frostpine Outpost", 0, -57]
-].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }));
-var hotspots = [
-  ["pearl", "Pearl shallows", 0, 6],
-  ["kelp", "Honeykelp beds", -24, -18],
-  ["reef", "Coral shelf", 24, -18],
-  ["lantern", "Lantern trench", -6, -43],
-  ["ice", "Glacier run", 40, -53]
-].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }));
-function isOpenSea(x, z) {
-  if (!Number.isFinite(x + z) || x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
-  if (x > 2.1 && x < 5.9 && z > 19.4) return false;
-  for (const p of ports) {
-    const inland = (z - p.z) * (p.id === "harbor" ? 1 : -1);
-    if (inland > 1.36 && inland < 7 && Math.abs(x - p.x) < 2.12) return false;
-  }
-  for (const i of islands) {
-    const dx = x - i.x, dz = z - i.z;
-    if (dx * dx + dz * dz < (i.r + 0.82) ** 2) return false;
-  }
-  return true;
-}
-
-// src/angling.js
-var fish = [
-  ["Bellfin", 19, 44, ""],
-  ["Rose carp", 31, 88, "kelp"],
-  ["Pearl skate", 54, 148, "pearl"],
-  ["Lantern eel", 65, 169, "lantern"],
-  ["Solar marlin", 128, 296, "reef"],
-  ["Glacier cod", 40, 109, "ice"],
-  ["Orchid oarfish", 184, 455, "orchid"],
-  ["Thunder sailfish", 132, 326, "gale"],
-  ["Sunburst manta", 217, 489, "lagoon"],
-  ["Honeybell trout", 22, 56, "pond"]
-].map(([name, min5, max5, id]) => ({ name, min: min5, max: max5, id }));
-var rareFish = [6, 7, 8];
-var ground = (i) => i === 0 ? { x: 0, z: 15, range: 1.8, name: "Open water" } : (rareFish.includes(i) ? ports : hotspots).find((q) => q.id === fish[i].id);
-function tideAt(p) {
-  return rareFish.find((i) => {
-    const q = ground(i);
-    return q && Math.hypot(q.x - p.x, q.z - p.z) <= 6;
-  });
-}
-function gauge(line2, time) {
-  const age = time - line2.bite;
-  const position = age < 0 ? 0 : 1 - Math.abs(age / 1.35 % 2 - 1);
-  return { position, perfect: age >= 0 && time <= line2.end && Math.abs(position - 0.5) <= 0.21 };
-}
-function landFish(p, line2, ctx, base, random = Math.random) {
-  const { perfect } = gauge(line2, ctx.time);
-  const target = p.zone === "sea" && tideAt(p) === line2.tide ? line2.tide : void 0;
-  const log = p.angling ??= { best: {}, attempts: {} };
-  let kind = base, reward = perfect ? 2 : 0;
-  if (perfect && rareFish.includes(target)) {
-    const n = (log.attempts[target] || 0) + 1;
-    if (n >= 4 || random() < 0.25) {
-      kind = target;
-      reward += 12;
-      log.attempts[target] = 0;
-    } else log.attempts[target] = n;
-  }
-  const { name, min: min5, max: max5 } = fish[kind];
-  const cm = min5 + Math.round((max5 - min5) * (perfect ? 0.45 + 0.55 * random() : 0.82 * random()));
-  const best2 = cm > (log.best[kind] || 0);
-  if (best2) log.best[kind] = cm;
-  if (reward) p.inv.crystal = (p.inv.crystal || 0) + reward;
-  ctx.emit?.({ type: "landed", who: p.id, zone: p.zone, x: line2.x ?? -6, z: line2.z ?? 25.36, kind, cm, perfect, best: best2 });
-  const notice2 = (kind === base ? "" : "Rare \xB7 ") + name + " \xB7 " + cm + " cm" + (best2 ? " \u2605" : "") + (reward ? " \xB7 Perfect +" + reward + " crystals" : "");
-  return { kind, notice: notice2 };
-}
-
 // src/map.js
 var zones = {
   harbor: { name: "Lumina Harbor", sub: "Honeybell village", rating: 0, route: "H", description: "Tend the garden, visit friends and furnish your cottage." },
@@ -3793,6 +3697,688 @@ var settlementSites = [
   ["grove", -18, 7, "Cider orchard"],
   ["dock", 15, 18, "Angler\u2019s dock"]
 ].map(([id, x, z, name]) => ({ id, x, z, name, kind: id }));
+
+// src/voyage.js
+var tuning = {
+  spinner: { damage: 0.08, floor: 1, wobble: 1.3, grace: 0.95, pull: 6.5, radius: 2.5 },
+  combat: { cap: 100, dodge: 28, iframes: 0.32, delay: 0.55, regen: 21, parry: 0.22, heavy: 24, phases: [0.65, 0.3], affixes: ["swift", "armored", "volatile", "regenerating"] },
+  loot: { weights: [45, 30, 16, 7.5, 1.5], dry: 10, pity: 1.5, fast: 14, bonus: 0.45, cap: 5 },
+  farm: { min: 30, max: 180, offline: 43200, mastery: 5, sprinkler: 5 },
+  depth: { ports: ["orchid", "ember", "caldera", "frost", "gale", "lagoon"], gate: { x: 4, z: 18 }, tiers: 5 },
+  decor: { grid: 1, types: ["sprinkler", "brazier", "arch", "banner", "dock", "trophy"] },
+  catalog: ["fish", "creature", "enemy", "trap", "relic", "loot"],
+  camera: { Sail: [56, 0.255, 16], Surf: [60, 0.37, 17], Dungeon: [53, 0.36, 12], BossIntro: [59, 0.29, 13], VictoryOrbit: [50, 0.28, 10] }
+};
+var rarities = ["Common", "Uncommon", "Rare", "Epic", "Mythic"];
+var prizes = {
+  briar: ["Thornwood", "Roseglass", "Moth silk", "Orchid diadem", "Heart of Spring"],
+  admiral: ["Brass ring", "Fuse coil", "Admiral\u2019s seal", "Storm chronometer", "Crown of Thunder"],
+  oracle: ["Salt tablet", "Reef bell", "Choir coral", "Abyssal lens", "Voice of the Deep"],
+  colossus: ["Iron stud", "Siege stamp", "Marshal\u2019s crest", "Cinder chalice", "Vault Eternal"],
+  wyvern: ["Drake tooth", "Prism chip", "Iris plume", "Sunlit pinion", "Wings of Dawn"],
+  breaker: ["Basalt core", "Rift iron", "Titan rune", "Faultline idol", "Worldsplitter"],
+  yule: ["Pine resin", "Rime thorn", "Winter bell", "Silver antler", "Crown of Solstice"]
+};
+
+// src/sea.js
+var bounds = { left: -90, right: 90, top: -96, bottom: 48 };
+var seaLimit = Math.max(...Object.values(bounds).map(Math.abs));
+var islands = (
+  /** @type {[string,string,number,number,number][]} */
+  [
+    ["harbor", "Honeybell Roads", 0, 34, 9],
+    ["ember", "Emberbreak", -33, -47, 9],
+    ["caldera", "The Violet Teeth", 30, -48, 10],
+    ["frost", "Snowbell Light", 0, -68, 8],
+    ["bloom", "Petal Isle", -16, -1, 7],
+    ["shoal", "Pearl Strand", 16, -2, 7],
+    ["mist", "Moonpine Isle", -4, -24, 7],
+    ["sun", "Sunspoke Cay", -40, -11, 6],
+    ["gale", "Galehaven", 42, -14, 5],
+    ["seals", "Seal Banks", -24, -65, 4],
+    ["spire", "Storm Crown", 10, -50, 4],
+    ["orchid", "Orchid Wilds", -41, 13, 4],
+    ["lagoon", "Starling Depths", 33, 12, 5],
+    ["kestrel", "Kestrel Atoll", -72, -19, 9],
+    ["scribe", "Scribe Reef", 72, -16, 10],
+    ["aurora", "Aurora Sanctuary", 35, -83, 8]
+  ].map(([id, name, x, z, r]) => ({ id, name, x, z, r }))
+);
+var ports = (
+  /** @type {[string,string,number,number][]} */
+  [
+    ["harbor", "Lumina Harbor", 0, 22],
+    ["orchid", "Orchid Wilds", -41, 19],
+    ["ember", "Emberblast Citadel", -33, -35],
+    ["gale", "Galehaven", 42, -6],
+    ["lagoon", "Starling Depths", 33, 19],
+    ["caldera", "Shattered Caldera", 30, -35],
+    ["frost", "Frostpine Outpost", 0, -57]
+  ].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }))
+);
+var hotspots = (
+  /** @type {[string,string,number,number][]} */
+  [
+    ["pearl", "Pearl shallows", 0, 6],
+    ["kelp", "Honeykelp beds", -24, -18],
+    ["reef", "Coral shelf", 24, -18],
+    ["lantern", "Lantern trench", -6, -43],
+    ["ice", "Glacier run", 40, -53]
+  ].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }))
+);
+var lanterns = (
+  /** @type {[string,string,number,number,string][]} */
+  [
+    ["kestrel", "Kestrel Strait", -72, 0, "dolphin"],
+    ["scribe", "Scribe Reef", 72, 4, "turtle"],
+    ["aurora", "Aurora Shrine", 17, -83, "leviathan"]
+  ].map(([id, name, x, z, creature]) => ({ id, name, x, z, creature, range: 3.4, patrol: 7 }))
+);
+var whirlpools = (
+  /** @type {[string,number,number][]} */
+  [
+    ["Pearl Eddy", 0, -5],
+    ["Rose Riptide", -31, 4],
+    ["Siren\u2019s Turn", 11, -30],
+    ["Ember Narrows", -51, -31],
+    ["Oracle\u2019s Wheel", 54, -46],
+    ["Seal Sound", -54, -65],
+    ["Dawn Current", -31, 32],
+    ["Dusk Current", 31, 34],
+    ["Winter\u2019s Eye", -11, -82]
+  ].map(([name, x, z]) => ({ name, x, z, r: tuning.spinner.pull, radius: tuning.spinner.pull, core: tuning.spinner.radius }))
+);
+function isOpenSea(x, z, pad = 0) {
+  if (!Number.isFinite(x + z) || x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
+  if (x > 2.1 - pad && x < 5.9 + pad && z > 19.4 - pad && z < 28 + pad) return false;
+  for (const p of ports) {
+    const inland = (z - p.z) * (p.id === "harbor" ? 1 : -1);
+    if (inland > 1.36 - pad && inland < 7 + pad && Math.abs(x - p.x) < 2.12 + pad) return false;
+  }
+  for (const i of islands) {
+    const dx = x - i.x, dz = z - i.z;
+    if (dx * dx + dz * dz < (i.r + 0.82 + pad) ** 2) return false;
+  }
+  return true;
+}
+var width = bounds.right - bounds.left + 1;
+var size = width * (bounds.bottom - bounds.top + 1);
+var index = (x, z) => (z - bounds.top) * width + x - bounds.left;
+var at = (i) => ({ x: i % width + bounds.left, z: Math.floor(i / width) + bounds.top });
+var chart = new Uint8Array(size);
+function safe(x, z) {
+  if (x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
+  const k = index(x, z);
+  if (!chart[k]) {
+    const clear2 = isOpenSea(x, z, 0.28) && !whirlpools.some((a) => (x - a.x) ** 2 + (z - a.z) ** 2 < (a.radius + 0.55) ** 2);
+    chart[k] = clear2 ? 1 : 2;
+  }
+  return chart[k] === 1;
+}
+function closestWater(q) {
+  const x = Math.round(q.x), z = Math.round(q.z);
+  if (safe(x, z)) return index(x, z);
+  let best2, dist5 = Infinity;
+  for (let a = x - 16; a <= x + 16; a++) for (let b = z - 16; b <= z + 16; b++) {
+    const d = (a - q.x) ** 2 + (b - q.z) ** 2;
+    if (d < dist5 && safe(a, b)) {
+      best2 = index(a, b);
+      dist5 = d;
+    }
+  }
+  return best2;
+}
+var offsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function seaPath(p, end) {
+  if (!isOpenSea(p.x, p.z) || !Number.isFinite(end.x + end.z) || Math.max(Math.abs(end.x), Math.abs(end.z)) > seaLimit) return [];
+  const start2 = closestWater(p), goal = closestWater(end);
+  if (start2 === void 0 || goal === void 0) return [];
+  const dest = at(goal), heap = [], cost = new Int32Array(size), parent = new Int32Array(size);
+  function enqueue(k, g, prev) {
+    const q = at(k), dx = Math.abs(q.x - dest.x), dz = Math.abs(q.z - dest.z);
+    const score = g + 1.12 * (10 * Math.max(dx, dz) + 4 * Math.min(dx, dz));
+    cost[k] = g;
+    parent[k] = prev;
+    let i = heap.length;
+    while (i && heap[i - 1 >> 1].score > score) {
+      heap[i] = heap[i - 1 >> 1];
+      i = i - 1 >> 1;
+    }
+    heap[i] = { k, g, score };
+  }
+  enqueue(start2, 1, -1);
+  while (heap.length) {
+    const { k, g } = heap[0], last = heap.pop();
+    if (k === goal) {
+      const steps = [];
+      for (let j = k; j !== -1; j = parent[j]) steps.push(at(j));
+      if (Math.hypot(p.x - steps.at(-1).x, p.z - steps.at(-1).z) < 0.23) steps.pop();
+      return steps.reverse();
+    }
+    if (heap.length) {
+      let i = 0;
+      while (i * 2 + 1 < heap.length) {
+        let j = i * 2 + 1;
+        if (j + 1 < heap.length && heap[j + 1].score < heap[j].score) j++;
+        if (last.score <= heap[j].score) break;
+        heap[i] = heap[j];
+        i = j;
+      }
+      heap[i] = last;
+    }
+    if (g !== cost[k]) continue;
+    const { x, z } = at(k);
+    for (const [u, v] of offsets) {
+      const a = x + u, b = z + v;
+      if (!safe(a, b) || u && v && (!safe(a, z) || !safe(x, b))) continue;
+      const next = index(a, b), total = g + (u && v ? 14 : 10);
+      if (!cost[next] || total < cost[next]) enqueue(next, total, k);
+    }
+  }
+  return [];
+}
+
+// src/angling.js
+var fish = [
+  ["Bellfin", 19, 44, ""],
+  ["Rose carp", 31, 88, "kelp"],
+  ["Pearl skate", 54, 148, "pearl"],
+  ["Lantern eel", 65, 169, "lantern"],
+  ["Solar marlin", 128, 296, "reef"],
+  ["Glacier cod", 40, 109, "ice"],
+  ["Orchid oarfish", 184, 455, "orchid"],
+  ["Thunder sailfish", 132, 326, "gale"],
+  ["Sunburst manta", 217, 489, "lagoon"],
+  ["Honeybell trout", 22, 56, "pond"]
+].map(([name, min5, max5, id]) => ({ name, min: min5, max: max5, id }));
+var rareFish = [6, 7, 8];
+var ground = (i) => i === 0 ? { x: 0, z: 15, range: 1.8, name: "Open water" } : (rareFish.includes(i) ? ports : hotspots).find((q) => q.id === fish[i].id);
+function tideAt(p) {
+  return rareFish.find((i) => {
+    const q = ground(i);
+    return q && Math.hypot(q.x - p.x, q.z - p.z) <= 6;
+  });
+}
+function gauge(line2, time) {
+  const age = time - line2.bite;
+  const position2 = age < 0 ? 0 : 1 - Math.abs(age / 1.35 % 2 - 1);
+  return { position: position2, perfect: age >= 0 && time <= line2.end && Math.abs(position2 - 0.5) <= 0.21 };
+}
+function landFish(p, line2, ctx, base, random = Math.random) {
+  const { perfect } = gauge(line2, ctx.time);
+  const target = p.zone === "sea" && tideAt(p) === line2.tide ? line2.tide : void 0;
+  const log = p.angling ??= { best: {}, attempts: {} };
+  let kind = base, reward = perfect ? 2 : 0;
+  if (perfect && rareFish.includes(target)) {
+    const n = (log.attempts[target] || 0) + 1;
+    if (n >= 4 || random() < (p.sonar > 0 ? 0.5 : 0.25)) {
+      kind = target;
+      reward += 12;
+      log.attempts[target] = 0;
+    } else log.attempts[target] = n;
+  }
+  const { name, min: min5, max: max5 } = fish[kind];
+  if (p.catalog) p.catalog["fish:" + kind] = true;
+  const cm = min5 + Math.round((max5 - min5) * (perfect ? 0.45 + 0.55 * random() : 0.82 * random()));
+  const best2 = cm > (log.best[kind] || 0);
+  if (best2) log.best[kind] = cm;
+  if (reward) p.inv.crystal = (p.inv.crystal || 0) + reward;
+  ctx.emit?.({ type: "landed", who: p.id, zone: p.zone, x: line2.x ?? -6, z: line2.z ?? 25.36, kind, cm, perfect, best: best2 });
+  const notice2 = (kind === base ? "" : "Rare \xB7 ") + name + " \xB7 " + cm + " cm" + (best2 ? " \u2605" : "") + (reward ? " \xB7 Perfect +" + reward + " crystals" : "");
+  return { kind, notice: notice2 };
+}
+
+// src/relics.js
+var expeditions = {
+  orchid: { boss: "briar", name: "Briar Matriarch", relic: "roseheart", title: "Roseheart", power: "Recover 4 HP on each defeat of a foe.", tactic: "Roll through the gap between petal fans. Leave the blossoms before they open.", loot: "Honey and briar scales" },
+  gale: { boss: "admiral", name: "The Brass Admiral", relic: "fuse", title: "Shipwright\u2019s fuse", power: "Recover a fire flask every fourth kill.", tactic: "Buy mortars from Mara. Move across the broadside lanes and attack between volleys.", loot: "Fire flasks and gold ore" },
+  lagoon: { boss: "oracle", name: "The Sunken Oracle", relic: "deepEye", title: "Eye of the deep", power: "Gain 5 extra XP per kill.", tactic: "Dodge out of the vortex. Save a guard for the pulse that follows.", loot: "Moon pearls and wild essence" }
+};
+var byBoss = Object.fromEntries(Object.values(expeditions).map((a) => [a.boss, a]));
+function relicDrop(p, kind, roll = Math.random, ordinal = p.bosses[kind]) {
+  const spec = byBoss[kind];
+  if (!spec || p.inv[spec.relic]) return "";
+  if (ordinal % 5 !== 0 && roll() >= 0.2) return "";
+  p.inv[spec.relic] = 1;
+  return "Rare find \xB7 " + spec.title + " \xB7 " + spec.power;
+}
+
+// src/data/lore/crops.json
+var crops_default = {
+  turnip: {
+    name: "Pearl turnip",
+    days: 1,
+    color: "#eee3ff",
+    buy: 3,
+    sell: 8,
+    season: 0
+  },
+  carrot: {
+    name: "Sun carrot",
+    days: 2,
+    color: "#ff934c",
+    buy: 5,
+    sell: 15,
+    season: 0
+  },
+  pea: {
+    name: "Sugar pea",
+    days: 2,
+    color: "#95dd59",
+    buy: 6,
+    sell: 17,
+    season: 0
+  },
+  tomato: {
+    name: "Lantern tomato",
+    days: 2,
+    color: "#fd534f",
+    buy: 8,
+    sell: 20,
+    season: 1
+  },
+  melon: {
+    name: "Sailor melon",
+    days: 3,
+    color: "#5dbd81",
+    buy: 11,
+    sell: 32,
+    season: 1
+  },
+  pumpkin: {
+    name: "Pie pumpkin",
+    days: 3,
+    color: "#ffb13d",
+    buy: 13,
+    sell: 37,
+    season: 2
+  },
+  rose: {
+    name: "Rose of the wind",
+    days: 2,
+    color: "#ee6594",
+    buy: 10,
+    sell: 25,
+    season: 2
+  },
+  berry: {
+    name: "Frostberry",
+    days: 3,
+    color: "#757bff",
+    buy: 13,
+    sell: 39,
+    season: 3
+  },
+  lily: {
+    name: "Moon lily",
+    days: 4,
+    color: "#9ee9f9",
+    buy: 18,
+    sell: 54,
+    season: 3
+  },
+  radish: {
+    name: "Redcap radish",
+    days: 1,
+    color: "#f04461",
+    buy: 3,
+    sell: 8,
+    season: 0
+  },
+  lettuce: {
+    name: "Butter lettuce",
+    days: 1,
+    color: "#b8e355",
+    buy: 4,
+    sell: 10,
+    season: 0
+  },
+  corn: {
+    name: "Goldfinch corn",
+    days: 2,
+    color: "#ffdd59",
+    buy: 7,
+    sell: 18,
+    season: 1
+  },
+  pepper: {
+    name: "Ember pepper",
+    days: 2,
+    color: "#ed4136",
+    buy: 8,
+    sell: 23,
+    season: 1
+  },
+  beet: {
+    name: "Inkheart beet",
+    days: 2,
+    color: "#b32e63",
+    buy: 8,
+    sell: 23,
+    season: 2
+  },
+  squash: {
+    name: "Honey squash",
+    days: 3,
+    color: "#ffca4f",
+    buy: 11,
+    sell: 34,
+    season: 2
+  },
+  cabbage: {
+    name: "Violet cabbage",
+    days: 2,
+    color: "#ad78db",
+    buy: 9,
+    sell: 24,
+    season: 3
+  },
+  leek: {
+    name: "Ribbon leek",
+    days: 1,
+    color: "#9ddb82",
+    buy: 5,
+    sell: 12,
+    season: 3
+  },
+  strawberry: {
+    name: "Wildheart strawberry",
+    days: 2,
+    color: "#ff4666",
+    buy: 8,
+    sell: 21,
+    season: 0
+  },
+  sunflower: {
+    name: "Bell sunflower",
+    days: 2,
+    color: "#ffbf21",
+    buy: 12,
+    sell: 30,
+    season: 1
+  },
+  lavender: {
+    name: "Dream lavender",
+    days: 2,
+    color: "#b499ff",
+    buy: 12,
+    sell: 30,
+    season: 0
+  },
+  pineapple: {
+    name: "Crown pineapple",
+    days: 3,
+    color: "#f8bc45",
+    buy: 16,
+    sell: 48,
+    season: 1
+  },
+  orchid: {
+    name: "Moon orchid",
+    days: 4,
+    color: "#fc89cd",
+    buy: 20,
+    sell: 62,
+    season: 2
+  },
+  starfruit: {
+    name: "Sunbird starfruit",
+    days: 4,
+    color: "#ffda53",
+    buy: 20,
+    sell: 64,
+    season: 2
+  },
+  snowdrop: {
+    name: "Aurora snowdrop",
+    days: 3,
+    color: "#f6fffd",
+    buy: 17,
+    sell: 51,
+    season: 3
+  }
+};
+
+// src/homestead.js
+var { farm, decor } = tuning;
+var range = (x, z, q, r) => Math.hypot(q.x - x, q.z - z) <= r;
+var own = (o, k) => typeof k === "string" && Object.hasOwn(o, k);
+var count = (n) => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+var designs = {
+  sprinkler: { name: "Rainwheel", icon: "CloudRain", cost: { ore: 2, crystal: 4 }, detail: "Waters growing beds within " + farm.sprinkler + " m." },
+  brazier: { name: "Starfire brazier", icon: "Flame", cost: { ore: 2, bramble: 1, crystal: 3 }, detail: "A bronze hearth fed by blue flame." },
+  arch: { name: "Wildrose arch", icon: "Flower2", cost: { rose: 1, fir: 2, crystal: 4 }, detail: "Walk beneath its flowering branches." },
+  banner: { name: "Harbor pennant", icon: "Flag", cost: { crystal: 4 }, detail: "An indigo swallowtail trimmed in gold." },
+  dock: { name: "Fishing dock", icon: "Anchor", cost: { fir: 3, fish: 2, crystal: 6 }, detail: "A low boardwalk for the waterfront." },
+  trophy: { name: "Guardian effigy", icon: "Trophy", cost: { raidDust: 2, shard: 1 }, detail: "A winged guardian cast from raid spoils." }
+};
+var supplies = {
+  wardDraught: { name: "Pearl ward", icon: "Shield", cost: { turnip: 1, essence: 1 }, timer: "shield", seconds: 12, detail: "Shield against incoming damage for 12s." },
+  sonarFlare: { name: "Sonar flare", icon: "Waves", cost: { fish: 1, honey: 1 }, timer: "sonar", seconds: 90, detail: "Improves your catch for 90s at sea." },
+  attunement: { name: "Attunement kit", icon: "Gem", cost: { raidDust: 1, carrot: 1, ore: 1 }, timer: "charmTime", seconds: 180, detail: "Forge a charm for +10% damage against monsters for 3 min." }
+};
+var districts = [
+  { name: "Orchard", cols: 4, rows: [[-13, 3], [-10, 3], [-7, 3], [-2, 3], [-13, 5], [-10, 5], [-7, 5], [-4, 5]] },
+  { name: "North walk", cols: 4, rows: [[-13, -6], [-7, -7], [-4, -7], [4, -7], [-17, -4], [-17, -2], [12, -2], [14, -2]] },
+  { name: "Quayside", cols: 4, rows: [[-8, 14], [5, 15], [8, 15], [16, 15], [-9, 19], [8, 19], [11, 19], [14, 19]] }
+];
+var pads = districts.flatMap((d) => d.rows.map(([x, z]) => ({ x, z, district: d.name })));
+var museum = { action: "homestead", id: "museum", x: 6, z: 11, range: 2, name: "Trophy gallery" };
+function reaches(pad, plot) {
+  return Math.hypot(Math.max(0, Math.abs(pad.x - plot.x) - 0.88), Math.max(0, Math.abs(pad.z - plot.z) - 0.88)) <= farm.sprinkler;
+}
+function legalSpot(pad, kind) {
+  if (!pad || !decor.types.includes(kind) || !own(designs, kind)) return false;
+  if (pad.x % decor.grid || pad.z % decor.grid) return false;
+  if (kind === "dock") return pad.z === 19;
+  if (kind === "sprinkler") return plots.some((q) => reaches(pad, q));
+  return true;
+}
+function blockedBy(pad, angle2, kind, x, z) {
+  if (kind === "dock") return false;
+  if (kind === "arch") {
+    const a = angle2 * Math.PI / 180, dx = Math.cos(a) * 0.76, dz = -Math.sin(a) * 0.76;
+    return range(x + dx, z + dz, pad, 0.39) || range(x - dx, z - dz, pad, 0.39);
+  }
+  return range(x, z, pad, kind === "banner" ? 0.49 : 0.74);
+}
+function collidesDecor(p, x, z) {
+  if (p.zone !== "harbor") return false;
+  if (Math.abs(x - museum.x) < 1.68 && Math.abs(z - 11.9) < 0.53) return true;
+  const all = p.furniture;
+  if (all) for (let i = 0; i < all.length; i++) {
+    const q = all[i];
+    if (Math.abs(q.x - x) <= 1.2 && Math.abs(q.z - z) <= 1.2 && blockedBy(q, q.angle, q.kind, x, z)) return true;
+  }
+  return false;
+}
+var creatureNames = { ray: "Moonveil ray", dolphin: "Reef dolphin", turtle: "Sea turtle", leviathan: "Leviathan" };
+var foes = {
+  brawler: "Brass knuckle",
+  archer: "Roofbow",
+  sapper: "Ash sapper",
+  wolf: "Rimefang",
+  wisp: "Gloam wisp",
+  ray: "Moonveil ray",
+  colossus: "Vaultheart",
+  wyvern: "Cinderwing",
+  breaker: "Riftbreaker",
+  yule: "Briarhart",
+  ...Object.fromEntries(Object.values(expeditions).map((e) => [e.boss, e.name]))
+};
+var relics = {
+  ...Object.fromEntries(Object.values(expeditions).map((e) => [e.relic, e.title])),
+  kestrel: "Kestrel lantern",
+  scribe: "Scribe lantern",
+  aurora: "Aurora lantern",
+  ironSeal: "Marshal\u2019s seal",
+  feather: "Prism feather",
+  crownstone: "Riftstone",
+  gift: "Snowbell parcel",
+  petal: "Petal Sigil",
+  star: "Star Sigil",
+  brass: "Brass Sigil"
+};
+var categories = {
+  fish: fish.map((f) => f.name),
+  creature: creatureNames,
+  enemy: foes,
+  trap: { spinner: "Startle vortex", plate: "Rune plate", rune: "Pulse stone" },
+  relic: relics,
+  loot: Object.fromEntries(Object.entries(prizes).flatMap(([kind, table]) => table.map((item, i) => [kind + ":" + rarities[i], item + " \xB7 " + rarities[i]])))
+};
+var exhibits = Object.fromEntries(tuning.catalog.flatMap((type) => Object.entries(categories[type]).map(([id, title]) => [type + ":" + id, { title, type }])));
+var titles = ["", "Tidewatcher", "Curator of Echoes", "Star Archivist"];
+var milestones = [5, 15, 30];
+function updatePerks(p) {
+  const kinds = new Set(p.furniture.map((q) => q.kind)).size;
+  p.comfort = Number(kinds >= 2) + Number(kinds >= 4);
+  p.museumRank = milestones.filter((n) => Object.keys(p.donated).length >= n).length;
+  if (!titles.slice(0, p.museumRank + 1).includes(p.museumTitle)) p.museumTitle = "";
+}
+function learnFinds(p) {
+  for (const [i, f] of fish.entries()) if (p.angling?.best?.[i] || p.fishBook?.includes(f.name)) p.catalog["fish:" + i] = true;
+  for (const kind in foes) if (p.counts?.["kill:" + kind] || p.bosses?.[kind]) p.catalog["enemy:" + kind] = true;
+  if (p.catalog["enemy:ray"]) p.catalog["creature:ray"] = true;
+  for (const key2 in relics) if (p.inv?.[key2] || p.sigils?.[key2]) p.catalog["relic:" + key2] = true;
+}
+function shareCatalog(p, peers = []) {
+  p.catalog ??= {};
+  p.donated ??= {};
+  for (const peer of peers) {
+    if (!peer) continue;
+    const source = { ...peer, catalog: { ...peer.catalog } };
+    learnFinds(source);
+    for (const key2 in exhibits) {
+      if (source.catalog[key2] === true) p.catalog[key2] = true;
+      if (source.catalog[key2] === true && source.donated?.[key2] === true) p.donated[key2] = true;
+    }
+  }
+  if (p.furniture) updatePerks(p);
+  return p;
+}
+function initHomestead(p) {
+  p.catalog ??= {};
+  p.mastery ??= {};
+  p.sonar = Math.min(90, countTime(p.sonar));
+  p.charmTime = Math.min(180, countTime(p.charmTime));
+  learnFinds(p);
+  p.donated = Object.fromEntries(Object.keys(p.donated || {}).filter((k) => own(exhibits, k) && p.catalog[k] && p.donated[k] === true).map((k) => [k, true]));
+  const seen = /* @__PURE__ */ new Set();
+  p.furniture = (Array.isArray(p.furniture) ? p.furniture : []).filter((q) => {
+    const pad = pads.findIndex((a) => a.x === q?.x && a.z === q?.z);
+    if (seen.has(pad) || !legalSpot(pads[pad], q?.kind) || !Number.isInteger(q.angle) || q.angle < 0 || q.angle >= 360) return false;
+    seen.add(pad);
+    return true;
+  });
+  for (const k in crops_default) p.mastery[k] = Math.max(count(p.mastery[k]), count(p.counts["harvest:" + k]));
+  for (const k of ["ore", "fir", "wild", "orchard"]) p.mastery[k] = Math.max(count(p.mastery[k]), count(p.counts["gather:" + k]));
+  updatePerks(p);
+}
+var countTime = (n) => Number.isFinite(n) && n > 0 ? n : 0;
+var stored = (kind) => "stored_" + kind;
+var furnitureAt = (p, pad) => p.furniture.find((a) => a.x === pad.x && a.z === pad.z);
+var hasMaterials = (p, cost) => Object.entries(cost).every(([k, n]) => count(p.inv[k]) >= n);
+var stocked = (p, kind) => count(p.inv[stored(kind)]);
+var canPlace = (p, pad, kind) => legalSpot(pad, kind) && !furnitureAt(p, pad);
+function spend(p, cost) {
+  if (!hasMaterials(p, cost)) return false;
+  for (const [key2, n] of Object.entries(cost)) p.inv[key2] -= n;
+  return true;
+}
+function announce(p, ctx, type, msg) {
+  ctx.emit?.({ type, x: p.x, z: p.z, zone: p.zone, who: p.id, to: p.id });
+  return msg;
+}
+function homesteadAct(p, { id, item }, ctx = {}) {
+  if (!(p.hp > 0) || p.travel || p.zone === "arena" || typeof item !== "string") return "Wait until you are safe.";
+  const [verb, key2, deg, extra] = item.split(":");
+  if (verb === "use" && own(supplies, key2)) {
+    const s = supplies[key2];
+    if (key2 === "sonarFlare" && p.zone !== "sea") return "Launch your skiff to use sonar.";
+    if (p[s.timer] > 0) return s.name + " is already active.";
+    if (!spend(p, { [key2]: 1 })) return "Craft this supply in Lumina Harbor.";
+    if (key2 === "wardDraught") p.ward = null;
+    p[s.timer] = s.seconds;
+    return announce(p, ctx, "heal", s.name + " \xB7 " + s.seconds + "s");
+  }
+  if (verb === "title") {
+    const choice = titles.slice(0, p.museumRank + 1);
+    if (!/^\d$/.test(key2) || Number(key2) >= choice.length) return "Title not unlocked.";
+    p.museumTitle = choice[key2];
+    return p.museumTitle || "Title hidden";
+  }
+  if (p.zone !== "harbor") return "Return to Lumina Harbor to tend your homestead.";
+  if (verb === "exhibit") {
+    const name = item.slice(8);
+    if (!own(exhibits, name) || !p.catalog[name] || p.donated[name]) return "Choose a new discovery.";
+    const old = p.museumRank;
+    p.donated[name] = true;
+    updatePerks(p);
+    if (old < p.museumRank) p.museumTitle = titles[p.museumRank];
+    return announce(p, ctx, "quest", old < p.museumRank ? "Title earned \xB7 " + p.museumTitle : "On display \xB7 " + exhibits[name].title);
+  }
+  if (verb === "make" && own(supplies, key2)) {
+    const recipe = supplies[key2];
+    if (count(p.inv[key2]) >= 99) return "The supply case is full.";
+    if (!spend(p, recipe.cost)) return "Gather the missing ingredients.";
+    p.inv[key2] = count(p.inv[key2]) + 1;
+    return announce(p, ctx, "craft", recipe.name + " packed");
+  }
+  const pad = Number.isInteger(id) && id >= 0 && pads[id];
+  if (!pad) return "Choose a marked pad.";
+  const existing = furnitureAt(p, pad);
+  if (verb === "store" && existing && existing.kind === key2) {
+    p.furniture.splice(p.furniture.indexOf(existing), 1);
+    p.inv[stored(key2)] = stocked(p, key2) + 1;
+    updatePerks(p);
+    return announce(p, ctx, "craft", designs[key2].name + " packed \xB7 Reuse for free");
+  }
+  const angle2 = Number(deg);
+  if (extra !== void 0 || !/^\d{1,3}$/.test(deg) || angle2 >= 360 || !legalSpot(pad, key2)) return "Select a design and orientation.";
+  if (blockedBy(pad, angle2, key2, p.x, p.z)) return "Step off that spot first.";
+  if (verb === "turn" && existing && existing.kind === key2) existing.angle = angle2;
+  else if (verb === "place" && canPlace(p, pad, key2)) {
+    const cost = stocked(p, key2) ? { [stored(key2)]: 1 } : designs[key2].cost;
+    if (!spend(p, cost)) return "Gather the missing materials.";
+    p.furniture.push({ x: pad.x, z: pad.z, kind: key2, angle: angle2 });
+  } else return "That pad has changed. Check the grid.";
+  updatePerks(p);
+  return announce(p, ctx, "craft", designs[key2].name + " \xB7 " + angle2 + "\xB0");
+}
+var masteryTier = (p, k) => Math.min(2, Math.floor((p.mastery?.[k] || 0) / farm.mastery));
+function rate(p, bed2) {
+  const dry2 = farm.min + (farm.max - farm.min) * (((bed2.days || crops_default[bed2.crop]?.days || 1) - 1) / 3) ** 2;
+  const base = bed2.water ? 1.8 : !p.counts["harvest:*"] ? 1 : bed2.duration / dry2;
+  return base * (1 + (masteryTier(p, bed2.crop) >= 1 ? 0.2 : 0) + (p.comfort ? 0.05 : 0));
+}
+var plotSeconds = (p, bed2) => bed2.crop ? Math.ceil((bed2.duration - bed2.age) / rate(p, bed2)) : 0;
+var plotStage = (b) => !b.crop ? "Empty" : b.ready ? "Ready" : b.age < b.duration * 0.15 ? "Planted" : "Growing";
+function growGarden(p, elapsed, wet, water2) {
+  if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
+  const irrigated = p.furniture.filter((q) => q.kind === "sprinkler");
+  let ready = 0;
+  for (const [i, bed2] of p.plots.entries()) {
+    if (!bed2.crop || bed2.ready) continue;
+    if (!bed2.water && (wet || irrigated.some((q) => reaches(q, plots[i])))) water2(p, bed2);
+    bed2.age = Math.min(bed2.duration, bed2.age + elapsed * rate(p, bed2));
+    if (bed2.age >= bed2.duration) {
+      bed2.ready = true;
+      ready++;
+    }
+  }
+  return ready;
+}
+function catchUpGarden(p, savedAt, now = Date.now()) {
+  if (!Number.isFinite(savedAt) || savedAt <= 0 || !Number.isFinite(now) || now <= savedAt) return "";
+  const dt = Math.min(farm.offline, (now - savedAt) / 1e3);
+  const n = growGarden(p, dt, false, (_, b) => {
+    b.water = true;
+  });
+  for (const k of Object.keys(p.nodeTimers)) p.nodeTimers[k] = Math.max(0, p.nodeTimers[k] - dt);
+  p.savedAt = now;
+  return n ? "While you were away \xB7 " + n + (n === 1 ? " crop is" : " crops are") + " ready to harvest." : "";
+}
 
 // src/data/lore/villagers.json
 var villagers_default = {
@@ -4101,202 +4687,6 @@ var villagers_default = {
         }
       ]
     }
-  }
-};
-
-// src/data/lore/crops.json
-var crops_default = {
-  turnip: {
-    name: "Pearl turnip",
-    days: 1,
-    color: "#eee3ff",
-    buy: 3,
-    sell: 8,
-    season: 0
-  },
-  carrot: {
-    name: "Sun carrot",
-    days: 2,
-    color: "#ff934c",
-    buy: 5,
-    sell: 15,
-    season: 0
-  },
-  pea: {
-    name: "Sugar pea",
-    days: 2,
-    color: "#95dd59",
-    buy: 6,
-    sell: 17,
-    season: 0
-  },
-  tomato: {
-    name: "Lantern tomato",
-    days: 2,
-    color: "#fd534f",
-    buy: 8,
-    sell: 20,
-    season: 1
-  },
-  melon: {
-    name: "Sailor melon",
-    days: 3,
-    color: "#5dbd81",
-    buy: 11,
-    sell: 32,
-    season: 1
-  },
-  pumpkin: {
-    name: "Pie pumpkin",
-    days: 3,
-    color: "#ffb13d",
-    buy: 13,
-    sell: 37,
-    season: 2
-  },
-  rose: {
-    name: "Rose of the wind",
-    days: 2,
-    color: "#ee6594",
-    buy: 10,
-    sell: 25,
-    season: 2
-  },
-  berry: {
-    name: "Frostberry",
-    days: 3,
-    color: "#757bff",
-    buy: 13,
-    sell: 39,
-    season: 3
-  },
-  lily: {
-    name: "Moon lily",
-    days: 4,
-    color: "#9ee9f9",
-    buy: 18,
-    sell: 54,
-    season: 3
-  },
-  radish: {
-    name: "Redcap radish",
-    days: 1,
-    color: "#f04461",
-    buy: 3,
-    sell: 8,
-    season: 0
-  },
-  lettuce: {
-    name: "Butter lettuce",
-    days: 1,
-    color: "#b8e355",
-    buy: 4,
-    sell: 10,
-    season: 0
-  },
-  corn: {
-    name: "Goldfinch corn",
-    days: 2,
-    color: "#ffdd59",
-    buy: 7,
-    sell: 18,
-    season: 1
-  },
-  pepper: {
-    name: "Ember pepper",
-    days: 2,
-    color: "#ed4136",
-    buy: 8,
-    sell: 23,
-    season: 1
-  },
-  beet: {
-    name: "Inkheart beet",
-    days: 2,
-    color: "#b32e63",
-    buy: 8,
-    sell: 23,
-    season: 2
-  },
-  squash: {
-    name: "Honey squash",
-    days: 3,
-    color: "#ffca4f",
-    buy: 11,
-    sell: 34,
-    season: 2
-  },
-  cabbage: {
-    name: "Violet cabbage",
-    days: 2,
-    color: "#ad78db",
-    buy: 9,
-    sell: 24,
-    season: 3
-  },
-  leek: {
-    name: "Ribbon leek",
-    days: 1,
-    color: "#9ddb82",
-    buy: 5,
-    sell: 12,
-    season: 3
-  },
-  strawberry: {
-    name: "Wildheart strawberry",
-    days: 2,
-    color: "#ff4666",
-    buy: 8,
-    sell: 21,
-    season: 0
-  },
-  sunflower: {
-    name: "Bell sunflower",
-    days: 2,
-    color: "#ffbf21",
-    buy: 12,
-    sell: 30,
-    season: 1
-  },
-  lavender: {
-    name: "Dream lavender",
-    days: 2,
-    color: "#b499ff",
-    buy: 12,
-    sell: 30,
-    season: 0
-  },
-  pineapple: {
-    name: "Crown pineapple",
-    days: 3,
-    color: "#f8bc45",
-    buy: 16,
-    sell: 48,
-    season: 1
-  },
-  orchid: {
-    name: "Moon orchid",
-    days: 4,
-    color: "#fc89cd",
-    buy: 20,
-    sell: 62,
-    season: 2
-  },
-  starfruit: {
-    name: "Sunbird starfruit",
-    days: 4,
-    color: "#ffda53",
-    buy: 20,
-    sell: 64,
-    season: 2
-  },
-  snowdrop: {
-    name: "Aurora snowdrop",
-    days: 3,
-    color: "#f6fffd",
-    buy: 17,
-    sell: 51,
-    season: 3
   }
 };
 
@@ -5293,9 +5683,9 @@ var itemRules = {
 };
 
 // src/data/lore/produce.js
-var path = (d, fill, stroke = "none", width = 2) => `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width}"/>`;
-var line = (d, color, width = 2) => path(d, "none", color, width);
-var oval = (x, y, rx, ry, color, stroke = "none", width = 2) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${color}" stroke="${stroke}" stroke-width="${width}"/>`;
+var path = (d, fill, stroke = "none", width2 = 2) => `<path d="${d}" fill="${fill}" stroke="${stroke}" stroke-width="${width2}"/>`;
+var line = (d, color, width2 = 2) => path(d, "none", color, width2);
+var oval = (x, y, rx, ry, color, stroke = "none", width2 = 2) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${color}" stroke="${stroke}" stroke-width="${width2}"/>`;
 var dot = (x, y, r, c, s, w) => oval(x, y, r, r, c, s, w);
 var group = (t, art) => `<g transform="${t}">${art}</g>`;
 var place = (x, y, angle2, scale, art) => group(`translate(${x} ${y}) rotate(${angle2}) scale(${scale})`, art);
@@ -5398,23 +5788,8 @@ fig.boat = line("M32 5V40", wood, 4) + path("M32 4L46 8L32 13Z", "#ff6251", wood
 fig.compass = dot(32, 8, 6, "#573c31", sun, 3) + dot(32, 35, 26, "#d48534", wood) + dot(32, 33, 24, "#ffdf83") + dot(32, 34, 20, "#135173", wood) + dot(32, 34, 16, "#1e767f") + repeat(8, (i) => place(32, 34, i * 45, 1, line("M0-18V-14", cream, 2.4))) + place(32, 34, 31, 1, path("M0-23L8 0L0 23L-8 0Z", "#fff6d8", ink) + path("M0-21L7 0H-7Z", "#fd5e47") + path("M0-21L7 0L0 21Z", "#30173649") + dot(0, 0, 4, sun, wood)) + star(13, 17, 0.65);
 fig.boot = path("M25 9H53L47 37L51 50Q51 59 41 58H13Q1 58 5 46Q6 38 17 38L26 32Z", "#d96b31", wood) + path("M36 15H51L46 38L49 50H38Q42 37 36 15", "#a44b2d") + path("M21 6L56 6L54 17L22 16Z", "#fcb638", wood) + path("M5 49L32 49L38 46L50 46L52 55L49 59H37L33 56L28 59H10Q4 59 5 49Z", "#473537", ink) + line("M10 45Q14 40 20 41M28 21L34 24M27 28L34 31", cream, 3) + star(42, 25, 0.75, sun);
 
-// src/relics.js
-var expeditions = {
-  orchid: { boss: "briar", name: "Briar Matriarch", relic: "roseheart", title: "Roseheart", power: "Recover 4 HP on each defeat of a foe.", tactic: "Roll through the gap between petal fans. Leave the blossoms before they open.", loot: "Honey and briar scales" },
-  gale: { boss: "admiral", name: "The Brass Admiral", relic: "fuse", title: "Shipwright\u2019s fuse", power: "Recover a fire flask every fourth kill.", tactic: "Buy mortars from Mara. Move across the broadside lanes and attack between volleys.", loot: "Fire flasks and gold ore" },
-  lagoon: { boss: "oracle", name: "The Sunken Oracle", relic: "deepEye", title: "Eye of the deep", power: "Gain 5 extra XP per kill.", tactic: "Dodge out of the vortex. Save a guard for the pulse that follows.", loot: "Moon pearls and wild essence" }
-};
-var byBoss = Object.fromEntries(Object.values(expeditions).map((a) => [a.boss, a]));
-function relicDrop(p, kind, roll = Math.random) {
-  const spec = byBoss[kind];
-  if (!spec || p.inv[spec.relic]) return "";
-  if (p.bosses[kind] % 5 !== 0 && roll() >= 0.2) return "";
-  p.inv[spec.relic] = 1;
-  return "Rare find \xB7 " + spec.title + " \xB7 " + spec.power;
-}
-
 // src/town.js
-var own = (obj, id) => typeof id === "string" && Object.hasOwn(obj, id);
+var own2 = (obj, id) => typeof id === "string" && Object.hasOwn(obj, id);
 var keys = Object.keys;
 var entries = Object.entries;
 var { min, max, ceil, floor, cos, PI } = Math;
@@ -5459,6 +5834,9 @@ var forage = {
 var items = {};
 for (const [id, name, sell] of [
   ...Object.values(expeditions).map((e) => [e.relic, e.title, 0]),
+  ["raidDust", "Raid dust", 0],
+  ...entries(supplies).map(([key2, s]) => [key2, s.name, 0]),
+  ...entries(designs).map(([key2, s]) => ["stored_" + key2, s.name + " \xB7 stored", 0]),
   ["deckMortar", "Brass deck mortar", 0],
   ["broadside", "Thunder broadside", 0],
   ["tideCog", "Tide cog", 0],
@@ -5487,7 +5865,7 @@ for (const [id, c] of entries(crops_default)) {
   items[id] = { id, name: c.name, sell: c.sell };
   items[c.seed] = { id: c.seed, name: c.name + " seed", sell: 0 };
 }
-var decor = ["lantern", "chimes", "sprig", "garland"];
+var decor2 = ["lantern", "chimes", "sprig", "garland"];
 var meal = "Eat immediately for +25% damage";
 var recipes = [
   { id: "potion", name: "Healing tonic", cost: { turnip: 1, bramble: 1 }, detail: "Restore " + itemRules.potion.strength + " HP on use." },
@@ -5512,7 +5890,7 @@ for (const r of recipes) {
   items[r.id] ??= { id: r.id, name: r.name, sell: 0 };
   r.detail ??= r.gear ? "Permanent +" + r.gear * itemRules.sword.bonus + " total weapon damage." : "Furnish Honeybell Cottage.";
 }
-var itemName = (id) => own(items, id) ? items[id].name : String(id ?? "");
+var itemName = (id) => own2(items, id) ? items[id].name : String(id ?? "");
 var label = (cost) => entries(cost).map(([id, n]) => n + " \xD7 " + itemName(id)).join(" \xB7 ");
 var enough = (p, cost) => entries(cost).every(([id, n]) => (p.inv[id] || 0) >= n);
 function change(p, bag, sign = 1) {
@@ -5542,32 +5920,39 @@ function initTown(p) {
   p.claims ??= {};
   p.counts ??= {};
   for (const r of recipes) {
-    if (r.gear && r.gear <= p.gear || r.town && r.town <= p.town || decor.includes(r.id) && p.inv[r.id])
+    if (r.gear && r.gear <= p.gear || r.town && r.town <= p.town || decor2.includes(r.id) && p.inv[r.id])
       p.counts["craft:" + r.id] ??= 1;
   }
   p.nodeTimers ??= {};
   p.fishing ??= null;
   p.skills ??= { gardening: 0, foraging: 0, fishing: 0, cooking: 0, crafting: 0 };
+  initHomestead(p);
   return p;
 }
-function progress(p, type, item, count3 = 1) {
-  if (!Number.isSafeInteger(count3) || count3 < 1) return "";
+function progress(p, type, item, count4 = 1, deferTreasure = false) {
+  if (!Number.isSafeInteger(count4) || count4 < 1) return "";
   const event3 = type + ":" + item;
-  p.counts[event3] = min(1e9, (p.counts[event3] || 0) + count3);
+  p.counts[event3] = min(1e9, (p.counts[event3] || 0) + count4);
   const total = type + ":*";
-  if (event3 !== total) p.counts[total] = min(1e9, (p.counts[total] || 0) + count3);
-  if (type !== "kill" || !own(drops, item)) return "";
-  const loot = drops[item];
-  change(p, loot);
+  if (event3 !== total) p.counts[total] = min(1e9, (p.counts[total] || 0) + count4);
+  if (type !== "kill" || !own2(drops, item)) return "";
+  p.catalog["enemy:" + item] = true;
+  if (item === "ray") p.catalog["creature:ray"] = true;
   if (p.inv.roseheart && p.hp > 0) p.hp = min(p.maxHp, p.hp + 4);
   if (p.inv.fuse && p.counts["kill:*"] % 4 === 0) change(p, { bomb: 1 });
-  if (own(wards, item)) {
+  if (own2(wards, item)) {
     p.bosses[item] = (p.bosses[item] || 0) + 1;
     p.lastBoss = item;
-    const found = relicDrop(p, item);
-    if (found) return found + " \xB7 +" + label(loot);
+    if (deferTreasure) return "";
   }
-  return "+" + label(loot);
+  return grantTreasure(p, item, p.bosses[item]);
+}
+function grantTreasure(p, item, ordinal) {
+  if (!own2(drops, item)) return "";
+  const loot = drops[item];
+  change(p, loot);
+  const found = own2(wards, item) ? relicDrop(p, item, Math.random, ordinal) : "";
+  return (found ? found + " \xB7 " : "") + "+" + label(loot);
 }
 function rain(ctx) {
   return /rain|snow|storm|sleet/i.test(ctx.weather || "");
@@ -5585,12 +5970,9 @@ function tickTown(p, dt, ctx) {
     if ((p.nodeTimers[id] -= dt) <= 0) delete p.nodeTimers[id];
   }
   if (p.fishing && (ctx.time > p.fishing.end || p.fishing.end > ctx.time + 10 || p.zone !== "harbor" && p.zone !== "sea" || p.room || p.travel)) p.fishing = null;
-  for (const bed2 of p.plots) {
-    if (!bed2.crop || bed2.ready) continue;
-    if (!bed2.water && rain(ctx)) water(p, bed2);
-    bed2.age = min(bed2.duration, bed2.age + dt * (bed2.water ? 1.8 : 1));
-    bed2.ready = bed2.age >= bed2.duration;
-  }
+  p.sonar = max(0, p.sonar - dt);
+  p.charmTime = max(0, p.charmTime - dt);
+  growGarden(p, dt, rain(ctx), water);
 }
 var walks = {
   mira: [1.5, 0],
@@ -5638,10 +6020,10 @@ var goalMet = (p, q) => q.steps.every((step) => (p.counts[step.event] || 0) >= s
 var conversationKey = (p, ctx) => [p.mode, p.lastBoss, ctx.weather, ctx.hour < 6 || ctx.hour >= 19].join("/");
 function dialogue(p, id, ctx = {}, topic) {
   if (!topic) topic = p.voice?.id === id && p.voice.context === conversationKey(p, ctx) && p.voice.until > ctx.time && p.voice.until <= ctx.time + 45 ? p.lines[id] : "greet";
-  if (!own(villagers_default, id)) return "";
+  if (!own2(villagers_default, id)) return "";
   const v = villagers_default[id], hour = ctx.hour ?? 10;
   if (topic === "decision") return v.decision.question;
-  if (topic === "answer" && own(p.answers, id)) return v.decision.answers[p.answers[id]].reply;
+  if (topic === "answer" && own2(p.answers, id)) return v.decision.answers[p.answers[id]].reply;
   if (topic === "story") return v.tales[min(3, p.bonds[id] || 0)];
   if (topic === "advice") return v.tip;
   if (topic === "guild") return factionOf(v.faction).detail;
@@ -5663,7 +6045,7 @@ function choices(p, { action, id }, ctx = {}) {
     p.xp += xp;
   };
   const t = ctx.time || 0;
-  if (action === "talk" && own(villagers_default, id)) {
+  if (action === "talk" && own2(villagers_default, id)) {
     const v = villagers_default[id], bond = p.bonds[id] || 0;
     const open = quests_default.filter((q) => q.npc === id && !p.claims[q.id]);
     const reply = (topic) => {
@@ -5682,16 +6064,16 @@ function choices(p, { action, id }, ctx = {}) {
         return q.title + " \xB7 +" + label(q.reward);
       });
     }
-    if (p.lines[id] === "decision" && !own(p.answers, id)) {
-      for (const [index, answer] of v.decision.answers.entries()) {
-        offer("answer:" + index, answer.text, "Receive " + itemName(answer.gift), false, () => {
-          p.answers[id] = index;
+    if (p.lines[id] === "decision" && !own2(p.answers, id)) {
+      for (const [index2, answer] of v.decision.answers.entries()) {
+        offer("answer:" + index2, answer.text, "Receive " + itemName(answer.gift), false, () => {
+          p.answers[id] = index2;
           p.bonds[id] = min(5, bond + 1);
           change(p, { [answer.gift]: 1 });
           return reply("answer");
         });
       }
-    } else if (own(p.answers, id)) {
+    } else if (own2(p.answers, id)) {
       const answer = v.decision.answers[p.answers[id]];
       offer("remember", "Remember our plan?", answer.text, false, () => reply("answer"));
     } else offer("decision", "What\u2019s on your mind?", v.decision.question, false, () => reply("decision"));
@@ -5727,7 +6109,7 @@ function choices(p, { action, id }, ctx = {}) {
       for (const crop of sorted) {
         const c = crops_default[crop], n = p.inv[c.seed] || 0;
         if (!n) continue;
-        offer(crop, (action === "seed" ? "Select " : "Plant ") + c.name, n + " seeds \xB7 " + c.duration + "s \xB7 " + seasons[c.season] + " bonus", false, () => {
+        offer(crop, (action === "seed" ? "Select " : "Plant ") + c.name, n + " seeds \xB7 " + plotSeconds(p, { ...c, crop, age: 0 }) + "s \xB7 " + seasons[c.season] + " bonus", false, () => {
           p.seed = crop;
           if (action === "seed") return c.name + " selected";
           p.inv[c.seed]--;
@@ -5740,17 +6122,18 @@ function choices(p, { action, id }, ctx = {}) {
     } else {
       const crop = bed2.crop, c = crops_default[crop];
       if (bed2.ready) {
-        const n = 1 + Number(p.town >= 1) + Number(season(ctx) === c.season) + Number(p.skills.gardening >= 30);
+        const n = 1 + Number(p.town >= 1) + Number(season(ctx) === c.season) + Number(p.skills.gardening >= 30) + Number(masteryTier(p, crop) >= 2);
         offer("harvest", "Harvest " + c.name, "Pick " + n, false, () => {
           change(p, { [crop]: n });
           gain("gardening", 3);
           progress(p, "harvest", crop, n);
+          p.mastery[crop] = max(p.mastery[crop] || 0, p.counts["harvest:" + crop]);
           Object.assign(bed2, emptyPlot());
           return "+" + n + " " + c.name;
         });
       } else {
-        const seconds = ceil((bed2.duration - bed2.age) / (bed2.water ? 1.8 : 1));
-        offer("water", (bed2.water ? "Growing \xB7 " : "Water ") + c.name, seconds + "s to harvest" + (bed2.water ? "" : " \xB7 Speed up growth"), bed2.water, () => {
+        const seconds = plotSeconds(p, bed2);
+        offer("water", (bed2.water ? plotStage(bed2) + " \xB7 " : "Water ") + c.name, seconds + "s to harvest" + (bed2.water ? "" : " \xB7 Speed up growth"), bed2.water, () => {
           water(p, bed2);
           return c.name + " watered";
         });
@@ -5758,21 +6141,23 @@ function choices(p, { action, id }, ctx = {}) {
     }
   }
   if (action === "gather" && id === "well") {
-    const dry = p.plots.filter((b) => b.crop && !b.ready && !b.water);
-    offer("gather", "Water all beds", dry.length ? dry.length + " growing beds" : "No dry crops", !dry.length, () => {
-      for (const b of dry) water(p, b);
+    const dry2 = p.plots.filter((b) => b.crop && !b.ready && !b.water);
+    offer("gather", "Water all beds", dry2.length ? dry2.length + " growing beds" : "No dry crops", !dry2.length, () => {
+      for (const b of dry2) water(p, b);
       progress(p, "gather", id);
-      return "Watered " + dry.length + " beds";
+      return "Watered " + dry2.length + " beds";
     });
   }
-  if (action === "gather" && own(forage, id)) {
+  if (action === "gather" && own2(forage, id)) {
     const loot = { ...forage[id] }, wait = ceil(p.nodeTimers[id] || 0);
     if (p.town >= 2) loot[keys(loot)[0]]++;
+    if (masteryTier(p, id) >= 2) loot[keys(loot)[0]]++;
     offer("gather", "Gather " + itemName(keys(loot)[0]), wait ? "Replenishes in " + wait + "s" : label(loot), wait, () => {
       change(p, loot);
-      p.nodeTimers[id] = 12;
+      p.nodeTimers[id] = masteryTier(p, id) >= 1 ? 9 : 12;
       gain("foraging");
       progress(p, "gather", id);
+      p.mastery[id] = p.counts["gather:" + id];
       return "+" + label(loot);
     });
   }
@@ -5798,7 +6183,7 @@ function choices(p, { action, id }, ctx = {}) {
   }
   if (action === "craft") {
     for (const r of recipes) {
-      const permanent = decor.includes(r.id) || r.id === "winter";
+      const permanent = decor2.includes(r.id) || r.id === "winter";
       if (r.gear && r.gear <= p.gear || r.town && r.town <= p.town || permanent && p.inv[r.id]) continue;
       const req = r.gear > p.gear + 1 ? "Fit the previous binding first" : r.town > p.town + 1 ? "Complete the previous project first" : "";
       const detail = (req || r.detail) + " \xB7 " + label(r.cost);
@@ -5831,7 +6216,7 @@ function choices(p, { action, id }, ctx = {}) {
     for (const [key2, c] of entries(crops_default)) {
       const boss = rare[key2], locked = boss && !p.bosses[boss];
       const price = key2 === "turnip" && !p.inv.turnipSeed ? 0 : ceil(c.buy * (p.bonds.pipkin >= 4 ? 0.9 : 1));
-      offer("seed:" + key2, c.name + " seed", locked ? "Defeat " + champions[boss] : (price ? price + " crystals" : "Free refill") + " \xB7 " + c.duration + "s \xB7 " + (p.inv[c.seed] || 0) + " held", locked || p.inv.crystal < price, () => {
+      offer("seed:" + key2, c.name + " seed", locked ? "Defeat " + champions[boss] : (price ? price + " crystals" : "Free refill") + " \xB7 " + plotSeconds(p, { ...c, crop: key2, age: 0 }) + "s \xB7 " + (p.inv[c.seed] || 0) + " held", locked || p.inv.crystal < price, () => {
         change(p, { crystal: -price, [c.seed]: 1 });
         progress(p, "buy", key2);
         p.seed = key2;
@@ -5847,7 +6232,7 @@ function choices(p, { action, id }, ctx = {}) {
     }
   }
   if (action === "decorate") {
-    for (const key2 of decor) {
+    for (const key2 of decor2) {
       const owned = !!p.inv[key2], here = p.decor === key2;
       offer(key2, itemName(key2), here ? "On display" : owned ? "Display at home" : "Craft to unlock", !owned || here, () => {
         p.decor = key2;
@@ -5887,6 +6272,7 @@ function seaPoints() {
   return places;
 }
 function initRide(p) {
+  p.startled = p.spinGrace = p.surge = 0;
   p.fishBook = catchList.filter((f) => Array.isArray(p.fishBook) && p.fishBook.includes(f));
   p.moonElk = !!p.moonElk || p.fishBook.length === catchList.length;
   if (p.zone === "sea") {
@@ -5935,11 +6321,11 @@ function cast(p, msg, ctx, stop2) {
   const before = p.inv.fish || 0, pearls = p.inv.pearl || 0;
   const message = townAct(p, { action: "fish", id: "pond", item: "reel" }, ctx);
   if (p.fishing || !(p.inv.fish > before)) return message;
-  if (rich) {
-    const bonus = p.inv.fish - before;
-    p.inv.fish += bonus;
-    progress(p, "fish", "fish", bonus);
-    p.inv.pearl = (p.inv.pearl || 0) + 1;
+  if (rich || p.sonar > 0) {
+    const bonus2 = p.inv.fish - before;
+    p.inv.fish += bonus2;
+    progress(p, "fish", "fish", bonus2);
+    if (rich) p.inv.pearl = (p.inv.pearl || 0) + 1;
   }
   const rare2 = p.skills.fishing % (rich ? 6 : 30) === 0;
   if (rare2) p.inv.shard = (p.inv.shard || 0) + 1;
@@ -5964,6 +6350,8 @@ function rideAct(p, msg, ctx, { stop: stop2, go, toast }) {
       const destination = ports.find((s) => s.id === (msg.id || item));
       if (!destination || dist(p, destination) > destination.range) return tell("Sail closer to the landing.");
       p.mount = "";
+      p.surge = p.startled = p.spinGrace = 0;
+      currents.delete(p);
       go(destination.id, 0, 18.5);
       p.mode = destination.id === "harbor" ? "farm" : "fight";
       progress(p, "sail", destination.id);
@@ -5999,18 +6387,76 @@ function rideAct(p, msg, ctx, { stop: stop2, go, toast }) {
   if (p.mount && ["mode", "ferry", "enter", "fish", "job"].includes(action)) p.mount = "";
   return false;
 }
+var currents = /* @__PURE__ */ new WeakMap();
+function sail(p, dt, ctx) {
+  const cfg = tuning.spinner;
+  let state = currents.get(p);
+  if (!state) {
+    state = { impulse: null, inside: null, lantern: null };
+    currents.set(p, state);
+  }
+  p.startled = Math.max(0, p.startled - dt);
+  p.spinGrace = Math.max(0, p.spinGrace - dt);
+  p.surge = Math.max(0, p.surge - dt);
+  if (state.impulse) {
+    const h = state.impulse, t = Math.min(1, h.t + dt / 0.32);
+    const reach2 = h.distance * ((1 - h.t) ** 2 - (1 - t) ** 2);
+    ctx.move(p, h.x * reach2, h.z * reach2);
+    h.t = t;
+    if (t >= 1) state.impulse = null;
+  }
+  const eddy = whirlpools.find((a) => (a.x - p.x) ** 2 + (a.z - p.z) ** 2 < a.radius ** 2);
+  if (!eddy) state.inside = null;
+  else if (p.spinGrace <= 0 && p.startled <= 0 && state.inside !== eddy) {
+    const d = dist(p, eddy), yaw = Number.isFinite(p.yaw) ? p.yaw : 0;
+    const x = d > 1e-3 ? (p.x - eddy.x) / d : -Math.sin(yaw), z = d > 1e-3 ? (p.z - eddy.z) / d : -Math.cos(yaw);
+    if (d > eddy.core) {
+      const tug = dt * (0.45 + 2.7 * (eddy.radius - d) / (eddy.radius - eddy.core));
+      ctx.move(p, -x * tug, -z * tug);
+    } else {
+      const loss = Math.ceil(cfg.damage * p.maxHp);
+      p.hp = Math.max(cfg.floor, p.hp - loss);
+      p.startled = cfg.wobble;
+      p.spinGrace = cfg.grace;
+      state.inside = eddy;
+      state.impulse = { t: 0, distance: eddy.radius + 0.72 - d, x, z };
+      p.catalog ??= {};
+      p.catalog["trap:spinner"] = true;
+      event(p, ctx, "startle");
+      ctx.emit({ type: "notice", to: p.id, msg: "Startled! \xB7 " + eddy.name + " \xB7 Steer clear of the amber ring." });
+    }
+  }
+  const beacon = lanterns.find((q) => dist(p, q) <= q.range);
+  if (beacon && state.lantern !== beacon) {
+    p.surge = 6;
+    p.catalog ??= {};
+    const key2 = "relic:" + beacon.id, first = !p.catalog[key2];
+    if (first) {
+      p.catalog[key2] = true;
+      p.catalog["creature:" + beacon.creature] = true;
+      p.inv.shard = (p.inv.shard || 0) + 2;
+      event(p, ctx, "quest");
+    }
+    ctx.emit({ type: "notice", to: p.id, msg: beacon.name + " \xB7 6 s tailwind" + (first ? " \xB7 +2 shards \xB7 " + beacon.creature + " discovered" : "") });
+  }
+  state.lantern = beacon;
+}
 function rideStep(p, dt, ctx) {
+  dt = Number.isFinite(dt) ? Math.min(0.05, Math.max(0, dt)) : 0;
   const sailing = p.zone === "sea";
   if (!sailing && !p.mount) return false;
   if (!sailing && (p.mode !== "farm" || !Object.hasOwn(speeds, p.mount))) {
     p.mount = "";
     return false;
   }
-  if (p.moving) {
-    const speed = sailing ? 10 : speeds[p.mount];
+  if (sailing) sail(p, dt, ctx);
+  if (p.moving && Number.isFinite(p.dx + p.dz)) {
+    const speed = sailing ? (10 + (p.surge > 0 ? 4 : 0)) * (p.comfort >= 2 ? 1.1 : 1) : speeds[p.mount];
     const step = Math.min(speed * dt, p.walkDistance > 0 ? p.walkDistance : Infinity);
-    ctx.move(p, p.dx * step, p.dz * step);
-    p.yaw = Math.atan2(p.dx, p.dz);
+    const wobble = sailing && p.startled > 0 ? 0.19 * Math.sin(16 * p.startled) * p.startled / tuning.spinner.wobble : 0;
+    const c = Math.cos(wobble), s = Math.sin(wobble);
+    ctx.move(p, (p.dx * c + p.dz * s) * step, (p.dz * c - p.dx * s) * step);
+    p.yaw = Math.atan2(p.dx, p.dz) + wobble;
   }
   if (sailing && p.fishing && Math.hypot(p.x - p.fishing.fromX, p.z - p.fishing.fromZ) > 2) {
     p.fishing = null;
@@ -6021,7 +6467,7 @@ function rideStep(p, dt, ctx) {
 
 // backend/garden.mjs
 var varieties = Object.keys(crops_default);
-var supplies = [
+var supplies2 = [
   ...varieties.flatMap((k) => [k, crops_default[k].seed]),
   "apple",
   "honey",
@@ -6058,9 +6504,9 @@ function discoveries(row, p) {
   }
   for (const k of Object.keys(villagers_default)) f.bonds[k] = p.bonds[k] = Math.min(5, best(f.bonds[k], p.bonds[k]));
   const tides = row.tasks.tides ??= { bag: { "Star seed": 2, "Sun seed": 1 }, book: [] };
-  const book = /* @__PURE__ */ new Set([...tides.book || [], ...p.fishBook || []]);
-  tides.book = [...book];
-  p.fishBook = catchList.filter((k) => book.has(k));
+  const book2 = /* @__PURE__ */ new Set([...tides.book || [], ...p.fishBook || []]);
+  tides.book = [...book2];
+  p.fishBook = catchList.filter((k) => book2.has(k));
   p.moonElk = !!(p.moonElk || tides["Moon elk"] || p.fishBook.length === catchList.length);
   if (p.moonElk) tides["Moon elk"] = true;
 }
@@ -6095,7 +6541,7 @@ function importBeds(f, p, initial) {
 function toHarbor(row, p, initial = false) {
   const f = row.farm, camp = row.tasks.camp;
   discoveries(row, p);
-  for (const k of supplies) {
+  for (const k of supplies2) {
     const held = amount(f.bag[k]) + amount(f.reserveStock?.[k]);
     const prior = k === "fir" ? amount(p.inv.fir) - amount(row.tasks.tides.bag?.Cedar) : p.inv[k];
     const n = initial ? best(held, prior) : held;
@@ -6117,7 +6563,7 @@ function toShores(row, p) {
   const f = row.farm;
   discoveries(row, p);
   const reserve = {};
-  for (const k of supplies) {
+  for (const k of supplies2) {
     const n = amount(p.inv[k]);
     if (n) f.bag[k] = Math.min(n, stackLimit);
     else delete f.bag[k];
@@ -6140,7 +6586,7 @@ function toShores(row, p) {
 
 // src/settlement.js
 var { min: min2, max: max2, ceil: ceil2, floor: floor2 } = Math;
-var count = (n) => Number.isSafeInteger(n) ? max2(0, min2(1e9, n)) : 0;
+var count2 = (n) => Number.isSafeInteger(n) ? max2(0, min2(1e9, n)) : 0;
 var estates = /* @__PURE__ */ new WeakMap();
 var confirmations = /* @__PURE__ */ new WeakMap();
 var names = { timber: "Timber", scrap: "Scrap", meals: "Trail meal", Fireplum: "Fireplum", Moonpea: "Moonpea", Sunmelon: "Sunmelon" };
@@ -6191,7 +6637,7 @@ function restoreLots(p, pieces = []) {
   }
   for (const q of pieces) {
     if (!q || !Object.hasOwn(prices, q.kind)) continue;
-    pay(p, { scrap: count(q.stock) });
+    pay(p, { scrap: count2(q.stock) });
     const kind = { Vault: "vault", Tower: "tower", Planter: "planter" }[q.kind];
     const placed = kind && insert(kind);
     if (placed && Object.hasOwn(seeds, q.crop)) {
@@ -6212,9 +6658,9 @@ function restoreLots(p, pieces = []) {
 function importSettlement(p, camp = {}, pieces = []) {
   initSettlement(p);
   if (p.settlement.imported) return p;
-  if (camp?.wood != null) p.inv.timber = count(camp.wood);
-  pay(p, { meals: count(camp?.meals), scrap: count(camp?.scrap), bomb: floor2(count(camp?.ammo) / 2) });
-  p.settlement.harvest = count(camp?.harvest);
+  if (camp?.wood != null) p.inv.timber = count2(camp.wood);
+  pay(p, { meals: count2(camp?.meals), scrap: count2(camp?.scrap), bomb: floor2(count2(camp?.ammo) / 2) });
+  p.settlement.harvest = count2(camp?.harvest);
   p.settlement.imported = true;
   if (Array.isArray(pieces)) restoreLots(p, pieces);
   return p;
@@ -6252,18 +6698,18 @@ var view = (s) => s.estate || { name: s.self.name, owner: s.self.id, lots: s.sel
 var siteKey = (q) => q.kind === "dock" ? "nets" : q.id;
 function settlementPoints(s) {
   const lots = view(s).lots;
-  const point = (x, z, id, name, range2 = 2.6) => ({ x, z, id, name, range: range2, action: "settle" });
+  const point2 = (x, z, id, name, range3 = 2.6) => ({ x, z, id, name, range: range3, action: "settle" });
   return [
-    point(0, 13, "board", "Village board"),
+    point2(0, 13, "board", "Village board"),
     ...settlementPlots.map(({ x, z, id }) => {
       const b = lots[id], text = b ? buildings[b.kind].name + " \xB7 " + b.level : "Build \xB7 Plot " + (id + 1);
-      return point(x, z + 2.65, "plot" + id, text);
+      return point2(x, z + 2.65, "plot" + id, text);
     }),
-    ...settlementSites.map((q) => point(q.x, q.z, siteKey(q), q.name, 2.95))
+    ...settlementSites.map((q) => point2(q.x, q.z, siteKey(q), q.name, 2.95))
   ];
 }
 function choices2(s, q) {
-  const p = s.self, e = view(s), own2 = e.owner === p.id, a = p.settlement;
+  const p = s.self, e = view(s), own3 = e.owner === p.id, a = p.settlement;
   const rows = [];
   const option = (item, label2, detail, disabled, run) => rows.push({ action: "settle", id: q.id, item, label: label2, detail, disabled: !!disabled, run });
   const buy = (item, label2, description, cost, run) => option(item, label2, description + " \xB7 " + describe(cost), !canPay(p, cost), () => {
@@ -6315,7 +6761,7 @@ function choices2(s, q) {
   const id = settlementPlots.find((v) => "plot" + v.id === q.id)?.id;
   if (id === void 0) return rows;
   const b = e.lots[id];
-  if (!own2) {
+  if (!own3) {
     const title = b ? buildings[b.kind].name + " \xB7 Level " + b.level : "Empty plot";
     option("look", title, b ? buildings[b.kind].benefit : "Return to your village at the board.", true);
   } else if (!b) {
@@ -6423,7 +6869,7 @@ function settlementAct(w, p, msg) {
 }
 
 // backend/convert.mjs
-var count2 = (v, max5 = 1e9) => Number.isSafeInteger(v) ? Math.min(max5, Math.max(0, v)) : 0;
+var count3 = (v, max5 = 1e9) => Number.isSafeInteger(v) ? Math.min(max5, Math.max(0, v)) : 0;
 var classMap = ["Mage", "Knight", "Rogue", "Ranger"];
 var aliases = {
   dace: "fish",
@@ -6441,20 +6887,20 @@ function profileOf(row) {
   if (!row || !Number.isSafeInteger(row.id) || row.id < 1) throw Error("Missing historical traveler");
   const name = row.name ?? row.username;
   if (typeof name !== "string" || !name.trim()) throw Error("Missing historical name");
-  return { name: name.slice(0, 18), job: classMap[row.job] || "Knight", level: Math.max(1, count2(row.level, 20)) };
+  return { name: name.slice(0, 18), job: classMap[row.job] || "Knight", level: Math.max(1, count3(row.level, 20)) };
 }
 function convert(row, pieces = []) {
   const tasks = row.tasks ?? JSON.parse(row.mission_state || "{}");
-  const farm = row.farm ?? (tasks?.homestead?.v === 1 ? tasks.homestead.farm : null);
+  const farm2 = row.farm ?? (tasks?.homestead?.v === 1 ? tasks.homestead.farm : null);
   const tides = tasks?.tides?.bag || {};
-  const p = initTown({ ...profileOf(row), xp: count2(row.xp), gear: count2(row.gear, 3) });
-  if (farm?.bag) p.inv = { bomb: 2 };
-  p.inv.crystal = count2(count2(row.gold) + count2(farm?.coins));
-  for (const id of ["potion", "ore", "fish", "pearl", "scale", "essence", "shard"]) p.inv[id] = count2(row[id]);
+  const p = initTown({ ...profileOf(row), xp: count3(row.xp), gear: count3(row.gear, 3) });
+  if (farm2?.bag) p.inv = { bomb: 2 };
+  p.inv.crystal = count3(count3(row.gold) + count3(farm2?.coins));
+  for (const id of ["potion", "ore", "fish", "pearl", "scale", "essence", "shard"]) p.inv[id] = count3(row[id]);
   const add = (id, n) => {
-    p.inv[id] = count2((p.inv[id] || 0) + count2(n));
+    p.inv[id] = count3((p.inv[id] || 0) + count3(n));
   };
-  for (const [key2, n] of Object.entries(farm?.bag || {})) {
+  for (const [key2, n] of Object.entries(farm2?.bag || {})) {
     if (Object.hasOwn(aliases, key2)) add(aliases[key2], n);
     else if (Object.hasOwn(items, key2)) add(key2, n);
   }
@@ -6462,15 +6908,15 @@ function convert(row, pieces = []) {
   add("fir", tides.Cedar);
   add("ore", tides.Obsidian);
   add("shard", tides.Prism);
-  for (const id of Object.keys(p.bonds)) p.bonds[id] = count2(farm?.bonds?.[id], 5);
+  for (const id of Object.keys(p.bonds)) p.bonds[id] = count3(farm2?.bonds?.[id], 5);
   for (const id of Object.keys(p.skills)) {
     const legacy = id[0].toUpperCase() + id.slice(1);
-    p.skills[id] = count2(farm?.skills?.[legacy]);
+    p.skills[id] = count3(farm2?.skills?.[legacy]);
   }
   for (const [i, plot] of p.plots.entries()) {
-    const old = farm?.plots?.[i];
+    const old = farm2?.plots?.[i];
     if (typeof old?.crop !== "string" || !Object.hasOwn(crops_default, old.crop)) continue;
-    const { days, color, duration: duration2 } = crops_default[old.crop], age = 12 * count2(old.age, days);
+    const { days, color, duration: duration2 } = crops_default[old.crop], age = 12 * count3(old.age, days);
     Object.assign(plot, { crop: old.crop, age, duration: duration2, days, water: !!old.water, ready: age >= duration2, color });
   }
   p.moonElk = !!tasks?.tides?.["Moon elk"];
@@ -6478,6 +6924,148 @@ function convert(row, pieces = []) {
   p.fishBook = fish2.filter((name) => Array.isArray(tasks?.tides?.book) && tasks.tides.book.includes(name));
   importSettlement(p, tasks?.camp || {}, pieces);
   return p;
+}
+
+// src/save.js
+var record = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+var natural = (v) => Number.isSafeInteger(v) && v >= 0;
+var requireSave = (ok) => {
+  if (!ok) throw Error("Unreadable traveler. The original save has been retained.");
+};
+function migrateSave(raw) {
+  const p = typeof raw === "string" ? JSON.parse(raw) : structuredClone(raw);
+  if (record(p) && ![void 0, 1, 2].includes(p.saveVersion))
+    throw new RangeError("Newer save version. Use the latest build to resume.");
+  requireSave(record(p));
+  for (const key2 of ["inv", "counts", "bosses", "skills", "claims", "bonds", "nodeTimers", "answers", "lines"]) {
+    if (p[key2] !== void 0) requireSave(record(p[key2]));
+  }
+  if (p.inv) requireSave(Object.values(p.inv).every(natural));
+  for (const key2 of ["level", "gear", "xp", "savedAt", "pityCounter", "chestSerial"]) {
+    if (p[key2] !== void 0) requireSave(natural(p[key2]));
+  }
+  requireSave(p.level !== 0);
+  if (p.hp !== void 0) requireSave(Number.isFinite(p.hp));
+  for (const k of ["x", "z", "yaw"]) if (!Number.isFinite(p[k])) delete p[k];
+  if (p.plots !== void 0) {
+    requireSave(Array.isArray(p.plots) && p.plots.length === 12 && p.plots.every((b) => record(b) && typeof b.crop === "string" && (!b.crop || Number.isFinite(b.age) && b.age >= 0 && Number.isFinite(b.duration) && b.duration > 0)));
+  }
+  for (const key2 of ["catalog", "mastery", "donated"]) {
+    p[key2] ??= {};
+    requireSave(record(p[key2]));
+  }
+  p.parcels ??= [];
+  p.furniture ??= [];
+  requireSave(Array.isArray(p.furniture) && p.furniture.every((q) => record(q) && Number.isFinite(q.x + q.z + q.angle)));
+  requireSave(Array.isArray(p.parcels) && p.parcels.every((c) => record(c) && Object.hasOwn(prizes, c.kind) && natural(c.tier) && c.tier >= 1 && c.tier <= 5 && typeof c.id === "string" && record(c.stats) && !c.opened));
+  requireSave(new Set(p.parcels.map((c) => c.id)).size === p.parcels.length);
+  p.saveVersion = 2;
+  p.pityCounter ??= 0;
+  p.chestSerial ??= 0;
+  p.savedAt ??= 0;
+  for (const [key2, n] of Object.entries(p.counts || {})) {
+    if (n > 0 && key2.startsWith("kill:") && key2 !== "kill:*") p.catalog["enemy:" + key2.slice(5)] = true;
+  }
+  for (const k of ["roseheart", "fuse", "deepEye", "ironSeal", "feather", "crownstone", "gift"]) {
+    if (p.inv?.[k]) p.catalog["relic:" + k] = true;
+  }
+  return p;
+}
+
+// src/depth-plan.js
+var route = {
+  // Title, first elbow, far elbow, ambusher, lieutenant, guardian, burst.
+  orchid: ["Mothglass Canopy", 14, -14, "wolf", "wisp", "briar", "petal"],
+  ember: ["Vault of Cinders", -16, 14, "brawler", "sapper", "colossus", "artillery"],
+  caldera: ["Sundered Orrery", 16, -18, "wisp", "wolf", "breaker", "fissure"],
+  frost: ["Midwinter Belfry", -14, 16, "wolf", "wolf", "yule", "hail"],
+  gale: ["Meridian Engine", 18, -16, "sapper", "brawler", "admiral", "cannon"],
+  lagoon: ["Sunken Sanctuary", -18, 18, "ray", "wisp", "oracle", "tide"]
+};
+var cache = /* @__PURE__ */ new Map();
+for (const port of tuning.depth.ports) {
+  const [name, a, b, ambusher, lieutenant, guardian, burst] = route[port];
+  const room = (x, z, name2, r = 4) => ({ x, z, name: name2, r });
+  const rooms = [
+    room(0, 18, "Landing", 3),
+    room(0, 11, "Turn", 3),
+    room(a, 11, "Rune plate"),
+    room(a, 0, "Watch"),
+    room(0, 0, "Wayshrine"),
+    room(b, 0, "Warden", 5),
+    room(b, -12, "Span"),
+    room(0, -12, "Keyway"),
+    room(0, -29, "Sanctum", 9)
+  ];
+  const areas = rooms.map(({ x, z, r }) => ({ x, z, w: r * 2, d: r * 2 }));
+  for (const [i, here] of rooms.entries()) {
+    if (!i) continue;
+    const prev = rooms[i - 1];
+    areas.push({
+      x: (prev.x + here.x) / 2,
+      z: (prev.z + here.z) / 2,
+      w: Math.abs(prev.x - here.x) || 6,
+      d: Math.abs(prev.z - here.z) || 6
+    });
+  }
+  const gates = [{ x: a, z: 5.5 }, { x: b, z: -6 }, { x: 0, z: -17 }];
+  const breach = { x: b / 2, z: -12, w: 4, d: 2 };
+  const traps = [{ x: a / 2, z: 11 }, { x: a / 2, z: 0 }, { x: b, z: -8.5 }, { x: b / 2, z: -10 }];
+  const props2 = [
+    ["barrel", 1.6, 10],
+    ["keg", a - 1.5, 1],
+    ["barrel", b + 1.5, 2.1],
+    ["barrel", b - 1.5, -10.3],
+    [port === "frost" ? "ice" : "pylon", 5.3, -31],
+    ["keg", -5.3, -26]
+  ];
+  const plan2 = {
+    port,
+    name,
+    a,
+    b,
+    ambusher,
+    lieutenant,
+    guardian,
+    burst,
+    rooms,
+    areas,
+    gates,
+    breach,
+    traps,
+    props: props2,
+    plate: rooms[2],
+    shrine: rooms[4],
+    warden: rooms[5],
+    crossing: rooms[7],
+    boss: rooms[8]
+  };
+  for (let tier = 1; tier <= tuning.depth.tiers; tier++) cache.set("deep-" + port + "-" + tier, { ...plan2, tier });
+}
+function depthPlan(zone) {
+  if (typeof zone !== "string" || !zone.startsWith("deep-")) return;
+  return cache.get(zone) ?? cache.get(zone.replace(/^(deep-[a-z]+-\d+)-[1-9]\d*$/, "$1"));
+}
+var isDepth = (zone) => !!depthPlan(zone);
+var depthPort = (zone) => depthPlan(zone)?.port || zone;
+var depthTier = (zone) => depthPlan(zone)?.tier || 1;
+var contains = (q, x, z, gap) => Math.abs(q.x - x) <= q.w * 0.5 - gap && Math.abs(q.z - z) <= q.d * 0.5 - gap;
+function depthWalkable(zone, x, z) {
+  const plan2 = depthPlan(zone);
+  return !!plan2 && plan2.areas.some((q) => contains(q, x, z, 0.26)) && !contains(plan2.breach, x, z, -0.26);
+}
+function depthFree(p, x, z) {
+  const plan2 = depthPlan(p.zone);
+  return !plan2 || !plan2.gates.some((q, i) => i >= (p.depth?.stage || 0) && Math.abs(q.x - x) < 3.4 && Math.abs(q.z - z) < 0.54);
+}
+function depthLOS(a, b) {
+  if (!isDepth(a.zone)) return true;
+  const n = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 0.35);
+  for (let i = 1; i < n; i++) {
+    const x = a.x + (b.x - a.x) * i / n, z = a.z + (b.z - a.z) * i / n;
+    if (!depthWalkable(a.zone, x, z) || !depthFree(a, x, z)) return false;
+  }
+  return true;
 }
 
 // src/siege.js
@@ -6490,7 +7078,7 @@ var quarters = [
   ["observatory", "Pilot House", -9, -14, 10, "pearl", "moon pearl"],
   ["tower", "Clock Vault", 9, -14, 10, "shard", "crown shard"]
 ].map(([id, name, x, z, hp, item, label2], i) => ({ id, name, x, z, hp, item, label: label2, i, front: x - Math.sign(x) * 3.25 }));
-var range = (p, x, z) => Math.hypot(p.x - x, p.z - z);
+var range2 = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 var roundTime = 900;
 var gun = (p) => p.inv.broadside ? "Broadside" : p.inv.deckMortar ? "Mortar" : "Sling";
 var upgrades = [
@@ -6517,7 +7105,7 @@ function siegeView(w, p) {
     left: Math.ceil(left),
     struck: [...struck],
     opened: claimed.map((a) => a.has(p.id)),
-    salvos: salvos.map(({ i, x, z, at, power }) => ({ i, x, z, at, power }))
+    salvos: salvos.map(({ i, x, z, at: at2, power }) => ({ i, x, z, at: at2, power }))
   } };
 }
 function siegePoints(s) {
@@ -6545,7 +7133,7 @@ function siegeOptions({ self: p }) {
   });
 }
 function purchase(w, p, msg) {
-  if (range(p, cart.x, cart.z) > cart.range + 0.2) return "Visit Mara beside the pier.";
+  if (range2(p, cart.x, cart.z) > cart.range + 0.2) return "Visit Mara beside the pier.";
   const u = upgrades.find((a) => a.item === msg.item);
   if (!u || siegeOptions({ self: p }).find((a) => a.item === msg.item).disabled) return "Check your supplies at the cart.";
   p.inv.crystal -= u.cost;
@@ -6557,7 +7145,7 @@ function purchase(w, p, msg) {
 function salvage(w, p, q) {
   const claims = w.siege.claimed[q.i];
   if (claims.has(p.id)) return "Already salvaged. Visit another gate.";
-  if (range(p, q.front, q.z) > 2.8) return "Move closer to the gilded chest.";
+  if (range2(p, q.front, q.z) > 2.8) return "Move closer to the gilded chest.";
   if (w.time - w.siege.struck[q.i] < 1.25) return "Wait for the dust to settle.";
   claims.add(p.id);
   const give = (key2, n) => {
@@ -6569,13 +7157,13 @@ function salvage(w, p, q) {
   give(q.item, 1);
   p.xp += q.hp;
   p.counts.galeLoot = (p.counts.galeLoot || 0) + 1;
-  let bonus = "";
+  let bonus2 = "";
   if (!p.inv.starLens && (p.counts.galeLoot >= 12 || Math.random() < 0.08)) {
     give("starLens", 1);
-    bonus = " \xB7 Rare! Starfall lens grants +1 siege power";
+    bonus2 = " \xB7 Rare! Starfall lens grants +1 siege power";
   }
   w.events.push({ type: "quest", zone: "gale", x: q.front, z: q.z, who: p.id });
-  return "+" + q.hp + " crystals \xB7 tide cog \xB7 " + q.label + bonus;
+  return "+" + q.hp + " crystals \xB7 tide cog \xB7 " + q.label + bonus2;
 }
 function siegeAct(w, p, msg) {
   if (p.zone !== "gale" || p.travel || !(p.hp > 0)) return;
@@ -6584,7 +7172,7 @@ function siegeAct(w, p, msg) {
   if (!q || msg.item !== "breach") return;
   if (!w.siege.hp[q.i]) return salvage(w, p, q);
   if (p.z > 15 || p.mode !== "fight" || p.mount) return "Cross the line on foot in combat mode.";
-  if (range(p, q.front, q.z) > 6.5) return "Approach the gate to fire.";
+  if (range2(p, q.front, q.z) > 6.5) return "Approach the gate to fire.";
   if (p.roll || p.block) return "Release your guard first.";
   if (p.nodeTimers.siege > 0) return "Reloading\u2026";
   const power = (p.inv.broadside ? 4 : p.inv.deckMortar ? 2 : 1) + (p.inv.starLens ? 1 : 0);
@@ -6608,7 +7196,7 @@ function strike(w, q, power) {
 function siegeBomb(w, p, x, z) {
   if (!w.siege || p.zone !== "gale" || p.z > 15 || p.travel || p.hp <= 0) return;
   for (const q of quarters) {
-    if (range({ x, z }, q.x, q.z) <= 5 && strike(w, q, 2) && !w.siege.hp[q.i])
+    if (range2({ x, z }, q.x, q.z) <= 5 && strike(w, q, 2) && !w.siege.hp[q.i])
       w.events.push({ type: "explosion", kind: "wall", x: q.x, z: q.z, zone: "gale", r: 5 });
   }
 }
@@ -6627,11 +7215,12 @@ function tickSiege(w, dt, ctx, siegeBlast2) {
 }
 
 // src/combat.js
+var rules = tuning.combat;
 var { sin, cos: cos2, min: min3, max: max3, hypot, atan2, round } = Math;
 var dist2 = (a, b) => hypot(b.x - a.x, b.z - a.z);
 var angle = (a, b) => atan2(b.x - a.x, b.z - a.z);
 var clamp = (v, a, b) => max3(a, min3(v, b));
-var basis = (name, boss, speed, radius, range2, windup, rest, aggro = 8) => ({ name, speed, radius, range: range2, windup, rest, aggro, boss });
+var basis = (name, boss, speed, radius, range3, windup, rest, aggro = 8) => ({ name, speed, radius, range: range3, windup, rest, aggro, boss });
 var types = {
   brawler: basis("Brass knuckle", false, 2.5, 0.52, 1.9, 0.83, 1.12),
   archer: basis("Roofbow", false, 0, 0.5, 10.5, 1.2, 1.7, 10.5),
@@ -6726,9 +7315,31 @@ var props = {
 var toughness = { colossus: 2.16, wyvern: 2.8, breaker: 3.1, yule: 2.38, brawler: 1, archer: 1.1, wolf: 1.2, wisp: 1.27, sapper: 1.1 };
 var frontier = { ray: { hp: 82, damage: 13 }, briar: { hp: 560, damage: 14 }, admiral: { hp: 960, damage: 21 }, oracle: { hp: 1180, damage: 23 } };
 var health = (kind) => frontier[kind]?.hp ?? round(templates[kind].hp * toughness[kind]);
+var baseHP = (m) => health(m.kind) * (m.elite ? 2 : 1);
+var encountersInFlight = /* @__PURE__ */ new WeakMap();
+function book(m, p) {
+  const scores = encountersInFlight.get(m)?.scores;
+  if (!scores) return;
+  if (!scores.has(p.id)) scores.set(p.id, { damage: 0, dodges: 0, interrupts: 0, hits: 0 });
+  return scores.get(p.id);
+}
+function record2(w, p, key2) {
+  for (const m of w.enemies) {
+    if (!m.boss || m.zone !== p.zone || m.hp <= 0 || dist2(p, m) > 18) continue;
+    const entry = book(m, p);
+    if (entry) entry[key2]++;
+  }
+}
+function results(w, m, p) {
+  const time = max3(0.1, round((w.time - encountersInFlight.get(m).start) * 10) / 10);
+  const entry = book(m, p);
+  return { ...entry, time, dps: round(entry.damage / time * 10) / 10 };
+}
 function engage(w, m) {
-  if (!m.boss || m.party) return;
-  const party = w.players.filter((p) => p.mode === "fight" && vulnerable(p) && p.zone === m.zone && dist2(p, m) <= 14);
+  if (!m.boss) return;
+  if (!encountersInFlight.has(m)) encountersInFlight.set(m, { start: w.time, scores: /* @__PURE__ */ new Map() });
+  if (m.party) return;
+  const party = w.players.filter((p) => p.mode === "fight" && vulnerable(p) && nearby(m, p, 14));
   m.party = max3(1, party.length);
   const bindings = frontier[m.kind] ? party.reduce((n, p) => n + clamp(p.gear || 0, 0, 3), 0) / m.party : 0;
   m.hp = m.maxHp = round(health(m.kind) * (1 + 0.64 * (m.party - 1)) * (1 + 0.1 * bindings));
@@ -6740,7 +7351,7 @@ var explosives = {
   ice: { hp: 16, r: 4.1, damage: 48 },
   wall: { hp: 34, r: 2.35, damage: 34 }
 };
-var spell = (name, element, detail, cooldown, range2, radius, damage, options) => ({ name, element, detail, cooldown, range: range2, radius, damage, ...options });
+var spell = (name, element, detail, cooldown, range3, radius, damage, options) => ({ name, element, detail, cooldown, range: range3, radius, damage, ...options });
 var mage = [
   spell("Starfall", "storm", "Blast a cluster around your target.", 4.5, 9, 4, 34, { splash: true }),
   spell("Stillstorm", "frost", "Interrupt nearby enemy attacks.", 9.5, 7, 7, 24, { interrupt: 2 }),
@@ -6770,12 +7381,13 @@ var kits = { Mage: mage, Knight: knight, Ranger: ranger, Barbarian: barbarian, R
 var abilities = (job) => Object.hasOwn(kits, job) ? kits[job] : knight;
 var basicRange = (p) => p.job === "Ranger" ? 7 : p.job === "Mage" ? 5.7 : 2.55;
 var basicPower = (p) => p.job === "Barbarian" ? 22 : abilities(p.job) === rogue ? 20 : p.job === "Knight" ? 16 : 15;
-var boosted = (p, power) => round((power + min3(7, (p.level || 1) - 1) + (p.gear || 0) * itemRules.sword.bonus) * (p.buff > 0 ? 1.25 : 1));
+var boosted = (p, power) => round((power + min3(7, (p.level || 1) - 1) + (p.gear || 0) * itemRules.sword.bonus) * (p.buff > 0 ? 1.25 : 1) * (p.charmTime > 0 ? 1.1 : 1));
 var slots = ["skill", "support", "ultimate"];
-var timers = ["roll", "parry", "parryCD", "attack", "hit", "comboWindow", "shield", "invuln", "alert"];
-var battle = (q) => Object.hasOwn(encounters, q.zone) && q.z <= 15 && !q.travel && !q.ferry && !q.room;
+var timers = ["roll", "parry", "parryCD", "attack", "hit", "comboWindow", "shield", "invuln", "alert", "staminaDelay"];
+var battle = (q) => (Object.hasOwn(encounters, q.zone) || isDepth(q.zone)) && q.z <= 15 && !q.travel && !q.ferry && !q.room;
 var vulnerable = (q) => q.hp > 0 && battle(q);
-var nearby = (p, q, r) => p.zone === q.zone && q.hp > 0 && dist2(p, q) <= r + (q.radius || 0);
+var clear = (a, b) => !isDepth(a.zone) || (!a.depth && b.depth ? depthLOS(b, a) : depthLOS(a, b));
+var nearby = (p, q, r) => p.zone === q.zone && q.hp > 0 && dist2(p, q) <= r + (q.radius || 0) && clear(p, q);
 var emit = (ctx, q, type, info) => ctx.emit({ type, x: q.x, z: q.z, zone: q.zone, ...info });
 var countdown = (q, k, dt) => {
   q[k] = max3(0, q[k] - dt);
@@ -6791,46 +7403,56 @@ function initCombat(w) {
   w.hazards = [];
   w.shots = [];
   w.attackSerial = 0;
+  w.spawnSerial = 0;
   w.storms = { ember: 6, caldera: 4, frost: 7 };
-  for (const [zone, list] of Object.entries(encounters)) {
-    for (const [i, [kind, x, z, y = 0, skin, name]] of list.entries()) {
-      const def = types[kind], hp = health(kind);
-      w.enemies.push({
-        id: def.boss ? kind : zone + "-" + kind + i,
-        name: name || def.name,
-        skin,
-        kind,
-        zone,
-        x,
-        y,
-        z,
-        homeX: x,
-        homeZ: z,
-        yaw: 0,
-        hp,
-        maxHp: hp,
-        boss: def.boss,
-        radius: def.radius,
-        phase: 1,
-        state: "idle",
-        timer: 0.35,
-        death: 0,
-        hit: 0,
-        target: null,
-        taunt: 0,
-        rest: 0.4,
-        stagger: 0,
-        sequence: 0,
-        seed: i * 2.305,
-        hits: {},
-        vx: 0,
-        vz: 0
-      });
-    }
-    for (const [i, [kind, x, z]] of props[zone].entries()) {
-      const hp = explosives[kind].hp;
-      w.props.push({ zone, id: zone + "-prop" + i, kind, x, z, hp, maxHp: hp, fuse: 0, respawn: 0, by: null });
-    }
+  for (const [zone, list] of Object.entries(encounters)) spawnDepth(w, zone, list, props[zone], 1);
+}
+function spawnDepth(w, zone, list, objects = [], tier = 1) {
+  const deep = isDepth(zone);
+  const affixes = rules.affixes.slice(0, clamp(tier - 1, 0, rules.affixes.length));
+  for (const [i, [kind, x, z, y = 0, skin, name, elite = false]] of list.entries()) {
+    const def = types[kind], hp = baseHP({ kind, elite });
+    const id = deep ? `${zone}-${kind}-${++w.spawnSerial}` : def.boss ? kind : zone + "-" + kind + i;
+    w.enemies.push({
+      id,
+      name: name || def.name,
+      skin,
+      kind,
+      zone,
+      x,
+      y,
+      z,
+      homeX: x,
+      homeZ: z,
+      yaw: 0,
+      tier,
+      elite,
+      affixes,
+      status: {},
+      hp,
+      maxHp: hp,
+      boss: def.boss,
+      radius: def.radius,
+      phase: 1,
+      state: "idle",
+      timer: 0.35,
+      death: 0,
+      hit: 0,
+      poise: 0,
+      target: null,
+      taunt: 0,
+      rest: 0.4,
+      stagger: 0,
+      sequence: 0,
+      seed: i * 2.305,
+      hits: {},
+      vx: 0,
+      vz: 0
+    });
+  }
+  for (const [i, [kind, x, z]] of objects.entries()) {
+    const hp = explosives[kind].hp;
+    w.props.push({ zone, id: zone + "-prop" + (deep ? ++w.spawnSerial : i), kind, x, z, hp, maxHp: hp, fuse: 0, respawn: 0, by: null });
   }
 }
 function initFighter(p) {
@@ -6844,7 +7466,8 @@ function initFighter(p) {
     rollYaw: 0,
     block: false,
     ward: null,
-    cd: { attack: 0, skill: 0, support: 0, ultimate: 0, roll: 0, bomb: 0, potion: 0 }
+    stamina: rules.cap,
+    cd: { attack: 0, heavy: 0, skill: 0, support: 0, ultimate: 0, roll: 0, bomb: 0, potion: 0 }
   });
   for (const k of timers) p[k] = 0;
 }
@@ -6905,39 +7528,57 @@ function push(q, from, speed) {
 }
 function moveMob(w, m, x, z) {
   if (m.y > 0) return;
+  if (isDepth(m.zone)) {
+    const fits = (x2, z2) => z2 <= 14.75 && depthWalkable(m.zone, x2, z2) && depthFree(m, x2, z2) && !blockedByProp(w, m.zone, x2, z2);
+    const n = max3(1, Math.ceil(hypot(x - m.x, z - m.z) * 4));
+    const dx = (x - m.x) / n, dz = (z - m.z) / n;
+    for (let i = 0; i < n; i++) {
+      if (fits(m.x + dx, m.z)) m.x += dx;
+      if (fits(m.x, m.z + dz)) m.z += dz;
+    }
+    return;
+  }
   const limit = m.zone === "gale" ? 5.85 : m.boss ? 7.7 : 8.5;
   x = clamp(x, -limit, limit);
   z = clamp(z, -20, 14.75);
   if (!blockedByProp(w, m.zone, x, m.z)) m.x = x;
   if (!blockedByProp(w, m.zone, m.x, z)) m.z = z;
 }
-var poise = /* @__PURE__ */ new WeakMap();
-function interrupt(w, m, time) {
+function interrupt(w, m, time, p) {
   if (m.hp <= 0 || m.state === "transition" || m.state === "enrage") return;
-  if (m.boss && m.party > 1 && time > 0) {
-    if (poise.get(m) > w.time) return;
-    poise.set(m, w.time + time + min3(3, 0.75 + 0.2 * m.party));
+  if ((m.boss || m.elite) && time > 0) {
+    if (m.poise > 0) return;
+    if (isDepth(m.zone)) m.poise = time + 1.4 + 0.45 * m.tier;
+    else if (m.party > 1) m.poise = time + min3(3, 0.75 + 0.2 * m.party);
   }
+  if (p && time > 0 && (m.state === "windup" || m.state === "strike")) record2(w, p, "interrupts");
   m.state = "stagger";
   m.timer = time;
   m.rest = 0.55;
   for (const h of w.hazards) if (h.mob === m.id) h.cancelled = true;
 }
 var dodges = /* @__PURE__ */ new WeakSet();
+function spend2(p, cost) {
+  p.stamina = max3(0, p.stamina - cost);
+  p.staminaDelay = rules.delay;
+}
 function hurt(w, p, power, source, ctx, m) {
   if (!vulnerable(p)) return;
   if (p.invuln > 0) {
     if (m && p.roll > 0 && p.mode === "fight" && !dodges.has(p)) {
       dodges.add(p);
+      record2(w, p, "dodges");
       p.charge = min3(100, p.charge + 10);
       emit(ctx, p, "parry", { who: p.id, yaw: p.yaw, dodge: true });
     }
     return;
   }
-  const defending = p.mode === "fight" && p.block;
+  const defending = p.mode === "fight" && p.block && p.stamina > 0;
   if (defending && p.parry > 0 && m?.hp > 0) {
-    interrupt(w, m, m.boss ? 0.8 : 1.4);
+    interrupt(w, m, m.boss ? 0.8 : 1.4, p);
     p.charge = min3(100, p.charge + 25);
+    p.stamina = min3(rules.cap, p.stamina + 20);
+    p.staminaDelay = 0;
     p.invuln = 0.28;
     p.parry = 0;
     p.yaw = angle(p, m);
@@ -6945,41 +7586,59 @@ function hurt(w, p, power, source, ctx, m) {
     emit(ctx, p, "parry", { who: p.id, yaw: p.yaw });
     return;
   }
-  if (defending) emit(ctx, p, "block", { who: p.id, yaw: p.yaw });
+  if (defending) {
+    spend2(p, 12);
+    if (!p.stamina) p.block = false;
+    emit(ctx, p, "block", { who: p.id, yaw: p.yaw });
+  }
   if (m && p.shield > 0 && p.ward != null) m.hits[p.ward] = ctx.time;
   const amount2 = min3(p.hp, max3(1, round(power * (defending ? 0.26 : 1) * (p.shield > 0 ? 0.5 : 1) * (p.job === "Knight" ? 0.8 : 1))));
   p.hp -= amount2;
+  record2(w, p, "hits");
   p.hit = 0.18;
   p.alert = 5;
   p.invuln = 0.27;
   if (!defending) push(p, source, amount2 > 15 ? 8 : 4.4);
   emit(ctx, p, "hit", { amount: round(amount2), who: p.id, ally: true, heavy: amount2 > 15 });
 }
-function wound(w, m, p, power, ctx, source, impact2 = 1) {
+var eligible = (m, q, time) => q.zone === m.zone && m.hits[q.id] != null && time - m.hits[q.id] <= (m.boss ? 25 : 12) && dist2(q, m) <= 18;
+function wound(w, m, p, power, ctx, source, impact2 = 1, tag = "") {
   if (m.hp <= 0) return;
   engage(w, m);
-  const amount2 = min3(m.hp, round(power));
+  if (impact2 >= 3 && m.affixes.includes("armored")) m.status.breach = 2.5;
+  const resist = impact2 === 1 && m.affixes.includes("armored") && !m.status.breach;
+  if (p) m.hits[p.id] = ctx.time;
+  let amount2 = min3(m.hp, round(power * (resist ? 0.7 : 1)));
+  if (amount2 === m.hp && m.boss && isDepth(m.zone) && !w.players.some((q) => eligible(m, q, ctx.time))) {
+    amount2 = max3(0, m.hp - 1);
+    if (!amount2) return;
+  }
   m.hp -= amount2;
   m.hit = 0.15;
-  if (p) m.hits[p.id] = ctx.time;
-  emit(ctx, m, "hit", { amount: amount2, who: m.id, y: m.y, ally: false, heavy: impact2 >= 2 });
+  if (p && m.boss) book(m, p).damage += amount2;
+  emit(ctx, m, "hit", { amount: amount2, who: m.id, y: m.y, ally: false, heavy: impact2 >= 2, tag: resist ? "Resist" : tag });
   if (m.hp <= 0) {
     m.state = "dead";
     m.timer = m.boss ? 52 : 26;
     m.death = 0;
     for (const h of w.hazards) if (h.mob === m.id) h.cancelled = true;
     emit(ctx, m, "death", { who: m.id, boss: m.boss, kind: m.kind, y: m.y });
-    for (const q of w.players) if (q.zone === m.zone && m.hits[q.id] != null && ctx.time - m.hits[q.id] <= (m.boss ? 25 : 12) && dist2(q, m) <= 18) {
+    for (const q of w.players) if (eligible(m, q, ctx.time)) {
       if (q.target === m.id) q.target = null;
+      if (m.boss && ctx.boss) {
+        ctx.boss(q, m, results(w, m, q));
+        continue;
+      }
       const msg = ctx.progress(q, "kill", m.kind);
       if (msg) ctx.emit({ type: "notice", to: q.id, msg });
     }
+    encountersInFlight.delete(m);
     m.hits = {};
     return;
   }
-  if (!m.boss && m.y === 0) push(m, source, impact2 * 3.4);
+  if (!m.boss && m.y === 0 && impact2 > 0) push(m, source, impact2 * 3.4);
   if (m.boss) {
-    const phase = m.hp < m.maxHp * 0.3 ? 3 : m.hp < m.maxHp * 0.65 ? 2 : 1;
+    const phase = m.hp <= m.maxHp * rules.phases[1] ? 3 : m.hp <= m.maxHp * rules.phases[0] ? 2 : 1;
     if (phase > m.phase) {
       interrupt(w, m, 0);
       m.state = phase === 3 ? "enrage" : "transition";
@@ -6989,9 +7648,9 @@ function wound(w, m, p, power, ctx, source, impact2 = 1) {
       emit(ctx, m, "phase", { who: m.id, phase, name: m.name, r: 4 });
     } else if (impact2 >= 2 && (m.stagger += impact2) >= 11 + 2 * (m.party - 1)) {
       m.stagger = 0;
-      interrupt(w, m, 0.72);
+      interrupt(w, m, 0.72, p);
     }
-  } else if (impact2 >= 2) interrupt(w, m, 0.43);
+  } else if (impact2 >= 2) interrupt(w, m, 0.43, p);
 }
 function light(q, by, damage, delay = 0.15) {
   if (q.hp <= 0 || q.fuse > 0) return;
@@ -7024,6 +7683,7 @@ function siegeBlast(w, x, z, p, ctx, r = 4) {
 function propsTick(w, dt, ctx) {
   for (const q of w.props) {
     if (q.hp <= 0) {
+      if (isDepth(q.zone)) continue;
       countdown(q, "respawn", dt);
       if (!q.respawn && !w.players.some((p) => p.zone === q.zone && dist2(p, q) < 3) && !w.enemies.some((m) => nearby(q, m, 1.65))) q.hp = q.maxHp;
     } else if (q.fuse > 0) {
@@ -7032,8 +7692,8 @@ function propsTick(w, dt, ctx) {
     }
   }
 }
-function warn(w, origin, kind, x, z, r, delay, power, arc = 0) {
-  if (w.hazards.length >= 96) return;
+function warn(w, origin, kind, x, z, r, delay, power, arc = 0, shape = {}) {
+  if (w.hazards.length >= 96 || !clear(origin, { zone: origin.zone, x, z, depth: origin.depth })) return;
   const pool = pooled(w);
   const h = pool.hazards.pop() || {};
   const friendly = kind === "bomb" || kind === "storm";
@@ -7051,8 +7711,13 @@ function warn(w, origin, kind, x, z, r, delay, power, arc = 0) {
     cancelled: false,
     mob: !friendly && origin.kind ? origin.id : null,
     by: friendly ? origin.id : null,
-    arc
-  });
+    arc,
+    shape: "circle",
+    halfWidth: 0,
+    halfLength: 0,
+    yaw: 0,
+    halfAngle: 0
+  }, shape);
   w.hazards.push(h);
   if (arc) {
     const s = pool.shots.pop() || {};
@@ -7061,6 +7726,16 @@ function warn(w, origin, kind, x, z, r, delay, power, arc = 0) {
     w.shots.push(s);
   }
 }
+function covers(h, q) {
+  const dx = q.x - h.x, dz = q.z - h.z;
+  if (h.shape === "lane") {
+    const across = dx * cos2(h.yaw) - dz * sin(h.yaw);
+    const along = dx * sin(h.yaw) + dz * cos2(h.yaw);
+    return Math.abs(across) <= h.halfWidth && Math.abs(along) <= h.halfLength;
+  }
+  const d = hypot(dx, dz);
+  return d <= h.r && (h.shape !== "cone" || dx * sin(h.yaw) + dz * cos2(h.yaw) >= cos2(h.halfAngle) * d);
+}
 function impact(w, h, ctx) {
   const { r, kind, power } = h;
   const m = h.mob ? w.enemies.find((m2) => m2.id === h.mob) : null;
@@ -7068,15 +7743,18 @@ function impact(w, h, ctx) {
   if (kind === "dive" && m) moveMob(w, m, h.x, h.z);
   if (h.by != null) {
     if (p && kind === "bomb" && h.zone === "gale") siegeBomb(w, p, h.x, h.z);
-    for (const enemy of w.enemies) if (nearby(h, enemy, r)) wound(w, enemy, p, power, ctx, h, 3);
+    for (const enemy of w.enemies) if (nearby(h, enemy, r)) {
+      wound(w, enemy, p, power, ctx, h, 3);
+      if (p && kind === "bomb") afflict(enemy, p, "fire");
+    }
   } else {
-    for (const hero of w.players) if (nearby(h, hero, r)) hurt(w, hero, power, m || h, ctx, m);
+    for (const hero of w.players) if (h.zone === hero.zone && covers(h, hero) && clear(h, hero)) hurt(w, hero, power, m || h, ctx, m);
   }
   if (["frost", "hail", "volley", "tide", "vortex", "petal", "bloom"].includes(kind)) emit(ctx, h, "shatter", { r, kind });
   else if (kind === "storm") emit(ctx, h, "skill", { who: h.by, element: "storm", r });
   else if (kind !== "arrow" && (kind !== "slam" || m?.boss)) emit(ctx, h, "explosion", { r, kind });
   if (!["arrow", "slam", "dive", "frost", "petal", "bloom", "tide", "vortex"].includes(kind)) {
-    for (const q of w.props) if (nearby(h, q, r)) light(q, h.by, max3(power, 24));
+    for (const q of w.props) if (nearby(h, q, r) && covers(h, q)) light(q, h.by, max3(power, 24));
   }
 }
 function hazardsTick(w, dt, ctx) {
@@ -7114,12 +7792,12 @@ function duet(w, p, m, ctx) {
   return false;
 }
 function basic(w, p, ctx, auto = false) {
-  const range2 = basicRange(p);
-  let target = select(w, p, range2, !auto);
+  const range3 = basicRange(p);
+  let target = select(w, p, range3, !auto);
   if (!target) {
     let best2 = towerRange;
     for (const m of w.enemies) {
-      if (m.kind !== "archer" || m.hp <= 0 || m.zone !== p.zone || p.target && m.id !== p.target) continue;
+      if (m.kind !== "archer" || m.hp <= 0 || m.zone !== p.zone || p.target && m.id !== p.target || !clear(p, m)) continue;
       const d = dist2(p, m);
       if (d <= best2) {
         target = m;
@@ -7153,18 +7831,68 @@ function basic(w, p, ctx, auto = false) {
     return;
   }
   if (skyhook && p.combo === 3) emit(ctx, target, "skill", { who: p.id, element: "storm", r: 1.45, y: target.y });
-  wound(w, target, p, power, ctx, p, p.combo === 3 ? 2 : 1);
-  if (p.combo === 3 && range2 < 4 && !skyhook) {
+  const discharge = target.status.shock && (target.status.chill || target.status.burn);
+  if (discharge) delete target.status.shock;
+  wound(w, target, p, power + (discharge ? 18 : 0), ctx, p, p.combo === 3 || discharge ? 2 : 1, discharge ? "Discharge" : "");
+  if (p.combo === 3 && range3 < 4 && !skyhook) {
     for (const other2 of targets(w, p, 2.65)) if (other2 !== target && cos2(angle(p, other2) - p.yaw) > 0.26) wound(w, other2, p, power * 0.52, ctx, p, 2);
   }
   if (p.job === "Ranger") heal(ctx, p, 4);
   p.charge = min3(100, p.charge + 12);
 }
+var burns = /* @__PURE__ */ new WeakMap();
+function afflict(m, p, element) {
+  if (m.hp <= 0) return;
+  if (element === "fire") {
+    m.status.burn = 3.1;
+    burns.set(m, { by: p.id, next: burns.get(m)?.next ?? 1 });
+  } else if (element === "void" || element === "leaf") m.status.bleed = 5;
+  else if (element === "frost") m.status.chill = 5;
+  else if (element === "storm" || element === "sun") m.status.shock = 5;
+}
+function tickStatus(w, m, dt, ctx) {
+  if (m.status.burn) {
+    const burn = burns.get(m);
+    if (burn && (burn.next -= dt) <= 0) {
+      burn.next += 1;
+      const p = w.players.find((q) => q.id === burn.by && q.zone === m.zone);
+      if (p) wound(w, m, p, 4, ctx, p, 0, "Burn");
+    }
+  }
+  for (const key2 of Object.keys(m.status)) if ((m.status[key2] -= dt) <= 0) delete m.status[key2];
+  if (!m.status.burn) burns.delete(m);
+}
+function breaker(w, p, ctx) {
+  if (p.stamina < rules.heavy) return "Breaker needs " + rules.heavy + " stamina.";
+  const target = select(w, p, max3(3.1, basicRange(p)), true);
+  if (!target) return "Close the distance for a breaker.";
+  const crit = p.combo >= 2 && p.comboWindow > 0;
+  const bleed = target.status?.bleed > 0;
+  const power = boosted(p, basicPower(p) * (crit ? 2.8 : 2.05) + (bleed ? 16 : 0));
+  spend2(p, rules.heavy);
+  p.yaw = angle(p, target);
+  p.combo = p.comboWindow = 0;
+  p.cd.heavy = 2.4;
+  p.cd.attack = 0.64;
+  p.attack = 0.44;
+  p.alert = 4;
+  emit(ctx, p, "attack", { who: p.id, yaw: p.yaw, combo: 3, heavy: true });
+  emit(ctx, target, "skill", { who: p.id, r: 1.65, y: target.y || 0, element: "storm" });
+  if (target.fuse !== void 0) {
+    light(target, p.id, power);
+    return;
+  }
+  if (bleed) delete target.status.bleed;
+  const casting = target.state === "windup";
+  wound(w, target, p, power, ctx, p, 3, bleed ? "Bleed" : crit ? "Critical" : "");
+  if (casting && target.state === "windup") interrupt(w, target, 0.92, p);
+  p.charge = min3(100, p.charge + 16);
+}
 function cast2(w, p, action, ctx) {
   const ability = abilities(p.job)[slots.indexOf(action)];
   if (action === "ultimate" && p.charge < 100) return "Land attacks or parry to build 100 charge.";
-  const { range: range2, radius, damage, element } = ability;
-  const target = damage ? select(w, p, range2, true) : null;
+  const { range: range3, radius, damage, element } = ability;
+  const target = damage ? select(w, p, range3, true) : null;
   if (!target && (ability.single || ability.splash)) return "Move into range of your target.";
   if (target) p.yaw = angle(p, target);
   const center = ability.splash || ability.single ? target : p;
@@ -7184,7 +7912,8 @@ function cast2(w, p, action, ctx) {
       if (ability.single ? m !== target : !nearby(center, m, radius)) continue;
       const extra = ability.finisher ? p.combo * 12 + (m.hp < m.maxHp * 0.35 ? 24 : 0) : 0;
       wound(w, m, p, boosted(p, damage + extra), ctx, p, action === "ultimate" ? 3 : 2);
-      if (ability.interrupt) interrupt(w, m, ability.interrupt);
+      afflict(m, p, element);
+      if (ability.interrupt) interrupt(w, m, ability.interrupt, p);
       if (ability.taunt) {
         m.target = p.id;
         m.taunt = ability.taunt;
@@ -7228,8 +7957,9 @@ function combatAct(w, p, action, ctx, targetId) {
   if (action === "cycle" || action === "reverse") return cycle(w, p, action === "cycle" ? 1 : -1);
   if (p.cd[action] > 0) return;
   if (action === "block") {
+    if (!p.stamina) return "Recover stamina to guard.";
     if (!p.block && !p.parryCD) {
-      p.parry = 0.205;
+      p.parry = rules.parry;
       p.parryCD = 0.67;
     }
     p.block = true;
@@ -7237,25 +7967,30 @@ function combatAct(w, p, action, ctx, targetId) {
     return;
   }
   if (action === "roll") {
+    if (p.stamina < rules.dodge) return "Dodge needs " + rules.dodge + " stamina.";
+    spend2(p, rules.dodge);
     dodges.delete(p);
     p.rollYaw = hypot(p.dx || 0, p.dz || 0) > 0.05 ? atan2(p.dx || 0, p.dz || 0) : p.yaw;
     p.yaw = p.rollYaw;
     p.block = false;
     p.attack = 0;
     p.roll = 0.4;
-    p.invuln = 0.34;
+    p.invuln = rules.iframes;
     p.cd.roll = 1.12;
     emit(ctx, p, "roll", { who: p.id, yaw: p.rollYaw });
     return;
   }
   if (p.block) return;
+  if (action === "heavy") return breaker(w, p, ctx);
   if (action === "attack") return basic(w, p, ctx);
   if (action === "bomb") {
     if (!(p.inv.bomb > 0)) return "Craft fire flasks at the workshop.";
+    if (w.hazards.length >= 96) return "Wait for the volley to clear.";
     const q = select(w, p, 9, true);
     if (p.target && !q) return "Locked target is out of range.";
     if (q) p.yaw = angle(p, q);
     const x = q?.x ?? p.x + sin(p.yaw) * 5, z = q?.z ?? p.z + cos2(p.yaw) * 5;
+    if (!clear(p, { zone: p.zone, x, z, depth: p.depth })) return "A wall blocks your throw.";
     p.inv.bomb--;
     p.cd.bomb = 2.2;
     p.attack = 0.35;
@@ -7267,17 +8002,30 @@ function combatAct(w, p, action, ctx, targetId) {
 }
 function plan(w, m, target, ctx) {
   const def = types[m.kind], p = m.phase;
-  const t = def.windup * (p === 3 ? 0.79 : 1);
-  const n = round((frontier[m.kind] ?? templates[m.kind]).damage * (1 + 0.13 * (p - 1)));
+  const t = max3(0.62, def.windup * (p === 3 ? 0.79 : 1) * (m.affixes.includes("swift") ? 0.88 : 1) * (m.status.chill ? 1.18 : 1));
+  const n = round((frontier[m.kind] ?? templates[m.kind]).damage * (1 + 0.13 * (p - 1)) * (m.elite ? 1.35 : 1));
   const k = m.sequence++;
   m.yaw = angle(m, target);
   m.state = "windup";
   m.timer = t;
   m.windup = t;
+  m.tell = m.elite ? "Warden\u2019s seal \xB7 interrupt or dodge" : "";
   const ring2 = (kind, q, r, arc = 0, delay = t, power = n) => warn(w, m, kind, q.x, q.z, r, delay, power, arc);
-  const fan = (kind, q, count3, spread, r, arc) => {
-    for (let i = 0; i < count3; i++) {
-      const offset = (i - (count3 - 1) / 2) * spread;
+  const lane = (kind, halfWidth, halfLength, delay = t) => warn(
+    w,
+    m,
+    kind,
+    target.x,
+    target.z,
+    halfLength,
+    delay,
+    n,
+    0,
+    { shape: "lane", yaw: m.yaw, halfWidth, halfLength }
+  );
+  const fan = (kind, q, count4, spread, r, arc) => {
+    for (let i = 0; i < count4; i++) {
+      const offset = (i - (count4 - 1) / 2) * spread;
       ring2(kind, { x: q.x + cos2(m.yaw) * offset, z: q.z - sin(m.yaw) * offset }, r, arc, t + 0.08 * i, n);
     }
   };
@@ -7339,22 +8087,24 @@ function plan(w, m, target, ctx) {
       } else {
         m.tell = "Tidal pulse \xB7 out then in";
         ring2("tide", m, 3.94);
-        const count3 = 2 + p * 2;
-        for (let i = 0; i < count3; i++) {
-          const a = m.yaw + Math.PI * (2 * i + 1) / count3;
+        const count4 = 2 + p * 2;
+        for (let i = 0; i < count4; i++) {
+          const a = m.yaw + Math.PI * (2 * i + 1) / count4;
           ring2("tide", { x: m.x + sin(a) * 5.2, z: m.z + cos2(a) * 5.2 }, 1.64, 0, t + 0.68);
         }
       }
       break;
     case "colossus":
-      m.tell = k % 2 === 0 ? "Vault slam \xB7 move out" : "Barrage \xB7 leave the line";
-      if (k % 2 === 0) ring2("slam", m, 4.26);
+      m.tell = k % 2 === 0 ? "Vault slam \xB7 flank the marshal" : "Barrage \xB7 leave the line";
+      if (k % 2 === 0) warn(w, m, "slam", m.x, m.z, 5.4, t, n, 0, { shape: "cone", yaw: m.yaw, halfAngle: 1 + p * 0.12 });
       else fan("artillery", target, 2 * p - 1, 2.7, 1.9, 12);
       break;
     case "wyvern":
       m.tell = k % 2 === 0 ? "Dive \xB7 sidestep" : "Volley \xB7 step back";
-      if (k % 2 === 0) ring2("dive", target, 2 + p * 0.28);
-      else fan("volley", target, p === 1 ? 1 : 3, 2.45, 1.64, 1.65);
+      if (k % 2 === 0) {
+        ring2("dive", target, 2 + p * 0.28);
+        if (p >= 2) lane("volley", 1.4, 5, t + 0.47);
+      } else fan("volley", target, p === 1 ? 1 : 3, 2.45, 1.64, 1.65);
       break;
     case "breaker":
       m.tell = p > 1 ? "Rupture \xB7 find a gap" : "Quake \xB7 move out";
@@ -7368,12 +8118,14 @@ function plan(w, m, target, ctx) {
       break;
     case "yule":
       m.tell = k % 2 === 0 ? "Rime \xB7 sidestep" : "Hail \xB7 leave the line";
-      if (k % 2 === 0) ring2("frost", target, 2.62);
+      if (k % 2 === 0) lane("frost", 1.64, 5.5);
       else fan("hail", target, 3, 2.2, 1.48, 9.8);
       if (p === 3) ring2("frost", m, 3.25, 0, t + 0.66, n + elements.frost.power);
       break;
   }
-  if (m.boss) emit(ctx, m, "danger", { kind: m.kind, r: def.range });
+  if (m.affixes.includes("volatile")) ring2("volatile", target, 2.2, 0, t + 0.76, round(n * 0.8));
+  if (m.elite) ring2("fissure", m, 2.9, 0, t + 0.32);
+  if (m.boss || m.elite) emit(ctx, m, "danger", { kind: m.kind, r: def.range });
 }
 function seek(w, m, to, speed, dt) {
   const d = dist2(m, to);
@@ -7387,13 +8139,18 @@ function seek(w, m, to, speed, dt) {
     moveMob(w, m, m.x + side * cos2(m.yaw) * s, m.z - side * sin(m.yaw) * s);
   }
 }
+var mend = /* @__PURE__ */ new WeakMap();
 function resetMob(m) {
   resonance.delete(m);
-  poise.delete(m);
+  m.poise = 0;
+  encountersInFlight.delete(m);
+  burns.delete(m);
+  mend.delete(m);
   Object.assign(m, {
     party: 0,
-    hp: health(m.kind),
-    maxHp: health(m.kind),
+    status: {},
+    hp: baseHP(m),
+    maxHp: baseHP(m),
     x: m.homeX,
     z: m.homeZ,
     yaw: 0,
@@ -7414,14 +8171,21 @@ function resetMob(m) {
 }
 function actor(w, m, dt, ctx) {
   countdown(m, "timer", dt);
+  if (m.hp > 0) tickStatus(w, m, dt, ctx);
   if (m.hp <= 0) {
     m.death += dt;
-    if (!m.timer && !w.players.some((p) => p.zone === m.zone && hypot(m.homeX - p.x, m.homeZ - p.z) < 4)) resetMob(m);
+    if (!m.timer && !isDepth(m.zone) && !w.players.some((p) => p.zone === m.zone && hypot(m.homeX - p.x, m.homeZ - p.z) < 4)) resetMob(m);
     return;
+  }
+  if (m.hp < m.maxHp && m.affixes.includes("regenerating") && !m.status.burn && !m.status.bleed && ctx.time - max3(...Object.values(m.hits)) >= 4) {
+    const credit = (mend.get(m) || 0) + dt * m.maxHp * 0.013;
+    m.hp = min3(m.maxHp, m.hp + Math.floor(credit));
+    mend.set(m, credit % 1);
   }
   countdown(m, "taunt", dt);
   countdown(m, "rest", dt);
   countdown(m, "hit", dt);
+  countdown(m, "poise", dt);
   if (hypot(m.vx, m.vz) > 0.04) {
     moveMob(w, m, m.x + m.vx * dt, m.z + m.vz * dt);
     m.vx *= Math.exp(-10 * dt);
@@ -7440,7 +8204,7 @@ function actor(w, m, dt, ctx) {
   for (const p of w.players) {
     if (p.zone !== m.zone || !vulnerable(p)) continue;
     const d2 = dist2(m, p);
-    if (d2 > def.aggro + (m.hits[p.id] != null ? 4 : 0) || hypot(p.x - m.homeX, p.z - m.homeZ) > 14) continue;
+    if (d2 > def.aggro + (m.hits[p.id] != null ? 4 : 0) || hypot(p.x - m.homeX, p.z - m.homeZ) > 14 || !clear(m, p)) continue;
     if (m.taunt > 0 && p.id === m.target) {
       target = p;
       break;
@@ -7453,7 +8217,8 @@ function actor(w, m, dt, ctx) {
   if (!target) {
     if (m.hp === m.maxHp && m.party) {
       m.party = 0;
-      m.hp = m.maxHp = health(m.kind);
+      m.hp = m.maxHp = baseHP(m);
+      encountersInFlight.delete(m);
     }
     m.target = null;
     if (m.hp < m.maxHp && ctx.time - max3(-Infinity, ...Object.values(m.hits)) > 30) resetMob(m);
@@ -7476,10 +8241,17 @@ function actor(w, m, dt, ctx) {
     plan(w, m, target, ctx);
     return;
   }
-  if (d > def.range * 0.76 && def.speed) {
+  const speed = def.speed * (m.phase === 3 ? 1.44 : 1) * (m.affixes.includes("swift") ? 1.22 : 1) * (m.status.chill ? 0.64 : 1);
+  if (d > def.range * 0.76 && speed) {
     m.state = "chase";
-    seek(w, m, target, def.speed * (m.phase === 3 ? 1.44 : 1), dt);
-  } else m.state = "idle";
+    seek(w, m, target, speed, dt);
+  } else {
+    m.state = m.rest ? "recovery" : "idle";
+    if (m.boss && m.phase > 1 && m.rest) {
+      const step = (m.sequence % 2 ? -1 : 1) * speed * dt * (m.phase === 3 ? 0.84 : 0.53);
+      moveMob(w, m, m.x + cos2(m.yaw) * step, m.z - sin(m.yaw) * step);
+    }
+  }
 }
 function weather(w, dt, ctx) {
   for (const zone of Object.keys(w.storms)) {
@@ -7497,11 +8269,14 @@ function weather(w, dt, ctx) {
   }
 }
 function tickCombat(w, dt, ctx) {
+  if (!Number.isFinite(dt) || dt <= 0) return;
+  dt = min3(dt, 0.05);
   for (const p of w.players) {
     if (p.hp <= 0 || p.zone === "arena") continue;
     if (!p.cd) initFighter(p);
     for (const k of timers) countdown(p, k, dt);
     for (const k in p.cd) countdown(p.cd, k, dt);
+    if (!p.staminaDelay && !p.block) p.stamina = min3(rules.cap, p.stamina + dt * rules.regen * (p.museumRank >= 1 ? 1.05 : 1));
     if (!p.comboWindow) p.combo = 0;
     if (!battle(p) || p.mode !== "fight") {
       p.block = false;
@@ -7523,12 +8298,504 @@ function tickCombat(w, dt, ctx) {
   propsTick(w, dt, ctx);
 }
 
+// src/depths.js
+var distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+var threshold = tuning.depth.gate;
+var point = (id, q, name, range3 = 1.65) => ({ action: "depth", id, x: q.x, z: q.z, name, range: range3 });
+var cue = (ctx, p, type) => ctx.emit({ type, x: p.x, z: p.z, who: p.id, zone: p.zone });
+var notify = (ctx, p, msg) => ctx.emit({ type: "notice", to: p.id, msg });
+var escape = { x: 0, z: 20 };
+function depthPoints({ self: p }) {
+  const plan2 = depthPlan(p.zone);
+  if (!plan2) {
+    const entrance2 = depthPlan("deep-" + p.zone + "-1");
+    return entrance2 ? [point("entry", threshold, "Descend \xB7 " + entrance2.name, 2.25)] : [];
+  }
+  const { stage, lit } = p.depth;
+  const points2 = [point("return", escape, "Return to landing", 1.75)];
+  if (!stage) points2.push(point("plate", plan2.plate, "Press rune plate"));
+  if (stage >= 1 && !lit) points2.push(point("shrine", plan2.shrine, "Light wayshrine", 2.1));
+  if (stage === 1) points2.push(point("gate", plan2.warden, "Challenge the warden", 2.75));
+  if (stage === 2) points2.push(point("crossing", plan2.crossing, "Awaken the guardian", 2.2));
+  return points2;
+}
+function depthHint(p) {
+  const plan2 = depthPlan(p.zone);
+  if (!plan2 || !p.depth) return "";
+  const { stage, lit } = p.depth;
+  if (!stage) return "Take the " + (plan2.a > 0 ? "right" : "left") + " turn to the rune plate";
+  if (stage === 1) return lit ? "Slay the warden beyond the shrine" : "Cross the gate and light the central shrine";
+  if (stage === 2) return "Cross the split span \xB7 awaken the guardian";
+  if (stage === 3) return "Enter the sanctum \xB7 defeat the guardian";
+  return p.reward ? p.reward.opened ? "Choose the portal or altar" : "Claim the chest \xB7 extract or ascend" : "Hall cleared \xB7 return to the landing";
+}
+function depthRespawn(p) {
+  const plan2 = depthPlan(p.zone);
+  if (!plan2) return null;
+  return p.depth?.lit ? { x: 0, z: 1.5 } : { x: 0, z: 18 };
+}
+function spawn(w, run, list, props2) {
+  const n = w.enemies.length;
+  spawnDepth(w, run.zone, list, props2, run.plan.tier);
+  for (let i = n; i < w.enemies.length; i++) w.enemies[i].depth = run.gates;
+}
+function advance(w, run, stage) {
+  run.gates.stage = stage;
+  for (const q of w.players) if (q.zone === run.zone && q.depth) q.depth.stage = stage;
+}
+function clean(w) {
+  for (const [zone] of w.halls) {
+    if (w.players.some((p) => p.zone === zone)) continue;
+    w.halls.delete(zone);
+    for (const field of ["enemies", "props", "shots", "hazards"]) w[field] = w[field].filter((q) => q.zone !== zone);
+  }
+}
+function enterDepth(w, p, port, tier, ctx, go) {
+  if (!tuning.depth.ports.includes(port) || !Number.isInteger(tier) || tier < 1 || tier > tuning.depth.tiers) return "Unknown expedition.";
+  w.halls ??= /* @__PURE__ */ new Map();
+  clean(w);
+  const base = "deep-" + port + "-" + tier, plan2 = depthPlan(base);
+  let run = [...w.halls.values()].find((a) => a.plan === plan2 && a.gates.stage < 4 && a.zone !== p.zone);
+  if (!run) {
+    let zone = base, i = 1;
+    while (w.halls.has(zone)) zone = base + "-" + i++;
+    run = { zone, plan: plan2, gates: { stage: 0 }, clocks: plan2.traps.map((_, i2) => 1.2 + i2 * 0.62) };
+    w.halls.set(zone, run);
+    spawn(w, run, [], plan2.props);
+  }
+  go(run.zone, 0, 18);
+  p.mode = "fight";
+  p.depth = { stage: run.gates.stage, lit: false, trail: [] };
+  cue(ctx, p, "travel");
+  clean(w);
+  return plan2.name + " \xB7 Tier " + tier + " \xB7 " + depthHint(p);
+}
+function touch(w, run, p, id, ctx) {
+  const { plan: plan2 } = run;
+  const { a, b, ambusher, lieutenant, guardian } = plan2;
+  if (id === "plate" && !run.gates.stage) {
+    p.catalog["trap:plate"] = true;
+    advance(w, run, 1);
+    spawn(w, run, [
+      [ambusher, a, 7.6],
+      [ambusher, a - 1.4 * Math.sign(a), 1.5],
+      [lieutenant, b, 0, 0, null, "Warden of " + plan2.name, true]
+    ]);
+    cue(ctx, p, "door");
+    return "Rune gate open \xB7 Ambush ahead";
+  }
+  if (id === "shrine" && !p.depth.lit) {
+    p.depth.lit = true;
+    p.hp = p.maxHp;
+    cue(ctx, p, "heal");
+    return "Wayshrine lit \xB7 Health restored \xB7 Respawn here";
+  }
+  if (id === "gate") return "Defeat the warden to release the second seal.";
+  if (id === "crossing" && run.gates.stage === 2) {
+    advance(w, run, 3);
+    const skin = ["briar", "admiral", "oracle"].includes(guardian) ? guardian : void 0;
+    spawn(w, run, [[guardian, plan2.boss.x, plan2.boss.z, 0, skin]]);
+    cue(ctx, p, "door");
+    return "Sanctum open \xB7 Stand clear of charged runes";
+  }
+}
+function depthAct(w, p, msg, ctx, go) {
+  const q = depthPoints({ self: p }).find((d) => d.id === msg.id);
+  if (!q) return;
+  if (distance(p, q) > q.range + 0.12) return "Move closer to the rune.";
+  if (q.id === "entry") return enterDepth(w, p, p.zone, 1, ctx, go);
+  if (q.id === "return") {
+    const { port } = depthPlan(p.zone);
+    go(port, 0, 18.5);
+    delete p.depth;
+    p.mode = "fight";
+    cue(ctx, p, "travel");
+    clean(w);
+    return "Back on the landing.";
+  }
+  const run = w.halls?.get(p.zone);
+  if (run) return touch(w, run, p, q.id, ctx);
+}
+function tickDepths(w, dt, ctx) {
+  if (!w.halls?.size) return;
+  clean(w);
+  for (const run of w.halls.values()) {
+    const { zone, plan: plan2, clocks, gates } = run;
+    const players = w.players.filter((p) => p.zone === zone && p.hp > 0 && p.depth);
+    if (!players.length) continue;
+    if (gates.stage === 1 && w.enemies.some((m) => m.zone === zone && m.elite && m.hp <= 0)) {
+      advance(w, run, 2);
+      for (const p of players) notify(ctx, p, "Warden defeated \xB7 Cross the split span");
+    }
+    if (gates.stage === 3 && w.enemies.some((m) => m.zone === zone && m.boss && m.hp <= 0)) {
+      advance(w, run, 4);
+      for (const field of ["shots", "hazards"]) w[field] = w[field].filter((h) => h.zone !== zone);
+      for (const m of w.enemies) if (m.zone === zone && !m.boss) {
+        m.hp = 0;
+        m.state = "dead";
+        m.death = 1;
+      }
+      for (const q of w.props) if (q.zone === zone) q.hp = 0;
+    }
+    for (const p of players) {
+      const trail = p.depth.trail;
+      if (!trail.length || distance(p, trail.at(-1)) >= 2) {
+        if (trail.length === 36) trail.shift();
+        trail.push({ x: Math.round(p.x * 4) / 4, z: Math.round(p.z * 4) / 4 });
+      }
+      const id = !gates.stage && distance(p, plan2.plate) < 1.2 ? "plate" : gates.stage && !p.depth.lit && distance(p, plan2.shrine) < 2 ? "shrine" : gates.stage === 2 && distance(p, plan2.crossing) < 2 ? "crossing" : "";
+      if (id) notify(ctx, p, touch(w, run, p, id, ctx));
+    }
+    if (gates.stage === 4) continue;
+    for (const [i, q] of plan2.traps.entries()) {
+      const nearby2 = players.filter((p) => distance(p, q) < 7.5);
+      if (!nearby2.length || (clocks[i] -= dt) > 0) continue;
+      const t = w.time;
+      const x = q.x + (i === 2 ? Math.sin(t * 1.75) : 0), z = q.z + (i === 2 || i === 3 ? 0 : Math.sin(t * 1.75));
+      warn(w, { x, z, zone }, plan2.burst, x, z, 1.64, 1.25, 9 + plan2.tier * 2);
+      clocks[i] = 4.6 - 0.3 * plan2.tier;
+      for (const p of nearby2) p.catalog["trap:rune"] = true;
+    }
+  }
+}
+
+// src/surveys.js
+var surveys = {
+  petal: {
+    zone: "orchid",
+    x: -16,
+    z: -7,
+    name: "Petal Sigil",
+    story: "A moth came aboard with pollen on its wings. We followed its sisters to the island that blooms at dusk."
+  },
+  brass: {
+    zone: "gale",
+    x: 17,
+    z: 2,
+    name: "Brass Sigil",
+    story: "The Admiral stole our flowers. Now each turn of his great clock returns this city to the hour of the theft."
+  },
+  star: {
+    zone: "lagoon",
+    x: 15,
+    z: -16,
+    name: "Star Sigil",
+    story: "We dropped the last seed into the sea. The Oracle taught it to sing. Even here, we can hear the bells of home."
+  }
+};
+var stations = Object.entries(surveys).map(([id, d]) => Object.assign(d, { id, action: "survey", range: 2.6 }));
+var surveyCount = (p) => stations.filter((q) => p.sigils?.[q.id] === true).length;
+function surveyPoints({ self: p }) {
+  const q = stations.find((q2) => q2.zone === p.zone);
+  return q ? [{ ...q, name: (p.sigils?.[q.id] ? "Read " : "Trace ") + q.name }] : [];
+}
+function surveyAct(w, p, msg, ctx) {
+  const q = stations.find((q2) => q2.zone === p.zone && q2.id === msg.id);
+  if (!q || msg.action !== "survey" || p.hp <= 0 || p.travel || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.2)) return "Move closer to the sigil.";
+  if (p.sigils?.[q.id]) return q.story;
+  p.sigils = { ...p.sigils, [q.id]: true };
+  if (p.catalog) p.catalog["relic:" + q.id] = true;
+  const count4 = surveyCount(p), bonus2 = count4 === stations.length;
+  p.inv.shard = (p.inv.shard || 0) + (bonus2 ? 6 : 1);
+  p.xp += 15;
+  ctx.emit({ type: "quest", x: q.x, z: q.z, zone: q.zone, who: p.id });
+  return q.name + " \xB7 " + count4 + "/3 \xB7 +15 XP \xB7 " + (bonus2 ? "Set complete! +6 Crown shards" : "+1 Crown shard");
+}
+
+// src/landmarks.js
+var sigil = (q) => ["sigil", q.x, q.z, 1.6, 1.6];
+var scenery = {
+  sea: [],
+  orchid: [
+    ["bloom", -13, 8, 3.2, 3],
+    ["bloom", 14, -9, 3.3, 3.2],
+    ["bloom", -18, -17, 3.8, 3.8],
+    ["fig", -13, -1, 3, 3],
+    ["fig", 18, 7, 3.1, 3.1],
+    ["fig", -11, -14, 2.6, 2.6],
+    ["fig", 12, 1, 2.6, 2.6],
+    ["bloom", 19, -18, 3.1, 3.1],
+    ["bloom", -20, 2, 3.3, 3.2],
+    sigil(surveys.petal)
+  ],
+  gale: [
+    ...[-9, 9].flatMap((x) => [8, -3, -14].map((z) => ["compound", x, z, 5, 5])),
+    sigil(surveys.brass)
+  ],
+  lagoon: [
+    ["fan", -14, 7, 3.1, 3.1],
+    ["fan", 13, -5, 3.4, 3.4],
+    ["fan", -18, -15, 3, 3],
+    ["bell", -13, -4, 3.8, 3.8],
+    ["bell", 15, 9, 3.8, 3.8],
+    ["bell", -11, -17, 3.8, 3.8],
+    ["fan", 19, 2, 2.9, 2.9],
+    ["fan", -20, -5, 2.9, 2.9],
+    sigil(surveys.star)
+  ],
+  arena: [
+    ...Array.from({ length: 12 }, (_, j) => {
+      const t = (j + 0.5) * Math.PI / 6;
+      return ["column", 16.2 * Math.sin(t), -2 + 16.2 * Math.cos(t), 1.42, 1.42];
+    }),
+    ["stand", -21, -3, 3.8, 19],
+    ["stand", 21, -3, 3.8, 19],
+    ["dais", 0, -20, 10, 3.7]
+  ],
+  settlement: [
+    ...settlementPlots.map((p) => ["plot", p.x, p.z, 4, 4]),
+    ...settlementSites.filter((q) => q.kind !== "dock").map((q) => [q.kind, q.x, q.z, 1.56, 1.56]),
+    ["board", 0, 11.8, 2.43, 0.32],
+    ["windmill", 19, -18, 4.7, 4.7],
+    ["store", -19, -19, 4.6, 3.7]
+  ],
+  harbor: [
+    ["fountain", 0, -2, 2.86, 2.86],
+    ["solstice", 4.8, -4, 1.95, 1.95],
+    ["well", -14, -2, 1.45, 1.45],
+    ["mill", -19, -16, 4.35, 4.35],
+    ["beacon", 20, 18, 4.44, 4.44],
+    ["booth", 6.8, 4.8, 2.8, 1.65],
+    ["fish-stall", -14, 17.6, 3.3, 2],
+    ["bench", -5.8, 6.7, 2.1, 0.65],
+    ["oak", -10, 10, 1.1, 1.1],
+    ["pine", -20, -8, 1, 1],
+    ["rock", 18, 14, 1.55, 1.55],
+    ["apple", -11.5, 12.6, 0.86, 0.86],
+    ["birch", -4.7, -5, 0.9, 0.9],
+    ["evergreen", 14, 3, 0.85, 0.85],
+    ["cherry", -15, -6, 0.9, 0.9],
+    ["pink", -19, 14.6, 0.9, 0.9],
+    ["spruce", -11, 16.3, 0.75, 0.75],
+    ["gazebo", 9.7, -17, 4.15, 4.15],
+    ["millrace", -21.71, -11.764, 4.94, 2.351],
+    ["millrace", -14.89, -11.764, 2.436, 2.351],
+    ["market", -19, 18, 2.8, 1.7],
+    ["wind-tree", 16.5, -2, 0.77, 0.77]
+  ],
+  ember: [
+    ["archer", -9, 3, 3, 3],
+    ["archer", 9, -8, 3, 3],
+    ["keep", 15.25, 3, 6.4, 5.6],
+    ["breach", -14.5, -7, 6, 4],
+    ["ruins", 16, -15, 6.5, 5],
+    ["gatehouse", -16, -17, 7.2, 6],
+    ["barricade", -15.5, 11.8, 7.6, 2],
+    ["mortar", 17, 12, 4.8, 4.8],
+    ["tower", 21, -6, 3, 3],
+    ["tower", -21, 1, 3, 3],
+    ["tower", 12, -20, 3, 3]
+  ],
+  caldera: [
+    ["spire", -15, -15, 3.7, 3.7],
+    ["spire", 14, 6, 3.9, 3.9],
+    ["spire", -14.7, 10, 3.6, 3.6],
+    ["crystals", 12, -6, 3, 3],
+    ["crystals", -10.6, -2, 2.5, 2.5],
+    ["crystals", -20, 3, 3.5, 3.5],
+    ["altar", 17, -16.5, 6.8, 6],
+    ["altar", -19, -6, 5.5, 5.5],
+    ["crystals", 20, 13, 3, 3]
+  ],
+  frost: [
+    ["lodge", -16, 8.5, 6, 4.6],
+    ["christmas", 12, 10, 2.5, 2.5],
+    ["fort", 16, -5, 6, 6],
+    ["fort", -14, -15, 5.7, 6],
+    ["ice", -11, -2, 2.6, 2.6],
+    ["ice", 19, 5, 2.9, 2.9],
+    ["ice", 12, -16, 3.4, 3.4],
+    ["ice", -18, 1, 2.4, 2.4],
+    ["igloo", 19, -17, 5, 5],
+    ["sleigh", 18, 14, 3, 1.5]
+  ],
+  home: [["fire", 0, -3.8, 2.8, 1.52], ["bed", -4, -3, 2.08, 2.8], ["shelf", 4, -4, 2.3, 0.7], ["sofa", -4.7, 0.45, 1.5, 2.2], ["tea", 4, 1.5, 2.2, 1.6]],
+  manor: [["throne", 0, -3.3, 3.2, 2.1], ["desk", -3, 0, 3, 1.1], ["library", -4, -3.9, 2.6, 0.7], ["fire", 4, -3.8, 2.7, 1.7], ["chess", 3.8, 0.8, 1.8, 1.9]],
+  chalet: [["christmas", -3.6, -2.7, 2.4, 2.4], ["fire", 1, -3.9, 2.9, 1.6], ["bunk", 4.4, -2.6, 1.42, 3], ["bear", -4.2, 2.3, 2.2, 1.6], ["sofa", 4, 1.1, 1.6, 2.45]],
+  library: [["atlas", 0, -2.5, 2.7, 2.7], ["library", -3.6, -4, 2.6, 0.7], ["shelf", 3.6, -4, 2.3, 0.7], ["library", -4, -1, 2.5, 0.65], ["library", -4, 1, 2.5, 0.65], ["map", 3.9, 0.6, 2.4, 2.8]],
+  inn: [["bar", -2.2, -2, 5.3, 1], ["bottles", -2.2, -4.1, 5.3, 0.66], ["fire", 3.7, -3.8, 2.8, 1.52], ["supper", -3.1, 1.4, 2.6, 2.4], ["supper", 3.4, 0.9, 2.55, 2.4]],
+  forge: [["furnace", -2.8, -3.6, 3.4, 2], ["anvil", -2.9, -0.6, 1.3, 1.2], ["tools", 2.8, -3.8, 3.8, 1.1], ["arms", 4.55, 0.7, 1.25, 3.3], ["ores", -4, 2, 1.9, 2.1]],
+  market: [["wares", -3.1, -2.5, 3.5, 2.7], ["crystals", 3.5, -3, 2.7, 2.7], ["bar", 3.9, 0.2, 3, 1], ["potions", -4.2, 1, 2, 2.5]]
+};
+var obstacles = Object.fromEntries(Object.entries(scenery).map(([zone, objects]) => [zone, objects.map(([, x, z, w, d]) => ({ x, z, w, d }))]));
+
+// src/navigation.js
+var dist3 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+var anglerPier = settlementSites.find((q) => q.kind === "dock");
+var solids = { ...obstacles, harbor: [...obstacles.harbor, ...houses] };
+function valid(zone, x, z) {
+  if (isDepth(zone)) return depthWalkable(zone, x, z);
+  if (!Number.isFinite(x + z) || !Object.hasOwn(solids, zone)) return false;
+  if (zone === "sea") return isOpenSea(x, z);
+  if (Object.hasOwn(zones, zone)) {
+    if (x < -23 || x > 23 || z < -22 || z > 24.5) return false;
+    if (z > 20 && Math.abs(x) > 1.44) {
+      const village = zone === "harbor" && Math.abs(x + 6) <= 1 && z <= 23.3;
+      const strand = zone === "settlement" && Math.abs(x - anglerPier.x) <= 1.47 && z <= anglerPier.z + 5;
+      if (!village && !strand) return false;
+    }
+  } else if (Math.abs(x) > 5 || Math.abs(z) > 4) return false;
+  return !solids[zone].some((o) => Math.abs(x - o.x) < o.w * 0.5 + 0.26 && Math.abs(z - o.z) < o.d * 0.5 + 0.26);
+}
+function path2(p, end, props2 = []) {
+  if (p.zone === "sea") return seaPath(p, end);
+  const free = (x, z) => valid(p.zone, x, z) && depthFree(p, x, z) && (p.zone !== "harbor" || !collidesDecor(p, x, z)) && !props2.some((q) => q.hp > 0 && Math.abs(q.x - x) < (q.kind === "wall" ? 1.82 : 0.98) && Math.abs(q.z - z) < 0.95);
+  const stride = 0.5;
+  const start2 = { x: Math.round(p.x / stride) * stride, z: Math.round(p.z / stride) * stride };
+  const key2 = (x, z) => (x + 30) * 256 + z;
+  const list = [start2], visited = /* @__PURE__ */ new Set([key2(start2.x, start2.z)]);
+  let best2 = start2, error = dist3(start2, end);
+  for (let i = 0; i < list.length && i < 1e4; i++) {
+    const a = list[i], d = dist3(a, end);
+    if (d < error) {
+      error = d;
+      best2 = a;
+    }
+    if (d < Math.max(0.32, (end.range || 0) * 0.68)) break;
+    for (const [u, v] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+      const x = a.x + u * stride, z = a.z + v * stride, id = key2(x, z);
+      if (visited.has(id) || !free(x, z) || u && v && (!free(a.x, z) || !free(x, a.z))) continue;
+      list.push({ x, z, prev: a });
+      visited.add(id);
+    }
+  }
+  const steps = [];
+  for (let a = best2; a?.prev; a = a.prev) steps.push({ x: a.x, z: a.z });
+  return steps.reverse();
+}
+
+// src/rewards.js
+var distance2 = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+var report = (w, p, type, at2, extra) => w.events.push({ type, to: p.id, who: p.id, zone: p.zone, x: at2.x, z: at2.z, ...extra });
+var { dry, pity, bonus, fast, cap } = tuning.loot;
+function weights(tier, misses) {
+  const n = Math.min(cap, Math.max(1, tier)) - 1;
+  const row = [...tuning.loot.weights];
+  row[0] -= 3 * n;
+  row[2] += 1.5 * n;
+  row[3] += n;
+  row[4] += 0.5 * n;
+  let shift = Math.min(100 - row[4], Math.max(0, misses - dry + 1) * pity);
+  for (let i = 0; i < 4 && shift > 0; i++) {
+    const take = Math.min(row[i], shift);
+    row[i] -= take;
+    row[4] += take;
+    shift -= take;
+  }
+  return row;
+}
+function rollPrize(p, chest, rand = Math.random) {
+  const row = weights(chest.tier, p.pityCounter);
+  const draw = () => {
+    let r = rand() * 100;
+    for (let i = 0; i < 4; i++) if ((r -= row[i]) < 0) return i;
+    return 4;
+  };
+  const grades = [draw()];
+  if ((chest.stats.hits === 0 || chest.stats.time <= fast) && rand() < bonus) grades.push(draw());
+  p.pityCounter = grades.includes(4) ? 0 : p.pityCounter + 1;
+  let dust = chest.tier;
+  const cards = grades.sort((a, b) => b - a).map((index2) => {
+    const rarity = rarities[index2], key2 = "loot:" + chest.kind + ":" + rarity;
+    const duplicate = !!p.catalog[key2];
+    if (duplicate) dust++;
+    p.catalog[key2] = true;
+    return { kind: chest.kind, rarity, item: prizes[chest.kind][index2], count: 1, duplicate };
+  });
+  p.inv.raidDust = (p.inv.raidDust || 0) + dust;
+  return { cards, dust, rarity: cards[0].rarity };
+}
+function position(w, zone, x, z, avoid = []) {
+  for (let r = 0; r <= 6; r += 0.5) for (let i = 0; i < (r ? 12 : 1); i++) {
+    const q = { x: x + Math.sin(i * Math.PI / 6) * r, z: z + Math.cos(i * Math.PI / 6) * r };
+    if (valid(zone, q.x, q.z) && avoid.every((a) => distance2(a, q) > 2.75) && !w.props.some((a) => a.zone === zone && a.hp > 0 && distance2(q, a) < 2)) return q;
+  }
+  return { x, z };
+}
+function victory(w, p, m, stats) {
+  const tier = isDepth(m.zone) ? depthTier(m.zone) : 1;
+  progress(p, "kill", m.kind, 1, true);
+  const token = { kind: m.kind, ordinal: p.bosses[m.kind], tier, stats, id: String(++p.chestSerial), opened: false };
+  p.parcels.push(token);
+  p.xp += 95 + (p.inv.deepEye ? 5 : 0);
+  p.catalog["enemy:" + m.kind] = true;
+  const center = isDepth(m.zone) ? { x: 0, z: -29 } : m;
+  const chest = position(w, m.zone, center.x, center.z);
+  const portal = position(w, m.zone, chest.x - 3.6, chest.z + 1, [chest]);
+  const altar = position(w, m.zone, chest.x + 3.6, chest.z + 1, [chest, portal]);
+  p.reward = { ...token, ...chest, zone: m.zone, portal, altar };
+  p.raidLog = { ...stats, kind: m.kind, tier };
+  report(w, p, "victory", m, { boss: true, stats });
+}
+function recoverChests(p) {
+  if (p.reward?.zone !== p.zone || p.hp <= 0 && !isDepth(p.zone)) {
+    p.reward = null;
+    p.confirm = null;
+  }
+  if (p.zone === "harbor" && p.parcels.length && (!p.reward || p.reward.opened)) {
+    const token = p.parcels[0];
+    p.reward = { ...token, zone: "harbor", x: 2, z: 15 };
+  }
+}
+function rewardPoints(p) {
+  const c = p.reward;
+  if (!c || c.zone !== p.zone) return [];
+  const list = [];
+  const add = (id, q, name) => {
+    if (!q) return;
+    list.push({ action: "reward", id, x: q.x, z: q.z, range: 2.25, name: p.confirm?.id === id ? "Confirm \xB7 " + name : name });
+  };
+  if (!c.opened) add("chest", c, "Open treasure");
+  add("portal", c.portal, "Extract to Accord");
+  add("altar", c.altar, !isDepth(p.zone) ? "Enter Tier I" : c.tier === cap ? "Replay Tier V" : "Ascend \xB7 Tier " + (c.tier + 1));
+  return list;
+}
+function rewardAct(w, p, msg, ctx, go) {
+  const c = p.reward, id = msg.id;
+  const q = rewardPoints(p).find((a) => a.id === id);
+  if (!q || distance2(p, q) > q.range + 0.12) return "Step closer to the pedestal.";
+  if (id === "chest") {
+    const i = p.parcels.findIndex((a) => a.id === c.id);
+    if (i < 0 || c.opened) return;
+    const baseline = grantTreasure(p, c.kind, c.ordinal);
+    for (const key2 of ["roseheart", "fuse", "deepEye", "ironSeal", "feather", "crownstone", "gift"])
+      if (p.inv[key2]) p.catalog["relic:" + key2] = true;
+    const result = rollPrize(p, c);
+    p.parcels.splice(i, 1);
+    Object.assign(c, { opened: true, openedAt: w.time, rarity: result.rarity });
+    p.raidLog = { ...c.stats, kind: c.kind, tier: c.tier, ...result, baseline };
+    report(w, p, "chest", c, result);
+    return "Added to the Codex \xB7 " + result.cards.map((a) => a.item).join(" + ");
+  }
+  if (!p.confirm || p.confirm.id !== id || p.confirm.chest !== c.id || w.time > p.confirm.until) {
+    p.confirm = { id, chest: c.id, at: w.time, until: w.time + 6 };
+    return "Press again to confirm." + (!c.opened ? " Your chest will wait at the harbor." : "");
+  }
+  if (w.time - p.confirm.at < 0.65) return "Wait for the rune to light.";
+  p.confirm = null;
+  if (id === "portal") {
+    go("harbor", 0, 14);
+    p.mode = "farm";
+    p.hp = p.maxHp;
+    return "Extracted safely \xB7 Lumina Harbor";
+  }
+  const tier = isDepth(p.zone) ? Math.min(cap, c.tier + 1) : 1;
+  return enterDepth(w, p, depthPort(p.zone), tier, ctx, go);
+}
+function tickRewards(w, p) {
+  recoverChests(p);
+  if (p.confirm) {
+    const q = rewardPoints(p).find((a) => a.id === p.confirm.id);
+    if (!q || distance2(p, q) > q.range + 0.12 || w.time > p.confirm.until) p.confirm = null;
+  }
+}
+
 // src/arena.js
 var { sin: sin2, cos: cos3, atan2: atan22, hypot: hypot2, max: max4, min: min4, round: round2 } = Math;
 var worlds = /* @__PURE__ */ new WeakMap();
 var saved = /* @__PURE__ */ new WeakMap();
 var ring = (p) => Number.isFinite(p.x + p.z) && hypot2(p.x, p.z + 2) <= 13;
-var distance = (a, b) => hypot2(b.x - a.x, b.z - a.z);
+var distance3 = (a, b) => hypot2(b.x - a.x, b.z - a.z);
 var facing = (a, b) => atan22(b.x - a.x, b.z - a.z);
 var inside = (p) => p.zone === "arena" && ring(p) && !p.travel;
 var reach = (p) => p.job === "Ranger" ? 6.7 : p.job === "Mage" ? 5.6 : 2.83;
@@ -7592,8 +8859,8 @@ function members(m, fn) {
   fn(m.a);
   if (!m.training) fn(m.b);
 }
-function event2(m, at, type, extra = {}) {
-  members(m, (p) => m.world.events.push({ zone: "arena", to: p.id, x: at.x, z: at.z, who: at.id, type, ...extra }));
+function event2(m, at2, type, extra = {}) {
+  members(m, (p) => m.world.events.push({ zone: "arena", to: p.id, x: at2.x, z: at2.z, who: at2.id, type, ...extra }));
 }
 function say(w, p, msg) {
   w.events.push({ type: "notice", to: p.id, msg });
@@ -7732,8 +8999,8 @@ function strike2(m, p, action) {
   if (action !== "attack" && slot < 0) return;
   if (p.block || slot < 0 && p.cd.attack > 0 || m.pending.has(p)) return;
   const spell2 = abilities(p.job)[slot];
-  const range2 = spell2?.range ?? reach(p);
-  if (spell2?.damage !== 0 && distance(p, q) > range2) return "Opponent out of range.";
+  const range3 = spell2?.range ?? reach(p);
+  if (spell2?.damage !== 0 && distance3(p, q) > range3) return "Opponent out of range.";
   if (action === "ultimate" && p.charge < 100) return "Build 100 charge first.";
   p.yaw = facing(p, q);
   p.attack = 0.37;
@@ -7750,11 +9017,11 @@ function strike2(m, p, action) {
     if (reach(p) > 4) Object.assign(e, { bolt: p.job === "Ranger" ? "bolt" : "star", tx: q.x, tz: q.z, ty: 1.1 });
     event2(m, p, "attack", e);
   }
-  m.pending.set(p, { slot, range: range2, t: spell2 ? 0.31 : 0.235, spell: spell2 });
+  m.pending.set(p, { slot, range: range3, t: spell2 ? 0.31 : 0.235, spell: spell2 });
 }
 function resolve(m, p, s) {
   const q = other(m, p);
-  if (!inside(p) || !inside(q) || q.invuln > 0 || distance(p, q) > s.range + 0.18) return;
+  if (!inside(p) || !inside(q) || q.invuln > 0 || distance3(p, q) > s.range + 0.18) return;
   if (q.block && q.parry > 0) {
     q.parry = 0;
     charge(q, 25);
@@ -7802,7 +9069,7 @@ function arenaAct(w, p, msg, ctx) {
   return strike2(m, p, msg.action);
 }
 function guide(m, dt) {
-  const p = m.b, q = m.a, d = distance(p, q);
+  const p = m.b, q = m.a, d = distance3(p, q);
   p.yaw = facing(p, q);
   p.moving = !p.stun && !p.block && !p.roll && d > 2.1;
   if (p.moving) {
@@ -7822,7 +9089,7 @@ function guide(m, dt) {
   } else if (m.turn % 5 === 0) strike2(m, p, "roll");
   else strike2(m, p, m.turn % 4 === 0 ? "skill" : "attack");
 }
-function advance(m, dt, ctx) {
+function advance2(m, dt, ctx) {
   const { a, b } = m;
   if (!inside(a) || !inside(b)) {
     finish(m, null, "Left the ring");
@@ -7855,7 +9122,7 @@ function advance(m, dt, ctx) {
       p.vx *= Math.exp(-dt * 10);
       p.vz *= Math.exp(-dt * 10);
     }
-    if (p.auto && distance(p, other(m, p)) <= reach(p)) strike2(m, p, "attack");
+    if (p.auto && distance3(p, other(m, p)) <= reach(p)) strike2(m, p, "attack");
   }
   if (m.state !== "fight") return;
   if (m.training) guide(m, dt);
@@ -7894,218 +9161,15 @@ function tickArena(w, dt, ctx) {
       arenaLeave(w, !w.players.includes(m.a) ? m.a : m.b);
       continue;
     }
-    advance(m, dt, ctx);
+    advance2(m, dt, ctx);
   }
-}
-
-// src/surveys.js
-var surveys = {
-  petal: {
-    zone: "orchid",
-    x: -16,
-    z: -7,
-    name: "Petal Sigil",
-    story: "A moth came aboard with pollen on its wings. We followed its sisters to the island that blooms at dusk."
-  },
-  brass: {
-    zone: "gale",
-    x: 17,
-    z: 2,
-    name: "Brass Sigil",
-    story: "The Admiral stole our flowers. Now each turn of his great clock returns this city to the hour of the theft."
-  },
-  star: {
-    zone: "lagoon",
-    x: 15,
-    z: -16,
-    name: "Star Sigil",
-    story: "We dropped the last seed into the sea. The Oracle taught it to sing. Even here, we can hear the bells of home."
-  }
-};
-var stations = Object.entries(surveys).map(([id, d]) => Object.assign(d, { id, action: "survey", range: 2.6 }));
-var surveyCount = (p) => stations.filter((q) => p.sigils?.[q.id] === true).length;
-function surveyPoints({ self: p }) {
-  const q = stations.find((q2) => q2.zone === p.zone);
-  return q ? [{ ...q, name: (p.sigils?.[q.id] ? "Read " : "Trace ") + q.name }] : [];
-}
-function surveyAct(w, p, msg, ctx) {
-  const q = stations.find((q2) => q2.zone === p.zone && q2.id === msg.id);
-  if (!q || msg.action !== "survey" || p.hp <= 0 || p.travel || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.2)) return "Move closer to the sigil.";
-  if (p.sigils?.[q.id]) return q.story;
-  p.sigils = { ...p.sigils, [q.id]: true };
-  const count3 = surveyCount(p), bonus = count3 === stations.length;
-  p.inv.shard = (p.inv.shard || 0) + (bonus ? 6 : 1);
-  p.xp += 15;
-  ctx.emit({ type: "quest", x: q.x, z: q.z, zone: q.zone, who: p.id });
-  return q.name + " \xB7 " + count3 + "/3 \xB7 +15 XP \xB7 " + (bonus ? "Set complete! +6 Crown shards" : "+1 Crown shard");
-}
-
-// src/landmarks.js
-var sigil = (q) => ["sigil", q.x, q.z, 1.6, 1.6];
-var scenery = {
-  sea: [],
-  orchid: [
-    ["bloom", -13, 8, 3.2, 3],
-    ["bloom", 14, -9, 3.3, 3.2],
-    ["bloom", -18, -17, 3.8, 3.8],
-    ["fig", -13, -1, 3, 3],
-    ["fig", 18, 7, 3.1, 3.1],
-    ["fig", -11, -14, 2.6, 2.6],
-    ["fig", 12, 1, 2.6, 2.6],
-    ["bloom", 19, -18, 3.1, 3.1],
-    ["bloom", -20, 2, 3.3, 3.2],
-    sigil(surveys.petal)
-  ],
-  gale: [
-    ...[-9, 9].flatMap((x) => [8, -3, -14].map((z) => ["compound", x, z, 5, 5])),
-    sigil(surveys.brass)
-  ],
-  lagoon: [
-    ["fan", -14, 7, 3.1, 3.1],
-    ["fan", 13, -5, 3.4, 3.4],
-    ["fan", -18, -15, 3, 3],
-    ["bell", -13, -4, 3.8, 3.8],
-    ["bell", 15, 9, 3.8, 3.8],
-    ["bell", -11, -17, 3.8, 3.8],
-    ["fan", 19, 2, 2.9, 2.9],
-    ["fan", -20, -5, 2.9, 2.9],
-    sigil(surveys.star)
-  ],
-  arena: [
-    ...Array.from({ length: 12 }, (_, j) => {
-      const t = (j + 0.5) * Math.PI / 6;
-      return ["column", 16.2 * Math.sin(t), -2 + 16.2 * Math.cos(t), 1.42, 1.42];
-    }),
-    ["stand", -21, -3, 3.8, 19],
-    ["stand", 21, -3, 3.8, 19],
-    ["dais", 0, -20, 10, 3.7]
-  ],
-  settlement: [
-    ...settlementPlots.map((p) => ["plot", p.x, p.z, 4, 4]),
-    ...settlementSites.filter((q) => q.kind !== "dock").map((q) => [q.kind, q.x, q.z, 1.56, 1.56]),
-    ["board", 0, 11.8, 2.43, 0.32],
-    ["windmill", 19, -18, 4.7, 4.7],
-    ["store", -19, -19, 4.6, 3.7]
-  ],
-  harbor: [
-    ["fountain", 0, -2, 2.86, 2.86],
-    ["solstice", 4.8, -4, 1.95, 1.95],
-    ["well", -14, -2, 1.45, 1.45],
-    ["mill", -19, -16, 4.35, 4.35],
-    ["beacon", 20, 18, 4.44, 4.44],
-    ["booth", 6.8, 4.8, 2.8, 1.65],
-    ["fish-stall", -14, 17.6, 3.3, 2],
-    ["bench", -5.8, 6.7, 2.1, 0.65],
-    ["oak", -10, 10, 1.1, 1.1],
-    ["pine", -20, -8, 1, 1],
-    ["rock", 18, 14, 1.55, 1.55],
-    ["apple", -11.5, 12.6, 0.86, 0.86],
-    ["birch", -4.7, -5, 0.9, 0.9],
-    ["evergreen", 14, 3, 0.85, 0.85],
-    ["cherry", -15, -6, 0.9, 0.9],
-    ["pink", -19, 14.6, 0.9, 0.9],
-    ["spruce", -11, 16.3, 0.75, 0.75],
-    ["gazebo", 9.7, -17, 4.15, 4.15],
-    ["millrace", -21.71, -11.764, 4.94, 2.351],
-    ["millrace", -14.89, -11.764, 2.436, 2.351],
-    ["market", -19, 18, 2.8, 1.7],
-    ["wind-tree", 16.5, -2, 0.77, 0.77]
-  ],
-  ember: [
-    ["archer", -9, 3, 3, 3],
-    ["archer", 9, -8, 3, 3],
-    ["keep", 15.25, 3, 6.4, 5.6],
-    ["breach", -14.5, -7, 6, 4],
-    ["ruins", 16, -15, 6.5, 5],
-    ["gatehouse", -16, -17, 7.2, 6],
-    ["barricade", -15.5, 11.8, 7.6, 2],
-    ["mortar", 17, 12, 4.8, 4.8],
-    ["tower", 21, -6, 3, 3],
-    ["tower", -21, 1, 3, 3],
-    ["tower", 12, -20, 3, 3]
-  ],
-  caldera: [
-    ["spire", -15, -15, 3.7, 3.7],
-    ["spire", 14, 6, 3.9, 3.9],
-    ["spire", -14.7, 10, 3.6, 3.6],
-    ["crystals", 12, -6, 3, 3],
-    ["crystals", -10.6, -2, 2.5, 2.5],
-    ["crystals", -20, 3, 3.5, 3.5],
-    ["altar", 17, -16.5, 6.8, 6],
-    ["altar", -19, -6, 5.5, 5.5],
-    ["crystals", 20, 13, 3, 3]
-  ],
-  frost: [
-    ["lodge", -16, 8.5, 6, 4.6],
-    ["christmas", 12, 10, 2.5, 2.5],
-    ["fort", 16, -5, 6, 6],
-    ["fort", -14, -15, 5.7, 6],
-    ["ice", -11, -2, 2.6, 2.6],
-    ["ice", 19, 5, 2.9, 2.9],
-    ["ice", 12, -16, 3.4, 3.4],
-    ["ice", -18, 1, 2.4, 2.4],
-    ["igloo", 19, -17, 5, 5],
-    ["sleigh", 18, 14, 3, 1.5]
-  ],
-  home: [["fire", 0, -3.8, 2.8, 1.52], ["bed", -4, -3, 2.08, 2.8], ["shelf", 4, -4, 2.3, 0.7], ["sofa", -4.7, 0.45, 1.5, 2.2], ["tea", 4, 1.5, 2.2, 1.6]],
-  manor: [["throne", 0, -3.3, 3.2, 2.1], ["desk", -3, 0, 3, 1.1], ["library", -4, -3.9, 2.6, 0.7], ["fire", 4, -3.8, 2.7, 1.7], ["chess", 3.8, 0.8, 1.8, 1.9]],
-  chalet: [["christmas", -3.6, -2.7, 2.4, 2.4], ["fire", 1, -3.9, 2.9, 1.6], ["bunk", 4.4, -2.6, 1.42, 3], ["bear", -4.2, 2.3, 2.2, 1.6], ["sofa", 4, 1.1, 1.6, 2.45]],
-  library: [["atlas", 0, -2.5, 2.7, 2.7], ["library", -3.6, -4, 2.6, 0.7], ["shelf", 3.6, -4, 2.3, 0.7], ["library", -4, -1, 2.5, 0.65], ["library", -4, 1, 2.5, 0.65], ["map", 3.9, 0.6, 2.4, 2.8]],
-  inn: [["bar", -2.2, -2, 5.3, 1], ["bottles", -2.2, -4.1, 5.3, 0.66], ["fire", 3.7, -3.8, 2.8, 1.52], ["supper", -3.1, 1.4, 2.6, 2.4], ["supper", 3.4, 0.9, 2.55, 2.4]],
-  forge: [["furnace", -2.8, -3.6, 3.4, 2], ["anvil", -2.9, -0.6, 1.3, 1.2], ["tools", 2.8, -3.8, 3.8, 1.1], ["arms", 4.55, 0.7, 1.25, 3.3], ["ores", -4, 2, 1.9, 2.1]],
-  market: [["wares", -3.1, -2.5, 3.5, 2.7], ["crystals", 3.5, -3, 2.7, 2.7], ["bar", 3.9, 0.2, 3, 1], ["potions", -4.2, 1, 2, 2.5]]
-};
-var obstacles = Object.fromEntries(Object.entries(scenery).map(([zone, objects]) => [zone, objects.map(([, x, z, w, d]) => ({ x, z, w, d }))]));
-
-// src/navigation.js
-var dist3 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-var anglerPier = settlementSites.find((q) => q.kind === "dock");
-var solids = { ...obstacles, harbor: [...obstacles.harbor, ...houses] };
-function valid(zone, x, z) {
-  if (!Number.isFinite(x + z) || !Object.hasOwn(solids, zone)) return false;
-  if (zone === "sea") return isOpenSea(x, z);
-  if (Object.hasOwn(zones, zone)) {
-    if (x < -23 || x > 23 || z < -22 || z > 24.5) return false;
-    if (z > 20 && Math.abs(x) > 1.44) {
-      const village = zone === "harbor" && Math.abs(x + 6) <= 1 && z <= 23.3;
-      const strand = zone === "settlement" && Math.abs(x - anglerPier.x) <= 1.47 && z <= anglerPier.z + 5;
-      if (!village && !strand) return false;
-    }
-  } else if (Math.abs(x) > 5 || Math.abs(z) > 4) return false;
-  return !solids[zone].some((o) => Math.abs(x - o.x) < o.w * 0.5 + 0.26 && Math.abs(z - o.z) < o.d * 0.5 + 0.26);
-}
-function path2(p, end, props2 = []) {
-  const free = (x, z) => valid(p.zone, x, z) && !props2.some((q) => q.hp > 0 && Math.abs(q.x - x) < (q.kind === "wall" ? 1.82 : 0.98) && Math.abs(q.z - z) < 0.95);
-  const atSea = p.zone === "sea", stride = atSea ? 1 : 0.5;
-  const start2 = { x: Math.round(p.x / stride) * stride, z: Math.round(p.z / stride) * stride };
-  const key2 = (x, z) => (x + 30) * 256 + z;
-  const list = [start2], visited = /* @__PURE__ */ new Set([key2(start2.x, start2.z)]);
-  let best2 = start2, error = dist3(start2, end);
-  for (let i = 0; i < list.length && i < (atSea ? 11e3 : 1e4); i++) {
-    const a = list[i], d = dist3(a, end);
-    if (d < error) {
-      error = d;
-      best2 = a;
-    }
-    if (d < Math.max(0.32, (end.range || 0) * 0.68)) break;
-    for (const [u, v] of [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, -1], [-1, 1]]) {
-      const x = a.x + u * stride, z = a.z + v * stride, id = key2(x, z);
-      if (visited.has(id) || !free(x, z) || u && v && (!free(a.x, z) || !free(x, a.z))) continue;
-      if (atSea && !free((a.x + x) * 0.5, (a.z + z) * 0.5)) continue;
-      list.push({ x, z, prev: a });
-      visited.add(id);
-    }
-  }
-  const steps = [];
-  for (let a = best2; a?.prev; a = a.prev) steps.push({ x: a.x, z: a.z });
-  return steps.reverse();
 }
 
 // src/crew.js
 var mates = /* @__PURE__ */ new WeakMap();
 var invitations = /* @__PURE__ */ new WeakMap();
 var nextOffer = /* @__PURE__ */ new WeakMap();
-var notify = (w, p, msg) => w.events.push({ type: "notice", to: p.id, msg });
+var notify2 = (w, p, msg) => w.events.push({ type: "notice", to: p.id, msg });
 var card = (p) => ({ id: p.id, name: p.name, job: p.job });
 function pending(w, p) {
   const i = invitations.get(p);
@@ -8124,7 +9188,7 @@ function disband(w, p) {
   if (q) {
     mates.delete(p);
     mates.delete(q);
-    notify(w, q, p.name + " left the crew.");
+    notify2(w, q, p.name + " left the crew.");
   }
 }
 function crewAct(w, p, { id, item }) {
@@ -8147,7 +9211,7 @@ function crewAct(w, p, { id, item }) {
     mate.hp += amount2;
     aidCredit(w, p, mate);
     w.events.push({ type: "heal", zone: p.zone, x: mate.x, z: mate.z, who: mate.id, amount: Math.ceil(amount2) });
-    notify(w, mate, p.name + " shared a tonic.");
+    notify2(w, mate, p.name + " shared a tonic.");
     return "Tonic shared with " + mate.name;
   }
   const q = w.players.find((a) => a.id === id && a !== p);
@@ -8158,14 +9222,14 @@ function crewAct(w, p, { id, item }) {
     invitations.delete(q);
     mates.set(p, q);
     mates.set(q, p);
-    notify(w, q, p.name + " joined your crew.");
+    notify2(w, q, p.name + " joined your crew.");
     return "You joined " + q.name + "\u2019s crew.";
   }
   if (item !== "invite") return;
   if ((nextOffer.get(p) || 0) > w.time || pending(w, q)) return "Give them a moment to answer.";
   invitations.set(q, { from: p, expires: w.time + 40 });
   nextOffer.set(p, w.time + 12);
-  notify(w, q, p.name + " invited you to a crew. Tap Crew or press G.");
+  notify2(w, q, p.name + " invited you to a crew. Tap Crew or press G.");
   return "Invitation sent \xB7 40 seconds to accept";
 }
 
@@ -8197,6 +9261,7 @@ function notice(w, p, msg) {
 function context(w) {
   return {
     ...clock(w),
+    boss: (p, m, stats) => victory(w, p, m, stats),
     move: (p, dx, dz) => move(w, p, dx, dz),
     emit: (e) => w.events.push(e),
     progress(p, type, item, n = 1) {
@@ -8221,7 +9286,7 @@ function join(w, id, saved2, opts = {}) {
     bosses: {},
     auto: true,
     companion: "Fox",
-    ...saved2,
+    ...migrateSave(saved2 ?? {}),
     id,
     yaw: Math.PI,
     dx: 0,
@@ -8243,6 +9308,10 @@ function join(w, id, saved2, opts = {}) {
   initTown(p);
   initRide(p);
   initSettlement(p);
+  if (collidesDecor(p, p.x, p.z)) Object.assign(p, { x: 0, z: 5 });
+  recoverChests(p);
+  notice(w, p, catchUpGarden(p, p.savedAt));
+  if (p.reward) notice(w, p, "Unopened treasure \xB7 Collect at the harbor steps.");
   w.players.push(p);
   return p;
 }
@@ -8253,8 +9322,8 @@ function leave(w, id) {
   w.players = w.players.filter((p2) => p2.id !== id);
 }
 function persist(p) {
-  const saved2 = { ...p };
-  for (const key2 of ["id", "walkDistance", "travel", "fishing", "input", "target", "cd", "order", "dx", "dz", "vx", "vz", "block", "attack", "roll", "moving", "ward", "actionAt", "dead", "hit", "sprint", "doorAt", "shield", "invuln", "parry", "parryCD", "combo", "charge", "buffUntil", "action", "lastEmote", "gesture", "gestureUntil", "lastChat", "pathAt"]) delete saved2[key2];
+  const saved2 = { ...p, savedAt: Date.now() };
+  for (const key2 of ["id", "depth", "reward", "confirm", "stamina", "staminaDelay", "surge", "startled", "spinGrace", "walkDistance", "travel", "fishing", "input", "target", "cd", "order", "dx", "dz", "vx", "vz", "block", "attack", "roll", "moving", "ward", "actionAt", "dead", "hit", "sprint", "doorAt", "shield", "invuln", "parry", "parryCD", "combo", "charge", "buffUntil", "action", "lastEmote", "gesture", "gestureUntil", "lastChat", "pathAt"]) delete saved2[key2];
   return structuredClone(arenaPersist(p, saved2));
 }
 function drain(w) {
@@ -8264,7 +9333,7 @@ function snapshot(w, id) {
   const p = w.players.find((a) => a.id === id);
   if (!p) return null;
   const here = (a) => a.zone === p.zone;
-  const players = p.zone === "arena" ? arenaPeer(w, p) : w.players.filter((q) => q !== p && here(q)).map(({ id: id2, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, outfit, gear, travel, mount, zone }) => ({ id: id2, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, outfit, gear, travel, mount, zone }));
+  const players = p.zone === "arena" ? arenaPeer(w, p) : w.players.filter((q) => q !== p && here(q)).map(({ id: id2, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, outfit, gear, travel, mount, zone, museumTitle }) => ({ museumTitle, id: id2, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, outfit, gear, travel, mount, zone }));
   return {
     ...clock(w),
     ...settlementView(w, p),
@@ -8287,11 +9356,14 @@ function points(s) {
     const [action, name] = { home: ["decorate", "Decorate"], chalet: ["rest", "Warm by the fire"], manor: ["rest", "Rest"], library: ["lore", "Read the Accord"], inn: ["rest", "Have supper"], market: ["market", "Browse goods"], forge: ["craft", "Use forge"] }[p.zone];
     return [{ ...exit, action: "exit", name: "Leave house", range: 1.95, id: "out" }, { x: 0, z: -0.8, action, name, id: "inside", range: 3 }];
   }
-  const list = [{ ...dock, action: "ferry", name: "Board ferry", range: 3.3, id: "dock" }];
+  const extras = [...rewardPoints(p), ...depthPoints(s)];
+  if (isDepth(p.zone)) return extras;
+  const list = [...extras, { ...dock, action: "ferry", name: "Board ferry", range: 3.3, id: "dock" }];
   if (p.zone === "gale") list.push(...siegePoints(s));
   list.push(...surveyPoints(s));
   if (p.zone === "settlement") list.push(...settlementPoints(s));
   if (p.zone === "harbor") list.push(
+    museum,
     ...houses.map((h) => ({ ...entrance(h), name: h.name, action: "enter", range: 2.25, id: h.id })),
     ...sites.map((q) => ({ ...q, range: 2.4, action: q.id === "pond" ? "fish" : "gather" })),
     ...plots.map((q) => ({ ...q, range: 1.62, action: "plot", name: p.plots[q.id].ready ? "Harvest" : p.plots[q.id].crop ? p.plots[q.id].water ? "Check crop" : "Water" : "Plant seed" })),
@@ -8304,11 +9376,17 @@ function stop(p) {
   Object.assign(p, { dx: 0, dz: 0, vx: 0, vz: 0, moving: false, block: false, target: null, roll: 0, attack: 0, combo: 0, fishing: null });
 }
 function relocate(w, p, zone, x, z) {
+  if (zone !== p.zone) {
+    delete p.depth;
+    p.reward = null;
+    p.confirm = null;
+  }
   stop(p);
   Object.assign(p, { mount: "", x, z, zone, travel: null, yaw: Math.PI, doorAt: w.time + 0.28 });
 }
 function move(w, p, dx, dz) {
-  const can = (x, z) => valid(p.zone, x, z) && !blockedByProp(w, p.zone, x, z);
+  if (!Number.isFinite(dx + dz) || Math.abs(dx) + Math.abs(dz) > 100) return;
+  const can = (x, z) => valid(p.zone, x, z) && depthFree(p, x, z) && !collidesDecor(p, x, z) && !blockedByProp(w, p.zone, x, z);
   const n = Math.ceil(Math.hypot(dx, dz) / 0.25);
   for (let i = 0; i < n; i++) {
     if (can(p.x + dx / n, p.z)) p.x += dx / n;
@@ -8320,11 +9398,11 @@ function command(w, id, msg) {
   if (!p || !msg || p.travel || p.hp <= 0) return;
   if (p.zone === "arena" && msg.type !== "act" && (p.arena?.state !== "fight" || p.stun > 0)) return;
   if (msg.type === "walk") {
-    const limit = p.zone === "sea" ? 80 : 40;
+    const limit = p.zone === "sea" ? seaLimit : 40;
     if (!Number.isFinite(msg.x) || !Number.isFinite(msg.z) || Math.abs(msg.x) > limit || Math.abs(msg.z) > limit || w.time < (p.pathAt || 0)) return;
     p.pathAt = w.time + 0.15;
     const steps = path2(p, { x: msg.x, z: msg.z, range: Math.min(2, Math.max(0.3, Number(msg.range) || 0.3)) }, w.props.filter((q2) => q2.zone === p.zone));
-    if (steps.length) walks2.set(p, { steps, until: w.time + (p.zone === "sea" ? 45 : 17) });
+    if (steps.length) walks2.set(p, { steps, until: w.time + (p.zone === "sea" ? 45 : isDepth(p.zone) ? 32 : 17) });
     return;
   }
   if (msg.type === "move") {
@@ -8356,9 +9434,15 @@ function command(w, id, msg) {
   p.actionAt = w.time + 0.065;
   const toast = (msg2) => notice(w, p, msg2);
   const ctx = context(w);
+  const go = (zone, x, z) => relocate(w, p, zone, x, z);
+  if (a === "homestead") return toast(homesteadAct(p, msg, ctx));
+  if (a === "depth" || a === "reward") {
+    if (w.time < (p.doorAt || 0)) return;
+    return toast((a === "depth" ? depthAct : rewardAct)(w, p, msg, ctx, go));
+  }
   if (a === "crew") return toast(crewAct(w, p, msg));
   if (a === "siege") return toast(siegeAct(w, p, msg));
-  if (rideAct(p, msg, ctx, { stop, go: (zone, x, z) => relocate(w, p, zone, x, z), toast })) return;
+  if (rideAct(p, msg, ctx, { stop, go, toast })) return;
   if (a === "settle") return toast(settlementAct(w, p, msg));
   if (a === "mode") {
     stop(p);
@@ -8397,7 +9481,7 @@ function command(w, id, msg) {
     emit2(w, p, "ui");
     return;
   }
-  if (["lock", "attack", "roll", "cycle", "reverse", "skill", "support", "ultimate", "bomb", "potion"].includes(a)) {
+  if (["lock", "attack", "heavy", "roll", "cycle", "reverse", "skill", "support", "ultimate", "bomb", "potion"].includes(a)) {
     toast(combatAct(w, p, a, ctx, msg.id));
     return;
   }
@@ -8443,12 +9527,22 @@ function command(w, id, msg) {
   toast(response2);
   emit2(w, p, a === "plot" ? item === "water" || item === "harvest" ? item : "plant" : a === "gather" ? "harvest" : a === "talk" ? "talk" : a === "fish" ? "fish" : "craft");
 }
-function tick(w, dt) {
+function tick(w, rawDt) {
+  if (!Number.isFinite(rawDt) || rawDt <= 0) return;
+  let remaining = Math.min(0.1, rawDt);
+  while (remaining > 1e-9) {
+    const dt = Math.min(remaining, 0.05);
+    advance3(w, dt);
+    remaining -= dt;
+  }
+}
+function advance3(w, dt) {
   w.time += dt;
   const ctx = context(w);
   for (const p of w.players) {
     tickTown(p, dt, ctx);
     tickSettlement(p, dt);
+    tickRewards(w, p);
     if (p.zone === "arena" && (p.arena?.state !== "fight" || p.stun > 0)) {
       walks2.delete(p);
       p.dx = p.dz = 0;
@@ -8457,6 +9551,17 @@ function tick(w, dt) {
     }
     if (p.hp <= 0) {
       if ((p.dead += dt) > 2.3) {
+        const shrine = depthRespawn(p);
+        if (shrine) {
+          relocate(w, p, p.zone, shrine.x, shrine.z);
+          p.mode = "fight";
+          p.dead = 0;
+          p.hp = p.maxHp;
+          initFighter(p);
+          p.invuln = 2;
+          notice(w, p, p.depth.lit ? "The wayshrine rekindled your flame." : "Back at the expedition entrance.");
+          continue;
+        }
         relocate(w, p, "harbor", 0, 5);
         p.mode = "farm";
         p.dead = 0;
@@ -8486,10 +9591,10 @@ function tick(w, dt) {
         walks2.delete(p);
         p.dx = p.dz = 0;
       } else {
-        const size = dist4(a, p);
-        p.walkDistance = size;
-        p.dx = (a.x - p.x) / size;
-        p.dz = (a.z - p.z) / size;
+        const size2 = dist4(a, p);
+        p.walkDistance = size2;
+        p.dx = (a.x - p.x) / size2;
+        p.dz = (a.z - p.z) / size2;
         p.sprint = false;
         p.input = w.time;
       }
@@ -8505,7 +9610,7 @@ function tick(w, dt) {
       move(w, p, p.dx * step, p.dz * step);
       if (!p.attack && !p.block && !p.target) p.yaw = Math.atan2(p.dx, p.dz);
     }
-    if (p.zone !== "arena" && isSafe(p)) p.hp = Math.min(p.maxHp, p.hp + dt * 5);
+    if (p.zone !== "arena" && isSafe(p) && !(p.zone === "sea" && p.startled > 0)) p.hp = Math.min(p.maxHp, p.hp + dt * 5);
     while (p.xp >= xpGoal(p)) {
       p.xp -= xpGoal(p);
       p.level++;
@@ -8516,6 +9621,7 @@ function tick(w, dt) {
     }
   }
   tickCombat(w, dt, ctx);
+  tickDepths(w, dt, ctx);
   tickSiege(w, dt, ctx, siegeBlast);
   tickArena(w, dt, ctx);
 }
@@ -8604,6 +9710,12 @@ function openStore(directory = process.env.LUMINA_DATA_DIR || join2(root, ".lumi
       ) STRICT;
       CREATE TABLE IF NOT EXISTS nonces(nonce TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS expirations ON sessions(expires);
+      CREATE TABLE IF NOT EXISTS voyage_before_v2 (
+        id INTEGER PRIMARY KEY, saved TEXT NOT NULL, changed INTEGER NOT NULL
+      ) STRICT;
+      INSERT OR IGNORE INTO voyage_before_v2
+        SELECT id,saved,changed FROM heroes WHERE saved IS NOT NULL
+        AND COALESCE(json_extract(saved,'$.saveVersion'),1)=1;
       PRAGMA user_version=1;
       COMMIT;
     `);
@@ -8649,9 +9761,9 @@ function openStore(directory = process.env.LUMINA_DATA_DIR || join2(root, ".lumi
         return { id: row.id, saved: JSON.parse(row.saved) };
       },
       preview(owner) {
-        const record = qs.hero.get(owner);
-        if (!record?.saved) return null;
-        const { name, job } = JSON.parse(record.saved);
+        const record3 = qs.hero.get(owner);
+        if (!record3?.saved) return null;
+        const { name, job } = JSON.parse(record3.saved);
         return { name, job };
       },
       hero(owner) {
@@ -8725,7 +9837,7 @@ function cookie(req, name) {
   const value = found[0].slice(name.length + 1);
   if (/^[0-9a-f]{64}$/.test(value)) return value;
 }
-function routes(config, store, disconnect, size, preview) {
+function routes(config, store, disconnect, size2, preview) {
   const { portal, origin, base, bridge, dist: dist5 = defaultDist } = config;
   const name = portal ? "vw_portal" : "lumina_accord";
   const kind = portal ? "mail" : "guest";
@@ -8798,11 +9910,11 @@ function routes(config, store, disconnect, size, preview) {
       return res.end();
     }
     if (!path3.startsWith(base)) return response(res, 404, { error: "Unknown path" });
-    const route = path3.slice(base.length);
+    const route2 = path3.slice(base.length);
     if (req.method === "POST" && !bridge) {
       if (!trusted(req) || !allow(req)) return response(res, 403, { error: "Request denied" });
       req.resume();
-      if (route === "api/logout") {
+      if (route2 === "api/logout") {
         const token = cookie(req, name), current = store.session(token, kind);
         if (current) {
           store.revoke(token);
@@ -8811,7 +9923,7 @@ function routes(config, store, disconnect, size, preview) {
         setCookie(res, "", 0);
         return response(res, 200, { ok: true });
       }
-      if (portal && route === "api/portal") {
+      if (portal && route2 === "api/portal") {
         const sub = portal.subject(req, store);
         if (!sub) return response(res, 401, { error: "A verified Portal identity is required" });
         if (sub.startsWith("mail:")) {
@@ -8823,8 +9935,8 @@ function routes(config, store, disconnect, size, preview) {
       return response(res, 404, { error: "Unknown path" });
     }
     if (!["GET", "HEAD"].includes(req.method)) return response(res, 405, { error: "Method not allowed" });
-    if (!bridge && route === "health") return response(res, 200, { ok: true, players: size(), capacity: 16 });
-    if (route === "api/me") {
+    if (!bridge && route2 === "health") return response(res, 200, { ok: true, players: size2(), capacity: 16 });
+    if (route2 === "api/me") {
       if (!allow(req)) return response(res, 429, { error: "Too many sessions" });
       if (bridge) {
         if (req.method !== "GET" || req.url !== base + "api/me") return response(res, 400, { error: "Invalid status request" });
@@ -8841,7 +9953,7 @@ function routes(config, store, disconnect, size, preview) {
     }
     let file;
     try {
-      file = decodeURIComponent(route || "index.html");
+      file = decodeURIComponent(route2 || "index.html");
     } catch {
       return response(res, 400, { error: "Invalid encoding" });
     }
@@ -8924,7 +10036,7 @@ function key(v) {
 }
 function intent(m) {
   if (!m || typeof m !== "object" || Array.isArray(m)) return;
-  if (m.type === "walk" && [m.x, m.z, m.range].every(Number.isFinite) && Math.abs(m.x) <= 80 && Math.abs(m.z) <= 80)
+  if (m.type === "walk" && [m.x, m.z, m.range].every(Number.isFinite) && Math.abs(m.x) <= seaLimit && Math.abs(m.z) <= seaLimit)
     return { type: "walk", x: m.x, z: m.z, range: bound(m.range, 0.3, 2) };
   if (m.type === "move") {
     const { dx, dz, yaw = 0 } = m;
@@ -8933,17 +10045,17 @@ function intent(m) {
     return { type: "move", dx: dx / len, dz: dz / len, ...m.yaw !== void 0 ? { yaw: bound(yaw, -1e6, 1e6) } : {}, sprint: m.sprint === true };
   }
   if (m.type === "act" && key(m.action)) {
-    const clean = { type: "act", action: m.action };
+    const clean2 = { type: "act", action: m.action };
     if (m.id != null) {
       if (!key(m.id) && !(Number.isSafeInteger(m.id) && m.id >= 0 && m.id <= 2147483647)) return;
-      clean.id = m.id;
+      clean2.id = m.id;
     }
-    if (m.item === "") clean.item = "";
+    if (m.item === "") clean2.item = "";
     else if (m.item != null) {
       if (!key(m.item)) return;
-      clean.item = m.item;
+      clean2.item = m.item;
     }
-    return clean;
+    return clean2;
   }
 }
 function inView(e, p) {
@@ -9078,13 +10190,23 @@ function createHost(config, store) {
             }
             if (!imported) return exit2(peer, 4011);
           }
-          store.atomic(() => {
-            if (imported) store.importNew(peer.key, imported);
-            const { id, saved: saved2 } = store.hero(peer.key);
-            if (selected && !saved2) throw Error("Incomplete imported slot");
-            peer.player = join(world, id, saved2, entrant(msg, id));
-            store.save(id, persist(peer.player));
-          });
+          try {
+            store.atomic(() => {
+              if (imported) store.importNew(peer.key, imported);
+              const { id, saved: saved2 } = store.hero(peer.key);
+              if (selected && !saved2) throw Error("Incomplete imported slot");
+              peer.player = join(world, id, saved2, entrant(msg, id));
+              if (selected?.siblings) shareCatalog(peer.player, selected.siblings());
+              store.save(id, persist(peer.player));
+            });
+          } catch {
+            if (peer.player) {
+              leave(world, peer.player.id);
+              store.release?.(peer.player.id);
+              peer.player = null;
+            }
+            return exit2(peer, 4011);
+          }
           players.set(peer.owner, peer);
           return;
         }
@@ -9110,9 +10232,9 @@ function createHost(config, store) {
     }
   }
   let last = performance.now(), debt = 0, counter = 0;
-  function advance2() {
+  function advance4() {
     const now = performance.now();
-    debt += Math.min(0.2, (now - last) / 1e3);
+    debt += Math.max(0, Math.min(0.05, (now - last) / 1e3));
     last = now;
     if (!players.size) {
       advanceSiege(world, debt);
@@ -9149,7 +10271,7 @@ function createHost(config, store) {
   }
   const schedule = (fn, ms) => setInterval(() => run(fn), ms).unref();
   const timers2 = [
-    schedule(advance2, 16),
+    schedule(advance4, 16),
     schedule(checkpoint, 5e3),
     schedule(() => {
       if (store.sync) for (const { player } of players.values()) store.sync(player);
@@ -9263,7 +10385,11 @@ function mountAccord({
       if (Object.hasOwn(msg, "binding") && msg.binding !== binding(key2)) return;
       if (unified) {
         if (active !== id || !valid2?.()) return;
-        return { key: id, claim: () => flushCharacter(owner) };
+        return {
+          key: id,
+          claim: () => flushCharacter(owner),
+          siblings: () => roster(owner).filter((other2) => other2 !== id).map((other2) => read(other2).atlas?.harbor).filter(Boolean)
+        };
       }
       return { key: key2, load() {
         flushCharacter?.(id);

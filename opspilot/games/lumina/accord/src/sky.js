@@ -1,10 +1,9 @@
 import * as T from 'three'
-import {assetURL} from './asset-url.js'
-import {terrainMap} from './map.js'
+import {Firmament} from './firmament.js'
 import {indoors} from './sim.js'
-const ashes=new T.Color(0x756370),smoke=new T.Color(0x978c92)
+const smoke=new T.Color(0x978c92),blueHour=new T.Color(0x99afff)
 const scenes={
- sea:[0x9adcec,0xffefca,0xdff6ff,0x9abade,.014],
+ sea:[0x9adcec,0xffefca,0xdff6ff,0x9abade,.016],
  orchid:[0xb7dcbe,0xffdfab,0xfff3df,0x839178,.033],
  gale:[0xa1c9d8,0xffdfba,0xffefe2,0x94778a,.028],
  lagoon:[0x0a536f,0x83ddf6,0x98d7ff,0x6254b0,.043],
@@ -18,7 +17,7 @@ const scenes={
 }
 export class Sky{
  constructor(scene){
-  this.scene=scene
+  this.scene=scene;this.vault=new Firmament(scene)
   this.hemi=new T.HemisphereLight();this.sun=new T.DirectionalLight()
   const sun=this.sun
   Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,near:.5,far:80})
@@ -31,6 +30,7 @@ export class Sky{
   this.dust=new T.Points(geo,new T.ShaderMaterial({uniforms:{t:{value:0},speed:{value:1},col:{value:new T.Color()},radius:{value:3}},transparent:true,depthWrite:false,
    vertexShader:`uniform float t, speed, radius;void main(){
      vec3 p=position;p.y=mod(p.y-t*speed,16.)-.3;p.x+=.64*sin(t*.7+p.z);
+     if(speed<.0){p.y+=.24*sin(t*1.37+p.x);p.z+=.61*cos(t*.87+p.y);}
      vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
      gl_PointSize=clamp(radius*11./max(-mv.z,1.),1.,6.);
    }`,
@@ -38,61 +38,64 @@ export class Sky{
   }))
   this.dust.frustumCulled=false;scene.add(this.dust)
  }
- set(zone){
+ set(zone,deep=false){
   this.inside=indoors(zone);this.zone=zone;this.ash=0;this.lastAsh=undefined
   const [fog,key,sky,ground,thickness]=scenes[this.inside?'interior':zone]
   this.scene.fog=new T.FogExp2(fog,thickness)
-  this.scene.background=new T.Color(fog);this.map?.dispose()
-  if(!this.inside&&zone!=='lagoon'){
-   this.map=new T.TextureLoader().load(assetURL('terrain/'+terrainMap(zone)+'-sky.jpg'))
-   this.map.colorSpace=T.SRGBColorSpace;this.map.mapping=T.EquirectangularReflectionMapping
-   this.scene.background=this.map
-  }
+  this.scene.background=new T.Color(fog)
+  this.vault.set(this.inside?null:zone,deep)
   this.hemi.color.setHex(sky);this.hemi.groundColor.setHex(ground)
   this.sun.color.setHex(key)
   this.ambient.position.set(-1,3,0)
   this.ambient.intensity=this.inside?9:0
   this.dust.visible=!this.inside
  }
- update(s,t,q){
-  const {self:p,hour}=s
+ update(s,t,q,cam){
+  const {self:p,hour}=s,zone=this.zone
   const daylight=this.inside?.5:T.MathUtils.smoothstep(Math.cos((hour-12)*Math.PI/12),-.35,.36)
   this.hemi.intensity=1.16+.64*daylight
   this.sun.intensity=.88+1.47*daylight
-  this.scene.backgroundIntensity=.38+.69*daylight
   this.sun.castShadow=q>.56
   this.sun.position.set(p.x-14,25,p.z+11);this.sun.target.position.set(p.x,0,p.z)
   if(this.inside)return
-  const snow=p.zone==='frost'||p.zone==='harbor'&&s.weather==='Snow',ember=p.zone==='caldera'||p.zone==='ember',rain=s.weather==='Rain'&&!ember&&!snow
+  const snow=zone==='frost'||zone==='harbor'&&s.weather==='Snow',ember=zone==='caldera'||zone==='ember',rain=(s.weather==='Rain'||s.weather==='Squall')&&!ember&&!snow
   const u=this.dust.material.uniforms
   u.col.value.setHex(snow?0xfeffff:ember?0xff993d:rain?0x91c8ff:0xffe58f)
   u.speed.value=ember?-.95:snow?1.8:rain?10:-.29;u.t.value=t;u.radius.value=snow?4.1:2.9
   this.dust.geometry.setDrawRange(0,Math.floor((snow||rain?1050:ember?480:160)*q))
-  if(p.zone==='gale'){
+  if(zone==='gale'){
    // All observers see the same progression. Soot clears gradually when
    // the host resets the town, independently of the local frame rate.
    const raid=s.siege
    const target=raid?.left>0 && raid.hp?.length
      ? .26+.74*raid.hp.reduce((n,hp)=>n+Number(hp<=0),0)/raid.hp.length
      : 0
-   const dt=this.lastAsh===undefined?1:Math.max(0,Math.min(.25,t-this.lastAsh))
+   const dt=this.lastAsh===undefined?0:Math.max(0,Math.min(.05,t-this.lastAsh))
    this.ash+=(target-this.ash)*(1-Math.exp(-dt*1.29))
    this.lastAsh=t
-   this.scene.fog.color.setHex(scenes.gale[0]).lerp(ashes,this.ash*.86)
-   this.scene.fog.density=scenes.gale[4]+.012*this.ash
-   this.hemi.color.setHex(scenes.gale[2]).lerp(smoke,.36*this.ash)
-   this.scene.backgroundIntensity*=1-.29*this.ash
    if(this.ash>.05){
     u.col.value.setHex(0xffbf6c)
     u.speed.value=-1.34
     this.dust.geometry.setDrawRange(0,Math.floor((160+380*this.ash)*q))
    }
-  }else if(p.zone==='lagoon'){
+  }else if(zone==='lagoon'){
    u.col.value.setHex(0x8dfaf9)
    u.speed.value=-.72
    u.radius.value=4.8
    this.dust.geometry.setDrawRange(0,Math.floor(430*q))
-  }else if(p.zone==='orchid'&&!rain)u.col.value.setHex(0xffbbdc)
+  }else if(zone==='orchid'&&!rain)u.col.value.setHex(0xffbbdc)
+  const [fog,key,sky,,density]=scenes[zone]
+  this.vault.update(s,t,q,cam,daylight,fog,key,this.ash)
+  const light=this.vault.u
+  this.scene.fog.density=density*(.82+.5*light.storm.value+(s.weather==='Mist'?.5:0))
+  this.sun.color.copy(light.highSun.value)
+  this.hemi.color.setHex(sky).lerp(blueHour,.79*(1-light.day.value)).lerp(smoke,.36*this.ash)
+  this.sun.position.copy(light.sunDir.value).multiplyScalar(17)
+  this.sun.position.x+=p.x;this.sun.position.z+=p.z;this.sun.position.y+=19
+  if(daylight<.5&&!snow&&!rain&&!ember){
+   u.col.value.setHex(zone==='orchid'?0xffbde9:0x7bffe9)
+   u.speed.value=-.16;u.radius.value=5.7
+  }
   this.dust.position.set(Math.round(p.x/14)*14,0,Math.round(p.z/14)*14)
  }
 }

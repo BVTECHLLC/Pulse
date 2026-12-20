@@ -422,3 +422,30 @@ button.row[data-go="nine"] svg:first-child{color:#9deced}
 .expedition .loot{display:flex;align-items:center;gap:10px;background:#000d2059;border-radius:10px;color:var(--accent);padding:9px 10px;margin:11px 0}
 .expedition .mini{margin-top:12px;width:100%;border-color:#ffde9059}
 @media(max-width:480px){.ferry-lines button{font-size:12px;gap:5px}.ferry-lines button svg{width:17px}.stat-actions{gap:2px}.stat-actions button{font-size:11px}}
+
+/* Grand Voyage */
+.endurance,.castline{height:5px;background:#071626;border-radius:6px;overflow:hidden;align-self:stretch;width:100%}
+.endurance i,.castline i{display:block;height:100%;background:linear-gradient(90deg,#4ec398,#c1ef8a)}
+.castline i{background:linear-gradient(90deg,#ff805d,#fff2a1)}
+.tag.foe.casting i{background:linear-gradient(90deg,#ffbb72 var(--life),#311727 var(--life))}
+.tag.foe.casting small{color:#ffe38a}
+.slot.heavy{background:linear-gradient(#48334e,#2a2542)}
+.slot.heavy svg{color:#ffcf98}
+#raidcard{position:absolute;top:calc(var(--north) + 65px);left:50%;transform:translateX(-50%);width:min(330px,35vw);pointer-events:none}
+.voylog{display:grid;gap:6px;padding:14px;border:1px solid #d9be795e;border-radius:14px;color:#ffe7b6;background:linear-gradient(115deg,#172e46f5,#131b33ed);box-shadow:0 8px 25px #03092240}
+.voylog small{line-height:1.4;color:#d1ebf9}
+.voylog .drop{display:flex;align-items:center;gap:8px;color:#edf4ff;font-size:12px;font-weight:800}
+.voylog .drop span{font-size:14px;flex:1}
+.voylog .Uncommon{color:#7de3a2}
+.voylog .Rare{color:#71d9ff}
+.voylog .Epic{color:#e3a7ff}
+.voylog .Mythic{color:#ffdf87;text-shadow:0 0 8px #f0bc5675}
+@media(max-width:700px) and (orientation:portrait){
+ #raidcard{top:calc(var(--north) + 173px);width:88vw}
+ #raidcard .voylog{font-size:12px;padding:8px}
+ body:has(#raidcard:not([hidden])) #toast{display:none}
+}
+@media(max-height:500px){
+ #raidcard .voylog{font-size:11px;padding:7px}
+ #raidcard .voylog small{display:none}
+}

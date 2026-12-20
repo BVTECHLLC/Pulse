@@ -2,13 +2,15 @@
 
 ## The Glasswake Isles
 
+See [Grand Voyage](grand-voyage.md) for the deeper spire routes, farming, museum, combat timing and tier rewards.
+
 From Lumina Harbor, select **Journey → The Glasswake Isles**. Each entry shows a guardian, its rare relic and a ferry shortcut. You can also launch your skiff and tap a destination on the chart. Return from Nine Shores using **Lumina Harbor**.
 
 * **Orchid Wilds** is the easiest crossing. Dodge the Briar Matriarch’s petal fans. Her Roseheart restores four health per kill.
 * **Galehaven** is a city raid. Meet Mara beside the pier. A sling is free, a deck mortar costs 12 crystals, and the broadside upgrade costs 20 crystals and two tide cogs. Cross the line in Fight mode, tap a gate label or use E, then fire again after reloading. Approach the rubble to salvage it. Each traveler gets one claim per ruin. The first hit starts the shared 15-minute clock. The buildings return together, including when the server sits empty. A server restart also restores the city. This raid leaves player homes intact.
 * **Starling Depths** is the toughest of the three. Watch for the Sunken Oracle’s vortex. Its relic adds five experience points to each kill.
 
-Every credited guardian victory rolls separately for each traveler. Each of the three relics has a 20% chance to drop, guaranteed on the fifth victory. Relics equip automatically. Collect the sigil on each island for the captains’ story and eight Crown shards in total.
+Every credited traveler gets a separate physical chest. Open it to roll for loot. Each of the three relics has a 20% chance to drop, guaranteed on the fifth victory. Relics equip automatically. Collect the sigil on each island for the captains’ story and eight Crown shards in total.
 
 ### Fighting as a pair
 
@@ -31,8 +33,8 @@ Take the ferry from the south dock. On the far shore, the glowing line marks the
 - Cycle your target to focus the camera. Auto-strike respects your selection even if a closer enemy moves into range. With no target selected, auto-strike engages the nearest enemy within weapon reach. It leaves explosive scenery alone.
 - To hit a keg directly, face it and strike with no target locked. Detonations spread between nearby kegs, walls and crystal pylons. Your own flask is safe to throw at your feet, but secondary explosions can injure you. Leave the blast area.
 - Every third hit finishes a combo. Close-range finishers sweep an arc in front of you. Mage and Ranger attacks can hit elevated sentries from the street.
-- A red ring marks where an attack will land. The inner ring grows as impact approaches. Walk out or roll through it. Rolls follow movement direction, or facing when standing still. Their first 0.34 seconds are invulnerable.
-- Hold guard to reduce damage. Raise it within 0.205 seconds of an enemy strike to stagger the attacker and earn 25 charge. A missed parry needs 0.67 seconds to reset. Artillery from the environment can be blocked or dodged.
+- A red ring marks where an attack will land. The inner ring grows as impact approaches. Walk out or roll through it. Rolls follow movement direction, or facing when standing still. Their first 0.32 seconds are invulnerable.
+- Hold guard to reduce damage. Raise it within 0.22 seconds of an enemy strike to stagger the attacker and earn 25 charge. A missed parry needs 0.67 seconds to reset. Artillery from the environment can be blocked or dodged.
 - Your final ability costs 100 charge. Basic hits grant 12 and damaging abilities grant 16. Nearby allies who help fight or protect a wounded teammate can share loot. Keep contributing and stay within 18 metres when the enemy falls.
 
 ## Classes
@@ -47,7 +49,7 @@ Take the ferry from the south dock. On the far shore, the glowing line marks the
 
 ## Guardians of the Accord
 
-Each guardian changes tactics below 65% health and enrages below 30%. The health pool scales with adventurers within 14 metres when the fight begins. Additional players joining a wounded boss never refill its health. A defeated guardian returns after 52 seconds once its spawn point is clear.
+Each guardian changes tactics below 65% health and enrages below 30%. The health pool scales with adventurers within 14 metres when the fight begins. Additional players joining a wounded boss never refill its health. A defeated surface guardian returns after 52 seconds once its spawn point is clear.
 
 | Destination | Guardian | Read the attack | What to take home |
 | --- | --- | --- | --- |

@@ -45,6 +45,12 @@ export function openStore(directory=process.env.LUMINA_DATA_DIR || join(root,'.l
       ) STRICT;
       CREATE TABLE IF NOT EXISTS nonces(nonce TEXT PRIMARY KEY, expires INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS expirations ON sessions(expires);
+      CREATE TABLE IF NOT EXISTS voyage_before_v2 (
+        id INTEGER PRIMARY KEY, saved TEXT NOT NULL, changed INTEGER NOT NULL
+      ) STRICT;
+      INSERT OR IGNORE INTO voyage_before_v2
+        SELECT id,saved,changed FROM heroes WHERE saved IS NOT NULL
+        AND COALESCE(json_extract(saved,'$.saveVersion'),1)=1;
       PRAGMA user_version=1;
       COMMIT;
     `);

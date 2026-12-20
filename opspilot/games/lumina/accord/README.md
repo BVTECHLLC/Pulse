@@ -1,5 +1,7 @@
 # Realm of Lumina · Nine Shores and the Crystal Accord
 
+The [Grand Voyage guide](docs/grand-voyage.md) covers the six new dungeons, controls, sailing hazards, chest odds, workshop and save recovery.
+
 Sign in at `/arcade/lumina/`, select one of your six travelers and press **Enter Lumina**. Each traveler resumes on their last coast. One traveler per account can be active at a time.
 
 Choose **Journey → The Glasswake Isles** in Lumina Harbor for three new islands. Start with Orchid Wilds. Pair up with a nearby friend using **Crew** or G. The [field guide](docs/field-guide.md) has the raid, fishing and combat controls.

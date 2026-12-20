@@ -2,7 +2,8 @@
 // catches and landing checks all run through the same host as town and combat.
 import {fish,tideAt,landFish} from './angling.js'
 import {dock} from './map.js'
-import {ports,hotspots,isOpenSea} from './sea.js'
+import {ports,hotspots,isOpenSea,lanterns,whirlpools} from './sea.js'
+import {tuning} from './voyage.js'
 import {townAct,progress} from './town.js'
 
 export const catchList=fish.slice(0,6).map(f=>f.name)
@@ -14,6 +15,7 @@ const places=[...ports.map(q=>({...q,action:'land',name:'Dock · '+q.name})),
   ...hotspots.map(q=>({...q,action:'fish',name:q.name+' · ×2'}))]
 export function seaPoints(){return places}
 export function initRide(p){
+ p.startled=p.spinGrace=p.surge=0
  p.fishBook=catchList.filter(f=>Array.isArray(p.fishBook)&&p.fishBook.includes(f))
  p.moonElk=!!p.moonElk||p.fishBook.length===catchList.length
  if(p.zone==='sea'){p.mode='farm';p.mount='';if(!isOpenSea(p.x,p.z)){p.x=0;p.z=18}}
@@ -48,11 +50,11 @@ function cast(p,msg,ctx,stop){
  const before=p.inv.fish||0, pearls=p.inv.pearl||0
  const message=townAct(p,{action:'fish',id:'pond',item:'reel'},ctx)
  if(p.fishing||!(p.inv.fish>before))return message
- if(rich){
+ if(rich||p.sonar>0){
   const bonus=p.inv.fish-before
   p.inv.fish+=bonus
   progress(p,'fish','fish',bonus)
-  p.inv.pearl=(p.inv.pearl||0)+1
+  if(rich)p.inv.pearl=(p.inv.pearl||0)+1
  }
  const rare=(p.skills.fishing%(rich?6:30)===0)
  if(rare)p.inv.shard=(p.inv.shard||0)+1
@@ -75,6 +77,8 @@ export function rideAct(p,msg,ctx,{stop,go,toast}){
    const destination=ports.find(s=>s.id===(msg.id||item))
    if(!destination||dist(p,destination)>destination.range)return tell('Sail closer to the landing.')
    p.mount=''
+   p.surge=p.startled=p.spinGrace=0
+   currents.delete(p)
    go(destination.id,0,18.5)
    p.mode=destination.id==='harbor'?'farm':'fight'
    progress(p,'sail',destination.id);event(p,ctx,'travel')
@@ -108,15 +112,71 @@ export function rideAct(p,msg,ctx,{stop,go,toast}){
  if(p.mount&&['mode','ferry','enter','fish','job'].includes(action))p.mount=''
  return false
 }
+// No impulses are serialized. Ejection is swept by the authoritative move()
+// function and uses an integrated ease-out, independent of frame rate.
+const currents=new WeakMap()
+function sail(p,dt,ctx){
+ const cfg=tuning.spinner
+ let state=currents.get(p)
+ if(!state){state={impulse:null,inside:null,lantern:null};currents.set(p,state)}
+ p.startled=Math.max(0,p.startled-dt)
+ p.spinGrace=Math.max(0,p.spinGrace-dt)
+ p.surge=Math.max(0,p.surge-dt)
+ if(state.impulse){
+  const h=state.impulse,t=Math.min(1,h.t+dt/.32)
+  const reach=h.distance*((1-h.t)**2-(1-t)**2)
+  ctx.move(p,h.x*reach,h.z*reach)
+  h.t=t
+  if(t>=1)state.impulse=null
+ }
+ const eddy=whirlpools.find(a=>(a.x-p.x)**2+(a.z-p.z)**2<a.radius**2)
+ if(!eddy)state.inside=null
+ else if(p.spinGrace<=0&&p.startled<=0&&state.inside!==eddy){
+  const d=dist(p,eddy),yaw=Number.isFinite(p.yaw)?p.yaw:0
+  const x=d>.001?(p.x-eddy.x)/d:-Math.sin(yaw),z=d>.001?(p.z-eddy.z)/d:-Math.cos(yaw)
+  if(d>eddy.core){
+   const tug=dt*(.45+2.7*(eddy.radius-d)/(eddy.radius-eddy.core))
+   ctx.move(p,-x*tug,-z*tug)
+  }else{
+   const loss=Math.ceil(cfg.damage*p.maxHp)
+   p.hp=Math.max(cfg.floor,p.hp-loss)
+   p.startled=cfg.wobble;p.spinGrace=cfg.grace
+   state.inside=eddy
+   state.impulse={t:0,distance:eddy.radius+.72-d,x,z}
+   p.catalog??={}
+   p.catalog['trap:spinner']=true
+   event(p,ctx,'startle')
+   ctx.emit({type:'notice',to:p.id,msg:'Startled! · '+eddy.name+' · Steer clear of the amber ring.'})
+  }
+ }
+ const beacon=lanterns.find(q=>dist(p,q)<=q.range)
+ if(beacon&&state.lantern!==beacon){
+  p.surge=6
+  p.catalog??={}
+  const key='relic:'+beacon.id,first=!p.catalog[key]
+  if(first){
+   p.catalog[key]=true
+   p.catalog['creature:'+beacon.creature]=true
+   p.inv.shard=(p.inv.shard||0)+2
+   event(p,ctx,'quest')
+  }
+  ctx.emit({type:'notice',to:p.id,msg:beacon.name+' · 6 s tailwind'+(first?' · +2 shards · '+beacon.creature+' discovered':'')})
+ }
+ state.lantern=beacon
+}
 export function rideStep(p,dt,ctx){
+ dt=Number.isFinite(dt)?Math.min(.05,Math.max(0,dt)):0
  const sailing=p.zone==='sea'
  if(!sailing&&!p.mount)return false
  if(!sailing&&(p.mode!=='farm'||!Object.hasOwn(speeds,p.mount))){p.mount='';return false}
- if(p.moving){
-  const speed=sailing?10:speeds[p.mount]
+ if(sailing)sail(p,dt,ctx)
+ if(p.moving&&Number.isFinite(p.dx+p.dz)){
+  const speed=sailing?(10+(p.surge>0?4:0))*(p.comfort>=2?1.1:1):speeds[p.mount]
   const step=Math.min(speed*dt,p.walkDistance>0?p.walkDistance:Infinity)
-  ctx.move(p,p.dx*step,p.dz*step)
-  p.yaw=Math.atan2(p.dx,p.dz)
+  const wobble=sailing&&p.startled>0?.19*Math.sin(16*p.startled)*p.startled/tuning.spinner.wobble:0
+  const c=Math.cos(wobble),s=Math.sin(wobble)
+  ctx.move(p,(p.dx*c+p.dz*s)*step,(p.dz*c-p.dx*s)*step)
+  p.yaw=Math.atan2(p.dx,p.dz)+wobble
  }
  if(sailing&&p.fishing&&Math.hypot(p.x-p.fishing.fromX,p.z-p.fishing.fromZ)>2){
   p.fishing=null;ctx.emit({type:'notice',to:p.id,msg:'Line slipped. Hold still until the bite.'})
