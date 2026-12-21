@@ -193,3 +193,57 @@ body:has(#adultGate[open]) :is(#landing,#tools){visibility:hidden}
 #appearance{scroll-padding-block:6px}
 #intro #jobs button[aria-pressed=true]:after{width:5px;height:5px;right:6px;top:6px}
 #intro #jobs button span{line-height:1.1;display:block;margin-top:3px}
+
+/* The two watch towers frame the title even before JavaScript loads. */
+#firstLight{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:29;background:#061829}
+#firstLight>svg{position:absolute;inset:0;width:100%;height:100%;stroke:none;fill:none}
+#firstLight::after{position:absolute;inset:0;content:'';background:radial-gradient(ellipse 35% 70% at 50% 65%,#03132de0,transparent),radial-gradient(ellipse 84% 82%,transparent 40%,#01091da6 89%)}
+body:has(#load[hidden]):not(:has(#adultGate[open])) #firstLight{display:none}
+#adultGate::backdrop,#adultGate[open],#load,.crossing #load{background:transparent;backdrop-filter:none}
+#adultGate h2,#load strong{filter:drop-shadow(0 2px 1px #75430e) drop-shadow(0 4px 17px #04142a)}
+#load .coastEdition,#adultGate .coastEdition{display:block;letter-spacing:.16em;color:#cffafe;text-shadow:0 2px 5px #00132a;margin:0 0 3.1vmin}
+#load .coastEdition{margin-bottom:4vmin}
+.coastEdition .version-label{text-transform:none;font-variant-numeric:tabular-nums;letter-spacing:.04em;color:#ffdc95;white-space:nowrap}
+.coastEdition .version-label::before{content:'◆';font-size:.68em;vertical-align:.18em;padding:0 .7em 0 .45em}
+#gateLabel,#loadingText{text-shadow:0 1px 6px #06253f,0 1px 2px #021027;color:white}
+#declineAdult{color:#e5f9ff;background:#01172b63;border:1px solid #c5f4fc47}
+#declineAdult:hover{background:#225074}
+.driftingLanterns{position:absolute;inset:0;perspective:62vmax;transform-style:preserve-3d}
+.driftingLanterns i{--size:1;--delay:0s;position:absolute;left:21%;top:31%;width:clamp(8px,1.5vmin,21px);aspect-ratio:.88;
+ background:linear-gradient(90deg,#fa702b,#fff18e 43%,#fee8a6 55%,#ee6231);border-radius:37%;border-block:2px solid #a53627;
+ box-shadow:0 0 13px 2px #ffbe426b,0 0 25px 5px #ff8e4b4f;transform:scale(var(--size))}
+.driftingLanterns i:after{position:absolute;content:'';width:15%;height:45%;top:100%;left:44%;background:#ec9853}
+.driftingLanterns i:nth-child(2){left:73%;top:24%;--size:.8;--delay:-3s}
+.driftingLanterns i:nth-child(3){left:67%;top:14%;--size:.48;--delay:-7s}
+.driftingLanterns i:nth-child(4){left:30%;top:22%;--size:.55;--delay:-9s}
+.driftingLanterns i:nth-child(5){left:84%;top:35%;--size:1.2;--delay:-5s}
+.driftingLanterns i:nth-child(6){left:6%;top:17%;--size:1.75;--delay:-2s}
+.driftingLanterns i:nth-child(7){left:96%;top:47%;--size:1.9;--delay:-11s}
+.driftingLanterns i:nth-child(8){left:15%;top:18%;--size:.45;--delay:-4s}
+@keyframes liftLantern{
+ from{transform:translate3d(-1vw,4vmin,-4vmax) rotate(-7deg) scale(var(--size))}
+ to{transform:translate3d(1vw,-7vmin,4vmax) rotate(5deg) scale(var(--size))}
+}
+@keyframes sweepWatch{to{transform:rotate(13deg);opacity:.65}}
+@keyframes shiftWater{to{transform:translateX(3%);opacity:.14}}
+@media(prefers-reduced-motion:no-preference){
+ .driftingLanterns i{animation:liftLantern 9s ease-in-out var(--delay) infinite alternate}
+ #firstLight .watchRay{transform-origin:0px -192px;animation:sweepWatch 8s ease-in-out infinite alternate}
+ #firstLight .tideGlimmer{animation:shiftWater 3s ease-in-out infinite alternate}
+}
+@media(max-aspect-ratio:5/6){
+ #firstLight>svg{height:65%;top:17.5%;mask-image:linear-gradient(transparent,#000 21%,#000 80%,transparent)}
+ #firstLight:after{background:radial-gradient(ellipse 55% 46% at 50% 56%,#021332ca,transparent)}
+ #adultGate h2,#load strong{font-size:15vmin}
+ #adultGate .astrolabe,#load .astrolabe{width:27vmin;margin-bottom:4vmin}
+ #wordmark .coastEdition{letter-spacing:.08em}
+}
+@media(max-width:540px){#wordmark .coastEdition{max-width:31vw}}
+@media(max-height:390px){#adultGate .coastEdition,#load .coastEdition{margin:0 0 1vmin}}
+#landing .eyebrow{color:#b3f4ec}
+#intro #jobs button[aria-pressed=true]{border-color:var(--tone);background:radial-gradient(ellipse at 15% 40%,color-mix(in srgb,var(--tone) 29%,#0b1932),#112643 80%);box-shadow:0 0 14px color-mix(in srgb,var(--tone) 16%,transparent),inset 0 1px #f5eeff3a}
+#intro #jobs button[aria-pressed=true] div:first-child{border-color:color-mix(in srgb,var(--tone) 63%,#102440);box-shadow:0 0 18px color-mix(in srgb,var(--tone) 39%,transparent)}
+#landing #turntable{background:linear-gradient(90deg,#081531a8,#081b34f7,#081531a8);border:1px solid #fbe5aa55;box-shadow:0 10px 25px #020f2a44}
+#wordmark h1{font-weight:700}
+#load strong,#adultGate h2{height:1em;min-height:1em;width:100%;flex:none}
+#load strong svg,#adultGate h2 svg{display:block;stroke:none;width:min(4.55em,100%);height:100%;margin:auto}

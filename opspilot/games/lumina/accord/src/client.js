@@ -1,3 +1,5 @@
+import {edition,version} from '../../vale/release.js'
+import {observatory} from './observatory.js'
 import {stickVector,capture,CameraGesture} from './pointer.js'
 import {castTarget} from './angling.js'
 import {updateAim} from './challenges.js'
@@ -19,11 +21,12 @@ class Game{
   this.cameraGesture=new CameraGesture();this.keys=new Set();this.stick=[0,0];this.pad=[];this.queue=[]
   this.profile=new Profile($('game'))
   this.ui=new UI(this)
-  if(this.portal)this.ui.crossing('Lumina Harbor')
-  else $('title').hidden=false
+  this.ui.crossing(edition)
+  $('crossing').querySelector('small').textContent='Grand Voyage · v'+version
   if(!this.profile.gl)throw Error('WebGL 2 is unavailable. Enable graphics acceleration and reload.')
   this.view=new View($('game'),this.profile)
   this.events()
+  this.stage=observatory(this)
  }
  async load(){
   if(this.offline){
@@ -46,7 +49,7 @@ class Game{
      const hero=this.slots?.[this.slot-1]
      // The parent roster owns selection. Never guess another occupied slot.
      if(this.needsLogin||!hero?.binding){
-      this.needsLogin=true;this.ui.ready();return
+      this.needsLogin=true;this.stage.reveal();this.ui.ready();return
      }
      this.ui.selectSlot(this.slot)
     }else if(data.mode==='required')throw Error('Sign in through the Portal first.')
@@ -57,7 +60,7 @@ class Game{
   }
   await this.view.load()
   if(this.portal)this.start({name:this.ui.name,job:this.ui.role})
-  else this.ui.ready()
+  else{this.stage.reveal();this.ui.ready()}
  }
  start(opts){
   if(this.running||this.opening||this.departing)return
@@ -128,6 +131,7 @@ class Game{
    this.needsLogin=true;this.slots=[];this.ui.title()
   }
   this.running=false;cancelAnimationFrame(this.frameToken)
+  this.stage??=observatory(this);this.stage.reveal()
   this.state=null;this.queue.length=0;this.ui.close()
   $('hud').hidden=$('crossing').hidden=true
   $('title').hidden=false;$('labels').hidden=true;this.ui.ready()
@@ -168,6 +172,7 @@ class Game{
   }
  }
  begin(){
+  this.stage?.stop();this.stage=null
   this.opening=false
   if(this.portal){
    const url=new URL(location.href)
@@ -308,7 +313,7 @@ class Game{
     if(previousWidth!==innerWidth&&(this.cameraGesture.active||this.stickID!=null||this.guarding))this.reset()
     previousWidth=innerWidth;previousHeight=innerHeight;previousRatio=devicePixelRatio
     this.profile.resize()
-    if(!this.running&&!this.contextLost)this.view.resize()
+    if(!this.running&&!this.contextLost&&!this.stage)this.view.resize()
    })
   }
   window.addEventListener('resize',viewport)
@@ -544,6 +549,6 @@ function failure(e){
 try{
  const game=new Game()
  if(typeof __DEV__!=='undefined'&&__DEV__)globalThis.qa=game
- game.load().catch(failure)
+ game.load().catch(e=>{game.stage?.stop();failure(e)})
 }catch(e){failure(e)}
 

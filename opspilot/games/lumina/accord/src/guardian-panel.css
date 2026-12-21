@@ -1,7 +1,7 @@
 .hunt-book{overflow-wrap:anywhere}
 .hunt-overview,.hunt-advice,.hunt-award{display:flex;align-items:center;gap:12px}
 .hunt-overview{padding:18px;border:1px solid #dfc78980;border-radius:16px;color:#ffe6ab;background:radial-gradient(ellipse at 12% 120%,#53758877,transparent 60%),linear-gradient(115deg,#0e3949,#172941)}
-.hunt-overview b{font-family:Cinzel,Georgia,serif;font-size:18px}
+.hunt-overview b{font-family:Cinzel,Georgia,Nunito,serif;font-size:18px}
 .hunt-book small{display:block;color:#ceddea;line-height:1.4}
 .hunt-book details{background:linear-gradient(105deg,#22415a77,#0c1f36af)}
 .hunt-book details[open]{border-color:var(--ink)}

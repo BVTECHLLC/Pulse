@@ -1,3 +1,4 @@
+import {version as gameVersion} from '../vale/release.js';
 import {confluence} from './confluence.mjs';
 import {roster, activeId, closeRoster} from './roster.mjs';
 import {enroll,verifyWinter} from './enroll.mjs'
@@ -445,7 +446,7 @@ async function handler(req,res) {
   if(url.startsWith(accordBase)||url===accordBase.slice(0,-1)){
     if(!accord.healthy())return fail(res,503,'Lumina is restarting.');
     if(url===accordBase+'health' && req.method==='GET')return json(res,200,{
-      ok:true,edition:'confluence-1',sharedProgress:store.united(),release:'grand-voyage',
+      ok:true,gameVersion,edition:'confluence-1',sharedProgress:store.united(),release:'grand-voyage',
       saveVersion:2,preLaunchSnapshot:store.voyageArchived(),expansion:'lantern-coast-1',islandSnapshot:unified.islandSnapshot,coastSnapshot:unified.coastSnapshot
     });
     return accord.handle(req,res);
@@ -454,7 +455,7 @@ async function handler(req,res) {
   if (req.method === 'POST' && route.startsWith('api/')) return authorize(req,res,route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res,405,'Method not allowed.');
   if(route==='api/winter-check' && verification)return json(res,200,verification);
-  if (route === 'health') return json(res,200,{ok:true});
+  if (route === 'health') return json(res,200,{ok:true,gameVersion});
   if (route === 'api/me') {
     if (!allow(req,'me',180)) return fail(res,429,'Please slow down.');
     if (pendingSubject(cookie(req))) return json(res,200,{player:null,portal:true,email:true,needsCharacter:true,...(enabled?{traveler:true}:{})});

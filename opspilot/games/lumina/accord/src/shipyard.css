@@ -1,6 +1,6 @@
 .yard .keel{display:flex;align-items:center;border-radius:15px;background:radial-gradient(ellipse at 30% 100%,#207c8c,transparent 72%),linear-gradient(120deg,#36466d,#132439);border:1px solid #8ce6e948;gap:10px;padding:8px 12px}
 .yard .keel>svg{width:36%;height:auto;max-width:144px}
-.yard strong{display:block;font:700 clamp(16px,4.5vw,21px)/1.35 Cinzel,serif;color:var(--gold)}
+.yard strong{display:block;font:700 clamp(16px,4.5vw,21px)/1.35 Cinzel,Nunito,serif;color:var(--gold)}
 .yard .keel span{font-size:13px}
 .yard h3{margin:14px 0 6px;text-transform:capitalize}
 .yard .paint,.yard .boats,.yard .rig div{display:grid;gap:5px;grid-template-columns:repeat(7,minmax(0,1fr))}

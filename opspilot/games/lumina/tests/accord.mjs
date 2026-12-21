@@ -123,3 +123,18 @@ test('Game-only email sign-in reaches the same mounted route without a Portal ac
   await f.request('api/logout',null,ready.cookie,{});
   await closed;
 });
+
+test('Both entry documents and the running server identify the same release',async t=>{
+  const {version}=await import('../vale/release.js');
+  const f=await fixture(t);
+  await f.start();
+  for(const path of ['','accord/']){
+    const page=await fetch(f.url+path,{signal:signal()});
+    const html=await page.text();
+    assert.ok(html.includes('v'+version+' | BVTech Arcade</title>'));
+    assert.ok(html.includes('class="version-label mapVersion">v'+version));
+    assert.ok(html.includes('src="./game.js"'),'the subdomain bridge must recognize game documents');
+    const health=await fetch(f.url+path+'health',{signal:signal()});
+    assert.equal((await health.json()).gameVersion,version);
+  }
+});

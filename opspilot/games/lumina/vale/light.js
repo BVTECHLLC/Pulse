@@ -195,6 +195,17 @@ void main(){
    float ray=sin(dot(v,vec3(46.,-7.,16.))+.06*time)+.59*sin(dot(v,vec3(81.,18.,21.))+.084*time);
    c+=vec3(1.,.675,.25)*(.038*strength+.23*pow(glow,48.)+.034*strength*max(0.,ray))*smoothstep(4.,25.,dist)*(1.-overcast);
    c=mix(c,c*vec3(.853,.913,.983)+vec3(.034,.041,.056),overcast);
+   if(climate.x==4.){
+     if(mat==5){
+       // Retain the clothing dyes and add a cool fill opposite the lamp.
+       c+=vec3(.083,.22,.29)*rim*max(0.,N.x);
+     }else if(all(lessThanEqual(col,vec3(1.)))){
+       float keyLight=dot(c,vec3(.32,.58,.10));
+       c=mix(c*vec3(.39,.55,.77),vec3(.036,.094,.244),smoothstep(7.,44.,dist)*.57);
+       c+=vec3(.43,.26,.057)*smoothstep(.67,1.13,keyLight)*light;
+       c+=vec3(.07,.18,.28)*smoothstep(11.,44.,dist)*max(0.,N.y);
+     }
+   }
    if(climate.z<0. && mat!=5 && mat!=8 && all(lessThanEqual(col,vec3(1.)))){
      float soot=dot(c,vec3(.24,.65,.11));
      c=mix(c,vec3(soot*.43,soot*.39,soot*.61)+vec3(.09,.037,.047),.84);
@@ -346,6 +357,13 @@ void main(){
    c+=vec3(1.,1.,.81)*(1.-smoothstep(.044,.049,l));
    c=mix(c,vec3(.675,.775,.863)*(.641+.54*billow),.83*cloudCover);
    c=midwinter(c,d);
+   if(climate.x==4.){
+     float afterglow=exp(-max(v-.032,0.)*11.);
+     c=mix(vec3(.042,.093,.234),vec3(.096,.383,.535),1.-smoothstep(.05,.34,v));
+     c+=afterglow*vec3(.48,.24,.075)+cloud*vec3(.068,.124,.23);
+     c+=vec3(.7,.48,.24)*exp(-7.*l)+vec3(1.,.93,.72)*(1.-smoothstep(.033,.035,l));
+     c=midwinter(c,d);
+   }
    if(climate.z<0.)c=mix(vec3(.65,.17,.067),vec3(.078,.043,.14),smoothstep(0.,.35,v))+.082*billow;
    color=vec4(c,1.);return;
  }
@@ -402,6 +420,7 @@ void main(){
    water=mix(water,vec3(.645,.813,.877),smoothstep(28.,91.,distance)*.852);
    vec3 horizon=mix(vec3(1.,.826,.694),vec3(.642,.741,.837),overcast);
    water=mix(water*(1.-.159*overcast),horizon,smoothstep(84.,171.,distance));
+   if(climate.x==4.)water=water*vec3(.47,.59,.73)+vec3(1.,.55,.17)*shine*beam;
    color=vec4(water,1.);return;
  }
  vec3 c=mix(vec3(.014,.35,.432),vec3(.055,.79,.726),smoothstep(.2,.8,n)*.46);

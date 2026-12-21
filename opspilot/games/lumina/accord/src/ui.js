@@ -1,4 +1,5 @@
-import {freeSail,chartLabels} from './helm.js'
+import {displayRelease,releaseTitle,changes,version} from '../../vale/release.js'
+import {freeSail,chartLabels,harborReturn} from './helm.js'
 import {neighborhood,wardLink,districtMenu,districtGo,drawDistrictMap} from './district-panel.js'
 import {traders,orders,districtFlags,cacheVisible} from './districts.js'
 import {atelier,districtsByPort,nextTask} from './frontier-houses.js'
@@ -45,7 +46,7 @@ const jobsIcon=['Shield','WandSparkles','BowArrow','Axe','Swords','Moon']
 const zoneIcon={...Object.fromEntries(Object.entries(outports).map(([k,d])=>[k,d.icon])),orchid:'Flower2',gale:'Castle',lagoon:'Waves',settlement:'TentTree',arena:'Trophy',sea:'Sailboat',harbor:'Anchor',ember:'Castle',caldera:'Mountain',frost:'Snowflake'}
 const scheduled=()=>['harbor','ember','caldera','frost','settlement','orchid','gale','lagoon',...Object.keys(outports)].filter(id=>zones[id])
 const nameOf=id=>isDepth(id)?depthPlan(id).name+' · '+depthTier(id):id==='sea'?'Tidebound Passage':zones[id]?.name||atelier(id)?.name||houses.find(q=>q.id===id)?.name||''
-const headings={district:'Harbor districts',bestiary:'Guardian field guide',frontier:'The Outer Isles',tiers:'Cave tiers',shipyard:'Shipyard',challenges:'Duels & rankings',homestead:'Harbor workshop',raids:'Grand Voyage',atlas:'The Glasswake Isles',siege:'Galehaven',voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Crew & signals',credits:'Credits',help:'How to play'}
+const headings={updates:'What’s new',district:'Harbor districts',bestiary:'Guardian field guide',frontier:'The Outer Isles',tiers:'Cave tiers',shipyard:'Shipyard',challenges:'Duels & rankings',homestead:'Harbor workshop',raids:'Grand Voyage',atlas:'The Glasswake Isles',siege:'Galehaven',voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Crew & signals',credits:'Credits',help:'How to play'}
 // The outer coast and the town share one traveler. Keep story progress in
 // the journal even while that traveler is far from Dawnwell.
 const outerCoast={
@@ -92,6 +93,7 @@ export function toast(msg){
 }
 export class UI{
  constructor(game){
+  displayRelease(document,game.portal,'./health')
   this.game=game;this.role=read('role','Knight');this.name=read('name','Wayfarer')
   this.muted=read('mute')==='true';this.tracked=read('quest','moon')
   this.options=[];this.modal='';this.questCache=[]
@@ -138,7 +140,7 @@ export class UI{
   $('travelers').hidden=!g.portal||!!g.needsLogin
   document.querySelector('.studio').hidden=g.portal
   if(g.portal){
-   document.querySelector('.edition').textContent='Grand Voyage · The Lantern Coast'
+   document.querySelector('.edition').textContent=releaseTitle
    $('travelers').innerHTML=icon('ChevronLeft',17)+'Travelers'
    $('roles').hidden=true
    return
@@ -149,7 +151,7 @@ export class UI{
   $('title').hidden=$('hud').hidden=$('labels').hidden=true
   const panel=$('crossing')
   panel.classList.add('passage')
-  same(panel,'<div><div class="voyager" aria-hidden="true"><i></i><i></i><i></i>'+icon('Ship',54)+'</div><small>UNDER SAIL</small>'+esc(destination)+'<progress></progress></div>')
+  same(panel,'<div><div class="voyager" aria-hidden="true"><i></i><i></i><i></i>'+icon('Ship',54)+'</div><small>UNDER SAIL · v'+version+'</small>'+esc(destination)+'<progress></progress></div>')
   panel.hidden=false
  }
  endCrossing(){
@@ -429,8 +431,12 @@ export class UI{
     Rogue_Hooded:'Hooded duelist · The same fast cuts as Nightblade with a different look.'
    }
    html+=jobs.map((j,i)=>tile('hero-'+i,jobsIcon[i],labels[i]+(j===(p?.job||this.role)?' ✓':''),playstyles[j]||abilities(j)[0].detail,p&&p.zone!=='harbor',portrait(j))).join('')
+  }else if(key==='updates'){
+   html='<h3>'+esc(releaseTitle)+'</h3>'+changes.map(([topic,body])=>'<h3>'+esc(topic)+'</h3><p>'+esc(body)+'</p>').join('')
+   if(p?.zone==='settlement')html=freeSail(tile,false)+harborReturn(tile)+html
+   if(p?.zone==='harbor')html=wardLink(p,tile)+html
   }else if(key==='settings'){
-   html='<div class="select">'+this.selector()+'</div><p id="meter"></p>'+
+   html=tile('updates','BookOpen','What’s new',releaseTitle)+'<div class="select">'+this.selector()+'</div><p id="meter"></p>'+
     tile('sound',this.muted?'VolumeX':'Volume2',this.muted?'Turn sound on':'Mute audio')+
     tile('full','Maximize2','Full screen')+tile('role','Shirt','Change hero',p?.job?.replace('_',' '))+
     tile('help','Gamepad2','Controls and abilities')+tile('credits','Star','Credits')
@@ -483,6 +489,7 @@ export class UI{
    else if(indoors(p.zone))html=tile('dock','DoorOpen','Leave building','Return to town to begin an adventure.')
    else{
     if(onFoot)html+=freeSail(tile,false)
+    if(p.zone==='settlement')html+=harborReturn(tile)
     html+=tile('dock','Ship','Ferry routes','Choose a destination for a quick crossing.')
     if(p.zone==='harbor')html+=wardLink(p,tile)
     if(p.zone==='settlement')html+=tile('willowgo-lodge','Trophy','Trophy lodge','Show off your wins, collect curios and change house colors')+tile('settle','TentTree','Island board','Visit friends and trade supplies')
@@ -568,7 +575,7 @@ export class UI{
     const [x,y]=docks[id]
     return `<path transform="translate(${x} ${y}) rotate(${Math.round(x/4)})" fill="${outports[id]?.hue||'#3e7979'}" stroke="#b7efe5" d="M-26 6l5-23 18-10 24 4 8 28-14 17-23 4z"/>`
    }).join('')
-   html=freeSail(tile,true)+'<h3>Ferries from '+zones[p.zone].name+'</h3>'+'<div class="ferry-lines"><svg aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 360 240"><g fill="none" stroke="#e6c881" stroke-opacity=".7" stroke-dasharray="3 5">'+routes+'</g>'+coast+'</svg>'+
+   html=freeSail(tile,true)+(p.zone==='settlement'?harborReturn(tile):'')+'<h3>Ferries from '+zones[p.zone].name+'</h3>'+'<div class="ferry-lines"><svg aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 360 240"><g fill="none" stroke="#e6c881" stroke-opacity=".7" stroke-dasharray="3 5">'+routes+'</g>'+coast+'</svg>'+
     scheduled().map(id=>button('route-'+id,zoneIcon[id],chartLabels[id],id===p.zone?'here':'',`style="left:${docks[id][0]/3.6}%;top:${docks[id][1]/2.4}%" aria-label="${zones[id].name}" title="${zones[id].name}" ${id===p.zone?'disabled':''}`)).join('')+'</div>'
    html+='<p>Tap a port to board. Gold marks your current stop.</p>'
    html+=tile('shipyard','Sailboat','Shipyard','Choose a hull and refit your boat')
@@ -904,7 +911,7 @@ export class UI{
   $('crossing').hidden=!ferry&&!dead
   if(ferry||dead){
    $('hud').hidden=true
-   same($('crossing'),dead?'<div>'+(isDepth(p.zone)?p.depth.lit?'Returning to the wayshrine':'Returning to the landing':'Returning to the harbor')+'</div>':`<div>${icon('Ship',30)}<small>SAILING TO</small>${zones[ferry.to].name}<progress value="${ferry.t}" max="${voyage}"></progress></div>`);return
+   same($('crossing'),dead?'<div>'+(isDepth(p.zone)?p.depth.lit?'Returning to the wayshrine':'Returning to the landing':'Returning to the harbor')+'</div>':`<div>${icon('Ship',30)}<small>SAILING TO · v${version}</small>${zones[ferry.to].name}<progress value="${ferry.t}" max="${voyage}"></progress></div>`);return
   }
   $('hud').hidden=false
   prompt(this);castPrompt(g)
@@ -981,6 +988,7 @@ export class UI{
   }else loot.hidden=true
   const q=duel||p.duel||g.aiming?null:closest(s),skills=abilities(p.job)
   let text=q?.name
+  if(estate&&q?.action==='ferry')text='Free Sail & ferry'
   if(q?.action==='fish')text=sea&&!p.fishing?'Cast here · ×2':reel
   if(['land','cross'].includes(q?.action)&&p.fishing)text=reel
   if(q?.action==='talk')text='Talk to '+q.name

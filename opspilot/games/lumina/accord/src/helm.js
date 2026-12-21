@@ -22,3 +22,5 @@ export function freeSail(tile,atDock){
 
 export const chartLabels={harbor:'Harbor',settlement:'Willow',rime:'Rime',ember:'Ember',frost:'Frost',
  caldera:'Caldera',orchid:'Orchid',gale:'Gale',cinder:'Cinder',falls:'Jade',orbit:'Stars',lagoon:'Lagoon',solar:'Court'}
+
+export const harborReturn=tile=>tile('route-harbor','Anchor','Return to Lumina Harbor','Take the free ferry directly to the capital.')

@@ -1,3 +1,4 @@
+import {releaseTitle} from './release.js'
 // The almanac reflects authoritative farm snapshots. A visit sends only the
 // chosen intent. Incoming state never supplies markup, URLs or event handlers.
 import {worldMaps as islands,islandPoints,buildings,villagers,beds} from './archipelago.js'
@@ -521,7 +522,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
    }
  }
  function help(){
-   body.append(group('First morning'))
+   body.append(group(releaseTitle),copy('At the pier','Use Free Sail to launch a skiff. In Lumina Harbor, open Journey to visit the new districts.'),group('First morning'))
    for(const [id,title,info] of [
      ['mira','Meet Mira','Ask for the spare key. Rest here to start a new day.'],
      ['bed0','Plant your first turnip','Tap an empty bed, pick a seed and tap Next day. Tap the ripe turnip to pick it.'],

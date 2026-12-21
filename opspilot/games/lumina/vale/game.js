@@ -1,3 +1,4 @@
+import {displayRelease} from './release.js'
 import {createInteriors} from './interiors.js'
 import {obstructed,risky,patrol} from './frontier.js'
 import {trailUI} from './trail.js'
@@ -23,6 +24,7 @@ const el=id=>document.getElementById(id)
 const show=(id,on)=>el(id).hidden=!on
 const text=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s}
 const screen=el('view')
+displayRelease(document,!offline,'./accord/health')
 /* @network */
 import {createPortico,refreshPortico,createMailGate} from './portico.js'
 const base=new URL('./',location.href)

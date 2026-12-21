@@ -1,7 +1,7 @@
-@font-face{font-family:Cinzel;src:url(./assets/fonts/cinzel600.woff2);font-weight:600}
-@font-face{font-family:Cinzel;src:url(./assets/fonts/cinzel700.woff2);font-weight:700}
-@font-face{font-family:Nunito;src:url(./assets/fonts/nunito-sans600.woff2);font-weight:600}
-@font-face{font-family:Nunito;src:url(./assets/fonts/nunito-sans800.woff2);font-weight:800}
+@font-face{font-display:swap;font-family:Cinzel;src:url(./assets/fonts/cinzel600.woff2);font-weight:600}
+@font-face{font-display:swap;font-family:Cinzel;src:url(./assets/fonts/cinzel700.woff2);font-weight:700}
+@font-face{font-display:swap;font-family:Nunito;src:url(./assets/fonts/nunito-sans600.woff2);font-weight:600}
+@font-face{font-display:swap;font-family:Nunito;src:url(./assets/fonts/nunito-sans800.woff2);font-weight:800}
 :root{--north:max(18px,env(safe-area-inset-top));--south:max(20px,env(safe-area-inset-bottom));--west:max(20px,env(safe-area-inset-left));--east:max(20px,env(safe-area-inset-right));--sky:#85e7f5;--gold:#ffe0a4;--border:#edce913f;--deep:#08172c;--paper:#fffae9;--glass:linear-gradient(140deg,#0a1932ed,#0d2038eb);--shadow:0 6px 15px #03082030;--size:46px;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;overflow:hidden;overscroll-behavior:none;width:100%;height:100%;background:#071535;color:var(--paper);font:600 15px/1.4 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
@@ -28,7 +28,7 @@ small{display:block;font-size:.83em;color:#c6d9ea;font-weight:600}
 #heroTitle{position:absolute;left:5%;width:40%;top:48%;transform:translateY(-50%);display:flex;align-items:center;flex-direction:column;filter:drop-shadow(0 3px 14px #040e28a1);text-align:center}
 #crest{color:#f5cf88;width:min(58%,270px);margin-bottom:1.2vh}
 #crest svg{width:100%;height:auto}
-.realm,h1,.edition,#place>span,h2,h3,#crossing{font-family:Cinzel,Georgia,serif}
+.realm,h1,.edition,#place>span,h2,h3,#crossing{font-family:Cinzel,Georgia,Nunito,system-ui,serif}
 .realm{letter-spacing:.34em;font-size:clamp(18px,2.18vw,39px);line-height:1.02;color:#fff3cd;padding-left:.34em;text-transform:uppercase}
 h1{font-size:clamp(68px,8.3vw,155px);font-weight:700;line-height:1.12;letter-spacing:-.052em;text-transform:uppercase;background:linear-gradient(#fffdf1 20%,#fff2d6 52%,#f0ca85 82%,#fef3d8);background-clip:text;-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #825325)}
 .edition{font-size:clamp(11px,1.15vw,18px);letter-spacing:.23em;text-transform:uppercase;color:#a7effb;display:flex;align-items:center;gap:16px;padding-left:.23em}
@@ -163,7 +163,7 @@ summary{padding:12px;cursor:pointer;display:flex;gap:10px;align-items:center;fon
 details[open]{background:#33567345}
 article{padding:4px 14px 14px;font-size:14px}
 article p{margin:8px 0}
-blockquote{margin:14px 0;padding:14px 14px 14px 17px;border-left:3px solid #ffc87a;font-family:Georgia,serif;font-size:18px;line-height:1.5;background:#ffdb9410}
+blockquote{margin:14px 0;padding:14px 14px 14px 17px;border-left:3px solid #ffc87a;font-family:Georgia,Nunito,system-ui,serif;font-size:18px;line-height:1.5;background:#ffdb9410}
 #chart{width:100%;border-radius:13px;border:1px solid #aadbfa38;margin-bottom:8px}
 .routes{position:relative;aspect-ratio:320/146;width:100%;border:1px solid #70cad646;background:radial-gradient(ellipse at 42% 47%,#294e67,#11243b);border-radius:12px;margin-bottom:15px}
 .routes>svg{width:100%;height:100%}
@@ -594,7 +594,7 @@ body[data-device="Tesla"] .willow nav button:not(.row){font-size:16px;min-height
 
 .yard .keel{display:flex;align-items:center;border-radius:15px;background:radial-gradient(ellipse at 30% 100%,#207c8c,transparent 72%),linear-gradient(120deg,#36466d,#132439);border:1px solid #8ce6e948;gap:10px;padding:8px 12px}
 .yard .keel>svg{width:36%;height:auto;max-width:144px}
-.yard strong{display:block;font:700 clamp(16px,4.5vw,21px)/1.35 Cinzel,serif;color:var(--gold)}
+.yard strong{display:block;font:700 clamp(16px,4.5vw,21px)/1.35 Cinzel,Nunito,serif;color:var(--gold)}
 .yard .keel span{font-size:13px}
 .yard h3{margin:14px 0 6px;text-transform:capitalize}
 .yard .paint,.yard .boats,.yard .rig div{display:grid;gap:5px;grid-template-columns:repeat(7,minmax(0,1fr))}
@@ -617,7 +617,7 @@ body[data-device="Tesla"] .willow nav button:not(.row){font-size:16px;min-height
 .rivals{display:grid;gap:10px}
 .rivals .pennant{position:relative;display:flex;align-items:center;gap:16px;color:var(--gold);padding:17px;overflow:hidden;background:radial-gradient(circle at 11% 16%,#338594,#1d475d88 43%,transparent 80%),linear-gradient(115deg,#152645,#2d3158);border:1px solid #90ebf546;border-radius:16px}
 .pennant:after{content:'';position:absolute;right:-30px;top:-28px;width:130px;height:130px;border-radius:100%;border:1px dashed #f2dc9a44;box-shadow:0 0 0 10px #ffffff07,0 0 0 24px #ffffff08}
-.pennant strong{font:700 clamp(15px,4.8vw,20px)/1.42 Cinzel,serif}
+.pennant strong{font:700 clamp(15px,4.8vw,20px)/1.42 Cinzel,Nunito,serif}
 .pennant small,#phase small{letter-spacing:.17em;font-size:11px;color:#aafbf3}
 .rivals p{font-size:14px;line-height:1.5;margin:0}
 .rivals .quiet{border-left:2px solid #63d7cf;padding:4px 10px;background:#14365180}
@@ -646,11 +646,11 @@ body[data-device="Tesla"] .willow nav button:not(.row){font-size:16px;min-height
 #match>div{flex:1;min-width:0;text-align:left;color:#8cf4e2;font-size:13px;--bar:#42dcb1}
 #match>div:last-child{color:#ffc3ba;--bar:#ff797b}
 #match span{display:flex;justify-content:space-between;gap:5px;white-space:nowrap;overflow:hidden}
-#match strong{font:700 21px/1.14 Cinzel,serif;color:var(--gold)}
+#match strong{font:700 21px/1.14 Cinzel,Nunito,serif;color:var(--gold)}
 #match small{font:800 11px Nunito,sans-serif;white-space:nowrap}
 #match i{display:block;margin-top:4px;border-radius:8px;height:7px;background:linear-gradient(90deg,var(--bar) var(--hp),#050e23 var(--hp))}
 #phase{top:25%;min-width:184px;flex-direction:column;gap:2px;border-color:#ffe4a99e;padding:13px 24px}
-#phase b{font:700 clamp(20px,4vw,29px) Cinzel,serif;color:#ffe5a4}
+#phase b{font:700 clamp(20px,4vw,29px) Cinzel,Nunito,serif;color:#ffe5a4}
 #phase small{text-transform:uppercase}
 .in-match :is(#tip,#place,#boss,#objective,#raidcard,#stats,#corner,#interact){display:none!important}
 .in-match #bar,.touch.in-match.fight #bar{display:flex;max-width:none}
@@ -690,7 +690,7 @@ body[data-device="Tesla"] .willow nav button:not(.row){font-size:16px;min-height
 .isle-book .row{margin:0}
 .isle-book .isle-banner{display:flex;align-items:center;gap:14px;min-height:80px;border-radius:16px;padding:14px 16px;background:radial-gradient(circle at 2% 95%,var(--isle),#203b5a 65%);border:1px solid #d6fffb36}
 .isle-banner svg,.isle-badge svg{color:#ffe3a5;flex:none}
-.isle-banner strong{display:block;font:700 clamp(16px,4.5vw,20px)/1.32 Cinzel,serif;color:#ffebb9}
+.isle-banner strong{display:block;font:700 clamp(16px,4.5vw,20px)/1.32 Cinzel,Nunito,serif;color:#ffebb9}
 .isle-banner small{letter-spacing:.11em;text-transform:uppercase;font-size:11px;color:#dcfbff;margin-bottom:4px}
 .isle-book blockquote{margin:0 0 5px;padding:13px 17px;background:#051c349c;border-left:3px solid var(--isle);border-radius:0 12px 12px 0;color:#e1fafb;line-height:1.5}
 .isle-book p{margin:0 0 5px;font-size:14px;line-height:1.5}
@@ -772,7 +772,7 @@ body[data-device="Tesla"] :is(.trader-tabs,.trader-card,.trader-top,.trader-link
 .ward-book .row,.ward-book p,.ward-book h3{margin:0}
 .ward-book blockquote{margin:0;padding:11px 16px;border-left:3px solid #f4d98a;background:#071c2e99;border-radius:0 12px 12px 0;line-height:1.5}
 .ward-crest{position:relative;display:flex;align-items:center;gap:13px;padding:16px;overflow:hidden;border-radius:15px;background:linear-gradient(112deg,var(--tint),#14283f 88%);border:1px solid var(--edge)}
-.ward-crest strong{display:block;font:700 clamp(16px,4vw,22px)/1.24 Cinzel,serif;color:#ffe6b1}
+.ward-crest strong{display:block;font:700 clamp(16px,4vw,22px)/1.24 Cinzel,Nunito,serif;color:#ffe6b1}
 .ward-crest svg{flex:none;color:var(--edge)}
 .ward-crest small{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#fff}
 .ward-atlas{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;padding:10px;background:linear-gradient(#203c54,#056074);border-radius:16px}
@@ -839,10 +839,103 @@ body[data-device="Tesla"] :is(.trader-tabs,.trader-card,.trader-top,.trader-link
  #heroTitle:has(#ageLine:not([hidden])) .launch{margin-top:6px;gap:5px}
 }
 
+/* The luminous armillary becomes the frame for the playable hero. */
+.observatory #crossing.passage{
+ background:linear-gradient(0deg,#030c22f9,#04132e8a 24%,transparent 46%,#05102c18 76%,#02091988);
+ align-items:flex-end;padding-bottom:max(4vh,env(safe-area-inset-bottom));
+ text-shadow:0 1px 6px #041127,0 2px 24px #093756;
+ font-size:clamp(24px,5.7vmin,64px)
+}
+.observatory #crossing.passage .voyager,.observatory #title .glints{display:none}
+.observatory #crossing.passage small{color:#cbf6fe;text-transform:uppercase;letter-spacing:.42em}
+.observatory #crossing.passage progress{margin:1.7vh auto 0;accent-color:#ffdf99}
+.observatory #title{
+ background:linear-gradient(90deg,#020d25ee,#061539cc 29%,#0e20475e 46%,transparent 64%);
+ cursor:grab
+}
+.observatory #title:active{cursor:grabbing}
+.observatory #title:after{background:linear-gradient(0deg,#020a21e6,transparent 26%,transparent 80%,#08072b56)}
+.observatory #title #heroTitle{width:46%;left:2%;top:45%;bottom:auto;transform:translateY(-50%)}
+.observatory #title #crest{width:min(44%,216px,27vh)}
+.observatory #title h1{font-size:min(9vw,14vh,155px)}
+.observatory #title .edition{font-size:clamp(10px,1.06vw,17px);gap:9px;letter-spacing:.18em}
+.observatory #title .edition:before,.observatory #title .edition:after{width:2.5vw}
+.observatory #title #heroTitle .launch{margin-top:min(3.4vh,36px)}
+.observatory #title #isAdult{margin:0;min-height:20px}
+.observatory #title #roles{background:linear-gradient(125deg,#071735ee,#132852db);border-color:#aedbec7d}
+.observatory #title #device{bottom:max(8px,env(safe-area-inset-bottom))}
+#turnStage{
+ display:flex;position:absolute;top:82%;left:72.4%;transform:translate(-50%,-5%);align-items:center;gap:10px;
+ background:linear-gradient(90deg,transparent,#071d3d8f,transparent)
+}
+#turnStage button{width:46px;height:46px;background:#051837d9;border:1px solid #ffdc9299;border-radius:50%;color:#ffebc1;box-shadow:0 4px 12px #0004}
+#turnStage button[data-pose=pose]{border-color:#b6f7fe88;color:#b6f7fe}
+#turnStage button:focus-visible{outline-offset:1px}
+@media(orientation:landscape) and (min-width:820px){
+ .observatory.panel-open:has([data-go="hero-0"]) #panel{right:auto;left:var(--west);width:min(48vw,490px)}
+ .observatory.panel-open:has([data-go="hero-0"]) #veil{background:linear-gradient(90deg,#021129fa,transparent 65%);backdrop-filter:none}
+ .observatory.panel-open:has([data-go="hero-0"]) #heroTitle{visibility:hidden}
+}
+@media(max-height:650px) and (orientation:landscape){
+ .observatory #title #crest{display:none}
+ .observatory #title #heroTitle .launch{margin-top:10px;gap:6px}
+ .observatory #title #heroTitle .launch button{padding:6px 10px;min-height:44px;font-size:16px}
+ .observatory #title #heroTitle .edition{letter-spacing:.08em;gap:6px}
+ .observatory #title #heroTitle h1{font-size:min(8vw,12vh)}
+ .observatory #title #heroTitle .realm{font-size:13px}
+ .observatory #title .studio,.observatory #title #travelers{right:var(--east);left:auto;top:auto;bottom:4px;font-size:9px}
+ .observatory #title #titleTools{top:6px;right:8px;gap:5px}
+ .observatory #title #titleTools button{width:44px;height:44px}
+ .observatory #title #device{bottom:4px}
+ .observatory #title #device label{padding:2px 8px}
+ .observatory #title #turnStage{top:auto;bottom:1vh;transform:translateX(-56%)}
+ .observatory #title #turnStage button{width:44px;height:44px}
+}
+@media(max-height:390px) and (orientation:landscape){
+ .observatory #title #heroTitle{top:41%}
+ .observatory #title #heroTitle #status{font-size:11px}
+ .observatory #title #heroTitle .launch{margin-top:7px;gap:5px}
+ .observatory #title #heroTitle .realm{display:none}
+ .observatory #title .studio{max-width:65px;letter-spacing:.06em}
+ .observatory #title #device select{min-height:32px}
+}
+@media(max-width:800px) and (orientation:portrait){
+ .observatory #title{background:linear-gradient(0deg,#041026 0%,#031332e6 33%,transparent 55%);cursor:default}
+ .observatory #title #heroTitle{top:auto;bottom:calc(69px + env(safe-area-inset-bottom));left:0;width:100%;transform:none}
+ .observatory #title #heroTitle .launch{margin-top:1.5vh;gap:7px;width:min(89%,345px)}
+ .observatory #title #heroTitle .launch button{min-height:46px;font-size:16px;padding:8px 17px}
+ .observatory #title #heroTitle h1{font-size:clamp(44px,min(8vh,16vw),96px)}
+ .observatory #title #heroTitle .realm{font-size:min(2vh,20px)}
+ .observatory #title #heroTitle .edition{font-size:clamp(10px,1.42vh,15px);letter-spacing:.11em}
+ .observatory #title #crest{display:none}
+ .observatory #title #device{left:50%;transform:translateX(-50%);white-space:nowrap}
+ .observatory #title #device label{padding:3px 8px}
+ .observatory #title #titleTools{right:10px;top:max(10px,env(safe-area-inset-top));gap:5px}
+ .observatory #title .studio{left:12px;top:max(10px,env(safe-area-inset-top));bottom:auto;right:auto;letter-spacing:.11em}
+ .observatory #title #turnStage{width:100%;top:30%;left:0;transform:translateY(-50%);justify-content:space-between;padding:0 12px;pointer-events:none;background:none}
+ .observatory #title #turnStage button{pointer-events:auto;width:44px;height:44px}
+ .observatory #title #turnStage button[data-pose=pose]{position:absolute;right:12px;top:54px}
+}
+@media(max-height:710px) and (orientation:portrait){
+ .observatory #title #heroTitle .realm{display:none}
+ .observatory #title #heroTitle .launch{margin-top:5px;gap:5px}
+ .observatory #title #heroTitle .launch button{min-height:44px}
+ .observatory #title #heroTitle h1{font-size:40px}
+ .observatory #title #heroTitle #status{font-size:11px}
+ .observatory #title #heroTitle #ageLine{min-height:40px;font-size:14px}
+ .observatory #title #turnStage{top:25%}
+}
+@media(prefers-reduced-motion:reduce){.glints,.glints:after{animation:none}}
+
+@media(orientation:portrait) and (max-width:800px){
+ body[data-device="Tesla"].observatory #title #device select{min-height:34px}
+ .observatory #title #titleTools button{width:44px;height:44px}
+}
+
 .hunt-book{overflow-wrap:anywhere}
 .hunt-overview,.hunt-advice,.hunt-award{display:flex;align-items:center;gap:12px}
 .hunt-overview{padding:18px;border:1px solid #dfc78980;border-radius:16px;color:#ffe6ab;background:radial-gradient(ellipse at 12% 120%,#53758877,transparent 60%),linear-gradient(115deg,#0e3949,#172941)}
-.hunt-overview b{font-family:Cinzel,Georgia,serif;font-size:18px}
+.hunt-overview b{font-family:Cinzel,Georgia,Nunito,serif;font-size:18px}
 .hunt-book small{display:block;color:#ceddea;line-height:1.4}
 .hunt-book details{background:linear-gradient(105deg,#22415a77,#0c1f36af)}
 .hunt-book details[open]{border-color:var(--ink)}
@@ -865,11 +958,11 @@ body[data-device="Tesla"] :is(.trader-tabs,.trader-card,.trader-top,.trader-link
 #panel main>.row:not(:disabled):focus-visible,.ferry-lines button:focus-visible{outline:2px solid #9df6ef;outline-offset:1px}
 #panel main>.row[data-go=boat]{background:radial-gradient(ellipse at 14% 100%,#208c9080,transparent 70%),linear-gradient(110deg,#104660,#153b59 80%);border:1px solid #7be2dc94;box-shadow:inset 0 1px #a2f3fc2b,0 5px 18px #00162c66;gap:10px;padding:8px 12px 8px 5px}
 #panel main>.row[data-go=boat]:is(:focus-visible,:hover){border-color:#ffde99;background-color:#1c5677}
-#panel main>.row[data-go=boat]>span{font-family:Cinzel,Georgia,serif;font-weight:700;font-size:21px;color:#ffedbd}
-#panel main>.row[data-go=boat] small{font:700 14px/1.3 'Nunito Sans',sans-serif;color:#d6f7ff;margin-top:1px}
+#panel main>.row[data-go=boat]>span{font-family:Cinzel,Georgia,Nunito,serif;font-weight:700;font-size:21px;color:#ffedbd}
+#panel main>.row[data-go=boat] small{font:700 14px/1.3 Nunito,sans-serif;color:#d6f7ff;margin-top:1px}
 #panel .row svg.helm-art{width:clamp(63px,21vw,88px);height:auto;flex:none;filter:drop-shadow(0 3px 4px #00183365)}
 #panel .ferry-lines{width:100%;max-width:100%;min-width:0;border-radius:14px;min-height:193px;background:radial-gradient(ellipse at 50% 46%,#337b8b,#14455e 58%,#102943)}
-#panel .ferry-lines button{width:18%;max-width:68px;min-height:48px;flex-direction:column;border-radius:12px;gap:2px;line-height:1.1;padding:3px 0;font:800 clamp(10px,2.9vw,13px)/1.1 'Nunito Sans',sans-serif}
+#panel .ferry-lines button{width:18%;max-width:68px;min-height:48px;flex-direction:column;border-radius:12px;gap:2px;line-height:1.1;padding:3px 0;font:800 clamp(10px,2.9vw,13px)/1.1 Nunito,sans-serif}
 #panel .ferry-lines button:not(.here){background:#10273eeb;color:#fff3d8;border-color:#9bd0db80}
 #panel .ferry-lines button:not(.here) svg{color:var(--port,#98e5df);width:18px;height:18px}
 #panel .ferry-lines button.here{opacity:1;color:#10273e}
@@ -877,3 +970,26 @@ body[data-device="Tesla"] :is(.trader-tabs,.trader-card,.trader-top,.trader-link
 #panel main>.row:is([data-go=willow],[data-go=settle],[data-go=willowgo-lodge],[data-go=ward-list],[data-go=shipyard],[data-go=challenges],[data-go=dock],[data-go=raids],[data-go=homestead],[data-go=boutique])>svg:first-child{border-radius:13px;width:42px;height:42px;padding:8px;border:1px solid #ffdf963d;background:linear-gradient(145deg,#366683,#1a3956);box-shadow:inset 0 1px #e4f9ff2e}
 #panel main>.row:is([data-go=willow],[data-go=settle],[data-go=homestead])>svg:first-child{color:#b7efc6;background:linear-gradient(145deg,#317865,#1b4149)}
 #panel main>.row:is([data-go=raids],[data-go=challenges])>svg:first-child{color:#ffdfb1;background:linear-gradient(145deg,#944d63,#4d3255)}
+#bar .slot.boat{color:#fff3c7;border-color:#e1cb85bd;background:linear-gradient(145deg,#154f64,#103249)}
+#bar .slot.boat>svg{color:#8af3de}
+#panel main>.row[data-go=route-harbor]{border-color:#eaca8180;background:linear-gradient(115deg,#35435b,#152a44)}
+#panel main>.row[data-go=route-harbor]>svg:first-child{color:#ffda88;margin:0 7px}
+
+#map .mapVersion,#radar .mapVersion{
+ position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);width:max-content;
+ border:1px solid #edd396a6;border-radius:12px;padding:2px 8px;
+ background:#0a2237;color:#ffe5aa;font:700 11px/1.2 Nunito,Jost,system-ui,sans-serif;
+ letter-spacing:.025em;box-shadow:0 2px 7px #08182970;pointer-events:none
+}
+#map #mapKey{left:13%;bottom:12%}
+#releaseNotice:not([hidden]){
+ display:block;position:fixed;z-index:1000;top:max(env(safe-area-inset-top),12px);
+ left:50%;transform:translateX(-50%);max-width:min(92vw,450px);
+ width:max-content;min-height:44px;border-radius:15px;padding:12px 18px;
+ font:600 14px/1.4 Nunito,Jost,system-ui,sans-serif;color:#fff6cf;background:#103951;
+ border:1px solid #a3efe4;box-shadow:0 4px 20px #0311227f;cursor:pointer
+}
+#releaseNotice::after{content:'  ×';font-weight:700}
+@media(max-width:680px),(max-height:500px){
+ #map .mapVersion,#radar .mapVersion{font-size:10px;bottom:-4px;padding:1px 5px}
+}

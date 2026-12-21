@@ -10,9 +10,11 @@ In Lumina Harbor, open **Journey** to sail to **Nine Shores** or take the skiff 
 
 Ride a stag or wolf in Explore mode. The ferry reaches Willowstead and the battle ports. Press P in the harbor for an opt-in arena duel. The [field guide](docs/field-guide.md) covers combat. See [Willowstead](docs/willowstead.md) for the eight homestead lots. Your original district still has its own building positions, structures and vaults.
 
-## The Lantern Coast
+## v4.0.0 · The Lantern Coast
 
-**Leaving Willowstead**. Tap **Free Sail** on the island toolbar or choose **Ferry → Free Sail**. Your skiff launches next to the island. Open the chart and choose Lumina Harbor to plot your return. If you prefer a direct crossing, pick the harbor from the ferry list.
+Look for **v4.0.0** on the loading screen and the lower rim of the minimap. In Grand Voyage, open **Settings → What’s new** for the release notes. On Nine Shores, open the Guide. Your game version is independent of the save format.
+
+**Leaving Willowstead**. Tap **Free Sail** on the island toolbar or choose **Ferry → Free Sail**. Your skiff launches next to the island. Open the chart and choose Lumina Harbor to plot your return. If you prefer a direct crossing, choose **Return to Lumina Harbor** at the ferry or in Journey.
 
 **Visiting a friend**. Join the same world while both players are online. Use the visitor board at Willowstead to find open islands. Only the owner can build, collect resources and set the featured trophy in the lodge. The shared meadows on Nine Shores have their own craft buildings.
 

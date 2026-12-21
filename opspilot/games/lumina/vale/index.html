@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111e27"><title>Realm of Lumina · The Lantern Coast | BVTech Arcade</title>
+<meta name="theme-color" content="#111e27"><title>Realm of Lumina · The Lantern Coast · v4.0.0 | BVTech Arcade</title>
 <link rel="icon" href="./crest.svg"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./journal.css">
 <link rel="stylesheet" href="./dawn.css">
 <link rel="stylesheet" href="./almanac.css">
@@ -11,9 +11,22 @@
 <link rel="stylesheet" href="./portico.css">
 <link rel="stylesheet" href="./solstice.css">
 <link rel="stylesheet" href="./dawnstar.css">
+<link rel="stylesheet" href="./release.css">
 </head>
 <body>
+<button type="button" id="releaseNotice" aria-live="polite" hidden></button>
 <svg id="icons" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<linearGradient id="titleGold" x2="0" y2="1"><stop stop-color="#fffef3"/><stop offset=".44" stop-color="#ffe6a6"/><stop offset=".47" stop-color="#d79a53"/><stop offset=".53" stop-color="#ffeec8"/><stop offset="1" stop-color="#efb468"/></linearGradient>
+<symbol id="titleLetters" viewBox="0 0 396 82">
+ <g fill="url(#titleGold)" fill-rule="evenodd" stroke="#ffdf9f" stroke-width=".7">
+  <path d="M3 6h31v2l-9 2v60h15q9-1 13-13h2l-4 18H3v-2l9-2V10L3 8Z"/>
+  <path d="M61 6h31v2l-9 2v39c0 15 6 21 18 21 13 0 19-8 19-21V10l-10-2V6h25v2l-10 2v40q0 27-27 27Q70 77 70 50V10l-9-2Z"/>
+  <path d="M142 6h21l25 50 24-50h20v2l-9 2 5 61 9 2v2h-32v-2l10-2-4-52-26 56h-2l-27-56-4 52 10 2v2h-25v-2l10-2 5-61-10-2Z"/>
+  <path transform="translate(36 0) scale(.84 1)" d="M245 6h31v2l-9 2v61l9 2v2h-31v-2l9-2V10l-9-2Z"/>
+  <path d="M284 6h18l44 49V10l-10-2V6h25v2l-10 2v67h-2l-51-58v52l10 2v2h-25v-2l10-2V13l-9-5Z" transform="translate(44 0) scale(.84 1)"/>
+  <path d="M344 75v-2l6-2 24-67h2l26 67 6 2v2h-27v-2l7-2-6-17h-22l-6 17 8 2v2ZM362 49h18l-9-26Z" transform="translate(74 0) scale(.79 1)"/>
+ </g>
+</symbol>
 <symbol id="star" viewBox="0 0 24 24"><path d="m12 1 2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7Z"/><path d="M12 6v12M6 12h12"/></symbol>
 <symbol id="voice" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
 <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 9l6 6m0-6-6 6"/></symbol>
@@ -57,15 +70,104 @@
 </svg>
 <canvas id="view" aria-label="Realm of Lumina · 3D island world"></canvas>
 <div id="scrim"></div>
+<!-- The watch lights can paint while the renderer is compiling. Each view
+     shares this stage, including the age dialog and cross-coast sail. -->
+<div id="firstLight" aria-hidden="true">
+ <svg viewBox="0 0 1440 860" preserveAspectRatio="none">
+  <defs>
+   <linearGradient id="emberSky" x2="0" y2="1">
+    <stop stop-color="#050c28"/><stop offset=".47" stop-color="#153f64"/><stop offset=".76" stop-color="#4183a0"/><stop offset="1" stop-color="#f1ba91"/>
+   </linearGradient>
+   <linearGradient id="deepSound" x2="0" y2="1">
+    <stop stop-color="#347888"/><stop offset=".3" stop-color="#114660"/><stop offset="1" stop-color="#030d22"/>
+   </linearGradient>
+   <linearGradient id="watchBeam">
+    <stop stop-color="#fff1bf" stop-opacity=".65"/><stop offset="1" stop-color="#ffcd8b" stop-opacity="0"/>
+   </linearGradient>
+   <radialGradient id="sunHalo">
+    <stop stop-color="#fffce2"/><stop offset=".08" stop-color="#ffd280"/><stop offset=".29" stop-color="#ff973f" stop-opacity=".59"/><stop offset="1" stop-color="#ff9749" stop-opacity="0"/>
+   </radialGradient>
+   <radialGradient id="polar">
+    <stop stop-color="#76fbe3" stop-opacity=".75"/><stop offset="1" stop-color="#008fa6" stop-opacity="0"/>
+   </radialGradient>
+   <pattern id="starMist" width="211" height="162" patternUnits="userSpaceOnUse">
+    <path d="M25 49h1m90 88h1M78 4h1m111 104h1M102 88h1m48-55h1M13 117h1" stroke="#bfdfff" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M170 120v9m-4-4h8" stroke="#fff0bb" stroke-width="1"/>
+   </pattern>
+   <g id="fireHouse">
+    <path d="M-30 0h60v-42l-30-36-30 36z" fill="#14304a"/>
+    <path d="M0-78l30 36v42H0z" fill="#29415b"/>
+    <path d="M-39-39L0-89l38 50-39-27z" fill="#07172e"/>
+    <path d="M2-88l36 48" stroke="#f1a768" stroke-width="3"/>
+    <path d="M-20-11v-17m10 0v17m20 0v-17m10 0v17M0-41v-10" stroke="#ffe79c" stroke-width="5"/>
+   </g>
+   <g id="watchSpire">
+    <path d="M-33 0l13-172h40L33 0z" fill="#11273e"/>
+    <path d="M8 0l-4-174h16L33 0z" fill="#395066"/>
+    <path d="M-33-177h66l-10 14h-46zM-34-209l34-35 34 35z" fill="#091b30"/>
+    <path d="M0-244v-25" stroke="#111e39" stroke-width="3"/>
+    <path d="M2-269l31 8-31 6z" fill="#bc5562"/>
+    <path d="M-20-179v-29h40v29z" fill="#fff2b6"/>
+    <path d="M-12-177v-31m23 0v31" stroke="#994c39" stroke-width="3"/>
+    <path d="M6-132v14m2 29v16m1 24v17" stroke="#ffda83" stroke-width="7"/>
+    <circle cy="-192" r="66" fill="url(#sunHalo)"/>
+    <path class="watchRay" d="M0-198l430-114v167L0-188z" fill="url(#watchBeam)"/>
+   </g>
+   <g id="pineNeedles" fill="#07182f"><path d="M0-138l-20 57 11-6-25 47 17-6-26 47h86L16-46l17 6-25-47 11 6z"/></g>
+   <g id="lanternShore">
+    <path d="M0 328l79 19 36 29 14 47 79 37 63 10 60 56 62 22 43 48H0z" fill="#122c45"/>
+    <path d="M0 328l79 19 36 29-14 43 92 49 75 2-43 37-80-23-26 73-48 11L0 512z" fill="#0a213b"/>
+    <path d="M96 419l98 52 72-1-30 26-9 71-35-72zM337 530l54 17 39 46h-68z" fill="#344c5a"/>
+    <path d="M0 546l68-13 60 23 34-8 156 40h105l67 8H0z" fill="#071934"/>
+    <use href="#pineNeedles" transform="translate(33 342) scale(1.6)"/>
+    <use href="#pineNeedles" transform="translate(93 366) scale(.83)"/>
+    <use href="#pineNeedles" transform="translate(123 392) scale(.53)"/>
+    <use href="#pineNeedles" transform="translate(207 463) scale(.56)"/>
+    <use href="#pineNeedles" transform="translate(325 524) scale(.89)"/>
+    <use href="#pineNeedles" transform="translate(352 535) scale(.53)"/>
+    <use href="#watchSpire" transform="translate(174 458)"/>
+    <use href="#fireHouse" transform="translate(231 470) scale(.62)"/>
+    <use href="#fireHouse" transform="translate(268 478) scale(.73)"/>
+    <use href="#fireHouse" transform="translate(303 514) scale(.71)"/>
+    <use href="#fireHouse" transform="translate(377 553) scale(.58)"/>
+   </g>
+   <g id="lampWake" stroke="#ffc570" stroke-linecap="round">
+    <path d="M-18 0h35m-21 4h18m-29 7h43m-30 5h26m-15 8h-40m8 9h58m-25 11h-12m-16 13h38m6 18h-29m-34 13h14m-2 13h51m-5 19h-17m-28 35h55" stroke-width="3"/>
+   </g>
+  </defs>
+  <path d="M0 0H1440V608H0z" fill="url(#emberSky)"/>
+  <ellipse cx="674" cy="106" rx="633" ry="284" fill="url(#polar)" opacity=".48" transform="rotate(-14 674 106)"/>
+  <path d="M0 0H1440V530H0z" fill="url(#starMist)" opacity=".65"/>
+  <path d="M0 492l252-129 60 43 49-27 105 114 32-31 121 82 133-25 56 9 83-67 70 24 112-128 60 71 125-143 182 114v199H0z" fill="#3e637e"/>
+  <path d="M361 379l105 114-95-66-25 19 22-40zM1073 357l60 71-58-37-28 27zM1258 285l-85 145 66-53 32 12z" fill="#85a4b7"/>
+  <path d="M0 453l85-29 191 82 114-28 110 60 64-7 166 51 145-32 107-66 58 29 93-92 120 31 106-141 81 108v184H0z" fill="#213e60"/>
+  <path d="M0 591H1440V860H0z" fill="url(#deepSound)"/>
+  <use href="#lanternShore"/>
+  <use href="#lanternShore" transform="translate(1440 143) scale(-1.06 .76)"/>
+  <g opacity=".48">
+   <use href="#lampWake" transform="translate(178 605) scale(1 1.26)"/>
+   <use href="#lampWake" transform="translate(1252 606)"/>
+   <use href="#lampWake" transform="translate(292 595) scale(.8 .55)"/>
+   <use href="#lampWake" transform="translate(1137 604) scale(.57 .48)"/>
+  </g>
+  <g class="tideGlimmer" stroke="#80e6fc" stroke-width="2" opacity=".35">
+   <path d="M0 625h151m211-8h106m-219 52h117m94-12h106m212-22h332m78 34h77m-219 46h117m-996-4h144m80 13h76m-17 70h181m642-49h181m-453-59h160m100 60h125m-133 71h68"/>
+  </g>
+ </svg>
+ <div class="driftingLanterns">
+  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+ </div>
+</div>
 <div id="load" role="status">
  <div class="astrolabe" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
- <small>Realm of</small><strong>Lumina</strong>
+ <small>Realm of</small><strong><svg viewBox="0 0 396 82" role="img" aria-label="Lumina"><use href="#titleLetters"/></svg></strong>
+ <div class="coastEdition">The Lantern Coast <span class="version-label">v4.0.0</span></div>
  <span id="loadingText">Charting the Lantern Coast…</span>
 </div>
 <dialog id="adultGate" aria-labelledby="gateLabel">
  <div class="astrolabe" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
- <small>Realm of</small><h2>Lumina</h2>
- <div class="coastEdition">The Lantern Coast</div>
+ <small>Realm of</small><h2><svg viewBox="0 0 396 82" role="img" aria-label="Lumina"><use href="#titleLetters"/></svg></h2>
+ <div class="coastEdition">The Lantern Coast <span class="version-label">v4.0.0</span></div>
  <p id="gateLabel">For players aged 18 and older</p>
  <button id="acceptAdult" type="button">I’m 18 or older · Continue</button>
  <button id="declineAdult" type="button">Leave</button>
@@ -77,7 +179,7 @@
 <button id="full" title="Fullscreen" aria-label="Fullscreen"><svg><use href="#wide"/></svg></button>
 </div>
 <main id="landing" hidden>
- <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1><div class="coastEdition">The Lantern Coast</div></div></div>
+ <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1><div class="coastEdition">The Lantern Coast <span class="version-label">v4.0.0</span></div></div></div>
  <div id="stageTools"><button type="button" id="zoomHero">Portrait</button><button type="button" id="poseHero">Pose</button><button type="button" id="rollHero">Shuffle</button></div><div id="turntable"><button aria-label="Rotate left" title="Drag the hero to rotate" id="leftTurn">‹</button><div id="plinth"><strong id="chosen">Sunwarden</strong><span id="chosenRole">Arcanist</span></div><button aria-label="Rotate right" title="Drag the hero to rotate" id="rightTurn">›</button></div>
  <section id="intro">
   <div class="eyebrow"><svg><use href="#crystal"/></svg><span id="modeLabel">Online realm</span><i></i></div>
@@ -256,7 +358,7 @@
  <div id="spar" aria-label="Friendly duel" role="group" hidden></div>
  <button id="duel" data-action="pvp" hidden>V · Join duel</button>
  <div id="place"><span id="safety"></span><strong id="area"></strong></div>
- <div id="mapArea"><button id="map" data-panel="map" aria-label="World map" title="Map and waypoints (M)"><canvas width="320" height="320" id="radar"></canvas><span id="mapKey">M</span></button>
+ <div id="mapArea"><button id="map" data-panel="map" aria-label="World map" title="Map and waypoints (M)"><canvas width="320" height="320" id="radar"></canvas><span id="mapKey">M</span><span class="version-label mapVersion">v4.0.0</span></button>
  <div id="online"></div>
  <button type="button" id="toHarbor" aria-label="Sail to Lumina Harbor" title="Sail to Lumina Harbor" hidden>
   <svg aria-hidden="true"><use href="#sig-tide"/></svg><span>Lumina Harbor</span>

@@ -279,6 +279,22 @@ export function createRenderer(canvas){
  }))
  // A compass rose on the jetty. The short and long points have separate
  // faces so the orbiting stones can pass behind the displayed traveler.
+ // The floating watch lights orbit behind the traveler. One reusable mesh
+ // keeps the lanterns, bronze rims and ribbons on the same draw call.
+ const watchLight=mesh(b=>{
+   const lacquer='#9b473f',gilt='#ffbd64',fire=[1.67,1.29,.53]
+   b.cone(0,0,0,.084,.105,'#ff7f49',8,.152)
+   b.cone(0,.105,0,.152,.22,fire,8,.141)
+   b.cone(0,.325,0,.141,.076,'#ffbc55',8,.086)
+   b.cone(0,.395,0,.107,.044,lacquer,8,.083)
+   b.cone(0,.44,0,.077,.036,gilt,8)
+   b.cone(0,-.02,0,.086,.046,lacquer,8,.109)
+   b.box(0,-.164,0,.023,.149,.023,gilt)
+   for(let k=0;k<8;k++){
+     const a=k*PI/4
+     b.box(.146*cos(a),.097,.146*sin(a),.011,.236,.011,gilt)
+   }
+ })
  const stageDial=mesh(b=>{
    ring(b,0,0,0,1.02,.014,'#fff3c0',72)
    ring(b,0,.001,0,.947,.006,'#a5f6ff',72)
@@ -392,6 +408,9 @@ export function createRenderer(canvas){
    const farm=me?.farm,weather=island&&farm?farmWeather(farm):'Sunny'
    const climate=[island&&farm?['Spring','Summer','Autumn','Winter'].indexOf(farmSeason(farm)):0,
      ['Sunny','Mist','Rain','Snow'].indexOf(weather),farm?.chapter>=10?1:0]
+   // Seasons 0–3 are reserved for the live world. Blue hour is used
+   // exclusively by the turntable scene and its water reflection.
+   if(splash)climate[0]=4
    if(snapshot?.town?.until)climate[2]=-1
    const keylight=island?morning:sun
    const sailing=island?min(1,max(0,snapshot?.sailing||0)):0
@@ -617,7 +636,9 @@ export function createRenderer(canvas){
    }
    const reflectWater=waterZone&&!framed&&(high||((splash||sailing)&&quality!=='eco'))&&
      (!splash||budget>=.78)&&(island?(sailing||hero.y>=5||Math.abs(hero.x)>islands[zone].bounds[2]-17||hero.y<islands[zone].bounds[1]+17):hero.x<5)
-   const [[sourceA,hueA],[sourceB,hueB]]=fx.lightSources(zone,hero.x,hero.y,ground,now,me)
+   const [[sourceA,hueA],[sourceB,hueB]]=splash?
+     [[[hero.x-1.28,1.38,hero.y+.7],[.52,.23,.07]],[[hero.x+1.1,1.8,hero.y-1.4],scale(C(CLASSES[look.job]?.color||'#a1eef6'),.44)]]:
+     fx.lightSources(zone,hero.x,hero.y,ground,now,me)
    // When standing still on a tight GPU budget, reuse both the colors and
    // depth of the terrain. Creatures, effects, water and the HUD still animate.
    const key=low&&!splash&&!sailing?[zone,width,height,follow.x.toFixed(3),follow.y.toFixed(3),angle,pitch,lockLift,distance,gardenPhase,proj[8],proj[9],fov,snapshot.bell,sourceA,sourceB,climate].join('/'):''
@@ -671,6 +692,14 @@ export function createRenderer(canvas){
      if(waterZone){
        show(flock,translate((t*.93%47)-33,11+sin(t*.4),-17),4)
        if(snapshot?.bell&&zone==='field')show(aura,translate(-5,14.6,-6))
+     }
+     if(splash){
+       const time=reduceMotion?0:t
+       for(let k=0;k<(low?4:7);k++){
+         const d=1.05+.46*k,x=(k%2?-1:1)*(1.22+.17*k+.29*sin(1.07*k)+(k>2?.49:0))+.13*cos(.53*time+k)
+         const h=1.08+.41*k+.56*sin(1.87*k)+.18*cos(.83*time+k)
+         show(watchLight,model(hero.x+.96*x+.266*d,h,hero.y+.266*x-.96*d,.23*time+k,.62+.17*cos(k*3.24)),7)
+       }
      }
      if(reflect){backdrop();return}
      // Project each footfall onto the local tangent plane, including slopes.

@@ -2,7 +2,7 @@
 .ward-book .row,.ward-book p,.ward-book h3{margin:0}
 .ward-book blockquote{margin:0;padding:11px 16px;border-left:3px solid #f4d98a;background:#071c2e99;border-radius:0 12px 12px 0;line-height:1.5}
 .ward-crest{position:relative;display:flex;align-items:center;gap:13px;padding:16px;overflow:hidden;border-radius:15px;background:linear-gradient(112deg,var(--tint),#14283f 88%);border:1px solid var(--edge)}
-.ward-crest strong{display:block;font:700 clamp(16px,4vw,22px)/1.24 Cinzel,serif;color:#ffe6b1}
+.ward-crest strong{display:block;font:700 clamp(16px,4vw,22px)/1.24 Cinzel,Nunito,serif;color:#ffe6b1}
 .ward-crest svg{flex:none;color:var(--edge)}
 .ward-crest small{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#fff}
 .ward-atlas{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;padding:10px;background:linear-gradient(#203c54,#056074);border-radius:16px}
