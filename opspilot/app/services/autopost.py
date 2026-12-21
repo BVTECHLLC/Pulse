@@ -663,6 +663,8 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str], *,
         if sf is not None and sf > now:
             continue
         pch = {c for c in (p.channels or ["linkedin"]) if c in CHANNELS} or {"linkedin"}
+        if editorial_only and p.created_by_user_id and not operator_queue:
+            continue  # An editorial heartbeat does not authorize staff drafts.
         if pch & want:
             if editorial_only and "linkedin" in pch and not (operator_queue and p.created_by_user_id):
                 from . import publication_week
@@ -707,11 +709,24 @@ def _publish_guard(post: SocialPost) -> str | None:
     return None
 
 
-def _claim(db: Session, post: SocialPost) -> bool:
+def _claim(db: Session, post: SocialPost, *, scheduled_for=None, targets=()) -> bool:
     """Atomically move queued -> publishing so two overlapping ticks (or a tick
     racing the post-now button) can never publish the same post twice."""
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text
+        db.execute(text("SELECT pg_advisory_xact_lock(932575, 2)"))
+    if scheduled_for:
+        # A separate auto-poster may have taken a *different* row for
+        # this network while the provider client was being constructed.
+        active = db.query(SocialPost.channels).filter(SocialPost.status == "publishing").all()
+        due = set(_due_channels(db, get_config(db), scheduled_for))
+        if not set(targets).issubset(due) or any(set(ch or ["linkedin"]) & set(targets)
+                                                for (ch,) in active):
+            db.rollback()
+            return False
     n = (db.query(SocialPost)
-         .filter(SocialPost.id == post.id, SocialPost.status == "queued")
+         .filter(SocialPost.id == post.id, SocialPost.status == "queued",
+                 SocialPost.body == post.body, SocialPost.scheduled_for == post.scheduled_for)
          .update({"status": "publishing"}, synchronize_session=False))
     db.commit()
     db.refresh(post)
@@ -737,7 +752,7 @@ def _notify_failure(db: Session, post: SocialPost) -> None:
     try:
         from . import notifications
         from ..models import Notification
-        msg = (f"Auto-post #{post.id} failed {MAX_ATTEMPTS}x and needs attention: "
+        msg = (f"Auto-post #{post.id} needs attention. "
                f"{(post.result or '')[:200]} — review it in Content Studio → Auto-poster.")
         db.add(Notification(client_id=None, target_user_id=None, kind="autopost",
                             severity="warning", message=msg[:1000]))
@@ -748,7 +763,7 @@ def _notify_failure(db: Session, post: SocialPost) -> None:
 
 
 def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
-                posters: dict | None = None) -> dict:
+                posters: dict | None = None, scheduled: bool = False) -> dict:
     """Publish a post to each of its channels. Marks posted if ANY channel
     succeeds. On an all-channel error the post goes BACK to queued for a later
     tick (up to MAX_ATTEMPTS), then is marked failed + staff are notified — a
@@ -764,14 +779,16 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
         return {"ok": False, "ready": True, "post_id": post.id,
                 "result": post.result, "channels": {}, "reason": guard}
 
-    if not _claim(db, post):
+    if not _claim(db, post, scheduled_for=now if scheduled else None,
+                  targets=[ch for ch, poster in (posters or {}).items() if poster is not None]):
         return {"ok": False, "ready": False, "post_id": post.id, "skipped": True,
                 "result": post.result, "channels": {},
                 "reason": "already being published by another worker"}
 
     channels = [c for c in (post.channels or ["linkedin"]) if c in CHANNELS] or ["linkedin"]
     results, any_ok, any_err, any_ready = {}, False, False, False
-    for ch in channels:
+    uncertain = False
+    for ch in dict.fromkeys(channels):
         # Circuit breaker: a channel with a known-dead token is PAUSED — the
         # post stays queued, no attempts burn, and the message says which
         # button to click. Reconnecting lifts the pause and the queue drains.
@@ -786,6 +803,8 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
         any_ready = True
         try:
             ref = fn(post.body, post.link or "", post.image_url or None)
+            if not ref:
+                raise RuntimeError("missing provider acknowledgement")
             results[ch] = str(ref)[:160]
             any_ok = True
             _mark_channel_posted(db, ch, now)   # per-channel cadence clock
@@ -801,14 +820,22 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
                 _notify_reauth(db, ch, human)
                 results[ch] = f"paused - {human}"[:300]
             else:
-                results[ch] = f"error: {e}"[:160]
+                if (isinstance(e, (TimeoutError, ConnectionError)) or
+                        any(term in msg.lower() for term in ("request failed", "timed out",
+                                                             "missing provider acknowledgement"))):
+                    # A response may have been lost after the provider accepted
+                    # the post. Automatic replays could publish it twice.
+                    results[ch] = "unconfirmed response, check the provider before retrying"
+                    uncertain = True
+                else:
+                    results[ch] = f"error: {e}"[:160]
                 any_err = True
     post.result = ("; ".join(f"{k}={v}" for k, v in results.items()))[:400]
     if any_ok:
         post.status, post.posted_at = "posted", now
     elif any_err:
         post.attempts = (post.attempts or 0) + 1
-        if post.attempts >= MAX_ATTEMPTS:
+        if uncertain or post.attempts >= MAX_ATTEMPTS:
             post.status = "failed"
         else:
             post.status = "queued"   # retry on a later tick
@@ -816,7 +843,7 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
     else:
         post.status = "queued"   # nothing configured -> don't burn it
     db.commit()
-    if post.status == "failed":
+    if post.status == "failed" or uncertain:
         _notify_failure(db, post)
     return {"ok": any_ok, "ready": any_ready, "post_id": post.id,
             "result": post.result, "channels": results,
@@ -916,16 +943,24 @@ def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | Non
         return []
     from . import content_autopilot as content, publication_week as editorial
     day = content.biz_now(now).date()
-    post = _next_due_for_channels(db, now, due, editorial_only=editorial.in_effect(day),
-                                  operator_queue=operator_queue)
-    if not post:
-        return []
-    target = [c for c in (post.channels or ["linkedin"]) if c in CHANNELS and c in due]
-    if "linkedin" in target:
-        # Keep explicit operator queue posts separate. The always-on editorial
-        # clock may only flush this week's approved lesson, never another draft.
-        if editorial.in_effect(day) and not (operator_queue and post.created_by_user_id):
-            release = content.get_config(db)
+    weekly = editorial.in_effect(day)
+    release = content.get_config(db) if weekly else None
+    if weekly and not operator_queue:
+        if not release["enabled"]:
+            return []
+        due = [c for c in due if c in ("linkedin", "google_business") and
+               release["channels"].get("gbp" if c == "google_business" else c)]
+    # An old queued draft for an unconfigured destination cannot starve
+    # another network. Every pass removes at least one target from consideration.
+    while due:
+        post = _next_due_for_channels(db, now, due, editorial_only=weekly, operator_queue=operator_queue)
+        if not post:
+            break
+        target = [c for c in (post.channels or ["linkedin"]) if c in CHANNELS and c in due]
+        if not target:
+            break
+        due = [c for c in due if c not in target]
+        if "linkedin" in target and weekly and not (operator_queue and post.created_by_user_id):
             lesson = editorial.lesson(day)
             slot = now.replace(hour=release["hour_utc"], minute=0, second=0, microsecond=0)
             slot += timedelta(minutes=content.CHANNEL_MINUTE_OFFSET["linkedin"])
@@ -934,12 +969,11 @@ def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | Non
                     and lesson and post.scheduled_for and post.body == lesson["text"]
                     and post.link == lesson["link"]):
                 target.remove("linkedin")
-    if not target:
-        return []
-    built = {ch: ((posters or {}).get(ch) if posters is not None else _poster_for(db, ch)) for ch in target}
-    if not any(v is not None for v in built.values()):
-        return []   # nothing ready for this post — wait, don't consume the gap
-    return [publish_one(db, post, now, posters=built)]
+        built = {ch: (posters.get(ch) if posters is not None else _poster_for(db, ch))
+                 for ch in target if posters is not None or not get_reauth(db, ch)}
+        if any(v is not None for v in built.values()):
+            return [publish_one(db, post, now, posters=built, scheduled=True)]
+    return []
 
 
 def deliver_all_due(db: Session, now: datetime | None = None, *, posters: dict | None = None) -> list[dict]:

@@ -34,13 +34,14 @@ def send(to: str, subject: str, body: str, attachments: list[tuple] | None = Non
         msg["From"] = _from_addr(s)
         msg["To"] = to
         msg["Subject"] = subject
-        msg.set_content(body)
+        msg.set_content(body, cte="base64" if headers else None)
         if html_body:
             from .mail_signature import add_html_alternative
             add_html_alternative(msg, html_body)
-        for hk, hv in (headers or {}).items():
-            if hv is not None and hk.lower() not in ("from", "to", "subject"):
-                msg[hk] = str(hv)
+        if headers:
+            from .mail_signature import WIRE_POLICY, add_delivery_headers
+            add_delivery_headers(msg, headers)
+            msg.policy = WIRE_POLICY
         for fname, content, mimetype in (attachments or []):
             data = content.encode() if isinstance(content, str) else content
             maintype, _, subtype = (mimetype or "application/octet-stream").partition("/")

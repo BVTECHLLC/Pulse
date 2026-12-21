@@ -174,6 +174,7 @@
 </style>
 <script defer src="/static/js/workspaces.js?v={{ version }}"></script>
 <link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/outreach.css?v={{ version }}">
 <style>
 #pref-head{margin-bottom:18px}
 #pref-nav,.pref-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
@@ -260,10 +261,11 @@
 
   <div class="bv-work" id="bv-work" role="navigation" aria-label="Staff sections">
     <div class="bv-short" id="bv-shortcuts"><button class="bv-open" id="bv-open" aria-expanded="false" aria-controls="bv-panel"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2h7v7H2zm9 0h7v7h-7zM2 11h7v7H2zm9 0h7v7h-7z"/></svg>All sections</button><button type="button" data-work="overview">Overview</button><button type="button" data-work="tickets">Tickets</button><button type="button" data-work="devices">Devices</button><button type="button" data-work="rmm">RMM</button><button type="button" data-work="docs">Vault</button><button type="button" data-work="settings">Settings</button><button type="button" data-work="integrations">Integrations</button>
+    <button type="button" data-work="outreach" id="bv-growth" hidden>Outreach</button>
     <button class="bv-pick" type="button" onclick="openCmdk()">Commands <kbd>Ctrl K</kbd></button></div>
     <div class="bv-menu" id="bv-panel">
       <div class="bv-query"><input type="search" id="bv-filter" aria-label="Search sections" placeholder="Find a section, like invoices or passwords" autocomplete="off"><small role="status" id="bv-count"></small><a href="/academy" style="color:var(--brand,#a29bfe)">Cyber Academy</a></div>
-      <div class="nav bv-grouped"><div data-workgroup="Service desk"><h3>Service desk</h3><a class="active" data-tab="overview" onclick="tab('overview')" role="button" tabindex="0" data-keywords="dashboard psa dispatch">Overview</a><a data-tab="action" onclick="tab('action')" role="button" tabindex="0" data-keywords="">Action center</a><a data-tab="tickets" onclick="tab('tickets')" role="button" tabindex="0" data-keywords="psa help desk sla support">Tickets</a><a data-tab="time" onclick="tab('time')" role="button" tabindex="0" data-keywords="">Time</a><a data-tab="projects" onclick="tab('projects')" role="button" tabindex="0" data-keywords="">Projects</a><a data-tab="clients" onclick="tab('clients')" role="button" tabindex="0" data-keywords="">Clients</a><a data-tab="billing" onclick="tab('billing')" role="button" tabindex="0" data-keywords="invoices charges account payment">Billing</a></div><div data-workgroup="Operations"><h3>Operations</h3><a data-tab="rmm" onclick="tab('rmm')" role="button" tabindex="0" data-keywords="fleet monitoring health tactical endpoint agent remote">RMM</a><a data-tab="devices" onclick="tab('devices')" role="button" tabindex="0" data-keywords="agent remote computers">Devices</a><a data-tab="alerts" onclick="tab('alerts')" role="button" tabindex="0" data-keywords="">Alerts</a><a data-tab="assets" onclick="tab('assets')" role="button" tabindex="0" data-keywords="">Assets</a><a data-tab="inventory" onclick="tab('inventory')" role="button" tabindex="0" data-keywords="">Inventory</a><a data-tab="network" onclick="tab('network')" role="button" tabindex="0" data-keywords="">Network</a><a data-tab="security" onclick="tab('security')" role="button" tabindex="0" data-keywords="">Security</a><a data-tab="scripts" onclick="tab('scripts')" role="button" tabindex="0" data-keywords="">Scripts</a><a data-tab="automation" onclick="tab('automation')" role="button" tabindex="0" data-keywords="workflows alerts">Automation</a></div><div data-workgroup="Resources"><h3>Resources</h3><a data-tab="docs" onclick="tab('docs')" role="button" tabindex="0" data-keywords="vault password credentials secrets">Docs &amp; passwords</a><a data-tab="kb" onclick="tab('kb')" role="button" tabindex="0" data-keywords="instructions support">Knowledge Base</a><a data-tab="library" onclick="tab('library')" role="button" tabindex="0" data-keywords="">Document Library</a><a data-tab="licenses" onclick="tab('licenses')" role="button" tabindex="0" data-keywords="">Licenses</a><a data-tab="integrations" onclick="tab('integrations')" role="button" tabindex="0" data-keywords="">Integrations</a></div><div data-workgroup="Growth"><h3>Growth</h3><a data-tab="crm" onclick="tab('crm')" role="button" tabindex="0" data-keywords="">CRM</a><a data-tab="pipeline" onclick="tab('pipeline')" role="button" tabindex="0" data-keywords="">Pipeline</a><a data-tab="outreach" onclick="tab('outreach')" role="button" tabindex="0" data-keywords="">Outreach</a><a data-tab="dialer" onclick="tab('dialer')" role="button" tabindex="0" data-keywords="">Power Dialer</a><a data-tab="autopilot" onclick="tab('autopilot')" role="button" tabindex="0" data-keywords="">Autopilot</a><a data-tab="content" onclick="tab('content')" role="button" tabindex="0" data-keywords="">Content Studio</a><a data-tab="mailbox" onclick="tab('mailbox')" role="button" tabindex="0" data-keywords="">Mailbox</a></div><div data-workgroup="Administration"><h3>Administration</h3><a data-tab="settings" onclick="tab('settings')" role="button" tabindex="0" data-keywords="linkedin oauth connection preferences administration">Settings</a><a data-tab="users" onclick="tab('users')" role="button" tabindex="0" data-keywords="">Users &amp; Access</a><a data-tab="helpers" onclick="tab('helpers')" role="button" tabindex="0" data-keywords="">Helpers</a><a data-tab="audit" onclick="tab('audit')" role="button" tabindex="0" data-keywords="">Audit Log</a></div></div>
+      <div class="nav bv-grouped"><div data-workgroup="Service desk"><h3>Service desk</h3><a class="active" data-tab="overview" onclick="tab('overview')" role="button" tabindex="0" data-keywords="dashboard psa dispatch">Overview</a><a data-tab="action" onclick="tab('action')" role="button" tabindex="0" data-keywords="">Action center</a><a data-tab="tickets" onclick="tab('tickets')" role="button" tabindex="0" data-keywords="psa help desk sla support">Tickets</a><a data-tab="time" onclick="tab('time')" role="button" tabindex="0" data-keywords="">Time</a><a data-tab="projects" onclick="tab('projects')" role="button" tabindex="0" data-keywords="">Projects</a><a data-tab="clients" onclick="tab('clients')" role="button" tabindex="0" data-keywords="">Clients</a><a data-tab="billing" onclick="tab('billing')" role="button" tabindex="0" data-keywords="invoices charges account payment">Billing</a></div><div data-workgroup="Operations"><h3>Operations</h3><a data-tab="rmm" onclick="tab('rmm')" role="button" tabindex="0" data-keywords="fleet monitoring health tactical endpoint agent remote">RMM</a><a data-tab="devices" onclick="tab('devices')" role="button" tabindex="0" data-keywords="agent remote computers">Devices</a><a data-tab="alerts" onclick="tab('alerts')" role="button" tabindex="0" data-keywords="">Alerts</a><a data-tab="assets" onclick="tab('assets')" role="button" tabindex="0" data-keywords="">Assets</a><a data-tab="inventory" onclick="tab('inventory')" role="button" tabindex="0" data-keywords="">Inventory</a><a data-tab="network" onclick="tab('network')" role="button" tabindex="0" data-keywords="">Network</a><a data-tab="security" onclick="tab('security')" role="button" tabindex="0" data-keywords="">Security</a><a data-tab="scripts" onclick="tab('scripts')" role="button" tabindex="0" data-keywords="">Scripts</a><a data-tab="automation" onclick="tab('automation')" role="button" tabindex="0" data-keywords="workflows alerts">Automation</a></div><div data-workgroup="Resources"><h3>Resources</h3><a data-tab="docs" onclick="tab('docs')" role="button" tabindex="0" data-keywords="vault password credentials secrets">Docs &amp; passwords</a><a data-tab="kb" onclick="tab('kb')" role="button" tabindex="0" data-keywords="instructions support">Knowledge Base</a><a data-tab="library" onclick="tab('library')" role="button" tabindex="0" data-keywords="">Document Library</a><a data-tab="licenses" onclick="tab('licenses')" role="button" tabindex="0" data-keywords="">Licenses</a><a data-tab="integrations" onclick="tab('integrations')" role="button" tabindex="0" data-keywords="">Integrations</a></div><div data-workgroup="Growth"><h3>Growth</h3><a data-tab="crm" onclick="tab('crm')" role="button" tabindex="0" data-keywords="">CRM</a><a data-tab="pipeline" onclick="tab('pipeline')" role="button" tabindex="0" data-keywords="">Pipeline</a><a data-tab="outreach" onclick="tab('outreach')" role="button" tabindex="0" data-keywords="marketing publishing posts unsubscribe outreach leads court observers">Outreach &amp; publishing</a><a data-tab="dialer" onclick="tab('dialer')" role="button" tabindex="0" data-keywords="">Power Dialer</a><a data-tab="autopilot" onclick="tab('autopilot')" role="button" tabindex="0" data-keywords="">Autopilot</a><a data-tab="content" onclick="tab('content')" role="button" tabindex="0" data-keywords="">Content Studio</a><a data-tab="mailbox" onclick="tab('mailbox')" role="button" tabindex="0" data-keywords="">Mailbox</a></div><div data-workgroup="Administration"><h3>Administration</h3><a data-tab="settings" onclick="tab('settings')" role="button" tabindex="0" data-keywords="linkedin oauth connection preferences administration">Settings</a><a data-tab="users" onclick="tab('users')" role="button" tabindex="0" data-keywords="">Users &amp; Access</a><a data-tab="helpers" onclick="tab('helpers')" role="button" tabindex="0" data-keywords="">Helpers</a><a data-tab="audit" onclick="tab('audit')" role="button" tabindex="0" data-keywords="">Audit Log</a></div></div>
     </div>
   </div>
   <h1 class="bv-current" tabindex="-1" id="bv-title">Overview</h1>
@@ -1922,7 +1924,7 @@
 
     <div class="card" data-pref="contact" data-terms="contact suppression do not contact unsubscribe" style="margin-bottom:16px">
       <h3 style="margin-top:0">📭 Email Suppression <span class="muted" style="font-size:12px">— do-not-contact list</span> <span class="pill" id="supp-count">0</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Anyone here is <b>never emailed again</b> by any outreach. People add themselves via the unsubscribe link on every email (or at <a href="https://bvtech.org/unsubscribe" target="_blank" rel="noopener">bvtech.org/unsubscribe</a>); you can also add someone who asked to stop, or remove one to re-opt-in.</p>
+      <p class="muted" style="margin:4px 0 10px">Anyone here is <b>never emailed again</b> by any outreach. People add themselves via the unsubscribe link on every email (or at <a href="https://bvtech.org/optout/" target="_blank" rel="noopener">bvtech.org/optout/</a>); you can also add someone who asked to stop, or remove one to re-opt-in.</p>
       <div class="flex" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
         <div style="flex:1;min-width:180px"><label>Add an email to suppress</label>
           <input id="supp-email" placeholder="person@example.com" onkeydown="if(event.key==='Enter')addSuppression()"></div>
@@ -2090,12 +2092,12 @@
 
   <section id="outreach" class="hidden">
     <div class="card" style="margin-bottom:14px;border-left:3px solid #6c63ff">
-      <h2 style="margin:0 0 4px">📣 Client Outreach Engine</h2>
-      <p class="muted" style="margin:0 0 8px">Business campaigns share one mailbox and one limit. No court email will be sent. The observer directory holds permissions and a draft only.</p>
+      <h2 style="margin:0 0 4px">Business campaigns</h2>
+      <p class="muted" style="margin:0 0 8px">Business campaigns share one mailbox and one limit. Observer invitations use a separate permission list and require an individual scheduling decision.</p>
       <div id="ob-campaigns" class="ac-grid" style="margin-top:4px"></div>
     </div>
     <div class="card" style="margin-bottom:16px">
-      <h3>🚀 Outreach Engine <span class="pill" id="ob-pill">loading…</span></h3>
+      <h3>Delivery settings <span class="pill" id="ob-pill">loading…</span></h3>
       <p class="muted" style="margin:4px 0 10px">Business outreach requires current mailbox history and clear opt-out checks. Attempts are spaced at least 15 minutes apart with at most five in a rolling 24 hours.</p>
       <div id="ob-status" class="muted" style="font-size:12px;margin-bottom:10px">—</div>
       <div class="grid2">
@@ -2961,6 +2963,7 @@ async function deleteRule(id){if(!confirm('Delete this rule?'))return;
   const r=await fetch(`/api/automation/rules/${id}`,{method:'DELETE'});
   if(r.ok)loadRules();else alert('Delete failed (owner only).');}
 async function runChecks(){const r=await post('/api/automation/run-checks');const j=await r.json();
+  if(!r.ok||!j.offline){alert(j.detail||'The run could not complete. Check the scheduler.');return;}
   alert(`Ran checks — ${j.offline.offline_opened} new offline, ${j.sla_breaches_fired} SLA breach action(s).`);
   loadRuns();loadAlerts();refreshBadges();loadNotifications();}
 async function loadTraining(){
@@ -3026,7 +3029,7 @@ async function saveProactive(){
 }
 async function autopilotTick(){
   const r=await post('/api/automation/autopilot/tick');
-  if(r.ok){loadAutopilot();loadRuns();refreshBadges();}else{alert('Tick failed — check permissions.');}
+  if(r.ok){loadAutopilot();loadRuns();refreshBadges();}else{const err=await r.json().catch(()=>({}));alert(err.detail||'The run could not complete. Check the scheduler.');}
 }
 async function saveAITriage(){
   await put('/api/automation/ai-triage',{enabled:document.getElementById('ap-ai-on').checked,
@@ -5371,7 +5374,7 @@ async function loadOutbound(){
   const c=s.config||{}, t=s.today||{};
   document.getElementById('ob-sender').value=c.sender||'';
   document.getElementById('ob-target').value=Math.min(5,Math.max(0,c.target??5));
-  document.getElementById('ob-addr').value=c.physical_address||'BVTech LLC, 1902 Kirby Rd, El Campo, TX 77437';
+  document.getElementById('ob-addr').value=c.physical_address||'';
   document.getElementById('ob-sig').value=c.signature_html||'';
   document.getElementById('ob-enabled').checked=!!c.enabled;
   const pill=document.getElementById('ob-pill'); pill.textContent=s.env_mode==='test'?'Test mode':(c.enabled||s.env_mode==='live')?'Configured':'Off';
@@ -7142,6 +7145,10 @@ function prefOpen(group){
 }
 function prefInit(me){
   prefUser=me.role;
+  if(me.role==='owner'){
+    document.getElementById('bv-growth').hidden=false;
+    if(prefQuery.get('tab')==='outreach'){requestAnimationFrame(()=>tab('outreach'));return}
+  }
   const resume=prefIntent(false);
   if(!['owner','tech'].includes(me.role))return;
   for(const el of document.querySelectorAll('#settings [data-owner-edit]'))el.disabled=me.role!=='owner';

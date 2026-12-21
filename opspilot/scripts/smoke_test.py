@@ -2211,15 +2211,21 @@ def main():
             # JSON list — exactly what autopost.publish_due expects).
             q20 = {(tuple(p.channels or []), p.status) for p in _c20.query(_SP20).all()}
             assert (("linkedin",), "queued") in q20 and (("google_business",), "queued") in q20, q20
-            # JP build verification, v1.55.5 SELF-HEAL: first failed Cloudflare
-            # build -> no-op nudge commit re-triggers the deploy (status
-            # "retrying", nothing reverted); a SECOND consecutive failure is
-            # treated as real -> the ORIGINAL commit auto-reverts + notify.
-            ver20 = _jp20.verify_pending(_c20, now20)
-            assert ver20 and ver20[0]["status"] == "retrying" and ver20[0].get("nudge_sha"), ver20
-            ver20b = _jp20.verify_pending(_c20, now20)
-            assert ver20b and ver20b[0]["status"] == "failed" and ver20b[0]["reverted"] is True, ver20b
-            assert _c20.query(_N20).filter(_N20.kind == "content").count() >= 2
+            # Build observation must not trigger another pipeline or revert content.
+            prior20 = _c20.query(_N20).filter(_N20.kind == "content").count()
+            def _readonly20(method, *args, **kwargs):
+                if method != "GET":
+                    raise AssertionError("verification cannot modify the branch")
+                return _gl20(method, *args, **kwargs)
+            _jp20._HTTP = _readonly20
+            try:
+                ver20 = _jp20.verify_pending(_c20, now20)
+                assert ver20 and ver20[0]["status"] == "failed" and not ver20[0]["reverted"], ver20
+                assert ver20[0]["reason"] == "build_failed"
+                assert not _jp20.verify_pending(_c20, now20)
+                assert _c20.query(_N20).filter(_N20.kind == "content").count() == prior20 + 1
+            finally:
+                _jp20._HTTP = _gl20
             # Failure path: break one channel -> notification + NOT marked done (retries).
             _sc20.upsert_platform(_c20, "content_autopilot", "Content Autopilot",
                                   "Publishing", {"enabled": True, "last": {}, "last_error": {}})
@@ -3814,18 +3820,18 @@ def main():
             # date lies — skeleton clones keep the original post's date).
             assert "July 10, 2026" in _state40["blog/index.html"], \
                 "old-post's card must show its real (commit) date"
-            # v1.41: hourly sweep = cleanup + listing sync, per configured site.
+            # Daily sweep = cleanup + listing sync, per configured site.
             sw41 = _jp40.sweep_duplicates(db, now=_now40)
             assert sw41, "sweep must run for configured sites"
             assert all("cleanup" in v and "sync" in v for v in sw41.values()), sw41
-            # v1.41.1: same version + fresh stamp -> hourly cooldown holds...
+            # A fresh stamp suppresses repeated checks.
             assert _jp40.sweep_duplicates(db, now=_now40) == {}
-            # ...but a NEW DEPLOY (version change) busts the cooldown instantly.
+            # Deployments also honor the cooldown so they do not spend CI minutes.
             from app.services.secure_config import upsert_platform as _up41
             _up41(db, "jp_site", "JordanPolasek.com Site", "Publishing",
                   {"last_sweep_version": "0.0.0-previous"})
             sw41b = _jp40.sweep_duplicates(db, now=_now40)
-            assert "jp" in sw41b, "version change must trigger an immediate sweep"
+            assert "jp" not in sw41b, "version change must preserve the sweep cooldown"
         finally:
             _jp40.SITES["jp"]["index_paths"] = _opaths40
             _jp40._HTTP = _ojp40
@@ -4138,7 +4144,12 @@ def main():
         assert "rate limit" in str(_rl), _rl
         # dns-check grading shape (no network dependency on the record contents)
         from app.api.routes import public_tools as _pt48
-        assert _pt48._safe_host("bvtech.org") == "bvtech.org"
+        # CI must not rely on live DNS. Exercise public vs. private records.
+        from unittest.mock import patch as _dns_fixture
+        with _dns_fixture.object(_pt48.socket, "getaddrinfo", return_value=[(2,1,6,"",("1.1.1.1",0))]):
+            assert _pt48._safe_host("bvtech.org") == "bvtech.org"
+        with _dns_fixture.object(_pt48.socket, "getaddrinfo", return_value=[(2,1,6,"",("10.0.0.9",0))]):
+            assert _pt48._safe_host("bvtech.org") is None
         assert _pt48._safe_host("127.0.0.1") is None and _pt48._safe_host("../etc") is None
         print("v1.48.0: public-tools API — whoami echo + CORS pinned to bvtech.org + "
               "SSRF guard (private/loopback/link-local/reserved refused) + 20/min rate limit OK")
@@ -4371,7 +4382,7 @@ def main():
         # killed EVERY channel — even though each runner has a free-LLM path and a
         # zero-token deterministic floor. Lock the short-circuit out for good.
         import inspect as _insp51
-        _src51 = _insp51.getsource(_ca49.run_daily)
+        _src51 = _insp51.getsource(_ca49.run_daily) + _insp51.getsource(_ca49._run_daily)
         assert '"ai_off"' not in _src51 and "'ai_off'" not in _src51, \
             "run_daily must NOT hard-abort the day when Claude is off (v1.51 regression)"
         assert "per-channel" in _src51, "expected v1.51 per-channel-fallback rationale in run_daily"
@@ -4557,7 +4568,7 @@ def main():
         print("Content Autopilot: 4-channel daily run (customized per channel) + per-day "
               "dedupe + queue reuse + GitLab publishing for BOTH sites (one shared token, "
               "blog-file + slug-folder layouts, env-fallback chain) + build verification "
-              "with auto-revert + failure retry/notify + RBAC OK")
+              "with read-only deployment checks + failure notification + RBAC OK")
 
         # ===================== v0.68: fleet inventory + patch compliance =====================
         # Re-seed SMOKE-PC with software + pending patches for the fleet rollups.
@@ -6985,11 +6996,7 @@ def main():
         # this locally to exercise the suppression path.
         from app.services import deliverability as _dlv56
         _orig_mx56 = _dlv56._MX_FN
-        _orig_probe56 = _dlv56._PROBE_FN
         _dlv56._MX_FN = lambda _dom: True
-        # keep the mailbox probe offline: undeterminable -> fail-open (sendable)
-        _dlv56._PROBE_FN = lambda _email, _dom: None
-        _dlv56._MB_CACHE.clear()
         _hour56 = _dt56.datetime(2026, 7, 28, 16, 0, 0, tzinfo=_dt56.timezone.utc)
         try:
             # earlier smoke sections configured the mailbox in this shared DB.
@@ -7052,7 +7059,7 @@ def main():
             assert _sent56 and _sent56[-1][0] == "jordan@bvtech.org", _sent56
             _to56, _body56 = _sent56[-1][1], _sent56[-1][3]
             assert all("leadco" not in a for a in _to56), "TEST mode emailed a lead!"
-            assert "TEST MODE" in _body56 and "happy with your" in _body56  # v1.85 short copy
+            assert "TEST MODE" in _body56 and "backup recovery check" in _body56  # v1.85 short copy
             assert "San Antonio, TX 78205" in _body56 and "no@optout.com" not in _body56
             # v1.86: greeting stays human on generic company leads (info@ with the
             # company as the name) -> "Hi there,"; a real person still gets a first name.
@@ -7381,7 +7388,7 @@ def main():
                       _ob56.select_due(_edb6, _hour56.replace(hour=17))}
             assert not ({_lead_a.id, _lead_b.id, _lead_c.id} & _due56), _due56
             assert _edb6.query(_N56).filter(
-                _N56.message.like("%HOT LEAD%")).count() >= 1
+                _N56.message.like("%Outreach reply from%")).count() >= 1
             # watermark: an immediate rescan is skipped (runs every ~15 min)
             _rw2 = _ob56._watch_replies(_edb6, _ob56.get_config(_edb6),
                                         _hour56.replace(hour=17, minute=5))
@@ -7437,28 +7444,14 @@ def main():
             # bounce and burn sender reputation. MX lookup is stubbed for offline.
             from app.services import deliverability as _dlv
             _orig_mx = _dlv._MX_FN
-            _orig_probe = _dlv._PROBE_FN
-            _dlv._MX_FN = lambda dom: dom != "deaddomain.example"   # only this domain lacks MX
-            # default: mailbox probe undeterminable (fail-open) so no real SMTP
-            _dlv._MB_CACHE.clear()
-            _dlv._PROBE_FN = lambda _email, _dom: None
+            _dlv._MX_FN = lambda dom: None if dom == "slow.example" else dom != "deaddomain.example"
             try:
                 assert _dlv.is_sendable("owner@realbiz.com")[0] is True
                 assert _dlv.is_sendable("info@deaddomain.example") == (False, "no_mx")
                 assert _dlv.is_sendable("not-an-email")[0] is False
                 assert _dlv.is_sendable("x@example.com") == (False, "junk_domain")
-                # v1.88.2 mailbox probe: a hard SMTP rejection (user unknown)
-                # blocks the send even when the domain has MX. Undeterminable
-                # (None) and accept (True) both stay sendable (fail-open).
-                _dlv._MB_CACHE.clear()
-                _dlv._PROBE_FN = lambda _email, _dom: False
-                assert _dlv.is_sendable("ghost@realbiz.com") == (False, "no_mailbox")
-                _dlv._MB_CACHE.clear()
-                _dlv._PROBE_FN = lambda _email, _dom: True
-                assert _dlv.is_sendable("real.person@realbiz.com")[0] is True
-                _dlv._MB_CACHE.clear()
-                _dlv._PROBE_FN = lambda _email, _dom: None
-                assert _dlv.is_sendable("maybe@realbiz.com")[0] is True
+                # Failure to reach DNS must defer the send, not retire a lead.
+                assert _dlv.is_sendable("team@slow.example") == (False, "dns_unavailable")
                 # a fresh lead on a dead domain must be SUPPRESSED, not emailed.
                 # isolate: suppress every other lead so run_daily only sees this one.
                 _edb6.query(_CC56).update({"do_not_contact": True})
@@ -7475,8 +7468,6 @@ def main():
                     "a dead-domain lead was emailed!"
             finally:
                 _dlv._MX_FN = _orig_mx
-                _dlv._PROBE_FN = _orig_probe
-                _dlv._MB_CACHE.clear()
             # 7) v1.59 CONVERSION LAYER: personalized opener (validated, junk
             #    rejected), domain-snapshot touch 2, booking link touch 3,
             #    Monday scorecard (once, with real counts from this block).
@@ -7532,8 +7523,6 @@ def main():
         finally:
             _ob56._GRAPH_FACTORY = _orig_gf56
             _dlv56._MX_FN = _orig_mx56
-            _dlv56._PROBE_FN = _orig_probe56
-            _dlv56._MB_CACHE.clear()
             for _k56 in ("PULSE_OUTBOUND", "PULSE_OUTBOUND_ADDRESS"):
                 _os56.environ.pop(_k56, None)
             _edb6.close()
@@ -8614,7 +8603,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.187.0"
+    assert _gs101().APP_VERSION == "1.188.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9079,7 +9068,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.187.0"
+    assert _gs101().APP_VERSION == "1.188.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9115,7 +9104,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.187.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.188.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9135,7 +9124,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.187.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.188.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9800,7 +9789,7 @@ def main():
     for _pin in ('data-work="settings"', 'data-work="integrations"', 'id="pref-connect"', 'id="pref-find"'):
         assert _pin in _boot
     assert _boot.count(' data-pref="') == 16
-    print("\n=== OpsPilot v1.187.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.188.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     main()

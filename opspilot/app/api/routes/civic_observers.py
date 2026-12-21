@@ -1,14 +1,14 @@
-"""Owner-managed permissions for review only. No send, queue or export route."""
+"""Owner-only permissions and separate one-time scheduling. No immediate send."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from sqlalchemy.orm import Session
 
 from ...core.db import get_db
 from ...core.deps import require_roles
 from ...models import Role, User
-from ...services import audit, civic_observers as observers
+from ...services import audit, civic_observers as observers, observer_delivery as delivery
 
 router = APIRouter(prefix="/outbound/review/observers", tags=["campaigns"])
 
@@ -33,13 +33,15 @@ def _edit(db, user, action, mutate):
     try:
         result = mutate()
     except observers.DirectoryError as exc:
+        db.rollback()
         raise HTTPException(400, detail=str(exc)) from None
     except Exception:
+        db.rollback()
         raise HTTPException(503, detail="Observer permissions are temporarily unavailable.") from None
     audit.record(db, action="observers." + action, actor_user_id=user.id,
                  actor_email=user.email, actor_role=user.role.value,
                  target_type="observer_directory", target_id="permissions",
-                 detail="Owner updated a review permission")
+                 detail="Owner updated observer settings")
     return result
 
 
@@ -52,4 +54,38 @@ def add(body: Permission, db: Session = Depends(get_db),
 @router.post("/revoke")
 def revoke(body: Mailbox, db: Session = Depends(get_db),
            user: User = Depends(require_roles(Role.OWNER))):
-    return _edit(db, user, "revoke", lambda: observers.revoke_permission(db, body.email))
+    return _edit(db, user, "revoke", lambda: delivery.revoke(db, body.email))
+
+
+class Schedule(Mailbox):
+    consent_ref: str = Field(min_length=4, max_length=64)
+    confirmed: StrictBool
+
+
+class Cancellation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+@router.get("/delivery")
+def status(response: Response, db: Session = Depends(get_db),
+           user: User = Depends(require_roles(Role.OWNER))):
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return delivery.status(db)
+    except Exception:
+        raise HTTPException(503, detail="Invitation status unavailable.") from None
+
+
+@router.post("/schedule")
+def schedule(body: Schedule, response: Response, db: Session = Depends(get_db),
+             user: User = Depends(require_roles(Role.OWNER))):
+    response.headers["Cache-Control"] = "private, no-store"
+    return _edit(db, user, "schedule", lambda: delivery.schedule(db, **body.model_dump()))
+
+
+@router.post("/cancel")
+def cancel(body: Cancellation, response: Response, db: Session = Depends(get_db),
+           user: User = Depends(require_roles(Role.OWNER))):
+    response.headers["Cache-Control"] = "private, no-store"
+    return _edit(db, user, "cancel", lambda: delivery.cancel(db, id=body.id))

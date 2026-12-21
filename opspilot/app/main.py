@@ -295,39 +295,39 @@ def answers_question(qid: int):
 app.include_router(ui.router)
 
 
+from fastapi import Response as _HealthResponse
+
+
 @app.get("/api/health")
-def health():
+def health(response: _HealthResponse = None):
     """Liveness + version, PLUS public proof-of-life for the content autopilot —
     'is the scheduler ticking and did today's posts go out' is answerable from
     anywhere (a browser, the daily GitHub cron, an uptime monitor) with no login.
     Nothing sensitive is exposed: a timestamp age, booleans, per-channel dates."""
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store"
     out = {"ok": True, "app": _s.APP_NAME, "version": _s.APP_VERSION, "env": _s.ENV}
+    out["autopilot"] = {"ticking": None, "state": "unavailable", "last_tick_age_seconds": None}
     try:
-        from datetime import datetime, timezone
-        from .core.db import SessionLocal
-        from .models import SchedulerRun
+        from .services import scheduler
+        with SessionLocal() as db:
+            out["autopilot"] = scheduler.telemetry(db)
+    except Exception:
+        pass
+    try:
+        # A failed publisher read must not hide the scheduler's timing.
         from .services import content_autopilot
-        db = SessionLocal()
-        try:
-            last = db.query(SchedulerRun).order_by(SchedulerRun.id.desc()).first()
-            age = None
-            if last and last.ran_at:
-                ran = last.ran_at if last.ran_at.tzinfo else last.ran_at.replace(tzinfo=timezone.utc)
-                age = int((datetime.now(timezone.utc) - ran).total_seconds())
+        with SessionLocal() as db:
             cfg = content_autopilot.get_config(db)
-            out["autopilot"] = {
-                "ticking": age is not None and age < 360,
-                "last_tick_age_seconds": age,
+            out["autopilot"].update({
                 "daily_enabled": cfg["enabled"],
                 "post_hour_utc": cfg["hour_utc"],
                 "weekly_schedule": [key for key in ("bvtech", "news", "jp", "linkedin")
                                     if cfg["enabled"] and cfg["channels"].get(key)],
                 "last_success": content_autopilot.public_receipts(db, cfg),
-            }
-        finally:
-            db.close()
-    except Exception:  # noqa: BLE001 — health must never 500 over telemetry
-        out["autopilot"] = {"ticking": None}
+            })
+    except Exception:
+        out["autopilot"]["publishing_unavailable"] = True
     return out
 
 

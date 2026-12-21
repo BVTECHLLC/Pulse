@@ -150,6 +150,27 @@ def list_runs(limit: int = 100, db: Session = Depends(get_db),
 # --------------------------------------------------------------------------- #
 # Scheduler tick: sweep offline devices + fire SLA-breach automation
 # --------------------------------------------------------------------------- #
+def _manual_heartbeat(db, user, action, ip=None):
+    from ...services import scheduler
+    result = scheduler.tick(db, source="manual")
+    busy = result.get("reason") == "busy"
+    failed = bool(result.get("error"))
+    ok = not (busy or failed or result.get("failed_jobs"))
+    detail = ("already running" if busy else "maintenance failed" if failed else
+              f"offline_opened={result['offline']['offline_opened']} "
+              f"sla_breaches_fired={result['sla_breaches_fired']} "
+              f"escalated={result['escalated']} reports_sent={result['reports']['reports_sent']} "
+              f"failures={','.join(result.get('failed_jobs', []))}")
+    audit.record(db, action=action, actor_user_id=user.id, actor_email=user.email,
+                 actor_role=user.role.value, target_type="automation", ip=ip,
+                 detail=detail, success=ok)
+    if busy:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Maintenance is already running.")
+    if failed:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Maintenance failed. Check the run history.")
+    return result
+
+
 @router.post("/run-checks")
 def run_checks(db: Session = Depends(get_db),
                user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
@@ -157,15 +178,7 @@ def run_checks(db: Session = Depends(get_db),
     automatically every couple of minutes via the in-process Autopilot
     scheduler (see /autopilot below) — this endpoint remains for staff
     "run now" and for any external cron that still points here."""
-    from ...services import heartbeat
-    result = heartbeat.run_all(db)
-    audit.record(db, action="automation.run_checks", actor_user_id=user.id, actor_email=user.email,
-                 actor_role=user.role.value, target_type="automation", ip=None,
-                 detail=f"offline_opened={result['offline']['offline_opened']} "
-                        f"sla_breaches_fired={result['sla_breaches_fired']} "
-                        f"escalated={result['escalated']} "
-                        f"reports_sent={result['reports']['reports_sent']}")
-    return result
+    return _manual_heartbeat(db, user, "automation.run_checks")
 
 
 # --------------------------------------------------------------------------- #
@@ -181,12 +194,8 @@ def autopilot_status(db: Session = Depends(get_db),
 @router.post("/autopilot/tick")
 def autopilot_tick(request: Request, db: Session = Depends(get_db),
                    user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
-    from ...services import scheduler
-    result = scheduler.tick(db, source="manual")
-    audit.record(db, action="automation.autopilot_tick", actor_user_id=user.id,
-                 actor_email=user.email, actor_role=user.role.value,
-                 target_type="automation", ip=_ip(request), detail="manual tick")
-    return {"ok": True, "result": result}
+    result = _manual_heartbeat(db, user, "automation.autopilot_tick", _ip(request))
+    return {"ok": not result.get("failed_jobs"), "result": result}
 
 
 # --------------------------------------------------------------------------- #

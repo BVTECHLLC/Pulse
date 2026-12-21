@@ -197,24 +197,19 @@ def diagnose(db: Session = Depends(get_db),
     listing structure -> orphaned posts -> deploy pipeline -> Cloudflare purge)
     and the autopilot schedule, and say exactly what to fix. Read-only."""
     cfg = content_autopilot.get_config(db)
-    # Scheduler pulse: is the background engine actually ticking on this box?
-    from datetime import datetime, timezone
-    from ...models import SchedulerRun
-    _last = db.query(SchedulerRun).order_by(SchedulerRun.id.desc()).first()
-    _age = None
-    if _last and _last.ran_at:
-        _ran = _last.ran_at if _last.ran_at.tzinfo else _last.ran_at.replace(tzinfo=timezone.utc)
-        _age = int((datetime.now(timezone.utc) - _ran).total_seconds())
-    scheduler_ok = _age is not None and _age < 360
+    from ...services import scheduler
+    pulse = scheduler.telemetry(db)
+    scheduler_ok = pulse["ticking"] and pulse["last_tick_ok"] is True
+    age = pulse["last_tick_age_seconds"]
+    detail = (f"Automatic checks · {pulse['state']} · "
+              + (f"last completion {age}s ago" if age is not None else "no completed check"))
+    if pulse["in_progress_seconds"] is not None:
+        detail += f" · current run {pulse['in_progress_seconds']}s"
+    fix = ("Automatic checks are disabled. Check SCHEDULER_ENABLED." if not pulse["enabled"] else
+           "Review automatic run history and provider receipts before restarting or retrying.")
     out = {"scheduler": {
-               "ok": scheduler_ok,
-               "detail": (f"ticking - last heartbeat {_age}s ago" if scheduler_ok else
-                          "NOT ticking" + (f" - last heartbeat {_age}s ago" if _age is not None
-                                           else " - no heartbeat recorded yet")),
-               **({} if scheduler_ok else
-                  {"fix": "the app's background scheduler isn't running - the daily GitHub "
-                          "cron still posts, but restart the api container to restore full "
-                          "automation (docker compose restart api)"})},
+               **pulse, "ok": scheduler_ok, "detail": detail,
+               **({} if scheduler_ok else {"fix": fix})},
            "sites": [jp_site.diagnose(db, s) for s in ("bvtech", "jp", "txplants")],
            "autopilot": {
                "enabled": cfg["enabled"],

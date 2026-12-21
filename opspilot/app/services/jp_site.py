@@ -9,9 +9,8 @@ deploy:
      commit via the GitLab API. Layouts differ per site:
         bvtech.org         -> blog/<slug>.html        (blog-file)
         jordanpolasek.com  -> <slug>/index.html       (slug-folder)
-  2. verify_pending(site) — heartbeat: check the GitLab pipeline (Cloudflare
-     Workers Builds reports there) for each commit we pushed; a FAILED build is
-     auto-REVERTED (site stays on the last good deploy) + the operator notified.
+  2. verify_pending(site) — check a tracked GitLab pipeline and notify the
+     operator on failure. Verification never rewrites the repository.
 
 ZERO-TOUCH TOKEN: the GitLab token resolves through a chain, so the credential
 that already lives on the box keeps working with no re-entry:
@@ -21,6 +20,7 @@ that already lives on the box keeps working with no re-entry:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -146,7 +146,7 @@ def _http(method: str, url: str, token: str, payload: dict | None = None,
                 body = r.read().decode()
             break
         except urllib.error.HTTPError as e:
-            if e.code in _RETRY_STATUS and attempt < _ATTEMPTS - 1:
+            if method.upper() == "GET" and e.code in _RETRY_STATUS and attempt < _ATTEMPTS - 1:
                 try:
                     wait = float(e.headers.get("Retry-After") or 0)
                 except (TypeError, ValueError):
@@ -509,8 +509,13 @@ def listings_self_heal(db: Session, now: "datetime | None" = None, *,
         out["feature"] = {"ok": False, "error": str(e)[:200]}
     for site in ("jp", "bvtech", "bvtech_news", "txplants"):
         try:
-            if not get_config(db, site)["configured"]:
+            config = get_config(db, site)
+            if not config["configured"]:
                 out["sites"][site] = {"skipped": "not configured"}
+                continue
+            if _jp_generated(site, config):
+                out["sites"][site] = {"ok": True, "generated": True, "added": 0,
+                                      "restamped": 0, "preview": 0}
                 continue
             res = sync_listings(db, site)
             n = len(res.get("added") or [])
@@ -625,8 +630,9 @@ def listings_freshness_audit(db: Session, now: "datetime | None" = None) -> dict
             lp_pat = _link_pat_for(cfg["style"], cfg.get("file_dir", "blog"),
                                    clean=meta.get("clean_blog", False))
             newest = None
-            for lp in meta.get("index_paths", ()):
-                h = _fetch_file(cfg, lp)
+            generated = _jp_generated(site, cfg)
+            for lp in (("blog/index.html",) if generated else meta.get("index_paths", ())):
+                h = _jp_public_listing() if generated else _fetch_file(cfg, lp)
                 if not h:
                     continue
                 d = _newest_card_date(h, lp_pat)
@@ -693,13 +699,18 @@ def _redate_html(h: str, cfg: dict, style: str, fdir: str, lp_pat: str,
             else:
                 entries.append((None, card))
         ordered = entries
-        if entries and all(d for d, _ in entries):
+        # A card can be the inner body of an article. Reassembling the
+        # cluster with newlines erased closing and opening article tags.
+        # Sort only sibling cards and keep all inter-card markup verbatim.
+        siblings = all(not h[b:c].strip() for (_, b), (c, _) in zip(cluster, cluster[1:]))
+        if entries and siblings and all(d for d, _ in entries):
             ordered = sorted(entries, key=lambda e: e[0], reverse=True)
-        ra, rb = cluster[0][0], cluster[-1][1]
-        region = "\n".join(c for _, c in ordered)
-        if region != h[ra:rb]:
-            out_h = out_h[:ra] + region + out_h[rb:]
-            changed += 1
+        updated = False
+        for (a, b), (_, card) in zip(reversed(cluster), reversed(ordered)):
+            if card != h[a:b]:
+                out_h = out_h[:a] + card + out_h[b:]
+                updated = True
+        changed += int(updated)
     return out_h, changed
 
 
@@ -712,7 +723,7 @@ def redate_listings(db: Session, site: str, paths: tuple | None = None) -> dict:
     cfg = get_config(db, site)
     if not cfg["configured"]:
         return {"ok": False, "error": f"{meta['site']} not connected (GitLab token needed)"}
-    if detect_layout(cfg)["format"] == "markdown":
+    if _jp_generated(site, cfg) or detect_layout(cfg)["format"] == "markdown":
         return {"ok": True, "restamped": [], "detail": "generated site - its build owns dates"}
     style = cfg["style"]
     fdir = cfg.get("file_dir", "blog")
@@ -823,7 +834,7 @@ def refresh_preview(db: Session, site: str) -> dict:
     meta = SITES[site]
     caps = meta.get("preview_caps") or {}
     cfg = get_config(db, site)
-    if not caps or not cfg["configured"]:
+    if not caps or not cfg["configured"] or _jp_generated(site, cfg):
         return {"ok": True, "refreshed": []}
     style, fdir = cfg["style"], cfg.get("file_dir", "blog")
     lp_pat = _link_pat_for(style, fdir)
@@ -900,6 +911,8 @@ def sitemap_sync(db: Session, site: str, extra: dict | None = None) -> dict:
     if not cfg["configured"]:
         return {"ok": False, "error": "not connected"}
     try:
+        if _jp_generated(site, cfg):
+            return {"ok": True, "added": 0, "dropped": 0, "detail": "sitemap generated at build"}
         sm = _fetch_file(cfg, "sitemap.xml")
         if not sm or "<urlset" not in sm:
             return {"ok": True, "detail": "no sitemap.xml"}
@@ -1010,7 +1023,10 @@ def _fetch_file(cfg: dict, path: str) -> str | None:
     try:
         f = _HTTP("GET", f"{_proj_url(cfg)}/repository/files/"
                   f"{urllib.parse.quote_plus(path)}?ref={cfg['branch']}", cfg["token"])
-        return base64.b64decode(f["content"]).decode("utf-8", "replace")
+        content = base64.b64decode(f["content"]).decode("utf-8", "replace")
+        if f.get("last_commit_id"):
+            cfg.setdefault("_versions", {}).setdefault(path, f["last_commit_id"])
+        return content
     except Exception as e:  # noqa: BLE001
         # v1.98: only a genuinely missing file is None. A rate limit or outage
         # used to read as "missing", so publish skipped the listing silently.
@@ -1021,6 +1037,37 @@ def _fetch_file(cfg: dict, path: str) -> str | None:
 
 
 _TRANSIENT_RE = re.compile(r"GitLab (429|5\d\d)\b")
+
+
+def _jp_generated(site, cfg):
+    """Only the Jordan portfolio builder owns its cards, RSS and sitemap.
+
+    A legacy copy of the site without this generator still needs injection.
+    Inspect the actual build script without executing repository code.
+    """
+    if site != "jp" or cfg.get("forge") == "github" or cfg.get("style") != "slug-folder":
+        return False
+    script = _fetch_file(cfg, "scripts/publish.mjs") or ""
+    return all(token in script for token in (".jp-generated", "articles.push(",
+               "listing('index.html'", "listing('blog/index.html'", "write('sitemap.xml'"))
+
+
+def _jp_public_listing():
+    """The checked-in template is not the rendered archive."""
+    url = "https://jordanpolasek.com/blog/"
+    with urllib.request.urlopen(url, timeout=8) as response:
+        if response.geturl() != url:
+            raise ValueError("Unexpected public archive redirect")
+        return response.read(1_000_000).decode("utf-8", "replace")
+
+
+def _versioned(cfg, actions):
+    """GitLab rejects a stale edit when its file changed during the scan."""
+    for action in actions:
+        version = cfg.get("_versions", {}).get(action["file_path"])
+        if version and action["action"] in ("update", "delete"):
+            action["last_commit_id"] = version
+    return actions
 
 
 def _find_generic_card(html_text: str, link_pat: str) -> tuple[int, int] | None:
@@ -1183,7 +1230,7 @@ def inject_post_into_listing(listing_html: str, *, title: str, url: str,
     `url` at the top of the posts grid. Returns (new_html, changed). Never raises;
     returns (listing_html, False) when the listing already has the post or its
     card structure isn't recognized (so a weird page is left untouched, not
-    corrupted — the build-verify + auto-revert is the final safety net)."""
+    corrupted)."""
     import html as _html
     h = listing_html
     # Already listed under ANY href form (absolute/relative) -> never re-inject.
@@ -1196,12 +1243,12 @@ def inject_post_into_listing(listing_html: str, *, title: str, url: str,
     template = None
     if grid:
         for m in art_re.finditer(h, grid.end()):
-            if re.search(link_pat, m.group(0)):
+            if _single_card(m.group(0), link_pat):
                 template = m
                 break
     if not template:
         for m in art_re.finditer(h):
-            if re.search(link_pat, m.group(0)):
+            if _single_card(m.group(0), link_pat):
                 template = m
                 break
     if template:
@@ -1213,17 +1260,24 @@ def inject_post_into_listing(listing_html: str, *, title: str, url: str,
     # a post link + heading, found with a real parser. Handles custom card
     # markup (bvtech.org's blog index) with zero class-name assumptions.
     span = _find_generic_card(h, link_pat)
-    if not span:
+    if not span or not _single_card(h[span[0]:span[1]], link_pat):
         return h, False
     card = _rewrite_card(h[span[0]:span[1]], title=title, url=url, excerpt=excerpt,
                          date_str=date_str, link_pat=link_pat)
     return h[:span[0]] + card + "\n" + h[span[0]:], True
 
 
+def _single_card(card, pattern):
+    # A malformed archive can contain a hundred headings under one article.
+    # Never turn every matching archive link into a single post URL.
+    return (len(card) <= 6000 and len(re.findall(r"<h[1-6]\b", card, re.I)) <= 1
+            and len(set(re.findall(pattern, card))) == 1)
+
+
 def _link_pat_for(style: str, file_dir: str = "blog", *, clean: bool = False) -> str:
     suffix = r'(?:\.html)?"' if clean else r'\.html"'
     return (r'href="[^"]*' + re.escape(file_dir) + r'/[a-z0-9\-]+' + suffix
-            if style == "blog-file" else r'href="/[a-z0-9\-]{6,}/"')
+            if style == "blog-file" else r'href="(?:https?://(?:www\.)?jordanpolasek\.com)?/[a-z0-9\-]{6,}/"')
 
 
 def _ai_inject_listing(html_text: str, *, title: str, url: str, excerpt: str,
@@ -1294,8 +1348,7 @@ def _inject_listing(html_text: str, *, title: str, url: str, excerpt: str,
         html_text, title=title, url=url, excerpt=excerpt,
         date_str=date_str, style=style, file_dir=file_dir)
     clean = url.startswith(SITES["txplants"]["site"] + "/")
-    if (changed or f'href="{url}"' in html_text or not allow_ai
-            or (clean and _slug_listed(html_text, _slug_of(url)))):
+    if changed or f'href="{url}"' in html_text or not allow_ai or _slug_listed(html_text, _slug_of(url)):
         return new_html, changed
     return _ai_inject_listing(html_text, title=title, url=url, excerpt=excerpt,
                               date_str=date_str,
@@ -1325,11 +1378,17 @@ def _newest_skeleton(cfg: dict, style: str) -> str | None:
     dirs = [t["path"] for t in tree if t.get("type") == "tree"
             and not t["path"].startswith((".", "_", "assets", "static", "css", "js", "img"))]
     for d in sorted(dirs, reverse=True):
+        if cfg.get("_jp_build") and (d in {"blog", "work", "resume", "topics", "private", "scripts"}
+                                     or d.startswith(_PAGE_SLUGS)):
+            continue
         try:
             f = _HTTP("GET", f"{_proj_url(cfg)}/repository/files/"
                       f"{urllib.parse.quote_plus(d + '/index.html')}?ref={cfg['branch']}",
                       cfg["token"])
-            return base64.b64decode(f["content"]).decode("utf-8", "replace")
+            page = base64.b64decode(f["content"]).decode("utf-8", "replace")
+            if cfg.get("_jp_build") and ('class="article"' not in page or 'class="content"' not in page):
+                continue
+            return page
         except Exception:  # noqa: BLE001
             continue
     return None
@@ -1482,15 +1541,21 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
             ext = layout["sample_path"].rsplit(".", 1)[-1]
             md_path = f"{layout['content_dir']}/{slug}.{ext}"
             md_url = f"{meta['site']}/blog/{slug}/"
-            exists_md = ops["fetch"](md_path) is not None
-            sha = ops["commit"](md_path, _markdown_for(post, slug, sample, excerpt_md),
+            current_md = ops["fetch"](md_path)
+            exists_md = current_md is not None
+            content_md = _markdown_for(post, slug, sample, excerpt_md)
+            if current_md == content_md:
+                return {"ok": True, "unchanged": True, "slug": slug, "url": md_url,
+                        "sha": cfg.get("_versions", {}).get(md_path), "listing_generated": True,
+                        "content_path": md_path, "listings_updated": [], "listings_skipped": []}
+            sha = ops["commit"](md_path, content_md,
                                 f"blog: {post.get('title', slug)[:80]} (via Pulse)",
                                 exists_md)
             if not exists_md:
                 _record_daily_post(db, site, slug, post.get("title") or slug)
             conn = secure_config.get_platform(db, meta["provider"])
             raw = dict((conn.config if conn else None) or {})
-            # GitLab pipelines report the Cloudflare build (verify+auto-revert);
+            # GitLab pipelines report the build status.
             # GitHub-forge commits deploy via Cloudflare's GitHub integration,
             # which doesn't report back here — skip the pending watch for those.
             if cfg.get("forge") != "github":
@@ -1510,6 +1575,12 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
                     "content_path": md_path,
                     "cache_purged": purge.get("ok"), "cache_detail": purge.get("detail")}
 
+        generated = _jp_generated(site, cfg)
+        if generated:
+            if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,160}", slug) or slug in {
+                    "about", "blog", "contact", "work", "resume", "topics", "private", "scripts"}:
+                return {"ok": False, "error": "Invalid portfolio article path"}
+            cfg["_jp_build"] = True
         _post = {**post, "slug": slug, "site": meta["site"], "org": meta["org"],
                  "path_style": cfg["style"],
                  "author_url": meta["author_url"]}
@@ -1530,9 +1601,16 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
         # Idempotent: if this slug was already published (same-day re-run, retry
         # after a partial failure, deliberate re-publish), OVERWRITE it instead
         # of letting GitLab reject the commit with "file already exists".
-        exists = _fetch_file(cfg, file_path) is not None
-        actions = [{"action": "update" if exists else "create",
-                    "file_path": file_path, "content": rendered}]
+        existing = _fetch_file(cfg, file_path)
+        exists = existing is not None
+        if generated and ('class="article"' not in rendered or 'class="content"' not in rendered
+                          or not re.search(r'"@type"\s*:\s*"(?:BlogPosting|Article)"', rendered)
+                          or not re.search(r'"datePublished"\s*:\s*"\d{4}-\d\d-\d\d', rendered)
+                          or re.search(r'<meta [^>]*\bnoindex\b', rendered, re.I)
+                          or (exists and 'class="article"' not in existing)):
+            return {"ok": False, "error": "Portfolio builder requires a dated, indexable article"}
+        actions = [] if existing == rendered else [
+            {"action": "update" if exists else "create", "file_path": file_path, "content": rendered}]
 
         # Add the post to the site's listing pages IN THE SAME COMMIT so it shows
         # up in navigation, not just at its own URL. Best-effort per file: an
@@ -1544,7 +1622,7 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
                    or content_studio._excerpt_from_html(rendered))[:220]
         date_str = biz_now().strftime("%B %-d, %Y")
         listings_updated, listings_skipped = [], []
-        for lp in meta.get("index_paths", ()):
+        for lp in (() if generated else meta.get("index_paths", ())):
             current = _fetch_file(cfg, lp)
             if current is None:
                 continue                              # no such listing on this site
@@ -1556,16 +1634,23 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
             if cap:                                   # homepage = preview only
                 new_html, trimmed = _trim_listing(new_html, cfg["style"], cap)
                 changed = changed or bool(trimmed)
-            if changed:
+            if changed and new_html != current:
                 actions.append({"action": "update", "file_path": lp, "content": new_html})
                 listings_updated.append(lp)
             else:
                 listings_skipped.append(lp)
 
+        if site == "txplants" and actions:
+            from . import field_sitemap
+            field_sitemap.stage(cfg, actions, public_url)
+        if not actions:
+            return {"ok": True, "unchanged": True, "slug": slug, "url": public_url,
+                    "sha": cfg.get("_versions", {}).get(file_path), "listing_generated": generated,
+                    "content_path": file_path, "listings_updated": [], "listings_skipped": []}
         commit = _HTTP("POST", f"{_proj_url(cfg)}/repository/commits", cfg["token"], {
             "branch": cfg["branch"],
             "commit_message": f"blog: {post.get('title', slug)[:80]} (via Pulse)",
-            "actions": actions,
+            "actions": _versioned(cfg, actions),
         })
         sha = commit.get("id")
         if not exists:
@@ -1582,9 +1667,11 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
         # missing token never blocks the publish).
         from . import cloudflare
         purge = cloudflare.purge_urls(db, site, [public_url]
+                                      + ([meta["site"] + "/", meta["site"] + "/blog/"] if generated else [])
                                       + [f"{meta['site']}/{lp}".replace("/index.html", "/")
                                          for lp in listings_updated])
         return {"ok": True, "sha": sha, "slug": slug, "url": public_url,
+                "listing_generated": generated, "content_path": file_path,
                 "listings_updated": listings_updated, "listings_skipped": listings_skipped,
                 "cache_purged": purge.get("ok"), "cache_detail": purge.get("detail")}
     except Exception as e:  # noqa: BLE001
@@ -1684,8 +1771,8 @@ def _repo_ops(cfg: dict) -> dict:
     def commit(path: str, content: str, message: str, update: bool):
         out = _HTTP("POST", f"{_proj_url(cfg)}/repository/commits", cfg["token"], {
             "branch": cfg["branch"], "commit_message": message,
-            "actions": [{"action": "update" if update else "create",
-                         "file_path": path, "content": content}]})
+            "actions": _versioned(cfg, [{"action": "update" if update else "create",
+                         "file_path": path, "content": content}])})
         return out.get("id")
     return {"tree": tree, "fetch": fetch, "commit": commit}
 
@@ -1888,7 +1975,7 @@ def sync_listings(db: Session, site: str, *, limit: int = 15) -> dict:
     cfg = get_config(db, site)
     if not cfg["configured"]:
         return {"ok": False, "error": f"{meta['site']} not connected (GitLab token needed)"}
-    if detect_layout(cfg)["format"] == "markdown":
+    if _jp_generated(site, cfg) or detect_layout(cfg)["format"] == "markdown":
         return {"ok": True, "added": [],
                 "detail": "generated site - the build produces its own blog index; nothing to sync"}
     if cfg.get("forge") == "github":
@@ -1912,6 +1999,9 @@ def sync_listings(db: Session, site: str, *, limit: int = 15) -> dict:
         # v1.98: backfill scans EVERY post (was the first 60 by name, which hid
         # new posts); only missing ones cost an API call, capped per run.
         for path in (all_paths if meta.get("backfill", True) else []):
+            if cfg["style"] == "slug-folder" and (_slug_of(path).startswith(_PAGE_SLUGS)
+                    or _slug_of(path) in {"work", "topics", "private", "scripts"}):
+                continue
             url = _post_url_for(meta, path, cfg["style"])
             rel = url.replace(meta["site"], "")            # href form used in listings
             slug = _slug_of(path)
@@ -2048,7 +2138,7 @@ def sync_listings(db: Session, site: str, *, limit: int = 15) -> dict:
             "branch": cfg["branch"],
             "commit_message": (f"blog: sync listings - add {len(added)} missing, "
                                f"repair {len(repaired)} stale card(s) (via Pulse)"),
-            "actions": actions,
+            "actions": _versioned(cfg, actions),
         })
         conn46 = secure_config.get_platform(db, meta["provider"])
         raw46 = dict((conn46.config if conn46 else None) or {})
@@ -2704,7 +2794,7 @@ def cleanup_duplicate_posts(db: Session, site: str, *, days: int = 3,
     cfg = get_config(db, site)
     if not cfg["configured"]:
         return {"ok": False, "error": f"{meta['site']} not connected"}
-    if cfg.get("forge") == "github" or detect_layout(cfg)["format"] == "markdown":
+    if cfg.get("forge") == "github" or _jp_generated(site, cfg) or detect_layout(cfg)["format"] == "markdown":
         return {"ok": True, "removed": [],
                 "detail": "generated/GitHub site - the build owns its listings"}
     now = now or datetime.now(timezone.utc)
@@ -2871,7 +2961,7 @@ def cleanup_duplicate_posts(db: Session, site: str, *, days: int = 3,
                                f"{cards_deduped} duplicate/extra card(s), "
                                f"{ghost_cards} ghost card(s) "
                                "(1-post-per-day flood guard, via Pulse)"),
-            "actions": actions,
+            "actions": _versioned(cfg, actions),
         })
         conn46 = secure_config.get_platform(db, meta["provider"])
         raw46 = dict((conn46.config if conn46 else None) or {})
@@ -2902,18 +2992,12 @@ def cleanup_duplicate_posts(db: Session, site: str, *, days: int = 3,
         return {"ok": False, "error": str(e)[:300]}
 
 
-# v1.98: every 6 h (was hourly). Each sweep lists every post and asks GitLab
-# for per-file history; hourly runs on three sites tripped GitLab's rate limit.
-_SWEEP_EVERY_S = 6 * 3600
+# Preserve the cooldown across application releases and worker restarts.
+_SWEEP_EVERY_S = 24 * 3600
 
 
 def sweep_duplicates(db: Session, now: datetime | None = None) -> dict:
-    """Heartbeat hook: self-healing content hygiene for both sites, at most
-    once per hour per site — (1) delete same-day duplicate posts, then
-    (2) sync the listings (backfill unlisted posts + repair stale cloned
-    cards). Idempotent no-ops when the sites are clean; zero clicks ever."""
-    from ..core.config import get_settings
-    ver = get_settings().APP_VERSION
+    """Daily listing maintenance. Generated portfolios maintain their own archive."""
     now = now or datetime.now(timezone.utc)
     out: dict = {}
     for sk, meta in SITES.items():
@@ -2923,17 +3007,17 @@ def sweep_duplicates(db: Session, now: datetime | None = None) -> dict:
         raw = (conn.config if conn else None) or {}
         if not configured(db, sk):
             continue
-        # v1.41.1: a NEW DEPLOY busts the hourly cooldown — a fixed sweeper must
-        # act on its first tick, not sit out a stamp its broken predecessor left.
         last = raw.get("last_dupe_sweep")
-        if raw.get("last_sweep_version") == ver:
-            try:
-                if last and (now - datetime.fromisoformat(last)).total_seconds() < _SWEEP_EVERY_S:
-                    continue
-            except ValueError:
-                pass
-        res = {"cleanup": cleanup_duplicate_posts(db, sk, now=now),
-               "sync": sync_listings(db, sk)}
+        try:
+            if last and (now - datetime.fromisoformat(last)).total_seconds() < _SWEEP_EVERY_S:
+                continue
+        except (ValueError, TypeError):
+            pass
+        if _jp_generated(sk, get_config(db, sk)):
+            res = {"cleanup": {"ok": True, "generated": True}, "sync": {"ok": True, "generated": True}}
+        else:
+            res = {"cleanup": cleanup_duplicate_posts(db, sk, now=now),
+                   "sync": sync_listings(db, sk)}
         out[sk] = res
         for step, r in res.items():
             if isinstance(r, dict) and r.get("ok") is False:
@@ -2942,13 +3026,12 @@ def sweep_duplicates(db: Session, now: datetime | None = None) -> dict:
                         client_id=None, target_user_id=None, kind="content",
                         severity="warning",
                         message=(f"🧹 Flood-guard {step} hit a problem on {meta['site']}: "
-                                 f"{str(r.get('error'))[:200]} - will retry next hour.")[:1000]))
+                                 f"{str(r.get('error'))[:200]} - will retry at the next scheduled check.")[:1000]))
                     db.commit()
                 except Exception:  # noqa: BLE001
                     db.rollback()
         secure_config.upsert_platform(db, meta["provider"], meta["name"], "Publishing",
-                                      {"last_dupe_sweep": now.isoformat(),
-                                       "last_sweep_version": ver})
+                                      {"last_dupe_sweep": now.isoformat()})
     return out
 
 
@@ -3032,63 +3115,76 @@ def diagnose(db: Session, site: str) -> dict:
                "Connection Center -> Cloudflare -> paste an API token (Zone:Read + Cache Purge)")
         healthy = all(c["ok"] for c in checks if not c["name"].startswith("Cloudflare cache"))
         return {"site": meta["site"], "checks": checks, "healthy": healthy}
-    if layout["engine_file"]:
-        _check("Site engine", False,
-               f"generated site ({layout['engine_file']}) but no recognizable content "
-               "folder found - committed HTML may never appear on the site",
-               "tell Pulse where the posts live (expected something like src/content/blog/*.md)")
+    if _jp_generated(site, cfg):
+        _check("Site engine", True, "Portfolio build generates both listings, RSS and sitemap from articles")
+        try:
+            date = _newest_card_date(_jp_public_listing(), _link_pat_for("slug-folder"))
+            _check("Published archive", bool(date), "Latest visible article: " + str(date),
+                   "Inspect the portfolio build and dated article schema")
+        except Exception:
+            _check("Published archive", False, "Public archive unavailable", "Check the public URL and build")
     else:
-        _check("Site engine", True, "static HTML site - direct publish + listing injection")
-    # Listing pages present + structure our injector understands.
-    recognized, missing_posts = [], []
-    listings = {}
-    for lp in meta.get("index_paths", ()):
-        h = _fetch_file(cfg, lp)
-        if h is None:
-            _check(f"Listing {lp}", False, "file not found in repo",
-                   "expected the blog index here - check the repo layout")
-            continue
-        listings[lp] = h
-        _probe, changed = inject_post_into_listing(
-            h, title="probe", url="/pulse-doctor-probe/", excerpt="probe",
-            date_str="January 1, 2026", style=cfg["style"])
-        if changed:
-            _check(f"Listing {lp}", True, "structure recognized - new posts will be inserted")
-            recognized.append(lp)
+        if layout["engine_file"]:
+            _check("Site engine", False,
+                   f"generated site ({layout['engine_file']}) but no recognizable content "
+                   "folder found - committed HTML may never appear on the site",
+                   "tell Pulse where the posts live (expected something like src/content/blog/*.md)")
         else:
-            # v1.39: not deterministically parseable, but Claude clones the
-            # page's own card at publish/Sync time — that's a working state.
-            from . import ai as _ai_svc
-            if _ai_svc.enabled():
-                _check(f"Listing {lp}", True,
-                       "custom card markup - Claude clones this page's own card at "
-                       "publish/Sync time (validated splice; a bad answer changes nothing)")
+            _check("Site engine", True, "static HTML site - direct publish + listing injection")
+        # Listing pages present + structure our injector understands.
+        recognized, missing_posts = [], []
+        listings = {}
+        for lp in meta.get("index_paths", ()):
+            h = _fetch_file(cfg, lp)
+            if h is None:
+                _check(f"Listing {lp}", False, "file not found in repo",
+                       "expected the blog index here - check the repo layout")
+                continue
+            listings[lp] = h
+            _probe, changed = inject_post_into_listing(
+                h, title="probe", url="/pulse-doctor-probe/", excerpt="probe",
+                date_str="January 1, 2026", style=cfg["style"])
+            if changed:
+                _check(f"Listing {lp}", True, "structure recognized - new posts will be inserted")
+                recognized.append(lp)
             else:
-                _check(f"Listing {lp}", False,
-                       "card structure NOT recognized - new posts won't appear here",
-                       "connect Claude (Connection Center) to enable AI card cloning, or "
-                       "the listing template needs a tweak")
-    # Orphaned posts (in repo, absent from every listing).
-    try:
-        for path in _list_post_paths(cfg, cfg["style"])[:60]:
-            url = _post_url_for(meta, path, cfg["style"])
-            rel = url.replace(meta["site"], "")
-            if listings and all(rel not in h and url not in h for h in listings.values()):
-                missing_posts.append(url)
-        _check("Orphaned posts", not missing_posts,
-               "every published post is in the listings" if not missing_posts
-               else f"{len(missing_posts)} post(s) live but NOT listed: "
-                    + ", ".join(missing_posts[:3]) + ("..." if len(missing_posts) > 3 else ""),
-               "click 'Sync listings' to backfill them in one commit")
-    except Exception as e:  # noqa: BLE001
-        _check("Orphaned posts", False, f"scan failed: {str(e)[:80]}")
+                # v1.39: not deterministically parseable, but Claude clones the
+                # page's own card at publish/Sync time — that's a working state.
+                from . import ai as _ai_svc
+                if _ai_svc.enabled():
+                    _check(f"Listing {lp}", True,
+                           "custom card markup - Claude clones this page's own card at "
+                           "publish/Sync time (validated splice; a bad answer changes nothing)")
+                else:
+                    _check(f"Listing {lp}", False,
+                           "card structure NOT recognized - new posts won't appear here",
+                           "connect Claude (Connection Center) to enable AI card cloning, or "
+                           "the listing template needs a tweak")
+        # Orphaned posts (in repo, absent from every listing).
+        try:
+            for path in _list_post_paths(cfg, cfg["style"])[:60]:
+                url = _post_url_for(meta, path, cfg["style"])
+                rel = url.replace(meta["site"], "")
+                if listings and all(rel not in h and url not in h for h in listings.values()):
+                    missing_posts.append(url)
+            _check("Orphaned posts", not missing_posts,
+                   "every published post is in the listings" if not missing_posts
+                   else f"{len(missing_posts)} post(s) live but NOT listed: "
+                        + ", ".join(missing_posts[:3]) + ("..." if len(missing_posts) > 3 else ""),
+                   "click 'Sync listings' to backfill them in one commit")
+        except Exception as e:  # noqa: BLE001
+            _check("Orphaned posts", False, f"scan failed: {str(e)[:80]}")
     # Deploy pipeline health for the last commit we pushed.
     pend = cfg.get("pending") or []
     if pend:
         try:
-            pipes = _HTTP("GET", f"{_proj_url(cfg)}/pipelines?sha={pend[-1]['sha']}", cfg["token"])
-            st = (pipes[0].get("status") if pipes else "none") or "none"
-            if st == "none":
+            st, source = _build_status(site, cfg, pend[-1]["sha"], {})
+            if source == "cloudflare_receipt":
+                _check("Cloudflare build", True, "Published BVTech release matches all four validation checks.")
+            elif source == "awaiting_receipt":
+                _check("Cloudflare build", False, "Waiting for a matching public BVTech release receipt.",
+                       "Check Workers Builds for the pending revision.")
+            elif not st:
                 # v1.39: Cloudflare can deploy a repo without reporting a GitLab
                 # pipeline at all — "no pipeline" is NOT a failure. The posts
                 # being live at their URLs is the real signal.
@@ -3098,7 +3194,7 @@ def diagnose(db: Session, site: str) -> dict:
             else:
                 _check("Cloudflare build", st in ("success", "running", "pending", "created"),
                        f"last publish pipeline: {st}",
-                       "the deploy failed - Pulse auto-reverted; re-publish after fixing")
+                       "review the failing job before publishing a correction")
         except Exception:  # noqa: BLE001
             _check("Cloudflare build", True, "no pipeline info (deploy may not report to GitLab)")
     from . import cloudflare
@@ -3113,106 +3209,112 @@ def diagnose(db: Session, site: str) -> dict:
 MAX_CHECKS = 20   # ~40 min of heartbeat ticks before we stop waiting
 
 
+_BV_RECEIPT = "https://bvtech.org/bvtech-build-check.json"
+
+
+class _NoReceiptRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _public_build_revision():
+    """Read the fixed public asset once. No GitLab token or commit in the request."""
+    request = urllib.request.Request(_BV_RECEIPT, headers={
+        "Accept": "application/json", "Cache-Control": "no-cache"})
+    try:
+        with urllib.request.build_opener(_NoReceiptRedirect()).open(request, timeout=5) as response:
+            if (response.status != 200 or response.geturl() != _BV_RECEIPT
+                    or response.headers.get_content_type() != "application/json"):
+                return ""
+            data = response.read(2049)
+        if len(data) > 2048:
+            return ""
+        receipt = json.loads(data)
+        if (isinstance(receipt, dict) and type(receipt.get("schema")) is int and receipt["schema"] == 1
+                and receipt.get("checks") == ["seo", "trust", "site", "campus"]
+                and re.fullmatch(r"[0-9a-f]{64}", receipt.get("revision", ""))):
+            return receipt["revision"]
+    except Exception:
+        pass  # An absent, stale or malformed receipt is not evidence of a build.
+    return ""
+
+
+def _build_status(site, cfg, sha, cache):
+    """Only BVTech production can use a Workers receipt in place of a skipped job."""
+    pipes = _HTTP("GET", f"{_proj_url(cfg)}/pipelines?sha={urllib.parse.quote(sha, safe='')}",
+                  cfg["token"])
+    if not isinstance(pipes, list):
+        return None, "unknown"
+    matching = [p for p in pipes if p.get("sha", sha) == sha
+                and p.get("ref", cfg["branch"]) == cfg["branch"]]
+    status = matching[0].get("status") if matching else None
+    # A failed, canceled or still-running pipeline retains precedence. A
+    # malformed response or wrong branch also cannot opt into the fallback.
+    if (site not in ("bvtech", "bvtech_news") or cfg.get("forge") != "gitlab"
+            or cfg.get("base") != DEFAULT_BASE or cfg.get("branch") != "main"
+            or cfg.get("project", "").lower() not in {"83904008", SITES["bvtech"]["default_project"].lower()}
+            or not re.fullmatch(r"[a-f0-9]{40}", sha)
+            or (pipes and (not matching or any(p.get("status") != "skipped" for p in matching)))):
+        return status, "gitlab"
+    if "revision" not in cache:
+        cache["revision"] = _public_build_revision()
+    if cache["revision"] == hashlib.sha256(("bvtech-site:" + sha).encode()).hexdigest():
+        return "success", "cloudflare_receipt"
+    return status, "awaiting_receipt"
+
+
 def verify_pending(db: Session, now: datetime | None = None,
                    site: str | None = None) -> list[dict]:
-    """Heartbeat: check the deploy pipeline for pending commits on one site (or
-    all). FAILED pipeline (the Cloudflare build) -> auto-REVERT + notification."""
-    sites = [site] if site else list(SITES)
-    results = []
-    for sk in sites:
+    """Observe pipelines without generating additional builds or changing source.
+
+    A failed or canceled GitLab job does not prove the published site is
+    broken. Persist its receipt once, including for legacy retry commits.
+    Never undo another editor's work on the branch.
+    """
+    stamp = (now or datetime.now(timezone.utc)).isoformat()
+    results, visited, public = [], set(), {}
+    for sk in ([site] if site else list(SITES)):
         meta = SITES[sk]
         cfg = get_config(db, sk)
-        if not cfg["configured"] or not cfg["pending"]:
+        provider = meta["provider"]
+        if not cfg["configured"] or not cfg["pending"] or provider in visited:
             continue
-        keep = []
-        for p in cfg["pending"]:
+        visited.add(provider)
+        keep, completed, seen = [], [], set()
+        for pending in cfg["pending"]:
+            sha = pending.get("sha")
+            if not sha or sha in seen:
+                continue
+            seen.add(sha)
             try:
-                pipes = _HTTP("GET", f"{_proj_url(cfg)}/pipelines?sha={p['sha']}", cfg["token"])
-                status = pipes[0].get("status") if pipes else None
-            except Exception:  # noqa: BLE001
-                status = None
-            if status in ("success",):
-                results.append({"site": sk, "sha": p["sha"], "slug": p.get("slug"),
-                                "status": "success"})
-                continue
-            if status in ("failed", "canceled"):
-                # v1.55.5 SELF-HEAL: most failed builds here are the Cloudflare
-                # Pages/Workers deploy (the "external" job) hiccuping — NOT a bad
-                # commit. The old first-failure auto-revert threw away good
-                # content and kicked off yet another build. Now: push a no-op
-                # nudge commit to re-trigger the deploy and watch THAT build;
-                # only a second consecutive failure reverts the original commit.
-                if not p.get("nudged") and cfg.get("forge") != "github":
-                    nudge_sha = None
-                    try:
-                        exists = _fetch_file(cfg, ".pulse-build-nudge") is not None
-                        nudge = _HTTP("POST", f"{_proj_url(cfg)}/repository/commits",
-                                      cfg["token"], {
-                            "branch": cfg["branch"],
-                            "commit_message": ("ci: re-trigger deploy after failed "
-                                               "build (auto self-heal, via Pulse)"),
-                            "actions": [{"action": "update" if exists else "create",
-                                         "file_path": ".pulse-build-nudge",
-                                         "content": datetime.now(timezone.utc).isoformat()}],
-                        })
-                        nudge_sha = nudge.get("id")
-                    except Exception:  # noqa: BLE001
-                        nudge_sha = None
-                    if nudge_sha:
-                        keep.append({"sha": nudge_sha, "slug": p.get("slug"),
-                                     "orig_sha": p.get("orig_sha") or p["sha"],
-                                     "nudged": True, "checks": 0,
-                                     "at": datetime.now(timezone.utc).isoformat()})
-                        try:
-                            db.add(Notification(
-                                client_id=None, target_user_id=None, kind="content",
-                                severity="info",
-                                message=(f"⚙️ {meta['site']} build failed for "
-                                         f"'{p.get('slug')}' — auto-retrying the deploy "
-                                         "(build hiccups are usually transient). The "
-                                         "commit is reverted only if the retry also "
-                                         "fails.")[:1000]))
-                            db.commit()
-                        except Exception:  # noqa: BLE001
-                            db.rollback()
-                        results.append({"site": sk, "sha": p["sha"], "slug": p.get("slug"),
-                                        "status": "retrying", "nudge_sha": nudge_sha})
-                        continue
-                    # nudge push failed -> fall through to the revert path below
-                revert_sha = p.get("orig_sha") or p["sha"]
-                reverted = False
-                try:
-                    _HTTP("POST", f"{_proj_url(cfg)}/repository/commits/{revert_sha}/revert",
-                          cfg["token"], {"branch": cfg["branch"]})
-                    reverted = True
-                except Exception:  # noqa: BLE001
-                    pass
-                try:
-                    db.add(Notification(
-                        client_id=None, target_user_id=None, kind="content",
-                        severity="warning",
-                        message=(f"🛑 {meta['site']} deploy FAILED for '{p.get('slug')}' "
-                                 f"(commit {str(revert_sha)[:8]}) — twice in a row, so this "
-                                 "looks real, not transient. "
-                                 f"{'Commit auto-reverted — the site stays on the last good build. ' if reverted else 'Auto-revert failed — revert manually. '}"
-                                 f"Pulse will write a fresh post on the next daily run.")[:1000]))
-                    db.commit()
-                except Exception:  # noqa: BLE001
-                    db.rollback()
-                results.append({"site": sk, "sha": p["sha"], "slug": p.get("slug"),
-                                "status": "failed", "reverted": reverted})
-                continue
-            p = dict(p)
-            p["checks"] = int(p.get("checks") or 0) + 1
-            if p["checks"] < MAX_CHECKS:
-                keep.append(p)
-            else:
-                results.append({"site": sk, "sha": p["sha"], "slug": p.get("slug"),
-                                "status": "unknown"})
-        conn = secure_config.get_platform(db, meta["provider"])
-        raw = dict((conn.config if conn else None) or {})
-        raw["pending"] = keep
-        secure_config.upsert_platform(db, meta["provider"], meta["name"], "Publishing", raw)
+                status, source = _build_status(sk, cfg, sha, public)
+            except Exception:
+                status, source = None, "unknown"
+            if status not in {"success", "failed", "canceled"}:
+                checks = int(pending.get("checks") or 0) + 1
+                if checks < MAX_CHECKS:
+                    keep.append(dict(pending, checks=checks))
+                    continue
+                status = "unknown"
+            receipt = {"site": sk, "sha": sha, "slug": pending.get("slug"),
+                       "status": status, "source": source, "checked_at": stamp}
+            if status != "success":
+                receipt.update(reason="build_" + status, reverted=False)
+                db.add(Notification(
+                    client_id=None, target_user_id=None, kind="content", severity="warning",
+                    message=(f"{meta['site']} pipeline {status} for {str(sha)[:10]}. "
+                             "Check the job log and public URL. No change was made to the branch.")))
+            completed.append(receipt)
+        # Preserve work queued while the network calls were in flight.
+        conn = secure_config.get_platform(db, provider)
+        if conn is not None:
+            db.refresh(conn, attribute_names=["config"])
+        raw = (conn.config if conn else None) or {}
+        queued = [p for p in raw.get("pending", []) if p.get("sha") not in seen]
+        receipts = (list(raw.get("build_receipts") or []) + completed)[-30:]
+        secure_config.upsert_platform(db, provider, meta["name"], "Publishing",
+                                      {"pending": keep + queued, "build_receipts": receipts})
+        results.extend(completed)
     return results
 
 
@@ -3321,12 +3423,17 @@ def update_kev_ticker(db: Session, now: datetime | None = None) -> dict:
         body = ("\n          "
                 + '\n          <span class="tk-sep">\u25cf</span>\n          '.join(items)
                 + "\n        ")
+        original_home = home
         for m in reversed(tracks):
             home = home[:m.start(2)] + body + home[m.end(2):]
+        if home == original_home:
+            secure_config.upsert_platform(db, meta["provider"], meta["name"], "Publishing",
+                                          {"last_kev_ticker": now.date().isoformat()})
+            return {"ok": True, "unchanged": True, "cves": [k["cve"] for k in kev]}
         _HTTP("POST", f"{_proj_url(cfg)}/repository/commits", cfg["token"], {
             "branch": cfg["branch"],
             "commit_message": f"homepage: refresh LIVE CISA KEV ticker ({kev[0]['cve']}, via Pulse)",
-            "actions": [{"action": "update", "file_path": "index.html", "content": home}]})
+            "actions": _versioned(cfg, [{"action": "update", "file_path": "index.html", "content": home}])})
         from . import cloudflare
         cloudflare.purge_urls(db, "bvtech", [f"{meta['site']}/"])
         raw["last_kev_ticker"] = now.date().isoformat()

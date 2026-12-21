@@ -706,7 +706,7 @@ def _apply_nav_everywhere(cfg: dict, files: dict) -> int:
     #    add the Business/Academy mode bar + anti-spam widget before they ship, so
     #    even first-publish pages (not yet in the repo sweep below) carry the bar.
     for path in list(files.keys()):
-        if path.endswith(".html"):
+        if path.endswith(".html") and not path.startswith("optout/"):
             h, cm = apply_mode_bar(files[path])
             if cm:
                 files[path] = h
@@ -720,7 +720,7 @@ def _apply_nav_everywhere(cfg: dict, files: dict) -> int:
     #    out instead of hammering GitLab; in-memory pages (already in `files`) are
     #    free and never sleep.
     import time as _time
-    paths = [p for p in jp_site._list_all_html(cfg) if not p.startswith("worker-tools/")]
+    paths = [p for p in jp_site._list_all_html(cfg) if not p.startswith(("worker-tools/", "optout/"))]
     for path in paths[:600]:
         base = files.get(path)
         if base is None:

@@ -63,21 +63,21 @@ _ACQ = Campaign(
         "sentence a founder would open with."),
     sequence=[
         {
-            "subject": "{company} — happy with your IT provider?",
+            "subject": "A backup recovery check for {company}",
             "body": (
                 "Hi {first},\n\n"
                 "{opener}"
-                "I run BVTech, a Texas IT support company. One question that helps "
-                "when reviewing a provider is when they last restored a file from backup. "
-                "Ask them to show you the restored copy and how long recovery took. "
-                "A successful backup report alone can't tell you that.\n\n"
-                "If a second opinion would help {company}, I can walk through a "
-                "15-minute backup review. Reply here or visit https://bvtech.org/book.\n\n"
+                "I’m Jordan, owner of BVTech LLC in Texas. We help small teams with "
+                "IT support, Microsoft 365 and backups.\n\n"
+                "When did someone last open a file restored from backup and time the recovery? "
+                "That quick check can tell you more than a green status report.\n\n"
+                "Would a 15-minute walkthrough be useful for {company}? "
+                "Reply here and I’ll send a short checklist first.\n\n"
                 "— Jordan Polasek, BVTech LLC"
             ),
         },
         {
-            "subject": "re: {company}'s IT — one quick idea",
+            "subject": "{company}'s IT — one quick idea",
             "body": (
                 "Hi {first},\n\n"
                 "{value_para}\n\n"
@@ -138,7 +138,7 @@ _TOOLS = Campaign(
             ),
         },
         {
-            "subject": "re: the free PDF signer",
+            "subject": "How to add a signature to a PDF",
             "body": (
                 "Hi {first},\n\n"
                 "Quick follow-up in case it's useful: the free PDF e-signer at "
@@ -176,14 +176,11 @@ _ACADEMY = Campaign(
             "body": (
                 "Hi {first},\n\n"
                 "{opener}"
-                "Most breaches at small businesses start with one employee "
-                "clicking the wrong thing. We built a free, self-paced "
-                "cybersecurity academy — real lessons, hands-on labs, no signup "
-                "wall — so your team can spot phishing and bad links before they "
-                "cost you.\n\n"
-                "Free for anyone at {company}: bvtech.org/academy\n\n"
-                "No pitch — just a safer team. If you ever want managed security "
-                "on top of it, we're local and happy to talk.\n\n"
+                "Here’s a short exercise for your next staff meeting. If a familiar vendor "
+                "emails new bank details, which number would your team use to check the change? "
+                "Use a trusted number already on file and confirm it before sending a payment.\n\n"
+                "I built BVTech Academy to help teams practice decisions like this. "
+                "You can explore the free lessons at https://academy.bvtech.org/.\n\n"
                 "— Jordan Polasek, BVTech LLC"
             ),
         },

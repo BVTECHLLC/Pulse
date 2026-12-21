@@ -113,6 +113,9 @@ def run_email(db: Session, send_fn, contacts: list[CrmContact], subject: str,
                     or outbound._env_mode() in ("off", "test")
                     or not outbound.during_business_hours(datetime.now(timezone.utc))):
                 raise RuntimeError("Sending paused, outside business hours or missing postal address.")
+            from . import deliverability
+            if not deliverability.is_sendable(c.email)[0]:
+                raise RuntimeError("Mail routing could not be verified.")
             outreach_guard.reserve(db, c.email, sender=sender)
             send_fn(c.email, subj, msg)
         except Exception as e:  # noqa: BLE001
@@ -121,7 +124,7 @@ def run_email(db: Session, send_fn, contacts: list[CrmContact], subject: str,
             continue
         sent += 1
         crm.log_activity(db, c, "email", subject=subj, body=msg[:1000],
-                         direction="outbound", user_id=user_id, commit=False)
+                         direction="outbound", user_id=user_id, meta={"campaign":"manual"}, commit=False)
     if not dry_run:
         db.commit()
     return {"audience": len(contacts), "sent": sent, "failed": failed,

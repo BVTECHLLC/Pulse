@@ -19,13 +19,22 @@ from ..models import SupportTicket, TicketStatus
 from . import monitoring, sla
 
 
-def run_all(db: Session, now: datetime | None = None) -> dict:
+def run_all(db: Session, now: datetime | None = None, *, automatic: bool = False) -> dict:
     """Run every recurring check/automation once. Idempotent by design — each
     sub-service dedupes its own sends (weekly digest per ISO week, SLA breach
     via sla_breach_alerted, reports via their own schedule bookkeeping...), so
     calling this as often as every couple of minutes is safe."""
     from . import automation as automation_svc  # local import: avoid cycles
     now = now or datetime.now(timezone.utc)
+
+    # Give operators the name of a failed job without recording credentials,
+    # recipient details or raw provider exceptions. Clear aborted transactions
+    # before starting another independent job.
+    failures: set[str] = set()
+
+    def failed(job):
+        failures.add(job)
+        db.rollback()
 
     # 1) Offline sweep.
     sweep, new_offline = monitoring.sweep_offline(db)
@@ -41,11 +50,11 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         incident_summary = incidents_svc.correlate(db, new_offline, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("incidents")
     try:
         incidents_resolved = incidents_svc.sweep_resolutions(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("incident_resolution")
     consumed = incident_summary.get("consumed", set())
     remaining = [a for a in new_offline if a.id not in consumed]
 
@@ -60,7 +69,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         try:
             auto_remediation.on_alert(db, alert, dev)   # detect → fix
         except Exception:  # noqa: BLE001
-            pass
+            failed("remediation")
 
     # 1.3) Proactive Ops (v1.7): auto-open tickets for newly-offline critical
     #      alerts (storm members already have their single incident ticket).
@@ -70,7 +79,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
             if proactive.on_new_alerts(db, remaining):
                 db.commit()
         except Exception:  # noqa: BLE001
-            db.rollback()
+            failed("proactive")
 
     # 2) SLA breach detection + built-in escalation (deduped per ticket).
     from . import sla_escalation
@@ -102,7 +111,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         recurring = recurring_billing.generate_due(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("billing")
 
     # 5) A/R payment reminders (v0.62).
     from . import ar_aging
@@ -110,7 +119,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         reminders = ar_aging.send_due_reminders(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("reminders")
 
     # 6) Posture snapshots + grade-slip alerts (v0.67).
     from . import posture_history
@@ -118,7 +127,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         snapshots = posture_history.snapshot_all(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("posture")
 
     # 7) Auto-posting (v0.70).
     from . import autopost
@@ -126,7 +135,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         posts = autopost.publish_due(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("social")
 
     # 8) Weekly "State of the Practice" digest (v0.85).
     from . import weekly_digest
@@ -134,7 +143,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         digest = weekly_digest.maybe_send(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("digest")
 
     # 9) Due scheduled client reports (v0.20).
     from . import scheduled_reports
@@ -142,7 +151,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         reports = scheduled_reports.send_due(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("reports")
 
     # 10) Connector health watchdog (v0.52.2) — at most hourly.
     from . import integration_health
@@ -150,7 +159,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         health = integration_health.maybe_sweep(db, min_interval_minutes=60)
     except Exception:  # noqa: BLE001
-        pass
+        failed("connectors")
 
     # 11) AI ticket triage (v1.1) — Claude reads new tickets, suggests priority/
     #     summary/next step. No-op when AI is off or every ticket is triaged.
@@ -159,7 +168,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         triaged = ai_triage.sweep(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("triage")
 
     # 12) Academy streak-saver emails (v1.3) — afternoon nudge for streaks that
     #     die at midnight; once per user per day.
@@ -168,7 +177,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         streaks_saved = academy.streak_reminders(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("academy_streaks")
 
     # 13.25) Foresight watch (v1.13) — raise PREDICTED risks (disk full soon,
     #        health decline, resource spikes) before they hard-alert. Deduped
@@ -178,7 +187,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         predicted = foresight.watch(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("foresight")
 
     # 13.27) Autonomy Engine (v1.17) — grade every due autonomous action by its
     #        observed outcome; the trust ledger + earned-autonomy gate feed off
@@ -188,7 +197,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         outcomes = autonomy.grade_due(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("autonomy")
 
     # 13.28) PSA SLA foresight (v1.15) — warn on tickets about to breach SLA
     #        (critical window) BEFORE the breach, deduped per ticket per day.
@@ -197,7 +206,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         sla_watch = psa_intel.sla_watch(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("sla_watch")
 
     # 13.3) Proactive Copilot briefing (v1.12) — once per morning, drop an
     #       action-oriented "here's what needs doing" note into notifications.
@@ -206,7 +215,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         briefing = copilot_briefing.maybe_post(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("briefing")
 
     # 13.4) Patch auto-approval (v1.9) — hands-off: approve pending patches per
     #       policy (severity + optional maintenance-window gate); the agent then
@@ -218,7 +227,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         if patches_auto:
             db.commit()
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("patching")
 
     # 13.5) Website auto-blogger (v1.4) — Claude writes + publishes a bvtech.org
     #        article on its cadence; off by default, guarded, never silent.
@@ -230,7 +239,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         if not weekly_schedule:
             blog = blog_autopilot.maybe_publish(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("blog")
 
     # 13.55) Content Autopilot (v1.20) — one customized post per channel per day
     #        (bvtech.org, jordanpolasek.com, LinkedIn, Google Business). Failures
@@ -243,14 +252,14 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         from . import jp_site as _jp_heal
         _jp_heal.token_self_heal(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("gitlab")
 
     from . import content_autopilot
     content = {"ran": False}
     try:
         content = content_autopilot.run_daily(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("publishing")
 
     # 13.555) v1.89 SEO/AEO/GEO autopilot — once/day per connected site: ping
     #         IndexNow with the day's new URLs (instant Bing/Copilot/ChatGPT
@@ -272,7 +281,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         from . import seo_boost
         seo = seo_boost.run_daily(db, now, new_urls)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("indexing")
 
     # 13.557) v1.92 LISTINGS SELF-HEAL — once/day, backfill any published-but-
     #         unlisted posts into every site's blog index and alert if it had to.
@@ -285,7 +294,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         from . import jp_site as _jp_lh
         listings_heal = _jp_lh.listings_self_heal(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("listings")
     # 13.557b) v1.104 TECH DISPATCH — once/day, our ORIGINAL take on the day's
     #          tech news (LLM-written, sources quoted + linked). Skips cleanly
     #          when the LLM is down (no filler).
@@ -294,14 +303,14 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         if not weekly_schedule:
             _nd.maybe_run_daily(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("news")
     # 13.557c) v1.122 INBOX GUARDIAN — AI email filter. No-ops cleanly until the
     #          owner enables it in the portal; then scans the mailbox ~every 10 min.
     try:
         from . import email_filter as _ef
         _ef.maybe_run(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("mailbox_filter")
     # 13.5575) v1.99 ONE-TIME SITE REPAIR - re-renders damaged bvtech.org post
     #          pages, repairs every listing, runs the AI self-test and the audit,
     #          then EMAILS the report. Background thread; never blocks the tick.
@@ -309,7 +318,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         from . import site_repair as _sr
         _sr.maybe_start(db)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("site_repair")
     # 13.558) v1.93 FRESHNESS TRIPWIRE — read-only daily check that alarms if any
     #         site's newest VISIBLE post is older than it should be, whatever the
     #         cause. The independent safety net behind the self-heal.
@@ -317,7 +326,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
         from . import jp_site as _jp_fr
         listings_fresh = _jp_fr.listings_freshness_audit(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("freshness")
 
     # 13.56) jordanpolasek.com build verification (v1.20) — watch the deploy
     #        pipeline for commits Pulse pushed; auto-revert + notify on failure.
@@ -326,7 +335,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         jp_verified = jp_site.verify_pending(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("deploy_verification")
 
     # 13.560) v1.61 SELF-UPDATE announcement — the box deploys CI-green main on
     #         its own (scripts/box_autoupdate.sh); the first heartbeat on a new
@@ -349,29 +358,33 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
             _sc61.upsert_platform(db, "pulse_meta", "Pulse Meta", "System",
                                   {**_raw61, "last_version": _ver61})
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("version_notice")
 
-    # 13.565) v1.56 OUTBOUND acquisition engine — ramped cold-email touches to
-    #         scraped CRM leads over the M365 mailbox. Armed via the portal or
-    #         PULSE_OUTBOUND=test|live on the box; TEST emails the day's plan to
-    #         the shop's own inbox and never touches a lead. Daily counters and
-    #         stamps make the 2-minute tick harmless.
-    from . import outbound as outbound_eng
-    outb = {"ran": False}
-    try:
-        outb = outbound_eng.tick(db, now)
-    except Exception:  # noqa: BLE001
-        db.rollback()
-
-    # 13.566) v1.88.1 ONE-SHOT operator emails — tasks shipped in code send
-    #         exactly once (DB-stamped by id), so merging to main is a remote
-    #         control for one-off sends. No-op while TASKS is empty.
-    from . import oneshot_email
-    oneshot = {"ran": False}
-    try:
-        oneshot = oneshot_email.tick(db, now)
-    except Exception:  # noqa: BLE001
-        db.rollback()
+    # Outreach is automatic only. The operator's maintenance buttons must
+    # never trigger prospect delivery or the retired one-shot channel.
+    observer = {"ran": False, "reason": "manual_check"}
+    outb = {"ran": False, "reason": "manual_check"}
+    oneshot = {"ran": False, "reason": "manual_check"}
+    if automatic:
+        try:
+            from . import observer_delivery
+            observer = observer_delivery.tick(db, datetime.now(timezone.utc))
+        except Exception:
+            failed("observer_delivery")
+            observer = {"ran": False, "reason": "unavailable"}
+        try:
+            from . import outbound as outbound_eng
+            # Check the real send window after potentially slow publishing.
+            outb = outbound_eng.tick(db, datetime.now(timezone.utc))
+        except Exception:
+            failed("outbound")
+            outb = {"ran": False, "reason": "unavailable"}
+        try:
+            from . import oneshot_email
+            oneshot = oneshot_email.tick(db, datetime.now(timezone.utc))
+        except Exception:
+            failed("oneshot")
+            oneshot = {"ran": False, "reason": "unavailable"}
 
     # 13.57) v1.40 FLOOD GUARD self-heal — collapse duplicate queued social
     #        drafts and sweep same-day duplicate posts off the live sites
@@ -388,7 +401,7 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
             if not _os_hb.environ.get("PULSE_DISABLE_KEV_TICKER"):
                 jp_site.update_kev_ticker(db, now)
     except Exception:  # noqa: BLE001
-        db.rollback()
+        failed("queue_maintenance")
 
     # 13) Academy AI question refresh (v1.3) — monthly, only when Claude is
     #     connected; cheap month-key check otherwise.
@@ -396,9 +409,22 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
     try:
         academy_ai = academy.ai_refresh(db, now)
     except Exception:  # noqa: BLE001
-        pass
+        failed("academy_refresh")
 
-    return {"offline": sweep, "sla_breaches_fired": sla_fired, "escalated": escalated,
+    if outb.get("failed") or outb.get("reason") in {
+        "no_transport", "history_unavailable", "mailbox_restricted", "mailbox_mismatch"
+    }:
+        failures.add("outbound")
+    if any(r.get("ok") is False for r in (content.get("results") or {}).values()):
+        failures.add("publishing")
+    if any(r.get("ok") is False and not r.get("skipped") for r in posts):
+        failures.add("social")
+    if any((r.get("indexnow_ping") or {}).get("ok") is False
+           or r.get("reason") == "submission_unavailable"
+           for r in (seo.get("results") or {}).values() if isinstance(r, dict)):
+        failures.add("indexing")
+    return {"failed_jobs": sorted(failures),
+            "offline": sweep, "sla_breaches_fired": sla_fired, "escalated": escalated,
             "reports": reports, "health_checked": (health or {}).get("checked", 0),
             "scheduled_fired": len(scheduled), "recurring_invoices": len(recurring),
             "reminders_sent": len(reminders), "posture_snapshots": len(snapshots),
@@ -415,8 +441,10 @@ def run_all(db: Session, now: datetime | None = None) -> dict:
                                   (content.get("results") or {}).items()},
             "seo_boost": {k: (v.get("ran") if isinstance(v, dict) else v)
                           for k, v in (seo.get("results") or {}).items()},
+            "observer_delivery": {k: observer.get(k) for k in
+                                  ("ran", "reason", "accepted") if k in observer},
             "outbound": {k: outb.get(k) for k in
-                         ("ran", "mode", "reason", "sent", "eligible") if k in outb},
+                         ("ran", "mode", "reason", "sent", "eligible", "failed") if k in outb},
             "oneshot_email": {k: oneshot.get(k) for k in
                               ("ran", "reason", "sent", "failed") if k in oneshot},
             "jp_builds_checked": len(jp_verified),

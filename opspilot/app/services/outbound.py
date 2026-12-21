@@ -1,31 +1,6 @@
-"""v1.52 Outbound — autonomous daily client-acquisition email engine for BVTech.
-
-Turns the CRM's cold leads into booked calls on a hands-free daily cadence, the
-same way content_autopilot runs the blog. Built ON TOP of campaigns.py's already
--compliant send primitives; adds what a real outbound program actually needs:
-
-  * Warm-up ramp — deliverability is the whole game. A brand-new sending domain
-    that blasts 100 emails on day one gets spam-foldered and blacklisted, which
-    kills the program AND poisons the company's normal mail. ``warmup_cap`` ramps
-    the daily ceiling from a gentle start to the aggressive target over ~2 weeks,
-    then holds there. Same destination — domain reputation intact.
-  * Multi-touch sequence — one email rarely lands a client. Each lead flows
-    through a short, on-voice sequence (intro → proof → soft break-up), one touch
-    every few days. Sequence position is DERIVED from prior logged campaign sends
-    on the CRM timeline, so there is no new schema/migration to ship.
-  * Suppression + compliance — never a customer, never ``do_not_contact``, never
-    a lead already touched today or one that finished the sequence, and never
-    without a physical mailing address + one-click opt-out in the footer
-    (CAN-SPAM). Every send is logged to the contact's CRM timeline.
-  * Autonomous, but safe by construction — OFF until it is explicitly enabled
-    AND a physical mailing address + sender are configured AND a real transport
-    is wired in. ``dry_run`` previews the entire day's plan with zero sends. The
-    heartbeat calls :func:`run_daily` once per day; the daily cap makes a double
-    tick harmless.
-
-The transport (``send_fn(to, subject, body)``) is injected, exactly like
-campaigns.py — so selection / ramp / sequencing / compliance / logging are all
-unit-testable with no network and no real emails.
+"""Reviewed business outreach. One attempt per organization across campaigns.
+Prior contact, opt-outs, restricted senders and incomplete mailbox scans block dispatch.
+Legacy sequence steps remain readable for past CRM activity.
 """
 from __future__ import annotations
 
@@ -61,55 +36,8 @@ def warmup_cap(day_index: int, target: int, *, start: int = RAMP_START,
     return max(0, min(int(target), int(start) + int(step) * int(day_index)))
 
 
-# --- The sequence. First-person, from Jordan; value-first; Texas-local; never
-#     salesy-spammy. {first}/{company} are filled per contact. Keep each touch
-#     short — cold email that reads like a human gets replies. -------------------
-# v1.85: SHORT + punchy. The opener earns the first line, then it's benefit-led
-# and skimmable — "happy with your IT provider? want to save money? give us a
-# try." One clear CTA. Short cold emails that respect the inbox get read + replied.
-_SEQUENCE = [
-    {
-        "step": 0,
-        "subject": "{company} — happy with your IT provider?",
-        "body": (
-            "Hi {first},\n\n"
-            "{opener}"
-            "Quick question — are you happy with your current IT provider? Fast "
-            "support, real security, a fair bill?\n\n"
-            "Most Texas businesses we take on were paying more for slower service "
-            "than they realized. We're BVTech — managed IT, cybersecurity, plus "
-            "security cameras & smart-door access — local, since 2013.\n\n"
-            "Want to save money and get better coverage? Grab a free 15-minute "
-            "look at {company}: bvtech.org/book\n\n"
-            "— Jordan Polasek, BVTech LLC"
-        ),
-    },
-    {
-        "step": 1,
-        "subject": "re: {company}'s IT — quick idea",
-        "body": (
-            "Hi {first},\n\n"
-            "{value_para}\n\n"
-            "We fix that — flat monthly pricing, faster response, real backup and "
-            "security. Often for less than you pay now.\n\n"
-            "Free 15-minute review of {company}, no strings: bvtech.org/book\n\n"
-            "— Jordan, BVTech LLC"
-        ),
-    },
-    {
-        "step": 2,
-        "subject": "last note, {first}",
-        "body": (
-            "Hi {first},\n\n"
-            "Last note — I won't crowd your inbox.\n\n"
-            "If {company}'s IT is handled, glad to hear it. If it ever isn't — an "
-            "outage, a scare, a provider who stopped answering — we're local, we "
-            "pick up the phone, and we've done this since 2013.\n\n"
-            "Grab any 15-minute slot whenever it helps: bvtech.org/book\n\n"
-            "— Jordan Polasek, BVTech LLC"
-        ),
-    },
-]
+from .outbound_campaigns import CAMPAIGNS as _REGISTRY
+_SEQUENCE = _REGISTRY[CAMPAIGN].sequence
 
 # Touch 2's default value paragraph — used whenever the personalized domain
 # snapshot (v1.59) has nothing concrete to report for this lead.
@@ -302,6 +230,16 @@ def render(step_index: int, contact: CrmContact, sender: str,
     subject = campaigns.personalize(step["subject"], contact)
     body = step["body"]
     op = (opener or "").strip()
+    if not op and not step_index and campaign_key == CAMPAIGN:
+        industry = next(iter(getattr(contact, "tags", None) or []), "")
+        op = {
+            "Law Firms": "For a law office, a useful recovery test is a redacted document with a deadline.",
+            "Accounting / CPA": "For an accounting practice, a sample workbook is a good test of a busy season recovery plan.",
+            "Dental Practices": "A dental practice can test recovery with a sample schedule that contains no patient data.",
+            "Medical Offices": "A sample appointment schedule with no patient data makes a useful recovery test.",
+            "Construction": "For a contractor, the file worth testing is often the latest revision of a drawing.",
+            "Manufacturing": "A sample work order can help test how quickly a production team could resume work.",
+        }.get(str(industry), "")
     body = body.replace("{opener}", op + "\n\n" if op else "")
     body = body.replace("{value_para}", (value_para or _VALUE_DEFAULT).strip())
     body = campaigns.personalize(body, contact) + \
@@ -398,6 +336,16 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
         from . import deliverability
         ok_send, why = deliverability.is_sendable(contact.email)
         if not ok_send:
+            if why == "dns_unavailable":
+                # A timeout is inconclusive. Wait before checking this record again.
+                crm.log_activity(db, contact, "note", subject="Mail routing check deferred",
+                                 meta={"campaign":campaign_key, "kind":"dns_unavailable"}, commit=False)
+                contact.status = "review"
+                contact.tags = [tag for tag in (contact.tags or []) if str(tag).lower().strip()
+                                not in {"email:opt_in","outreach:approved"}]
+                failed += 1
+                errors.append({"contact_id": contact.id, "error": "Mail routing needs review"})
+                continue
             contact.do_not_contact = True
             contact.status = "invalid"
             # Log as a NOTE, not an email — it was NOT sent, so it must not count
@@ -411,11 +359,15 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
             errors.append({"contact_id": contact.id, "error": f"undeliverable ({why})"})
             continue
         try:
-            outreach_guard.reserve(db, contact.email, now, cfg["sender"])
-            send_fn(contact.email, subject, body)
+            recipient = contact.email
+            outreach_guard.reserve(db, recipient, now, cfg["sender"])
+            send_fn(recipient, subject, body)
         except Exception as e:  # noqa: BLE001
+            db.rollback()
+            crm.log_activity(db, contact, "note", subject="Outreach attempt needs reconciliation",
+                             meta={"campaign": campaign_key, "kind": "unconfirmed"}, commit=False)
             failed += 1
-            errors.append({"contact_id": contact.id, "error": str(e)[:160]})
+            errors.append({"contact_id": contact.id, "error": "Check the mailbox and the outreach hold."})
             continue
         sent += 1
         crm.log_activity(db, contact, "email", subject=subject, body=body[:1000],
@@ -444,8 +396,7 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
                       force: bool = False, dry_run: bool = False) -> dict:
     """Run every enabled campaign under ONE shared global warm-up cap.
 
-    The day's cap is split across campaigns by weight (court support and client
-    acquisition weighted highest), highest-priority first; each campaign's slice
+    The shared business cap is split across enabled campaigns by weight, highest-priority first; each campaign's slice
     is additionally bounded by the global remaining, so the mailbox is never
     driven past the ramp no matter how many campaigns are live. Returns an
     aggregate ``sent`` so the heartbeat's existing receipt still works.
@@ -665,7 +616,9 @@ def resolve_send_fn(db: Session):
         def _send_graph(to: str, subject: str, body: str,
                         cc: list[str] | None = None) -> None:
             from . import suppression
-            outreach_guard.check_optout(db, [to, *(cc or [])])
+            if cc:
+                raise RuntimeError("Outreach supports a single recipient")
+            outreach_guard.check_optout(db, [to])
             # v1.162: M365-level one-click unsubscribe — attach the RFC 8058
             # List-Unsubscribe headers so Gmail/Outlook show a native Unsubscribe
             # button. Real outreach only; never our own status/test mail.
@@ -686,7 +639,9 @@ def resolve_send_fn(db: Session):
         def _send_smtp(to: str, subject: str, body: str,
                        cc: list[str] | None = None) -> None:
             from . import suppression
-            outreach_guard.check_optout(db, [to, *(cc or [])])
+            if cc:
+                raise RuntimeError("Outreach supports a single recipient")
+            outreach_guard.check_optout(db, [to])
             # v1.162: one-click List-Unsubscribe headers for real outreach only.
             hdrs = (None if (to or "").strip().lower() in _internal_smtp
                     else suppression.list_unsubscribe_headers(to, _smtp_mailto))
@@ -785,7 +740,7 @@ def _self_test(db: Session, send_fn, transport: str, cfg: dict,
                 "Outbound config). No emails sent.")
         return {"ran": False, "mode": "test", "reason": "not_configured"}
     plan = run_daily(db, send_fn, now, force=True, dry_run=True)
-    lines = [f"  {i+1}. {p['email']}  (step {p['step'] + 1}/3)  —  {p['subject']}"
+    lines = [f"  {i+1}. {p['email']}  (step {p['step'] + 1})  —  {p['subject']}"
              for i, p in enumerate(plan.get("plan") or [])][:15]
     sample_subject, sample_body = render(
         0, type("C", (), {"name": "Alex Carter", "company": "Carter & Co"})(),
@@ -799,7 +754,7 @@ def _self_test(db: Session, send_fn, transport: str, cfg: dict,
         f"(day-{plan.get('day_index', 0)} warm-up cap: {plan.get('cap', 0)})\n\n"
         "Today's would-be batch:\n" + ("\n".join(lines) or "  (none eligible yet — "
         "scrape leads in Growth → Prospecting)") + "\n\n"
-        "----- SAMPLE EMAIL (touch 1 of 3, exactly as a lead would get it) -----\n\n"
+        "----- SAMPLE EMAIL (first contact) -----\n\n"
         f"Subject: {sample_subject}\n\n{sample_body}\n\n"
         "-----------------------------------------------------------------------\n"
         "Happy with it? Set PULSE_OUTBOUND=live in the box .env (or enable in "
@@ -845,6 +800,14 @@ def tick(db: Session, now: datetime | None = None) -> dict:
     mode = _env_mode()
     cfg = get_config(db)
     if mode == "off" or (mode == "portal" and not cfg["enabled"]):
+        # Pausing outbound must never disable STOP or NDR processing.
+        try:
+            gm = _graph_and_mailbox(db)
+            if gm and outreach_guard._mailbox(db):
+                outreach_guard.refresh(db, gm[0], gm[1], now)
+                _watch_replies(db, cfg, now)
+        except Exception:
+            db.rollback()
         return {"ran": False, "reason": "off"}
     cfg = _apply_env_defaults(db, cfg)
     send_fn, transport = resolve_send_fn(db)
@@ -924,25 +887,8 @@ def _extract_email(html_text: str, site_host: str) -> str | None:
 # --------------------------------------------------------------------------- #
 REPLY_SCAN_MINUTES = 15
 
-_STOP_RX = None
-
-
 def _is_stop(subject: str, preview: str) -> bool:
-    """Opt-out detection with a guard against eating hot leads: explicit forms
-    (unsubscribe / opt out / remove me / do not email...) match anywhere, but a
-    bare 'stop' only counts when the REPLY BODY leads with it — real opt-outs
-    are terse ('STOP', 'stop emailing me'); 'can't stop praising you' is not
-    an unsubscribe."""
-    import re as _re
-    global _STOP_RX
-    if _STOP_RX is None:
-        _STOP_RX = _re.compile(
-            r"\b(unsubscribe|opt[ -]?out|remove me|take me off"
-            r"|stop (?:email|send|contact)\w*"
-            r"|do not (?:email|contact)|don'?t (?:email|contact))\b", _re.I)
-    if _STOP_RX.search(f"{subject or ''} {preview or ''}"):
-        return True
-    return any(_re.match(r"\s*stop\b", line or "", _re.I) for line in (preview, subject))
+    return outreach_guard.wants_stop(subject, preview)
 
 
 _NDR_SUBJECT_RX = None
@@ -1016,15 +962,17 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
                                      meta={"campaign": CAMPAIGN, "kind": "bounce"},
                                      commit=False)
             continue
-        if outreach_guard.automatic_reply(m.get("subject"), m.get("preview")):
+        if (sender == mailbox.lower() or sender.endswith(("@bvtech.org", "@jordanpolasek.com"))
+                or outreach_guard.automatic_reply(m.get("subject"), m.get("preview"))):
             continue
         from sqlalchemy import func
         wants_stop = _is_stop(m.get("subject") or "", m.get("preview") or "")
         c = (db.query(CrmContact)
              .filter(func.lower(func.trim(CrmContact.email)) == sender).first())
-        if wants_stop and c:
+        if wants_stop:
             suppression.suppress(db, sender, "reply_stop")
-        if not c or (not wants_stop and _any_outbound_count(db, c.id) == 0):
+        if not c or (not wants_stop and (_any_outbound_count(db, c.id) == 0
+                or c.do_not_contact or suppression.is_suppressed(db, sender))):
             continue                     # not a campaign-touched lead (ANY campaign —
             # a reply/STOP/bounce must be honored even if the lead's only sends were
             # under court_support / tools / academy, not the default bvtech_acq)
@@ -1035,18 +983,20 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
             kind = "stop"
         else:
             c.status = "replied"
-            hot.append((c.name, c.company))
+            if _sends(db, c.id, "court_support"):
+                _notify(db, "info", "Independent observer response received. Review the original message in Outlook.")
+            else:
+                hot.append((c.name, c.company))
             kind = "reply"
         crm.log_activity(db, c, "email", subject=m.get("subject") or "(reply)",
                          body=(m.get("preview") or "")[:500], direction="inbound",
                          meta={"campaign": CAMPAIGN, "kind": kind}, commit=False)
-    if hot or stops or bounced:
+    if hot or stops or bounced or db.new:
         db.commit()
     save_config(db, replies_checked_at=now.isoformat())
     for name, company in hot:
         _notify(db, "info",
-                f"🔥 HOT LEAD: {name} ({company}) replied to the outreach — "
-                f"the sequence stopped itself; go close them in {mailbox}.")
+                f"Outreach reply from {company or name}. Review the conversation in {mailbox}.")
     if stops:
         _notify(db, "info",
                 f"✋ Opt-out honored automatically for: {', '.join(stops[:5])}"

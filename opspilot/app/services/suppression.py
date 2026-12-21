@@ -150,8 +150,8 @@ def all_entries(db: Session) -> list[dict]:
 # --------------------------------------------------------------------------- #
 def unsubscribe_url(email: str, base: str | None = None) -> str:
     if base is None:
-        from ..core.config import get_settings
-        base = (get_settings().PUBLIC_BASE_URL or "https://portal.bvtech.org")
+        # Fragments never travel in HTTP requests or Referer headers.
+        return f"https://bvtech.org/optout/#e={token_for(email)}"
     return f"{base.rstrip('/')}/unsubscribe?e={token_for(email)}"
 
 

@@ -358,27 +358,28 @@ class GraphClient:
     def _build_mime(mailbox: str, to: list[str], subject: str, body: str,
                     html: bool, cc: list[str] | None, headers: dict,
                     *, plain_body: str | None = None) -> str:
-        """Compose an RFC 5322 message with arbitrary headers and return it as a
+        """Compose an RFC 5322 message with delivery headers and return it as a
         base64 string (the format Graph's MIME sendMail expects)."""
         import base64
         from email.message import EmailMessage
+        from .mail_signature import WIRE_POLICY, add_delivery_headers, add_html_alternative
         msg = EmailMessage()
         msg["Subject"] = subject
         msg["From"] = mailbox
         msg["To"] = ", ".join([a for a in to if a])
         if cc:
             msg["Cc"] = ", ".join([a for a in cc if a])
-        for hk, hv in (headers or {}).items():
-            if hv is not None and hk.lower() not in ("from", "to", "cc", "subject"):
-                msg[hk] = str(hv)
+        add_delivery_headers(msg, headers or {})
+        # Encode each text part before wrapping the entire message for Graph.
+        # This avoids quoted-printable soft wraps inside STOP and signed URLs.
         if html:
-            from .mail_signature import add_html_alternative
             msg.set_content(plain_body if plain_body is not None else
-                            "This message is best viewed in an HTML-capable email client.")
+                            "This message is best viewed in an HTML-capable email client.",
+                            charset="utf-8", cte="base64")
             add_html_alternative(msg, body)
         else:
-            msg.set_content(body)
-        return base64.b64encode(msg.as_bytes()).decode()
+            msg.set_content(body, charset="utf-8", cte="base64")
+        return base64.b64encode(msg.as_bytes(policy=WIRE_POLICY)).decode("ascii")
 
     def _post_mime(self, path: str, raw_b64: str) -> None:
         """POST a base64-encoded MIME message to Graph (Content-Type text/plain)."""
