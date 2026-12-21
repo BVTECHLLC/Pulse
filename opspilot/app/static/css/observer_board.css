@@ -1,0 +1,109 @@
+/* Scoped to the private observer panel. Uses the same tokens as Outreach. */
+.oc-board {
+  display:grid;gap:12px;min-width:0;font-variant-numeric:tabular-nums;
+  container:observer / inline-size;
+}
+.oc-board > *, .oc-board :is(.oc-scope,.oc-date,.oc-events,.oc-identity,.oc-split > *) {min-width:0}
+.oc-board button {cursor:pointer;font:inherit;color:inherit}
+.oc-board button:disabled {cursor:default;opacity:.5}
+.oc-board a {font-weight:600;font-size:13px}
+.oc-board a:hover {text-decoration:underline}
+.oc-board .oc-header {
+  display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;align-items:center;
+  background:radial-gradient(ellipse at 0 -40%,#1a6474aa,transparent 65%),linear-gradient(110deg,#113153,#10213b 62%,#222848);
+  border-color:#77deff3d;
+}
+.oc-scope,.oc-date,.oc-health,.oc-map,.oc-crm,.oc-sender {display:grid;gap:10px;align-content:start}
+.oc-scope {gap:5px}
+#outreach .obx .oc-scope h3 {font-size:clamp(20px,3.5cqw,31px);letter-spacing:-.035em}
+.oc-date {padding-left:18px;border-left:1px solid #91c7f036;gap:4px}
+.oc-date b {font-size:17px;letter-spacing:-.02em}
+.oc-date .ob-tag {color:#ffe5a5;background:#282a42}
+.oc-split {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr);gap:12px}
+.oc-board .oc-map {grid-template-columns:minmax(0,1fr);gap:9px}
+.oc-toggle {display:flex;gap:2px;padding:3px;background:#081729;border:var(--hair);border-radius:10px}
+.oc-toggle button,.oc-places .oc-place,.oc-filters .oc-filter {
+  background:transparent;border:none;border-radius:7px;padding:7px 10px;
+  color:#c5d7f0;font-size:12px;font-weight:600;line-height:1.4;min-height:32px;
+}
+.oc-toggle button:hover,.oc-places .oc-place:hover,.oc-filters .oc-filter:hover {background:#1f415e}
+.oc-toggle [aria-pressed=true],.oc-places .oc-place[aria-pressed=true] {background:#21435f;color:#b6f6ff;box-shadow:inset 0 0 0 1px #87e0ff73}
+.oc-chart {
+  position:relative;border:1px solid #437eab55;overflow:hidden;border-radius:12px;
+  background:radial-gradient(ellipse at 80% 90%,#0a3751,transparent 55%),#08182c;
+  box-shadow:inset 0 -7px 14px #070f2255;
+}
+.oc-board .oc-chart svg {overflow:hidden;display:block;width:100%;max-height:347px}
+.oc-chart .oc-axis {font:600 12px ui-monospace,monospace;letter-spacing:.08em;fill:#b5d6ef}
+.oc-chart .oc-name {fill:#adc9e4;font-size:13px;stroke:#12365a;stroke-width:4px;paint-order:stroke;stroke-linejoin:round}
+.oc-chart .oc-county {fill:#ffdf9a;font-weight:700}
+.oc-chart .oc-mapped {fill:#f0fcff;font-weight:650}
+.oc-pin {cursor:pointer;outline:none}
+.oc-halo {fill:#79e7ff;fill-opacity:.14;stroke:#92dbff;stroke-opacity:.4}
+.oc-pin:is(:focus,:hover,[aria-pressed=true]) .oc-halo {stroke:#fff;stroke-width:2;stroke-opacity:1;fill-opacity:.65}
+.oc-legend,.oc-places,.oc-filters,.oc-options {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.oc-legend {gap:5px 13px;color:#c2d1e4;font-size:12px}
+.oc-legend .oc-key {color:#ffda94}
+.oc-legend span:not(.oc-key)::before {
+  display:inline-block;content:'';margin-right:6px;width:9px;height:9px;
+  border-radius:50%;border:2px solid var(--oc-color,#93acc1);box-sizing:border-box;
+}
+.oc-legend .oc-ref::before {width:6px!important;height:6px!important;background:#93acc1}
+.oc-places {border-top:var(--hair);padding-top:9px;max-height:184px;overflow:auto}
+.oc-places .oc-place {background:#102239;color:#d8e9ff}
+.oc-place strong {margin-left:7px;color:var(--ice)}
+.oc-places button:focus-visible {outline-offset:-3px}
+.oc-health {gap:15px}
+.oc-board .oc-sender {padding:14px;border-radius:11px;background:linear-gradient(115deg,#15314e,#0b1d35);border:var(--hair);gap:5px}
+.oc-sender b {font-size:16px;color:#eefbff}
+.oc-health strong {color:var(--ice);font-size:16px}
+.oc-track {height:6px;background:#263d58;border-radius:6px;margin-top:-9px;overflow:hidden}
+.oc-track > div {background:linear-gradient(90deg,#7f99ff,#76eecd);height:100%}
+.oc-checks {display:grid;gap:12px}
+.oc-outcome {padding-top:12px;border-top:var(--hair);display:grid;gap:9px}
+.oc-outcome strong {font-size:14px;color:#d7e7fc}
+.oc-segments {display:flex;height:8px;gap:2px;overflow:hidden;border-radius:6px}
+.oc-crm input::placeholder {color:#9bb6d3;opacity:1}
+.oc-checks > div {padding-top:12px;border-top:var(--hair)}
+.oc-checks .ob-sub {padding-left:14px;margin-top:4px}
+.oc-checks b {font-size:13px}
+.oc-filters {margin:3px 0}
+.oc-filters .oc-filter {
+  border:var(--hair);background:#0b1c31;display:inline-flex;align-items:center;gap:9px;
+  border-radius:9px;font-size:13px;min-height:38px;
+}
+.oc-filter strong {color:var(--oc-color);font-weight:700;font-size:14px}
+.oc-filters .oc-filter[aria-pressed=true] {background:#21425c;border-color:var(--oc-color);color:#fff}
+.oc-crm .ob-filter {margin-top:4px}
+.oc-entry {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.85fr) minmax(125px,.64fr);
+  align-items:start;gap:8px 16px;padding:15px 0;border-top:var(--hair);
+}
+.oc-entry:last-child {padding-bottom:0}
+.oc-identity,.oc-events {display:grid;gap:4px}
+.oc-mail {color:#cce2ff;font-size:13px}
+.oc-badge {border:var(--hair);border-radius:8px;padding:4px 9px;color:var(--oc-color);font-size:12px;font-weight:600;background:#0c1c31}
+.oc-options {justify-content:flex-end;gap:10px}
+.oc-options a {padding:6px}
+.oc-details {grid-column:1/-1;font-size:13px}
+.oc-details summary {cursor:pointer;width:fit-content;padding:3px 0}
+.oc-details[open] {padding:10px 12px;border-radius:8px;background:#0a192c}
+.oc-audit {display:flex;flex-wrap:wrap;gap:10px 17px;margin:6px 0}
+.oc-pager {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:14px}
+@container observer (max-width:730px) {
+  .oc-split,.oc-board .oc-header {grid-template-columns:minmax(0,1fr)}
+  .oc-date {border-left:none;padding:12px 0 0;border-top:var(--hair)}
+  .oc-entry {grid-template-columns:1fr 1fr}
+  .oc-options {grid-column:1/-1;justify-content:flex-start}
+  .oc-checks {grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+  .oc-board .oc-chart svg {max-height:none}
+}
+@container observer (max-width:440px) {
+  .oc-filters {display:grid;grid-template-columns:1fr 1fr}
+  .oc-filters .oc-filter {justify-content:space-between;font-size:12px;gap:3px;padding:8px 6px}
+  .oc-entry {grid-template-columns:minmax(0,1fr)}
+  .oc-board .oc-toggle button,.oc-board .oc-place,.oc-filters .oc-filter {min-height:40px}
+  .oc-board .oc-toggle button {padding:6px 9px}
+  .oc-chart .oc-name {font-size:14px}
+  .oc-board .oc-pager {gap:8px}
+}

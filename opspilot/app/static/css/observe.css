@@ -1,0 +1,105 @@
+:root {
+  --paper: #f8f6ef;
+  --ink: #153639;
+  --teal: #095950;
+  --rule: #c8d5cc;
+  --side: clamp(1.25rem, 4vw, 3.3rem);
+  color: var(--ink);
+  background: var(--paper);
+  font: 100%/1.56 system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; width: min(91%, 65rem); overflow-wrap: anywhere; }
+p, h1, h2, ul, dl, dd { margin: 0; }
+header, .mark, button, .document {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+header { justify-content: space-between; padding: 1.4rem 0; color: var(--teal); }
+.mark { font-weight: 670; line-height: 1.2; letter-spacing: -.018em; }
+.mark svg, button svg { flex: none; }
+[hidden] { display: none; }
+button {
+  min-height: 2.8rem;
+  padding: .55rem 1rem;
+  background: transparent;
+  border: 1px solid #87a59b;
+  border-radius: 1.6rem;
+  color: inherit;
+  font: 620 .925rem/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+button:hover { background: #e4ede6; }
+#feedback { text-align: right; font-size: .94rem; }
+#feedback:not(:empty) { margin-bottom: 1rem; }
+a { color: var(--teal); font-weight: 640; text-underline-offset: .23em; }
+a:hover { text-decoration-thickness: .15em; }
+:focus-visible { outline: 3px solid #a03b0a; outline-offset: 4px; }
+article {
+  background: #fffef9;
+  overflow: hidden;
+  border-radius: 1.35rem;
+  box-shadow: 0 0 0 1px #112f2b15, 0 18px 38px -26px #1a3f3742;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 54% 46%;
+  align-items: center;
+  background: linear-gradient(115deg, #0f3236, #154648);
+  color: #fffaf0;
+}
+.headline { padding: var(--side) 0 var(--side) var(--side); }
+.eyebrow, dt { font-size: .78rem; text-transform: uppercase; letter-spacing: .13em; font-weight: 710; }
+.eyebrow { color: #efc78e; }
+h1, h2, dd { font-family: Georgia, 'Times New Roman', serif; font-weight: 500; line-height: 1.15; }
+h1 { font-size: clamp(3rem, 5.7vw, 4.65rem); letter-spacing: -.04em; line-height: .99; margin: .2em 0 .3em; text-wrap: balance; }
+.headline p:last-child { max-width: 45ch; color: #e1eeea; font-size: 1.07rem; }
+.landscape { width: 100%; display: block; align-self: end; }
+.details { padding: 1.85rem var(--side); }
+dl { display: grid; grid-template-columns: 1fr 1.17fr; gap: 1rem; }
+dt { color: var(--teal); margin-bottom: .4rem; }
+dd { font-size: clamp(1.42rem, 2.5vw, 1.87rem); letter-spacing: -.028em; }
+dd span { display: block; font: 400 1rem/1.5 system-ui, sans-serif; letter-spacing: normal; margin-top: .3rem; }
+.details p { border-top: 1px solid var(--rule); margin-top: 1.35rem; padding-top: 1.15rem; color: #3b5050; }
+.guide { display: grid; grid-template-columns: 1.3fr 1fr; gap: clamp(1.8rem, 5vw, 4rem); margin: 2.6rem var(--side); }
+h2 { font-size: clamp(1.58rem, 2.6vw, 1.95rem); letter-spacing: -.025em; margin-bottom: 1rem; }
+ul { padding-left: 1.17rem; }
+li { padding-left: .22rem; }
+li + li { margin-top: .67rem; }
+li::marker { color: var(--teal); }
+.document { min-height: 3.8rem; justify-content: space-between; border-bottom: 1px solid var(--rule); padding: .63rem 0; }
+.document:first-of-type { border-top: 1px solid var(--rule); }
+.document small { flex: none; font-size: .78rem; letter-spacing: .04em; }
+.document svg { vertical-align: text-bottom; margin-left: .35rem; }
+.intake { padding: 1.8rem var(--side); border-radius: 1rem; background: #e3ede5; }
+.intake h2 { margin-bottom: .55rem; }
+footer { padding: 1.8rem 0; text-align: center; color: #4a6060; font-size: .9rem; }
+@media (max-width: 47rem) {
+  .hero, dl, .guide { grid-template-columns: 1fr; }
+  .headline { padding: 1.85rem var(--side) 0; }
+  .headline p:last-child { max-width: none; font-size: 1rem; }
+  h1 { font-size: clamp(2.35rem, 10.8vw, 3.5rem); }
+  .landscape { justify-self: end; max-width: 19rem; margin-top: .25rem; }
+  .guide { margin: 2rem var(--side); }
+  .details { padding-block: 1.4rem; }
+  header { padding: .95rem 0; }
+}
+@media (max-width: 26rem) {
+  .mark { gap: .34rem; font-size: .89rem; }
+  .mark svg { width: 1.75rem; }
+  button { flex-shrink: 0; max-width: 45%; font-size: .86rem; padding-inline: .68rem; gap: .22rem; }
+  .landscape { max-width: 15rem; }
+  .guide { margin-inline: .75rem; }
+}
+@media print {
+  :root { font-size: 10pt; background: white; }
+  body { width: 100%; }
+  #copy, #feedback, .landscape { display: none; }
+  .hero { display: block; }
+  .hero, .eyebrow, .headline p:last-child { background: white; color: black; }
+  .headline p:last-child { max-width: none; }
+  article { box-shadow: none; border: 1px solid #bbb; }
+  .headline, .details, .intake { padding: 1rem; }
+  .guide { margin: 1.2rem; }
+}

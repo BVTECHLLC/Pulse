@@ -1,15 +1,6 @@
-"""Public program research and a separate owner-only permission directory.
-
-Discovery reads institutional pages once daily. It records source URLs and
-classification only. It cannot create a contact, permission or message.
-
-Use an enabled platform IntegrationConnection with provider civic_observers.
-Use secure_config's private_directory field for an encrypted JSON list. A
-reviewer must check the organization's own contact page, its independence
-from the proceeding, and a current invitation opt-in. Public listing alone
-is insufficient. Store only the receipt ID, never correspondence or a case
-record. Removing a row or setting opted_in to false withdraws it. The list
-starts empty. No entry authorizes delivery.
+"""Independent public observation. The permission directory stores actual opt-ins.
+Public organizational intake requests use a separate time-limited research record.
+Directory listings never create permissions. Never store case records here.
 """
 from __future__ import annotations
 
@@ -23,13 +14,16 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 
-SUBJECT = "Does your program accept requests for independent trial observation?"
+SUBJECT = "Independent trial observers in Guadalupe County · April 26, 2027"
 BODY = (
     "Hello,\n\n"
-    "I’m looking for independent observers for a public trial in Central Texas. "
-    "If your program accepts requests, could you point me to your intake process?\n\n"
+    "Does your program arrange independent observers for a public trial in Seguin, Texas? "
+    "The published calendar lists that week for jury trials. "
+    "The proceeding and public access are subject to confirmation.\n\n"
+
+    "If so, could you share your intake process and any deadlines?\n\n"
     "Participation is voluntary. I’m asking observers to remain neutral, follow "
-    "courtroom rules and take no part in the proceedings. Please do not contact "
+    "courtroom rules, refrain from recording and take no part in the proceedings. Please do not contact "
     "jurors, parties, witnesses, the court or its staff on my behalf.\n\n"
     "No response is needed to decline. To stop future invitations, reply STOP.\n\n"
     "Thank you,\nJordan Polasek"
@@ -40,7 +34,8 @@ FIELD = "private_directory"
 # Strict organizational aliases only. Personal names, lists of members and
 # individual records have no place in this review queue.
 _ROLES = {"contact", "office", "info", "hello", "outreach", "inquiries", "enquiries",
-          "observers", "programs", "community", "volunteer", "volunteers", "courtwatch"}
+          "observers", "programs", "community", "volunteer", "volunteers", "courtwatch", "courtobservers", "trialwatch", "trialobservers",
+          "monitoring", "intake", "requests"}
 _FIELDS = {"organization", "email", "source_url", "consent_ref", "consent_date",
            "opted_in", "independent_organization", "public_channel_verified", "scope"}
 _DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
@@ -52,7 +47,7 @@ _EXCLUDED = {"gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com
 
 _ORG = re.compile(
     r"\b(association|coalition|project|watch|monitor|initiative|network|league|society|"
-    r"alliance|observers?|advocates|civic|council|public|justice|university|foundation|"
+    r"church|churches|ministr(?:y|ies)|parish|congregation|fellowship|chapel|alliance|observers?|advocates|civic|council|public|justice|university|foundation|"
     r"cent(?:er|re)|institute|community|volunteers|committee|club|group|nonprofit|"
     r"journal|press|news|courtwatch)\b", re.I)
 _RESTRICTED = re.compile(

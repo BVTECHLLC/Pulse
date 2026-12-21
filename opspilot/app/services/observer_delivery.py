@@ -1,12 +1,10 @@
-"""One personal invitation per owner decision. No discovery, CRM writes or follow-ups.
-
-Only an explicit schedule request can create a queued row. A durable reservation
-and the shared mailbox counters commit together before submitting a single MIME
-message. A reservation is never replayed, including after a crash or timeout.
+"""Event-limited organization mail. Every submission has a durable shared reservation.
+A research source can only authorize a single intake inquiry to the advertised
+role inbox. Opt-ins remain separate. Uncertain submissions are never replayed.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import json
 import os
@@ -19,6 +17,8 @@ from ..models import CrmActivity, CrmContact, IntegrationConnection
 from . import civic_observers as civic, deliverability, email_guard, outbound
 from . import outreach_guard as guard, secure_config, suppression
 
+EVENT_DATE = date(2027,4,26)
+SETTINGS = "observer_preferences"
 PROVIDER = "observer_delivery"
 FIELD = "private_invitations"
 MAILBOX = "help@bvtech.org"
@@ -56,18 +56,29 @@ def private_addresses(db):
     conn = secure_config.get_platform(db, civic.PROVIDER)
     # Some legacy civic contacts were never tagged. Resolve the complete
     # address set first so activity order cannot change the sales totals.
+    from .observer_board import exclusions
+    manual = {suppression.normalize(x.get("email")) for x in exclusions(db).values()}
     prior = db.query(CrmContact.email).join(CrmActivity, CrmActivity.contact_id == CrmContact.id).filter(
         CrmActivity.meta["campaign"].as_string() == "court_support").distinct()
-    return ({suppression.normalize(email) for (email,) in prior} |
+    return (manual | {suppression.normalize(email) for (email,) in prior} |
             {r["email"] for r in _read(db)} |
             {civic._address(r) for r in civic._records(conn)}) - {""}
 
 
-def _disabled(db):
+def _disabled(db, now=None):
+    if (now or guard._now()).astimezone(_CT).date() >= EVENT_DATE:
+        return "event_closed"
+    settings = secure_config.get_platform(db, SETTINGS)
+    if settings and (not settings.enabled or not settings.config.get("active", True)):
+        return "observer_paused"
+    directory = secure_config.get_platform(db, civic.PROVIDER)
+    if directory and not directory.enabled:
+        return "directory_paused"
     mode = outbound._env_mode()
     if mode in {"test", "off"}:
         return mode
-    if mode == "portal" and not outbound.get_config(db)["enabled"]:
+    config = outbound.get_config(db)
+    if config.get("paused") or mode == "portal" and not config["enabled"]:
         return "off"
     if os.getenv("PULSE_OBSERVER_DELIVERY", "auto").strip().lower() not in {"auto", "live"}:
         return "off"
@@ -89,8 +100,9 @@ def status(db):
     """Owner only. No transport, DNS check, receipt mutation or queue creation."""
     rows = _read(db)
     paused = _disabled(db)
-    reason = paused or ("daily_limit" if _recent(rows, guard._now()) else guard.status(db)["reason"])
-    return {"enabled": not paused, "reason": reason, "mailbox": MAILBOX, "limit": 1,
+    gate = guard.status(db)
+    reason = paused or gate["reason"]
+    return {"enabled": not paused, "reason": reason, "mailbox": MAILBOX, "limit": gate["daily_limit"],
             "queued": sum(r["status"] == "queued" for r in rows),
             "accepted": sum(r["status"] == "accepted" for r in rows),
             "uncertain": sum(r["status"] in {"reserved", "uncertain"} for r in rows),
@@ -122,7 +134,9 @@ def _revision(item):
 
 def _blocked(db, address):
     domain = address.partition("@")[2]
-    return (civic._history(db)(domain) or guard.fingerprint(address) in guard.holds(db)
+    from .observer_board import excluded
+    return (excluded(db, {"email": address}) or civic._history(db)(domain)
+            or guard.fingerprint(address) in guard.holds(db)
             or db.query(CrmContact.id).filter(
                 func.lower(func.trim(CrmContact.email)).endswith("@" + domain)).first() is not None)
 
@@ -148,7 +162,7 @@ def schedule(db, *, email, consent_ref, confirmed):
            for r in rows):
         raise civic.DirectoryError("An invitation is already scheduled or has been attempted.")
     row = {k: item[k] for k in ("email", "consent_ref", "organization")}
-    row.update(id=uuid4().hex, revision=_revision(item))
+    row.update(id=uuid4().hex, revision=_revision(item), source_url=item["source_url"])
     _transition(row, "queued", "owner_scheduled", guard._now())
     rows.append(row)
     _stage(db, rows)
@@ -185,6 +199,12 @@ def revoke(db, email):
             _transition(row, "cancelled", "permission_withdrawn", guard._now())
             _stage(db, rows)
             break
+    # A withdrawal also prevents a later rediscovery being treated as a new invitation.
+    from .observer_board import remember_block
+    if not any(civic._address(r)==suppression.normalize(email) for r in
+               civic._records(secure_config.get_platform(db, civic.PROVIDER))):
+        raise civic.DirectoryError("No matching permission was found.")
+    remember_block(db, {"email":suppression.normalize(email)})
     return civic.revoke_permission(db, email)
 
 
@@ -197,12 +217,12 @@ def _reserve(db, candidate, now, mx):
     civic._serialize(db, 61382219)
     rows = _read(db)
     row = next((r for r in rows if r["id"] == candidate["id"] and r["status"] == "queued"), None)
-    reason = _disabled(db) or guard.status(db, now)["reason"]
-    if not row or reason or _recent(rows, now):
+    reason = _disabled(db,now) or guard.status(db, now)["reason"]
+    if not row or reason or (not row.get("automatic") and _recent(rows, now)):
         db.rollback()
         return reason or "already_handled"
     address = row["email"]
-    item = _permission(db, address, row["consent_ref"])
+    item = _basis(db, row, now)
     if (not item or _revision(item) != row["revision"] or row["revision"] != candidate["revision"]
             or _blocked(db, address)):
         _transition(row, "held", "permission_or_history_changed", now)
@@ -244,12 +264,15 @@ def _receipt(db, key, kind, reason):
 def _still_current(db, row):
     """Check again after the reservation commit, ignoring only our own quota use."""
     address = row["email"]
-    item = _permission(db, address, row["consent_ref"])
+    item = _basis(db, row, guard._now())
     if not item or _revision(item) != row["revision"] or _disabled(db):
         return False
     state = guard._read(db)
     if (guard._readiness(state, MAILBOX, guard._now()) or
             state["prior"].get(guard.fingerprint(address)) != "reserved"):
+        return False
+    from .observer_board import excluded
+    if excluded(db, row):
         return False
     host = civic._organization_domain(address.partition("@")[2])
     if any(civic._organization_domain(entry["email"].partition("@")[2]) == host
@@ -268,11 +291,11 @@ def tick(db, now=None):
                     and r.get("retry_at", "") <= now.isoformat()), None)
         if not row:
             return _result("empty")
-        if reason := _disabled(db):
+        if reason := _disabled(db, now):
             return _result(reason)
         if not 9 <= now.astimezone(_CT).hour < 18:
             return _result("outside_send_window")
-        if _recent(rows, now):
+        if not row.get("automatic") and _recent(rows, now):
             return _result("daily_limit")
         source = outbound._graph_and_mailbox(db)
         if not source or suppression.normalize(source[1]) != MAILBOX:
@@ -282,6 +305,12 @@ def tick(db, now=None):
         if not gate["ready"]:
             return _result(gate["reason"])
         address = row["email"]
+        if row.get("basis") == "intake":
+            from . import observer_research
+            evidence = row.get("source", {})
+            if (not _basis(db,row,now) or
+                    not observer_research.recheck(db, evidence, now)):
+                return _defer_source(db, row, now)
         mx = deliverability.is_sendable(address)
         if reason := _reserve(db, row, now, mx):
             return _result(reason)
@@ -302,3 +331,121 @@ def tick(db, now=None):
     except Exception:
         db.rollback()
         return _result("unavailable")
+
+
+def _intake(source, now):
+    """Only an explicit match from the research service, never an inferred opt-in."""
+    from .observer_research import INTAKE_ROLES
+    from urllib.parse import urlsplit
+    try:
+        addr = suppression.normalize(source["email"])
+        role, _, host = addr.partition("@")
+        page = urlsplit(source["source_url"])
+        until = datetime.fromisoformat(source["expires_at"])
+        checked = datetime.fromisoformat(source["checked_at"])
+        org = source["organization"]
+        if (source["status"] != "intake" or not checked <= now < until
+                or not timedelta() < until - checked <= timedelta(hours=24)
+                or role not in INTAKE_ROLES or not civic._allowed_domain(host)
+                or not email_guard.check(addr)[0] or host in email_guard.ALLOW
+                or page.scheme != "https" or page.netloc.lower() not in {host, "www." + host}
+                or page.query or page.fragment or not org or len(org)>160 or not source["evidence"]):
+            return None
+        return {"organization":org, "email":addr, "source_url":source["source_url"],
+                "consent_ref":"intake-" + sha256((addr + source["source_url"]).encode()).hexdigest()[:24],
+                "checked_at":source["checked_at"],"expires_at":source["expires_at"]}
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+
+
+def _basis(db, row, now):
+    if row.get("basis") != "intake":
+        return _permission(db, row["email"], row["consent_ref"])
+    from . import observer_research
+    research = secure_config.get_platform(db, observer_research.PROVIDER)
+    if observer_research._disabled() or civic._disabled() or (research and not research.enabled):
+        return None
+    source = row["source"]
+    item = _intake(source, now)
+    if not item or row["email"] != item["email"] or row["consent_ref"] != item["consent_ref"]:
+        return None
+    if any(civic._identities(item) & civic._identities(r) for r in
+           civic._records(secure_config.get_platform(db, civic.PROVIDER))):
+        return None
+    return item
+
+
+def _defer_source(db, candidate, now):
+    guard._lock(db)
+    rows = _read(db)
+    row = next((r for r in rows if r["id"]==candidate["id"] and r["status"]=="queued"), None)
+    if not row:
+        db.rollback()
+        return _result("already_handled")
+    if _intake(row["source"], now):
+        row["retry_at"] = (now+timedelta(hours=3)).isoformat()
+        _transition(row, "queued", "intake_recheck_pending", now)
+    else:
+        _transition(row,"held","intake_expired",now)
+    _stage(db, rows)
+    db.commit()
+    return _result(row["reason"])
+
+
+def prepare(db, now):
+    """Queue each documented permission or current intake once. No submission here."""
+    from . import observer_research
+    if _disabled(db,now):
+        return 0
+    guard._lock(db)
+    civic._serialize(db, 61382219)
+    if _disabled(db,now):
+        db.rollback()
+        return 0
+    offers = [(r, None) for r in civic.review_directory(db)["organizations"]]
+    for source in observer_research.snapshot(db, now).get("sources",[]):
+        if offered := _intake(source,now):
+            offers.append((offered, source))
+    rows = _read(db)
+    dirty = False
+    for row in rows:
+        if row.get("basis")=="intake" and row["status"]=="queued" and not _intake(row["source"],now):
+            _transition(row,"held","intake_expired",now)
+            dirty = True
+    # Never replace an owner cancellation, a real attempt, or an ambiguous reservation.
+    existing = set().union(*(civic._identities(r) for r in rows if r["reason"]!="intake_expired"))
+    added = 0
+    for item, source in offers:
+        if len(rows)>=2000 or added>=guard.DAILY:
+            break
+        if (civic._identities(item) & existing or _blocked(db,item["email"])
+                or not email_guard.check(item["email"])[0]):
+            continue
+        row = {k:item[k] for k in ("email","consent_ref","organization","source_url")}
+        row.update(id=uuid4().hex,automatic=True,basis="intake" if source else "permission",
+                   revision=_revision(item), discovered_at=item.get("checked_at") or item.get("consent_date"))
+        if source:
+            row.update(source=source, **{k:source.get(k) for k in ("category","city","lat","lng","evidence")})
+        _transition(row, "queued", "explicit_intake" if source else "permission_recorded", now)
+        rows.append(row)
+        existing.update(civic._identities(item))
+        added += 1
+    if dirty or added:
+        _stage(db,rows)
+    db.commit()
+    return added
+
+
+def automate(db, now):
+    reason = _disabled(db,now)
+    if reason:
+        return _result(reason)
+    prepare(db,now)
+    return tick(db,now)
+
+
+def business_first(db):
+    """Give the other campaign first use of the next opening. Idle slots remain usable."""
+    state = guard._read(db)
+    last = (state.get("attempts") or [None])[-1]
+    return bool(last and any(r.get("reserved_at")==last for r in _read(db)))

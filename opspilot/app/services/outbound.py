@@ -1,18 +1,20 @@
-"""Reviewed business outreach. One attempt per organization across campaigns.
+"""Reviewed business outreach and one-time responses to verified invitations.
 Prior contact, opt-outs, restricted senders and incomplete mailbox scans block dispatch.
 Legacy sequence steps remain readable for past CRM activity.
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from ..models import CrmActivity, CrmContact
-from . import campaigns, crm, secure_config, outreach_guard
+from . import business_intake, campaigns, crm, secure_config, outreach_guard
 
 PROVIDER = "outbound_campaign"
 CAMPAIGN = "bvtech_acq"          # tags every send's CRM activity meta
+_CENTRAL = ZoneInfo("America/Chicago")
 GAP_DAYS = 3                     # days between touches in a sequence
 # Statuses that must never receive cold outreach.
 SUPPRESSED_STATUS = {"customer", "client", "won", "closed", "disqualified",
@@ -58,8 +60,10 @@ def sequence_length() -> int:
 def get_config(db: Session) -> dict:
     conn = secure_config.get_platform(db, PROVIDER)
     raw = dict((conn.config if conn else None) or {})
+    paused = bool((conn and not conn.enabled) or raw.get("paused", False))
     return {
-        "enabled": bool(raw.get("enabled", False)),   # OFF until explicitly armed
+        "enabled": bool(raw.get("enabled", False)) and not paused,
+        "paused": paused,
         "target": min(outreach_guard.DAILY, max(0, int(raw.get("target", outreach_guard.DAILY)))),
         "sender": raw.get("sender") or "",            # From: address
         "reply_to": raw.get("reply_to") or raw.get("sender") or "",
@@ -85,6 +89,10 @@ def get_config(db: Session) -> dict:
 def save_config(db: Session, **fields) -> dict:
     cur = get_config(db)
     cur.update({k: v for k, v in fields.items() if v is not None})
+    if fields.get("enabled") is not None:
+        # Distinguish an explicit portal pause from the untouched default
+        # when installation is configured entirely through the environment.
+        cur["paused"] = not fields["enabled"]
     secure_config.upsert_platform(db, PROVIDER, "Outbound Campaign", "Growth", cur)
     return cur
 
@@ -164,7 +172,7 @@ def _assigned_campaign(db: Session, contact: CrmContact) -> str:
 
 def select_due(db: Session, now: datetime, *, gap_days: int = GAP_DAYS,
                limit: int | None = None,
-               campaign_key: str = CAMPAIGN) -> list[tuple[CrmContact, int]]:
+               campaign_key: str = CAMPAIGN, scheduled: bool = False) -> list[tuple[CrmContact, int]]:
     """Best-first (contact, next_step_index) eligible to send TODAY for a
     campaign. A contact only appears for the ONE campaign that currently owns it
     (``_assigned_campaign``), so campaigns never double-send the same person."""
@@ -180,14 +188,25 @@ def select_due(db: Session, now: datetime, *, gap_days: int = GAP_DAYS,
     out: list[tuple[CrmContact, int]] = []
     if campaign_key == "court_support" or (limit is not None and limit <= 0):
         return out
-    blocked = outreach_guard.holds(db)
+    weekend = now.astimezone(_CENTRAL).weekday() >= 5
+    if weekend and not scheduled:
+        return out
+    blocked = outreach_guard.holds(db, now, allow_invited=campaign_key == CAMPAIGN)
     for c in q.all():
         address = (c.email or "").strip().lower()
         if not address or outreach_guard.fingerprint(address) in blocked:
             continue
+        tags = {str(t).strip().lower() for t in (c.tags or [])}
+        invited = business_intake.TAG in tags
+        if invited and (campaign_key != CAMPAIGN or not business_intake.eligible(db, c, now)):
+            continue
+        if weekend and not (invited or "email:opt_in" in tags):
+            continue
         if _assigned_campaign(db, c) != campaign_key:
             continue
         pos = _position(db, c.id, campaign_key)
+        if pos and (invited or weekend):
+            continue
         if _due(c, pos, _last_send_at(db, c.id, campaign_key), now, gap_days, seq_len):
             blocked.add(outreach_guard.fingerprint(address))
             out.append((c, pos))
@@ -214,6 +233,31 @@ def compliant_footer(sender: str, physical_address: str,
             f"{sender}\n{physical_address}\n" + opt)
 
 
+_INQUIRY_COPY = {
+    "managed IT support": "We help staff resolve day-to-day IT issues and plan coverage for urgent requests.",
+    "Microsoft 365": "We can plan mailbox moves, check access to shared files and help staff sign in on the first day.",
+    "structured cabling": "We can install and test network runs, label both ends and document the connections for your team.",
+    "backup and recovery": "We help teams test a restore and measure how long it takes to get a working file back.",
+    "business networking": "We help teams plan wired and wireless coverage, install equipment and test connections on site.",
+}
+
+
+def _inquiry(contact, sender, physical_address):
+    """Only allowlisted service language. Never quote or interpolate scraped content."""
+    if not business_intake._verified_notes(contact):
+        raise ValueError("Missing verified invitation")
+    service = business_intake.service(contact)
+    request = business_intake.category(contact) == "provider request"
+    subject = f"Question about your {service} request" if request else f"Vendor inquiry about {service}"
+    opening = (f"I saw your request for {service} on your website." if request else
+               f"Your website lists this address for {service} vendor inquiries.")
+    question = ("Could you share the scope and how you’d like providers to respond?" if request else
+                "Would a short summary of our services and availability be useful to your team?")
+    body = (f"Hello,\n\n{opening} I’m Jordan Polasek, owner of BVTech LLC in Texas.\n\n"
+            f"{_INQUIRY_COPY[service]}\n\n{question}\n\nThank you,\nJordan Polasek")
+    return subject, body + compliant_footer(sender, physical_address, contact.email)
+
+
 def render(step_index: int, contact: CrmContact, sender: str,
            physical_address: str, *, opener: str = "",
            value_para: str | None = None,
@@ -225,6 +269,10 @@ def render(step_index: int, contact: CrmContact, sender: str,
     if campaign_key == "court_support":
         from .civic_observers import SUBJECT, BODY
         return SUBJECT, BODY
+    if business_intake.TAG in {str(t).strip().lower() for t in (getattr(contact, "tags", None) or [])}:
+        if campaign_key != CAMPAIGN or step_index != 0:
+            raise ValueError("Invitation is limited to one matching inquiry")
+        return _inquiry(contact, sender, physical_address)
     seq = CAMPAIGNS[campaign_key].sequence if campaign_key in CAMPAIGNS else _SEQUENCE
     step = seq[step_index]
     subject = campaigns.personalize(step["subject"], contact)
@@ -254,9 +302,21 @@ def _today(now: datetime) -> str:
     return now.date().isoformat()
 
 
+def _still_active(db, cfg, campaign_key):
+    """Honor a pause or identity change while the live site and DNS were checked."""
+    current = get_config(db)
+    mode = _env_mode()
+    return (not current["paused"] and mode in ("portal", "live")
+            and (mode == "live" or current["enabled"])
+            and current["target"] > 0 and current["campaigns"].get(campaign_key, True)
+            and current["sender"] == cfg["sender"]
+            and current["physical_address"] == cfg["physical_address"])
+
+
 def run_daily(db: Session, send_fn, now: datetime | None = None, *,
               force: bool = False, dry_run: bool = False,
-              campaign_key: str = CAMPAIGN, budget: int | None = None) -> dict:
+              campaign_key: str = CAMPAIGN, budget: int | None = None,
+              scheduled: bool = False) -> dict:
     """Send one campaign's batch today (one sequence step per eligible lead),
     capped by the GLOBAL warm-up ramp and, when given, a per-campaign ``budget``
     (its slice of the day's cap). Idempotent by daily-count; safe to re-tick.
@@ -267,7 +327,8 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
     """
     now = now or datetime.now(timezone.utc)
     cfg = get_config(db)
-    if not force and not cfg["enabled"]:
+    if (not force and not cfg["enabled"]) or (not dry_run and
+            (cfg["paused"] or _env_mode() in ("off", "test"))):
         return {"ran": False, "reason": "disabled", "sent": 0}
     if not dry_run and (cfg.get("campaigns") or {}).get(campaign_key) is False:
         return {"ran": False, "reason": "campaign_paused", "sent": 0}
@@ -280,6 +341,8 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
                 "detail": "set sender + physical_address (CAN-SPAM) before enabling",
                 "sent": 0}
 
+    if not dry_run and not during_business_hours(now, scheduled=scheduled):
+        return {"ran": False, "reason": "outside_send_window", "sent": 0}
     gate = outreach_guard.status(db, now)
     if not dry_run and not gate["ready"]:
         return {"ran": False, "reason": gate["reason"], "sent": 0}
@@ -296,8 +359,9 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
     if budget is not None:
         remaining = min(remaining, max(0, int(budget)))
 
-    due = select_due(db, now, limit=remaining if dry_run else min(1, remaining), campaign_key=campaign_key)
-    sent, failed, errors, plan = 0, 0, [], []
+    due = select_due(db, now, limit=remaining if dry_run else min(1, remaining),
+                     campaign_key=campaign_key, scheduled=scheduled)
+    sent, failed, held, errors, plan = 0, 0, 0, [], []
     for contact, step in due:
         # v1.59 personalization — REAL sends only (dry-run previews must stay
         # instant: no LLM calls, no DNS lookups from the status card).
@@ -327,6 +391,19 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
                              direction="outbound",
                              meta={"campaign": campaign_key, "kind": "suppressed",
                                    "why": "unsubscribed"}, commit=False)
+            held += 1
+            continue
+        invited = (campaign_key == CAMPAIGN and step == 0
+                   and business_intake.TAG in (contact.tags or []))
+        if invited and not business_intake.recheck(db, contact, now):
+            # Changed terms, inaccessible page, stale evidence or a new hold.
+            # This never becomes a generic pitch or rolls into another campaign.
+            if contact.status == "prospect" and not contact.do_not_contact:
+                contact.status = "review"
+            crm.log_activity(db, contact, "note", subject="Vendor inquiry held",
+                             body="The current invitation or recipient could not be confirmed.",
+                             meta={"campaign": campaign_key, "kind": "invitation_hold"}, commit=False)
+            held += 1
             continue
         # v1.87 DELIVERABILITY GUARD: never email a dead domain — it just bounces
         # and burns the mailbox's sender reputation. Verify MX right before the
@@ -360,7 +437,26 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
             continue
         try:
             recipient = contact.email
-            outreach_guard.reserve(db, recipient, now, cfg["sender"])
+            if not _still_active(db, cfg, campaign_key):
+                return {"ran": False, "reason": "sending_paused", "sent": 0}
+            outreach_guard.reserve(db, recipient, now, cfg["sender"], allow_invited=invited)
+            # Reservation commits before transport. Re-read consent and alias
+            # suppressions that may have arrived in that last transaction.
+            if invited or now.astimezone(_CENTRAL).weekday() >= 5:
+                db.refresh(contact)
+                tags = {str(t).strip().lower() for t in (contact.tags or [])}
+                domain = outreach_guard.domain_key(recipient)
+                if (contact.email != recipient or contact.do_not_contact
+                        or (invited and not business_intake.eligible(db, contact, now))
+                        or (not invited and "email:opt_in" not in tags)
+                        or not _still_active(db, cfg, campaign_key)
+                        or any(outreach_guard.domain_key(row["email"]) == domain
+                               for row in suppression.all_entries(db))):
+                    crm.log_activity(db, contact, "note", subject="Inquiry stopped before transport",
+                                     meta={"campaign": campaign_key, "kind": "permission_changed"},
+                                     commit=False)
+                    held += 1
+                    continue
             send_fn(recipient, subject, body)
         except Exception as e:  # noqa: BLE001
             db.rollback()
@@ -376,6 +472,8 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
         if (contact.status or "new").lower() in ("new", "lead", "prospect"):
             contact.status = "contacted"
 
+    if held and not dry_run:
+        db.commit()
     if not dry_run and (sent or failed):
         last = dict(cfg["last"] or {})
         last[_today(now)] = already + sent
@@ -389,11 +487,11 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
     return {"ran": True, "campaign": campaign_key, "dry_run": dry_run,
             "day_index": day_index, "cap": cap, "already_sent_today": already,
             "remaining": remaining, "eligible": len(due), "sent": sent,
-            "failed": failed, "plan": plan[:50], "errors": errors[:10]}
+            "failed": failed, "held": held, "plan": plan[:50], "errors": errors[:10]}
 
 
 def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
-                      force: bool = False, dry_run: bool = False) -> dict:
+                      force: bool = False, dry_run: bool = False, scheduled: bool = False) -> dict:
     """Run every enabled campaign under ONE shared global warm-up cap.
 
     The shared business cap is split across enabled campaigns by weight, highest-priority first; each campaign's slice
@@ -404,7 +502,8 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
     from .outbound_campaigns import CAMPAIGNS
     now = now or datetime.now(timezone.utc)
     cfg = get_config(db)
-    if not force and not cfg["enabled"]:
+    if (not force and not cfg["enabled"]) or (not dry_run and
+            (cfg["paused"] or _env_mode() in ("off", "test"))):
         return {"ran": False, "reason": "disabled", "sent": 0}
     if not cfg["sender"] or not cfg["physical_address"]:
         return {"ran": False, "reason": "not_configured", "sent": 0,
@@ -421,7 +520,7 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
     order = ["bvtech_acq", "bvtech_tools", "bvtech_academy"]
     active = [k for k in order if k in CAMPAIGNS and toggles.get(k, True)]
     total_w = sum(CAMPAIGNS[k].weight for k in active) or 1
-    agg = {"ran": True, "sent": 0, "failed": 0, "per_campaign": {},
+    agg = {"ran": True, "sent": 0, "failed": 0, "held": 0, "per_campaign": {},
            "cap": cap, "day_index": (now.date() - d0).days}
     for k in active:
         already = int((get_config(db)["last"] or {}).get(_today(now), 0))
@@ -431,13 +530,15 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
         share = max(1, round(cap * CAMPAIGNS[k].weight / total_w))
         budget = min(share, cap - already)
         res = run_daily(db, send_fn, now, force=force, dry_run=dry_run,
-                        campaign_key=k, budget=budget)
+                        campaign_key=k, budget=budget, scheduled=scheduled)
         agg["per_campaign"][k] = {"sent": res.get("sent", 0),
                                   "failed": res.get("failed", 0),
+                                  "held": res.get("held", 0),
                                   "eligible": res.get("eligible", 0)}
         agg["sent"] += res.get("sent", 0)
         agg["failed"] += res.get("failed", 0)
-        if not dry_run and (res.get("sent") or res.get("failed") or not res.get("ran")):
+        agg["held"] += res.get("held", 0)
+        if not dry_run and (res.get("sent") or res.get("failed") or res.get("held") or not res.get("ran")):
             if res.get("reason"):
                 agg["reason"] = res["reason"]
             break
@@ -662,10 +763,9 @@ def _env_mode() -> str:
     return mode if mode in ("test", "live") else "off"
 
 
-def during_business_hours(now):
-    from zoneinfo import ZoneInfo
-    local = now.astimezone(ZoneInfo("America/Chicago"))
-    return local.weekday() < 5 and 9 <= local.hour < 18
+def during_business_hours(now, *, scheduled=False):
+    local = now.astimezone(_CENTRAL)
+    return (scheduled or local.weekday() < 5) and 9 <= local.hour < 18
 
 
 def _apply_env_defaults(db: Session, cfg: dict) -> dict:
@@ -684,7 +784,7 @@ def _apply_env_defaults(db: Session, cfg: dict) -> dict:
         updates["physical_address"] = os.environ["PULSE_OUTBOUND_ADDRESS"].strip()
     if os.environ.get("PULSE_OUTBOUND_TARGET"):
         try:
-            updates["target"] = int(os.environ["PULSE_OUTBOUND_TARGET"])
+            updates["target"] = min(cfg["target"], max(0, int(os.environ["PULSE_OUTBOUND_TARGET"])))
         except ValueError:
             pass
     return save_config(db, **updates) if updates else cfg
@@ -799,7 +899,7 @@ def tick(db: Session, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     mode = _env_mode()
     cfg = get_config(db)
-    if mode == "off" or (mode == "portal" and not cfg["enabled"]):
+    if mode == "off" or cfg["paused"] or (mode == "portal" and not cfg["enabled"]):
         # Pausing outbound must never disable STOP or NDR processing.
         try:
             gm = _graph_and_mailbox(db)
@@ -838,7 +938,7 @@ def tick(db: Session, now: datetime | None = None) -> dict:
     if not gate["ready"]:
         return {"ran": False, "reason": gate["reason"], "sent": 0}
     # Cold email lands (and reads) best in business hours: 9am-6pm Central.
-    if not during_business_hours(now):
+    if not during_business_hours(now, scheduled=True):
         return {"ran": False, "reason": "outside_send_window",
                 "detail": "sends run 9am-6pm Central"}
     # cheap early-out so the 2-minute heartbeat isn't rescanning the CRM all day
@@ -850,8 +950,8 @@ def tick(db: Session, now: datetime | None = None) -> dict:
         day_index = 0
     if already >= warmup_cap(day_index, cfg["target"]):
         return {"ran": False, "reason": "daily_cap_reached", "sent_today": already}
-    # Only approved business contacts can participate. Civic review never delivers.
-    out = run_all_campaigns(db, send_fn, now, force=(mode == "live"))
+    # Only the scheduled path can consider an invited or opted-in weekend contact.
+    out = run_all_campaigns(db, send_fn, now, force=(mode == "live"), scheduled=True)
     out["transport"] = transport
     if out.get("sent") or out.get("failed"):
         _per = ", ".join(f"{k}:{v['sent']}" for k, v in (out.get("per_campaign") or {}).items()
@@ -928,6 +1028,8 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
     except Exception as e:  # noqa: BLE001
         return {"ran": False, "reason": "scan_failed", "error": str(e)[:200]}
     from . import suppression
+    from .observer_responses import protected_addresses
+    private = protected_addresses(db)
     hot, stops, bounced = [], [], []
     for m in msgs:
         rec_dt = _parse_iso(m.get("received") or "")
@@ -948,13 +1050,18 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
             if (not outreach_guard._notice_sender(sender) or
                     outreach_guard.delivery_issue(m.get("subject"), m.get("preview")) != "bounce"):
                 continue
-            targets = {a.lower() for a in outreach_guard._NDR_ADDRESS.findall(m.get("preview") or "")}
+            targets = outreach_guard.failure_targets(sender, m.get("preview"), mailbox)
             for c in (db.query(CrmContact)
                       .filter(CrmContact.email.isnot(None)).all()):
                 if c.email and c.email.strip().lower() in targets and _any_outbound_count(db, c.id) > 0:
                     suppression.suppress(db, c.email, "bounce")
                     c.status = "bounced"
                     c.do_not_contact = True   # v1.87: retire permanently, never retry
+                    if suppression.normalize(c.email) in private:
+                        # Preserve the legacy DNC flag, without putting a private
+                        # response in the sales timeline or forwarding to HubSpot.
+                        bounced.append("observer mailbox")
+                        continue
                     _hubspot_flag(db, c.email, "Pulse: email bounced — retired.")
                     bounced.append(c.company or c.name)
                     crm.log_activity(db, c, "email", subject="(bounce)",
@@ -971,6 +1078,12 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
              .filter(func.lower(func.trim(CrmContact.email)) == sender).first())
         if wants_stop:
             suppression.suppress(db, sender, "reply_stop")
+        if sender in private:
+            if c and wants_stop:
+                c.do_not_contact = True
+                c.status = "unsubscribed"
+                stops.append("observer mailbox")
+            continue
         if not c or (not wants_stop and (_any_outbound_count(db, c.id) == 0
                 or c.do_not_contact or suppression.is_suppressed(db, sender))):
             continue                     # not a campaign-touched lead (ANY campaign —
@@ -983,10 +1096,7 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
             kind = "stop"
         else:
             c.status = "replied"
-            if _sends(db, c.id, "court_support"):
-                _notify(db, "info", "Independent observer response received. Review the original message in Outlook.")
-            else:
-                hot.append((c.name, c.company))
+            hot.append((c.name, c.company))
             kind = "reply"
         crm.log_activity(db, c, "email", subject=m.get("subject") or "(reply)",
                          body=(m.get("preview") or "")[:500], direction="inbound",

@@ -121,7 +121,8 @@ def _encode(result: dict) -> str:
     """Keep bounded, independently decodable records even for very large results."""
     packed = {}
     priority = ("error", "failed_jobs", "outbound", "prospect_discovery",
-                "observer_discovery", "content_autopilot", "seo_boost")
+                "observer_discovery", "observer_research", "observer_delivery",
+                "observer_responses", "content_autopilot", "seo_boost")
     for key in dict.fromkeys((*priority, *result)):
         if key not in result:
             continue
@@ -148,19 +149,23 @@ def _decode(summary):
 
 
 def _discover(db: Session, now: datetime) -> dict:
-    """Two separately reserved daily reviews. No names, URLs or contacts in logs."""
+    """Independently reserved daily searches. No names, URLs or contacts in logs."""
     records = {}
-    for key in ("prospect_discovery", "observer_discovery"):
+    for key in ("prospect_discovery", "observer_discovery", "observer_research"):
         try:
             if key == "prospect_discovery":
-                from . import prospecting
-                row = prospecting.discover_daily(db, now)
+                from . import business_intake
+                row = business_intake.automate(db, now)
             else:
-                from . import civic_observers
-                row = civic_observers.discover_daily(db, now)
+                from . import civic_observers, observer_research, observer_delivery
+                if now.astimezone(observer_delivery._CT).date() >= observer_delivery.EVENT_DATE:
+                    row = {"ran": False, "reason": "event_closed"}
+                else:
+                    engine = civic_observers if key == "observer_discovery" else observer_research
+                    row = engine.discover_daily(db, now)
             records[key] = {k: row[k] for k in (
                 "ran", "reason", "market", "industry", "found", "created", "review",
-                "skipped_existing", "rejected", "checked", "matched", "failed"
+                "skipped_existing", "rejected", "checked", "matched", "failed", "qualified", "held"
             ) if k in row}
             db.commit()
         except Exception:
@@ -198,7 +203,7 @@ def _work(db: Session, now: datetime, automatic: bool) -> dict:
                 discovery = future.result()
             except Exception:
                 discovery = {k: {"ran": False, "reason": "unavailable"}
-                             for k in ("prospect_discovery", "observer_discovery")}
+                             for k in ("prospect_discovery", "observer_discovery", "observer_research")}
     for name, receipt in discovery.items():
         if receipt.get("reason") in {"unavailable", "directory_unavailable",
                                     "discovery_failed", "partial"}:

@@ -365,20 +365,35 @@ def run_all(db: Session, now: datetime | None = None, *, automatic: bool = False
     observer = {"ran": False, "reason": "manual_check"}
     outb = {"ran": False, "reason": "manual_check"}
     oneshot = {"ran": False, "reason": "manual_check"}
+    replies = {"ran": False, "reason": "manual_check"}
     if automatic:
         try:
-            from . import observer_delivery
-            observer = observer_delivery.tick(db, datetime.now(timezone.utc))
+            from . import observer_responses
+            replies = observer_responses.refresh(db, datetime.now(timezone.utc))
         except Exception:
-            failed("observer_delivery")
-            observer = {"ran": False, "reason": "unavailable"}
+            failed("observer_responses")
+            replies = {"ran": False, "reason": "unavailable"}
+        order = ("observer_delivery", "outbound")
         try:
-            from . import outbound as outbound_eng
-            # Check the real send window after potentially slow publishing.
-            outb = outbound_eng.tick(db, datetime.now(timezone.utc))
+            from . import observer_delivery
+            if observer_delivery.business_first(db):
+                order = order[::-1]
         except Exception:
-            failed("outbound")
-            outb = {"ran": False, "reason": "unavailable"}
+            failed("observer_history")
+        for job in order:
+            try:
+                # Use a fresh clock after slow publishing or mailbox pagination.
+                if job == "observer_delivery":
+                    observer = observer_delivery.automate(db, datetime.now(timezone.utc))
+                else:
+                    from . import outbound as outbound_eng
+                    outb = outbound_eng.tick(db, datetime.now(timezone.utc))
+            except Exception:
+                failed(job)
+                if job == "observer_delivery":
+                    observer = {"ran": False, "reason": "unavailable"}
+                else:
+                    outb = {"ran": False, "reason": "unavailable"}
         try:
             from . import oneshot_email
             oneshot = oneshot_email.tick(db, datetime.now(timezone.utc))
@@ -441,6 +456,8 @@ def run_all(db: Session, now: datetime | None = None, *, automatic: bool = False
                                   (content.get("results") or {}).items()},
             "seo_boost": {k: (v.get("ran") if isinstance(v, dict) else v)
                           for k, v in (seo.get("results") or {}).items()},
+            "observer_responses": {k: replies.get(k) for k in
+                                   ("ran", "complete", "reason") if k in replies},
             "observer_delivery": {k: observer.get(k) for k in
                                   ("ran", "reason", "accepted") if k in observer},
             "outbound": {k: outb.get(k) for k in
