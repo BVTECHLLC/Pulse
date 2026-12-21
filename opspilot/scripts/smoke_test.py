@@ -8556,7 +8556,7 @@ def main():
     # re-pinning one static October report. ensure_feature_published builds +
     # publishes + pins this week's report and is idempotent per ISO week.
     from app.services import weekly_cyber as _wc173, secure_config as _sc173
-    import app.services.ai as _ai173, datetime as _dt173
+    import app.services.ai as _ai173
     _store173, _pub173 = {}, []
 
     class _Conn173:
@@ -8572,7 +8572,9 @@ def main():
     try:
         _j101.get_config = lambda db, site="jp": {"configured": True, "style": "blog-file",
                                                   "file_dir": "blog"}
-        _today173 = _dt173.date.today().isoformat()
+        # Match the report's Central business date even when the CI runner
+        # is already on the next UTC day. The report excludes future entries.
+        _today173 = _wc173._biz_today().isoformat()
         _j101._KEV_FEED = lambda: [
             {"cveID": "CVE-2026-99999", "vendorProject": "Drupal", "product": "Core",
              "vulnerabilityName": "Drupal Core RCE", "dateAdded": _today173,
