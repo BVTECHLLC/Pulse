@@ -9,6 +9,11 @@ import {scenery} from '../landmarks.js'
 const {PI,sin,cos}=Math, tau=PI*2
 const wood='#7e4843',gold='#efb756',brass='#bb702c',cream='#fff1c5',rail='#553743',teal='#0c5e65'
 const terrain={
+  rime:['#82c4d0','#bdedef','#d2f9ff','#a2d9ee','#c4f2e9'],
+  cinder:['#533342','#754450','#754148','#55314a','#452e46'],
+  falls:['#488957','#6bb567','#56ad80','#7cb86a','#70c580'],
+  solar:['#c18f63','#d9a676','#edc28b','#f4cc94','#e6b37f'],
+  orbit:['#585993','#6c619d','#7166ac','#71639b','#646497'],
   orchid:['#418063','#84be70','#429576','#679054','#a2bc79'],
   gale:['#766b66','#778292','#838a91','#887d71','#917f6c'],
   lagoon:['#467d97','#367798','#439093','#4f7f9d','#436888'],
@@ -18,6 +23,8 @@ const terrain={
   frost:['#acd2ed','#cfe3f4','#f5fbff','#bed8ea','#d3f1ff']
 }
 const palette={
+  rime:[0x75e2db,0x255493],cinder:[0xc74b46,0x491f55],
+  falls:[0x1eccab,0x115768],solar:[0x25cbde,0x26418d],orbit:[0x8074df,0x32205e],
   harbor:[0x19bdbb,0x096092],caldera:[0xe5673b,0x691d43],
   ember:[0x678f8b,0x324c72],frost:[0x65d6e7,0x215499]
 }
@@ -89,8 +96,8 @@ function ground({scene,id,zone,rng,quality,anim}){
   lawn.name=id+' · soil'
   scene.add(lawn)
 }
-function ocean({scene,id,anim,quality}){
-  const [hi,lo]=palette[id]
+function ocean({scene,id,zone,anim,quality}){
+  const [hi,lo]=palette[zone]||palette[id]
   const material=new T.MeshBasicMaterial({color:hi})
   const tick={value:0},lighting=reflectedSky(material)
   material.onBeforeCompile=shader=>{

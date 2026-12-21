@@ -1,3 +1,5 @@
+import {outports,unlockedTier} from './outer-isles.js'
+import {caveOpen} from './frontier.js'
 import {prizes,rarities,tuning} from './voyage.js'
 import {progress,grantTreasure} from './town.js'
 import {depthPort,depthTier,isDepth,enterDepth} from './depths.js'
@@ -32,7 +34,7 @@ export function rollPrize(p,chest,rand=Math.random){
  const grades=[draw()]
  if((chest.stats.hits===0||chest.stats.time<=fast)&&rand()<bonus)grades.push(draw())
  p.pityCounter=grades.includes(4)?0:p.pityCounter+1
- let dust=chest.tier
+ let dust=chest.tier+(p.inv.orbitLens?2:0)
  const cards=grades.sort((a,b)=>b-a).map(index=>{
   const rarity=rarities[index],key='loot:'+chest.kind+':'+rarity
   const duplicate=!!p.catalog[key]
@@ -55,7 +57,13 @@ function position(w,zone,x,z,avoid=[]){
 }
 export function victory(w,p,m,stats){
  const tier=isDepth(m.zone)?depthTier(m.zone):1
+ if(isDepth(m.zone)){
+  const port=depthPort(m.zone)
+  p.caveTiers??={}
+  p.caveTiers[port]=Math.max(unlockedTier(p,port),Math.min(cap,tier+1))
+ }
  progress(p,'kill',m.kind,1,true)
+ w.rewardCheckpoint=true
  const token={kind:m.kind,ordinal:p.bosses[m.kind],tier,stats,id:String(++p.chestSerial),opened:false}
  p.parcels.push(token)
  p.xp+=95+(p.inv.deepEye?5:0)
@@ -87,7 +95,7 @@ export function rewardPoints(p){
  }
  if(!c.opened)add('chest',c,'Open treasure')
  add('portal',c.portal,'Extract to Accord')
- add('altar',c.altar,!isDepth(p.zone)?'Enter Tier I':c.tier===cap?'Replay Tier V':'Ascend · Tier '+(c.tier+1))
+ if(!outports[p.zone]||caveOpen(p,p.zone))add('altar',c.altar,!isDepth(p.zone)?'Enter Tier I':c.tier===cap?'Replay Tier V':'Ascend · Tier '+(c.tier+1))
  return list
 }
 export function rewardAct(w,p,msg,ctx,go){
@@ -97,8 +105,11 @@ export function rewardAct(w,p,msg,ctx,go){
  if(id==='chest'){
   const i=p.parcels.findIndex(a=>a.id===c.id)
   if(i<0||c.opened)return
-  const baseline=grantTreasure(p,c.kind,c.ordinal)
-  for(const key of ['roseheart','fuse','deepEye','ironSeal','feather','crownstone','gift'])
+  const baseline=grantTreasure(p,c.kind,c.ordinal)+(p.inv.solarCoin?' · +10 bonus crystals':'')+(p.inv.magmaCore?' · +2 fire flasks':'')
+  if(p.inv.magmaCore)p.inv.bomb=(p.inv.bomb||0)+2
+  if(p.inv.solarCoin)p.inv.crystal+=10
+  w.rewardCheckpoint=true
+  for(const key of [...Object.values(outports).map(q=>q.relic),'roseheart','fuse','deepEye','ironSeal','feather','crownstone','gift'])
    if(p.inv[key])p.catalog['relic:'+key]=true
   const result=rollPrize(p,c)
   p.parcels.splice(i,1)

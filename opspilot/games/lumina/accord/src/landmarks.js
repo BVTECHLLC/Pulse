@@ -1,3 +1,4 @@
+import {frontierSolids} from './frontier-solids.js'
 import {settlementPlots,settlementSites} from './map.js'
 import {surveys} from './surveys.js'
 const sigil=q=>['sigil',q.x,q.z,1.6,1.6]
@@ -5,6 +6,7 @@ const sigil=q=>['sigil',q.x,q.z,1.6,1.6]
 // as the simulation. Posts, low lamps and overhanging canopies are nonblocking.
 export const scenery = {
   sea:[],
+  ...Object.fromEntries(Object.entries(frontierSolids).map(([id,list])=>[id,list.map(({x,z,w,d})=>['quay',x,z,w,d])])),
   orchid:[
     ['bloom',-13,8,3.2,3],['bloom',14,-9,3.3,3.2],['bloom',-18,-17,3.8,3.8],
     ['fig',-13,-1,3,3],['fig',18,7,3.1,3.1],['fig',-11,-14,2.6,2.6],

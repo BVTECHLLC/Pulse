@@ -17,6 +17,11 @@
     {"id":"frost","name":"Frostpine Rangers","detail":"One ranger breaks the trail. A second walks it backward, checking that every cabin has smoke above it."}
   ],
   "bosses": {
+    "rimelord":"An ice chime rang on the quay this morning. The northern road is open again.",
+    "cinderlord":"The glassblowers can work at night again. They sent a bottle the color of a sunset.",
+    "fallslord":"Rainwing folded her wings over the valley. Our bamboo shoots grew a handspan overnight.",
+    "solarlord":"Yesterday the court sent us a coin. It is still warm to the touch.",
+    "orbitlord":"The observatory found a new star above the harbor. You can see it in the well at noon.",
     "briar":"Mira found fresh petals inside a sealed jar of honey. She is keeping one for the Matriarch’s return.",
     "admiral":"The Admiralty struck our names from the ship’s register. Mara says that makes us free to sail.",
     "oracle":"Every mirror in the inn shows a staircase leading down into blue water. Nobody knows where it ends.",

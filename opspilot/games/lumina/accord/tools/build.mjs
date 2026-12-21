@@ -21,7 +21,7 @@ for(const id of fs.readdirSync('public/assets',{recursive:true})){
  }
 }
 const result=await build({entryPoints:['src/client.js'],write:false,bundle:true,loader:{'.txt':'text'},define:{__DEV__:String(dev)},minify:!dev,legalComments:'none',target:['chrome105','safari16'],format:'iife'})
-const js=result.outputFiles[0].text,css=text('src/style.css')+'\n'+text('src/homestead.css')+'\n'+text('src/shipyard.css')+'\n'+text('src/challenges.css')
+const js=result.outputFiles[0].text,css=text('src/style.css')+'\n'+text('src/homestead.css')+'\n'+text('src/shipyard.css')+'\n'+text('src/challenges.css')+'\n'+text('src/frontier.css')
 const template=text('src/index.html')
 fs.writeFileSync('dist/game.js',js)
 fs.writeFileSync('dist/game.css',css)

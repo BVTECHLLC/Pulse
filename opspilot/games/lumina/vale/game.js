@@ -31,7 +31,7 @@ if(!offline)wsURL.protocol=location.protocol==='https:'?'wss:':'ws:'
 
 /* @end */
 let renderer, socket, world, joining=false, epoch=0, retry=0, received=0, register=true, voice=false, palette=0
-const active=new Set(), stick={x:0,y:0}, tags=new Map()
+const active=new Set(), stick={x:0,y:0,id:null}, tags=new Map()
 let noticeTimer, moving=false, orbiting=null, lastCast=0, lost=false
 const avatar={build:1,cut:2,mark:1,adorn:2,iris:1,kit:3,cat:false,job:0,hero:0,skin:1,hair:0,palette:1,yaw:0}
 const selectClass=creator(avatar,i=>cue('choose',i))
@@ -849,7 +849,7 @@ function perform(action,chosen=lockedId){
 }
 function resetKeys(){
  clearTimeout(queued);queued=null
- active.clear();stick.x=stick.y=0;el('stick').firstElementChild.style.transform='none'
+ active.clear();stick.id=null;stick.x=stick.y=0;el('stick').firstElementChild.style.transform='none'
  orbiting=null;holdStrike=false;mouseRun=false;journey=null
  if(!world)lockedId=null
  show('tooltip',false)
@@ -953,6 +953,10 @@ el('quality').onclick=()=>{
  renderer.setQuality(mode);text('quality',mode[0].toUpperCase()+mode.slice(1))
 }
 window.addEventListener('blur',resetKeys)
+window.addEventListener('pagehide',resetKeys)
+window.addEventListener('orientationchange',resetKeys)
+document.addEventListener('touchend',()=>{if(voice)setSound(true)},{capture:true,passive:true})
+if(/Tesla|QtCarBrowser|automotive/i.test(navigator.userAgent))document.body.dataset.parkedBrowser='true'
 document.addEventListener('visibilitychange',resetKeys)
 addEventListener('keydown',e=>{
  if(e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey)return
@@ -1055,10 +1059,21 @@ function chord(e){
 }
 screen.onmousedown=chord
 screen.onmouseup=chord
+// A thumb on the movement pad does not own the camera. A second world
+// contact zooms without ever generating an attack on release.
+function holdPointer(node,id){try{node.setPointerCapture(id)}catch{}}
 screen.onpointerdown=e=>{
- if(journal.active||voyage||!e.isPrimary)return
+ if(journal.active||voyage)return
+ if(orbiting){
+  if(world&&e.pointerType==='touch'&&!orbiting.second&&!terrace.active()){
+   orbiting.span=100
+   orbiting.second={id:e.pointerId,x:e.clientX,y:e.clientY}
+   holdPointer(screen,e.pointerId)
+  }
+  return
+ }
  orbiting={id:e.pointerId,x:e.clientX,y:e.clientY,span:0,button:e.button}
- screen.setPointerCapture(e.pointerId)
+ holdPointer(screen,e.pointerId)
  const press=orbiting
  if(world&&!farming()&&e.button===0&&e.pointerType==='mouse'){
    setTimeout(()=>{
@@ -1072,6 +1087,16 @@ screen.onpointerdown=e=>{
  }
 }
 screen.onpointermove=e=>{
+ const second=orbiting?.second
+ if(second){
+   const finger=e.pointerId===second.id?second:e.pointerId===orbiting.id?orbiting:null
+   if(!finger)return
+   const span=()=>Math.hypot(orbiting.x-second.x,orbiting.y-second.y)
+   const previous=span()
+   finger.x=e.clientX;finger.y=e.clientY
+   renderer.zoom((previous-span())*.025)
+   return
+ }
  if(orbiting?.id!==e.pointerId){
    if(world&&!terrace.active()&&e.pointerType==='mouse'&&performance.now()-lastMouse>60){
      lastMouse=performance.now()
@@ -1092,19 +1117,30 @@ function releaseMouse(){
  if(ran)steer(true)
 }
 screen.onpointerup=e=>{
+ if(orbiting?.second?.id===e.pointerId){orbiting.second=null;return}
+ if(orbiting?.id!==e.pointerId)return
  const click=world&&orbiting?.id===e.pointerId&&orbiting.span<6&&!orbiting.held
  releaseMouse()
  if(click){if(almanac.active())almanac.close();pointClick(e)}
 }
-screen.onlostpointercapture=screen.onpointercancel=releaseMouse
+screen.onlostpointercapture=screen.onpointercancel=e=>{
+ if(orbiting?.id===e.pointerId||orbiting?.second?.id===e.pointerId)releaseMouse()
+}
 screen.addEventListener('wheel',e=>{if(world&&!terrace.active()){e.preventDefault();renderer.zoom(.65*Math.sign(e.deltaY))}},{passive:false})
 const pad=el('stick')
-pad.onpointerdown=e=>{almanac.close();pad.setPointerCapture(e.pointerId);moveStick(e)}
-pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))moveStick(e)}
-pad.onlostpointercapture=()=>{stick.x=stick.y=0;pad.firstElementChild.style.transform='none';steer(true)}
+pad.onpointerdown=e=>{
+ if(stick.id!=null||!world||voyage)return
+ almanac.close();stick.id=e.pointerId;holdPointer(pad,e.pointerId);moveStick(e)
+}
+pad.onpointermove=e=>{if(stick.id===e.pointerId)moveStick(e)}
+function releasePad(e){
+ if(stick.id!==e.pointerId)return
+ stick.id=null;stick.x=stick.y=0;pad.firstElementChild.style.transform='none';steer(true)
+}
+for(const event of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(event,releasePad,true)
 function moveStick(e){
  const rect=pad.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width-.5,y=(e.clientY-rect.top)/rect.height-.5
- const m=Math.max(.3,Math.hypot(x,y))
+ const n=Math.hypot(x,y),m=n<.04?Infinity:Math.max(.3,n)
  stick.x=x/m;stick.y=y/m
  pad.firstElementChild.style.transform='translate('+stick.x*34+'px,'+stick.y*34+'px)'
 }

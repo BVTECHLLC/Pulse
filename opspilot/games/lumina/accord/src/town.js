@@ -18,12 +18,14 @@ const seasons=['Spring','Summer','Autumn','Winter']
 const rare={
   sunflower:'colossus',orchid:'wyvern',starfruit:'breaker',snowdrop:'yule'
 }
-import {expeditions,relicDrop} from './relics.js'
+import {outports} from './outer-isles.js'
+import {guardianRelics as expeditions,relicDrop} from './relics.js'
 const champions={
   ...Object.fromEntries(Object.values(expeditions).map(d=>[d.boss,d.name])),
   colossus:'Vaultheart',wyvern:'Cinderwing',breaker:'Riftbreaker',yule:'Briarhart'
 }
 const wards={
+  ...Object.fromEntries(Object.values(outports).map(d=>[d.boss,d.drops])),
   briar:{crystal:24,shard:1,honey:2,scale:3,potion:1},
   admiral:{crystal:36,shard:2,bomb:3,ore:3},
   oracle:{crystal:44,shard:3,pearl:2,essence:4},
@@ -140,6 +142,7 @@ export function progress(p,type,item,count=1,deferTreasure=false){
   p.catalog['enemy:'+item]=true
   if(item==='ray')p.catalog['creature:ray']=true
   if(p.inv.roseheart&&p.hp>0)p.hp=min(p.maxHp,p.hp+4)
+  if(p.inv.ivoryChime&&p.counts['kill:*']%8===0)change(p,{potion:1})
   if(p.inv.fuse&&p.counts['kill:*']%4===0)change(p,{bomb:1})
   if(own(wards,item)){
     p.bosses[item]=(p.bosses[item]||0)+1

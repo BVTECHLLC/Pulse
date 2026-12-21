@@ -1,3 +1,4 @@
+import {initFrontier,outer} from '../src/frontier.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createWorld,join,persist,leave,tick,command,points,snapshot,dist} from '../src/sim.js'
@@ -10,7 +11,9 @@ import {tuning} from '../src/voyage.js'
 function animate(w,s){for(let i=0;i<Math.ceil(s*30);i++)tick(w,1/30)}
 function act(w,p,id){command(w,p.id,{type:'act',action:'depth',id})}
 function enter(w,p,zone){
- Object.assign(p,{zone,x:4,z:18})
+ initFrontier(p)
+ if(outer[zone])p.frontier[zone].open=true
+ Object.assign(p,{zone},outer[zone]?.cave||tuning.depth.gate)
  act(w,p,'entry')
  assert.equal(depthPort(p.zone),zone)
  assert.equal(depthTier(p.zone),1)
@@ -23,7 +26,7 @@ function route(w,p,target){
  for(const a of steps)assert.ok(valid(p.zone,a.x,a.z)&&depthFree(p,a.x,a.z))
  return steps
 }
-test('Six sanctums have blocked shortcuts, passable split bridges, rune gates and return routes',()=>{
+test('All sanctums have blocked shortcuts, passable split bridges, rune gates and return routes',()=>{
  for(const port of tuning.depth.ports){
   const w=createWorld(),p=join(w,1)
   act(w,p,'entry')
@@ -38,6 +41,12 @@ test('Six sanctums have blocked shortcuts, passable split bridges, rune gates an
   assert.equal(valid(zone,Infinity,2),false)
   assert.ok(!points(snapshot(w,1)).some(q=>q.action==='ferry'))
   const touches=()=>depthPoints({self:p}).map(a=>a.id)
+  for(const rune of plan.runes){
+   assert.deepEqual(touches(),['return',rune.id])
+   route(w,p,rune)
+   Object.assign(p,{x:rune.x,z:rune.z})
+   animate(w,rune.hold+.1)
+  }
   assert.deepEqual(touches(),['return','plate'])
   assert.equal(depthLOS(p,plan.boss),false)
   for(const q of plan.gates)assert.equal(depthFree(p,q.x,q.z),false)
@@ -103,7 +112,12 @@ test('Co-op shares stage, keeps shrines personal and opens replay without cleari
  assert.equal(a.depth.stage,0)
  assert.ok(w.enemies.some(m=>m.zone===zone))
  replay(a,5)
- a.x=plan.a;a.z=11
+ const final=depthPlan(a.zone)
+ for(const rune of final.runes){
+  Object.assign(a,{x:rune.x,z:rune.z})
+  animate(w,rune.hold+.1)
+ }
+ a.x=final.plate.x;a.z=final.plate.z
  animate(w,.4)
  assert.equal(w.enemies.find(m=>m.zone===a.zone).affixes.length,4)
  leave(w,1);leave(w,2)
@@ -153,6 +167,10 @@ test('Pointer destinations reach every objective and exit before and after openi
   animate(w,.4)
   walk(target('entry'))
   const plan=depthPlan(p.zone)
+  for(const rune of plan.runes){
+   walk(target(rune.id))
+   animate(w,rune.hold+.1)
+  }
   walk(target('plate'))
   assert.equal(p.depth.stage,1)
   walk(target('shrine'))
@@ -164,7 +182,7 @@ test('Pointer destinations reach every objective and exit before and after openi
   walk(target('crossing'))
   assert.equal(p.depth.stage,3)
   walk({...plan.boss,id:'guardian',range:2})
-  assert.ok(p.catalog['trap:rune'])
+  assert.ok(p.catalog['trap:rune'],port)
   assert.ok(p.depth.trail.length>8&&p.depth.trail.length<=36)
   walk(target('return'))
   assert.equal(p.zone,port)

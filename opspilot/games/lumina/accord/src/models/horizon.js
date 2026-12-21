@@ -8,6 +8,8 @@ const {sin,cos,PI}=Math,tau=PI*2
 const gold=[1.26,.83,.27],ice=[.22,1.25,1.37],lava=[1.56,.21,.038],rose=[1.14,.26,.59],violet=[.63,.29,1.36]
 const blue='#27516c',pale='#ede5c6',reef='#201f4b',rock='#493952'
 const hues={
+  rime:['#285091','#a8feff'],cinder:['#60243e','#cd5641'],falls:['#286e70','#83c689'],
+  orbit:['#373268','#9d73eb'],solar:['#135676','#e1ba7d'],
   sea:['#326886','#609fa8'],harbor:['#456887','#7ca8a4'],settlement:['#446174','#6fa281'],
   gale:['#405669','#a67456'],arena:['#944551','#da9863'],orchid:['#23685e','#67b499'],
   frost:['#31609d','#b5eeff'],caldera:['#3b275d','#963fc1'],ember:['#582443','#be5342'],lagoon:['#11385b','#316487']
@@ -133,7 +135,7 @@ function leviathan(g,r){
 export function horizon(zone,uniforms,deep){
   const b=builder(),rng=random(1601+zone.charCodeAt(0)+(deep?900:0))
   const [color,cap]=hues[zone]||hues.sea
-  const polar=zone==='frost',open=zone==='sea',n=32
+  const polar=zone==='frost'||zone==='rime',open=zone==='sea',n=32
   const rim=(a,r)=>frame(b,-r*sin(a),-r*cos(a),a)
   // Layer behind the landmarks leaves gaps for sunrise and for shipping lanes.
   for(let i=0;i<n;i++){
@@ -155,12 +157,12 @@ export function horizon(zone,uniforms,deep){
       peak(g,h*.81,r*1.73,color,cap,rng)
       if(!open)crags(g.at(r*.97,0),h*.56,r*.54,color,cap)
     }else if(zone==='gale')gearworks(g,h+3)
-    else if(zone==='ember')caldera(g,h+3)
-    else if(zone==='lagoon')cathedral(g,h+3)
-    else if(zone==='caldera'){
+    else if(zone==='ember'||zone==='cinder')caldera(g,h+3)
+    else if(zone==='lagoon'||zone==='solar')cathedral(g,h+3)
+    else if(zone==='caldera'||zone==='orbit'){
       peak(g,h*.75,r*1.7,rock,cap,rng)
       monolith(g,h+5,h+4,violet)
-    }else if(zone==='orchid')hangingGarden(g,h,r,zone)
+    }else if(zone==='orchid'||zone==='falls')hangingGarden(g,h,r,zone)
     else if(polar){
       peak(g,h*1.45,r*2.43,'#467ec0','#effdff',rng)
       for(let j=-2;j<=2;j++)g.jewel(j*2.2,h*.57,5,1.45,h*(1+.47*cos(j*2)),j%2?'#8fe5fe':'#65b2ff')

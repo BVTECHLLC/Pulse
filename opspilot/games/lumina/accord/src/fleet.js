@@ -1,3 +1,4 @@
+import {outports} from './outer-isles.js'
 import quests from './data/lore/quests.json' with {type:'json'}
 import {prizes} from './voyage.js'
 const guardians=Object.keys(prizes)
@@ -6,7 +7,8 @@ const guardians=Object.keys(prizes)
 const number=n=>Number.isSafeInteger(n)&&n>0?n:0
 export function record(p){
  return {
-  quests:quests.filter(q=>p.claims?.[q.id]===true).length,
+  quests:quests.filter(q=>p.claims?.[q.id]===true).length+
+   Object.keys(outports).reduce((n,id)=>n+Number(p.frontier?.[id]?.open===true)+Number(p.frontier?.[id]?.helped===true),0),
   bosses:guardians.filter(id=>number(p.bosses?.[id])).length,
   catches:number(p.skills?.fishing),
   wins:number(p.duelStats?.sea)

@@ -2,6 +2,7 @@
 // share one mesh. Poses move only the joints, never rebuild vertex arrays.
 import * as T from 'three'
 import {hero} from './assets.js'
+import {sculptGuardians,poseGuardian} from './guardians.js'
 
 const {sin,cos,abs,PI,min,max}=Math
 const steel=0x4a5374,iron=0x28243c,brass=0xc07844,gold=0xffc45f,bone=0xffecd2,slate=0x191930
@@ -473,7 +474,7 @@ function oracle(root){
   return 4.54
 }
 
-const generators={ray,briar,oracle,admiral,brawler:soldier,sapper:soldier,archer:soldier,wisp,wolf:quadruped,
+const generators={...sculptGuardians({joint,gem,orb,pipe,face,box,seal}),ray,briar,oracle,admiral,brawler:soldier,sapper:soldier,archer:soldier,wisp,wolf:quadruped,
   yule:quadruped,wyvern,colossus,breaker}
 const skinHeights={Skeleton_Warrior:1.83,Skeleton_Mage:1.86,Wasp:.95,Spider:.56,Frog:.55,Snake:.96}
 
@@ -604,6 +605,7 @@ export function creature(kind,skin){
         if(hoof)hoof.rotation.x=k*(i===0?-.28:.39*i)*stride
       }
     }
+    poseGuardian(kind,joints,t,lift,swing)
     for(let i=0;i<5;i++){
       const bone=joints['tail'+i]
       if(bone)bone.rotation.y=Math.sin(3*t-i*.55)*(kind==='wolf'?.51:.17)

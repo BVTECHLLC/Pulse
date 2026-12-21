@@ -1,3 +1,4 @@
+import {initFrontier,outer} from '../src/frontier.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createWorld,join,command,tick,persist,snapshot,points,leave} from '../src/sim.js'
@@ -95,7 +96,9 @@ test('Contributor loot is personal, distance checked and recoverable exactly onc
 test('Extraction disarms on movement and cleans up a hall. Max-tier replay cannot reuse its previous chest',()=>{
  for(const port of tuning.depth.ports){
   const w=createWorld(),p=join(w,1)
-  Object.assign(p,{zone:port,x:4,z:18})
+  initFrontier(p)
+  if(outer[port])p.frontier[port].open=true
+  Object.assign(p,{zone:port},outer[port]?.cave||tuning.depth.gate)
   press(w,p,'entry','depth')
   for(let i=1;i<=6;i++){
    wait(w,10)

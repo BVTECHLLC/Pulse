@@ -3662,8 +3662,105 @@ var require_websocket_server = __commonJS({
   }
 });
 
+// src/outer-isles.js
+var outports = {
+  rime: {
+    name: "Rimegate",
+    route: "K",
+    rating: 3,
+    x: -106,
+    z: -43,
+    icon: "Snowflake",
+    hue: "#619dc4",
+    description: "Follow the lanterns across the glacier and find the missing bell notes.",
+    boss: "rimelord",
+    guardian: "Skadi \xB7 Glacier Tusk",
+    relic: "ivoryChime",
+    title: "Ivory chime",
+    power: "Gain a healing tonic every 8 enemy defeats.",
+    tactic: "Step out of the ice lanes and dodge the tusk sweep.",
+    drops: { crystal: 42, shard: 2, potion: 3, ore: 3 },
+    prizes: ["Ice bead", "Glacier horn", "Carved ice key", "Northern coronet", "Voice of the Aurora"]
+  },
+  cinder: {
+    name: "Cinder Maw",
+    route: "L",
+    rating: 4,
+    x: 104,
+    z: -29,
+    icon: "Flame",
+    hue: "#ac5755",
+    description: "Cross the black glass shore and stand against the volcano\u2019s guardian.",
+    boss: "cinderlord",
+    guardian: "Varka \xB7 Magma Claw",
+    relic: "magmaCore",
+    title: "Magma core",
+    power: "Open any guardian chest for two extra fire flasks.",
+    tactic: "Sidestep fiery volleys and move behind the pincers.",
+    drops: { crystal: 49, shard: 3, bomb: 4, ore: 5 },
+    prizes: ["Ember tile", "Scoria hook", "Varka\u2019s stinger", "Obsidian mantle", "Crown of the Caldera"]
+  },
+  falls: {
+    name: "Jade Falls",
+    route: "M",
+    rating: 2,
+    x: -73,
+    z: 78,
+    icon: "Waves",
+    hue: "#299783",
+    description: "Search the riverside village and the bamboo groves beneath the falls.",
+    boss: "fallslord",
+    guardian: "Nalu \xB7 Rainwing",
+    relic: "jadeWing",
+    title: "Rainwing pin",
+    power: "Receive one extra pearl on every perfect reel at sea.",
+    tactic: "Keep clear of the dive line. Slip between feather strikes.",
+    drops: { crystal: 37, shard: 2, pearl: 3, honey: 3 },
+    prizes: ["River reed", "Bamboo chime", "Mist plumage", "Cascade fan", "Jade Wings of Rain"]
+  },
+  solar: {
+    name: "Sunken Court",
+    route: "N",
+    rating: 4,
+    x: 76,
+    z: 83,
+    icon: "Sun",
+    hue: "#ad844a",
+    description: "Trace the lost court through gilded ruins and face its royal guard.",
+    boss: "solarlord",
+    guardian: "Aurex \xB7 Gilded Cobra",
+    relic: "solarCoin",
+    title: "Sun sovereign",
+    power: "Collect ten extra crystals from every guardian chest.",
+    tactic: "Dodge the fangs and leave the sunburst circles.",
+    drops: { crystal: 60, shard: 3, pearl: 2, scale: 4 },
+    prizes: ["Sun token", "Palace seal", "Hood of gold", "The regent\u2019s mirror", "Last Sun of Aurex"]
+  },
+  orbit: {
+    name: "Starwatch",
+    route: "O",
+    rating: 4,
+    x: 0,
+    z: 92,
+    icon: "Moon",
+    hue: "#7863aa",
+    description: "Visit the observatory and walk beneath the rings of the Star Engine.",
+    boss: "orbitlord",
+    guardian: "Vesper \xB7 Star Engine",
+    relic: "orbitLens",
+    title: "Vesper\u2019s prism",
+    power: "Gain two extra raid dust from every guardian chest.",
+    tactic: "Follow the gaps between rotating beams. Keep moving when the comets fall.",
+    drops: { crystal: 54, shard: 4, essence: 6 },
+    prizes: ["Night mote", "Star chart", "Orbital key", "Moonlit armillary", "Heart of the Firmament"]
+  }
+};
+var outerRewards = Object.fromEntries(Object.entries(outports).map(([id, d]) => [id, { ...d, name: d.guardian }]));
+var unlockedTier = (p, port) => Math.min(5, Math.max(1, Number.isInteger(p.caveTiers?.[port]) ? p.caveTiers[port] : 1));
+
 // src/map.js
 var zones = {
+  ...Object.fromEntries(Object.entries(outports).map(([id, { name, route: route2, description, rating, guardian }]) => [id, { name, route: route2, description, rating, sub: guardian }])),
   harbor: { name: "Lumina Harbor", sub: "Honeybell village", rating: 0, route: "H", description: "Tend the garden, visit friends and furnish your cottage." },
   orchid: { name: "Orchid Wilds", sub: "The pollinator\u2019s road", rating: 1, route: "G", description: "Follow the moths to the Petal Sigil. Hunt the Briar Matriarch." },
   ember: { name: "Emberblast Citadel", sub: "Powder district", rating: 2, route: "A", description: "Chain powder kegs to break the siege. Watch the rooftops." },
@@ -3671,7 +3768,7 @@ var zones = {
   frost: { name: "Frostpine Outpost", sub: "Snowbell Reach", rating: 3, route: "C", description: "Shatter the ice and seek the winter guardian for holiday loot." },
   gale: { name: "Galehaven", sub: "The clockwork city", rating: 3, route: "I", description: "Buy explosives on the quay. Raid the Brass Admiral\u2019s vaults and recover the Brass Sigil." },
   lagoon: { name: "Starling Depths", sub: "The drowned choir", rating: 4, route: "J", description: "Find the Star Sigil beyond the coral. Face the Sunken Oracle beneath the bells." },
-  sea: { name: "Nine Shores", sub: "The Tidebound Passage", rating: 0, route: "D", description: "Pilot a skiff, fish the shoals and moor at seven island ports." },
+  sea: { name: "Nine Shores", sub: "The Tidebound Passage", rating: 0, route: "D", description: "Pilot a skiff, fish the shoals and moor at twelve ports." },
   arena: { name: "Sunspire Arena", sub: "The dueling circle", rating: 1, route: "E", description: "Meet a sparring partner for an opt-in duel. Spectators stay safe." },
   settlement: { name: "Willowstead", sub: "The founders\u2019 strand", rating: 0, route: "F", description: "Gather supplies, build a homestead and visit other settlements." }
 };
@@ -3709,13 +3806,14 @@ var tuning = {
   combat: { cap: 100, dodge: 28, iframes: 0.32, delay: 0.55, regen: 21, parry: 0.22, heavy: 24, phases: [0.65, 0.3], affixes: ["swift", "armored", "volatile", "regenerating"] },
   loot: { weights: [45, 30, 16, 7.5, 1.5], dry: 10, pity: 1.5, fast: 14, bonus: 0.45, cap: 5 },
   farm: { min: 30, max: 180, offline: 43200, mastery: 5, sprinkler: 5 },
-  depth: { ports: ["orchid", "ember", "caldera", "frost", "gale", "lagoon"], gate: { x: 4, z: 18 }, tiers: 5 },
+  depth: { ports: ["orchid", "ember", "caldera", "frost", "gale", "lagoon", ...Object.keys(outports)], gate: { x: 4, z: 18 }, tiers: 5 },
   decor: { grid: 1, types: ["sprinkler", "brazier", "arch", "banner", "dock", "trophy"] },
   catalog: ["fish", "creature", "enemy", "trap", "relic", "loot"],
   camera: { Sail: [56, 0.255, 16], Surf: [60, 0.37, 17], Dungeon: [53, 0.36, 12], BossIntro: [59, 0.29, 13], VictoryOrbit: [50, 0.28, 10] }
 };
 var rarities = ["Common", "Uncommon", "Rare", "Epic", "Mythic"];
 var prizes = {
+  ...Object.fromEntries(Object.values(outports).map((d) => [d.boss, d.prizes])),
   briar: ["Thornwood", "Roseglass", "Moth silk", "Orchid diadem", "Heart of Spring"],
   admiral: ["Brass ring", "Fuse coil", "Admiral\u2019s seal", "Storm chronometer", "Crown of Thunder"],
   oracle: ["Salt tablet", "Reef bell", "Choir coral", "Abyssal lens", "Voice of the Deep"],
@@ -3755,7 +3853,7 @@ var islands = (
   ].map(([id, name, x, z, r]) => ({ id, name, x, z, r }))
 );
 var seaSurveys = islands.filter((i) => ["rime", "cinder", "falls", "solar", "orbit"].includes(i.id)).map((i) => {
-  const a = Math.atan2(-i.x, -i.z) + 0.87;
+  const a = Math.atan2(-i.x, -i.z) + (i.id === "cinder" ? 0.48 : 0.87);
   return { name: i.name, id: i.id, x: Math.round(i.x + (i.r + 5) * Math.sin(a)), z: Math.round(i.z + (i.r + 5) * Math.cos(a)), range: 3.5 };
 });
 function surveyReef(p, ctx) {
@@ -3783,6 +3881,7 @@ var ports = (
     ["gale", "Galehaven", 42, -6],
     ["lagoon", "Starling Depths", 33, 19],
     ["caldera", "Shattered Caldera", 30, -35],
+    ...Object.entries(outports).map(([id, q]) => [id, q.name, q.x, q.z]),
     ["frost", "Frostpine Outpost", 0, -57]
   ].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }))
 );
@@ -4018,8 +4117,10 @@ function landFish(p, line2, ctx, base, random = Math.random) {
   if (best2) log.best[kind] = cm;
   if (reward) p.inv.crystal = (p.inv.crystal || 0) + reward;
   ctx.emit?.({ type: "landed", who: p.id, zone: p.zone, x: line2.x ?? -6, z: line2.z ?? 25.36, kind, cm, perfect, best: best2 });
+  const pearl = perfect && p.zone === "sea" && !!p.inv.jadeWing;
+  if (pearl) p.inv.pearl = (p.inv.pearl || 0) + 1;
   const notice3 = (kind === base ? "" : "Rare \xB7 ") + name + " \xB7 " + cm + " cm" + (best2 ? " \u2605" : "") + (reward ? " \xB7 Perfect +" + reward + " crystals" : "");
-  return { kind, notice: notice3 };
+  return { kind, notice: notice3 + (pearl ? " \xB7 Rainwing +1 pearl" : "") };
 }
 
 // src/relics.js
@@ -4028,7 +4129,8 @@ var expeditions = {
   gale: { boss: "admiral", name: "The Brass Admiral", relic: "fuse", title: "Shipwright\u2019s fuse", power: "Recover a fire flask every fourth kill.", tactic: "Buy mortars from Mara. Move across the broadside lanes and attack between volleys.", loot: "Fire flasks and gold ore" },
   lagoon: { boss: "oracle", name: "The Sunken Oracle", relic: "deepEye", title: "Eye of the deep", power: "Gain 5 extra XP per kill.", tactic: "Dodge out of the vortex. Save a guard for the pulse that follows.", loot: "Moon pearls and wild essence" }
 };
-var byBoss = Object.fromEntries(Object.values(expeditions).map((a) => [a.boss, a]));
+var guardianRelics = { ...expeditions, ...outerRewards };
+var byBoss = Object.fromEntries(Object.values(guardianRelics).map((a) => [a.boss, a]));
 function relicDrop(p, kind, roll = Math.random, ordinal = p.bosses[kind]) {
   const spec = byBoss[kind];
   if (!spec || p.inv[spec.relic]) return "";
@@ -4298,10 +4400,11 @@ var foes = {
   wyvern: "Cinderwing",
   breaker: "Riftbreaker",
   yule: "Briarhart",
-  ...Object.fromEntries(Object.values(expeditions).map((e) => [e.boss, e.name]))
+  ...Object.fromEntries(Object.values(guardianRelics).map((e) => [e.boss, e.name]))
 };
 var relics = {
-  ...Object.fromEntries(Object.values(expeditions).map((e) => [e.relic, e.title])),
+  ...Object.fromEntries(Object.entries(outports).map(([id, q]) => [id, q.name + " beacon"])),
+  ...Object.fromEntries(Object.values(guardianRelics).map((e) => [e.relic, e.title])),
   kestrel: "Kestrel lantern",
   scribe: "Scribe lantern",
   aurora: "Aurora lantern",
@@ -4344,6 +4447,7 @@ function shareCatalog(p, peers = []) {
     const source = { ...peer, catalog: { ...peer.catalog } };
     learnFinds(source);
     for (const key2 in exhibits) {
+      if (key2.startsWith("relic:") && Object.hasOwn(outports, key2.slice(6))) continue;
       if (source.catalog[key2] === true) p.catalog[key2] = true;
       if (source.catalog[key2] === true && source.donated?.[key2] === true) p.donated[key2] = true;
     }
@@ -5684,6 +5788,11 @@ var accord_default = {
     { id: "frost", name: "Frostpine Rangers", detail: "One ranger breaks the trail. A second walks it backward, checking that every cabin has smoke above it." }
   ],
   bosses: {
+    rimelord: "An ice chime rang on the quay this morning. The northern road is open again.",
+    cinderlord: "The glassblowers can work at night again. They sent a bottle the color of a sunset.",
+    fallslord: "Rainwing folded her wings over the valley. Our bamboo shoots grew a handspan overnight.",
+    solarlord: "Yesterday the court sent us a coin. It is still warm to the touch.",
+    orbitlord: "The observatory found a new star above the harbor. You can see it in the well at noon.",
     briar: "Mira found fresh petals inside a sealed jar of honey. She is keeping one for the Matriarch\u2019s return.",
     admiral: "The Admiralty struck our names from the ship\u2019s register. Mara says that makes us free to sail.",
     oracle: "Every mirror in the inn shows a staircase leading down into blue water. Nobody knows where it ends.",
@@ -5895,13 +6004,14 @@ var rare = {
   snowdrop: "yule"
 };
 var champions = {
-  ...Object.fromEntries(Object.values(expeditions).map((d) => [d.boss, d.name])),
+  ...Object.fromEntries(Object.values(guardianRelics).map((d) => [d.boss, d.name])),
   colossus: "Vaultheart",
   wyvern: "Cinderwing",
   breaker: "Riftbreaker",
   yule: "Briarhart"
 };
 var wards = {
+  ...Object.fromEntries(Object.values(outports).map((d) => [d.boss, d.drops])),
   briar: { crystal: 24, shard: 1, honey: 2, scale: 3, potion: 1 },
   admiral: { crystal: 36, shard: 2, bomb: 3, ore: 3 },
   oracle: { crystal: 44, shard: 3, pearl: 2, essence: 4 },
@@ -5927,7 +6037,7 @@ var forage = {
 };
 var items = {};
 for (const [id, name, sell] of [
-  ...Object.values(expeditions).map((e) => [e.relic, e.title, 0]),
+  ...Object.values(guardianRelics).map((e) => [e.relic, e.title, 0]),
   ["raidDust", "Raid dust", 0],
   ...entries(supplies).map(([key2, s]) => [key2, s.name, 0]),
   ...entries(designs).map(([key2, s]) => ["stored_" + key2, s.name + " \xB7 stored", 0]),
@@ -6033,6 +6143,7 @@ function progress(p, type, item, count4 = 1, deferTreasure = false) {
   p.catalog["enemy:" + item] = true;
   if (item === "ray") p.catalog["creature:ray"] = true;
   if (p.inv.roseheart && p.hp > 0) p.hp = min(p.maxHp, p.hp + 4);
+  if (p.inv.ivoryChime && p.counts["kill:*"] % 8 === 0) change(p, { potion: 1 });
   if (p.inv.fuse && p.counts["kill:*"] % 4 === 0) change(p, { bomb: 1 });
   if (own2(wards, item)) {
     p.bosses[item] = (p.bosses[item] || 0) + 1;
@@ -6308,9 +6419,9 @@ function choices(p, { action, id }, ctx = {}) {
       });
     }
     for (const [key2, c] of entries(crops_default)) {
-      const boss = rare[key2], locked = boss && !p.bosses[boss];
+      const boss2 = rare[key2], locked = boss2 && !p.bosses[boss2];
       const price = key2 === "turnip" && !p.inv.turnipSeed ? 0 : ceil(c.buy * (p.bonds.pipkin >= 4 ? 0.9 : 1));
-      offer("seed:" + key2, c.name + " seed", locked ? "Defeat " + champions[boss] : (price ? price + " crystals" : "Free refill") + " \xB7 " + plotSeconds(p, { ...c, crop: key2, age: 0 }) + "s \xB7 " + (p.inv[c.seed] || 0) + " held", locked || p.inv.crystal < price, () => {
+      offer("seed:" + key2, c.name + " seed", locked ? "Defeat " + champions[boss2] : (price ? price + " crystals" : "Free refill") + " \xB7 " + plotSeconds(p, { ...c, crop: key2, age: 0 }) + "s \xB7 " + (p.inv[c.seed] || 0) + " held", locked || p.inv.crystal < price, () => {
         change(p, { crystal: -price, [c.seed]: 1 });
         progress(p, "buy", key2);
         p.seed = key2;
@@ -6444,7 +6555,7 @@ function rideAct(p, msg, ctx, { stop: stop2, go, toast }) {
       p.surge = p.startled = p.spinGrace = 0;
       currents.delete(p);
       go(destination.id, 0, 18.5);
-      p.mode = destination.id === "harbor" ? "farm" : "fight";
+      p.mode = destination.id === "harbor" || outports[destination.id] ? "farm" : "fight";
       progress(p, "sail", destination.id);
       event(p, ctx, "travel");
       return tell("Docked at " + destination.name);
@@ -7018,12 +7129,236 @@ function convert(row, pieces = []) {
   return p;
 }
 
+// src/frontier.js
+var stories = {
+  rime: {
+    town: "Bellglass",
+    cave: { x: -16, z: -14 },
+    badge: "Bellkeeper",
+    quest: "A song under the ice",
+    cast: [["Edda", "Bell ringer"], ["Tove", "Ice pilot"], ["Orri", "Glacier keeper"]],
+    sites: ["Low bell", "High bell", "Echo bell"],
+    line: "Last night the glacier answered our bells. This morning all three fell silent. Can you play our harbor call?",
+    clue: "Ring the low bell in the west, let its echo answer from the east, then strike the high bell in the north.",
+    reveal: "Hear the fourth note? Follow it northwest to the hollow in the glacier. I have marked the way.",
+    thanks: "Every watch now opens with your three notes. Even Skadi knows the tune.",
+    side: "I chart the ice shelf for the winter ferry. Bring me a reading from the Rimegate survey beacon.",
+    proof: "Sail through the offshore survey mark at Rimegate.",
+    can: (p) => !!p.catalog?.["relic:rime"],
+    sideEnd: "A clean passage through the ice. Take these for a rough crossing."
+  },
+  cinder: {
+    town: "Ash Quay",
+    cave: { x: 16, z: -15 },
+    badge: "Fire tender",
+    quest: "The breathing mountain",
+    cast: [["Soot", "Furnace master"], ["Mirra", "Glassblower"], ["Oren", "Kiln keeper"]],
+    sites: ["Intake valve", "Quench valve", "Exhaust valve"],
+    line: "The mountain has a pulse. Three breaths in, one cool breath down, two hot breaths out. Our pipes burst when that rhythm changed.",
+    clue: "Set the intake to three, the quench to one and the exhaust to two. The steam whistles at the right pressure.",
+    reveal: "The steam has cleared. Look northeast for the black arch Varka left in the lava.",
+    thanks: "The ovens are lit again. The first glass lantern in the window is yours.",
+    side: "My apprentice has a new lens mold. Two pieces of ore will save us a voyage to Honeybell.",
+    proof: "Deliver 2 ore. Gather it at the Lumen vein in Lumina Harbor.",
+    cost: { ore: 2 },
+    sideEnd: "Two lenses from a single pour. You have a glassblower\u2019s eye for ore."
+  },
+  falls: {
+    town: "Reedhaven",
+    cave: { x: -12, z: -15 },
+    badge: "Reed guardian",
+    quest: "The last three nests",
+    cast: [["Lumi", "Nest warden"], ["Kai", "River guide"], ["Koa", "Falls keeper"]],
+    sites: ["Fern nest", "Sky nest", "Pool nest"],
+    line: "A wall of spray swept the hatchlings away. Listen for three small calls along the river.",
+    clue: "Shelter the hatchlings at all three nests. Each needs a different shelter. Read the tracks before you choose.",
+    reveal: "All three are warm. See where the birds fly through the northwest curtain of water? There is a trail behind it.",
+    thanks: "The chicks are gliding from the palms now. Their first flight traced your route.",
+    side: "The river folk have a story about an emerald fish. Show me a catch record from Fern Falls so I can settle a bet.",
+    proof: "Log an Emerald arowana at Fern Falls. You keep the fish.",
+    can: (p) => p.angling?.best?.[13] > 0,
+    sideEnd: "Exactly the color of the canopy. I owe my sister dinner."
+  },
+  solar: {
+    town: "Daybreak",
+    cave: { x: 13, z: -13 },
+    badge: "Light bearer",
+    quest: "Noon at midnight",
+    cast: [["Idris", "Mirror maker"], ["Zia", "Pearl diver"], ["Sahir", "Court keeper"]],
+    sites: ["Dawn mirror", "Noon mirror", "Dusk mirror"],
+    line: "The old court only appears in the light of three mirrors. Turn them until all three shine together.",
+    clue: "Either outer mirror reverses its own light and the center beam. The noon mirror only changes itself. Watch the three lights.",
+    reveal: "Follow the merged beam northeast. The sand has pulled away from a staircase beneath the court.",
+    thanks: "We can read the old mosaic again. Its last panel was blank, so I added your paw print.",
+    side: "There is a gap in my mother\u2019s crown. I need three pearls to finish stringing it before the sunrise ceremony.",
+    proof: "Deliver 3 pearls. Each successful shoal catch brings one.",
+    cost: { pearl: 3 },
+    sideEnd: "It catches every ray. The court can have its gold. I wanted this moment."
+  },
+  orbit: {
+    town: "Little Zenith",
+    cave: { x: 0, z: -18 },
+    badge: "Star navigator",
+    quest: "A missing constellation",
+    cast: [["Nova", "Sky cartographer"], ["Lyra", "Lens grinder"], ["Taro", "Orrery keeper"]],
+    sites: ["West telescope", "Polar telescope", "East telescope"],
+    line: "A constellation vanished. Three telescopes still hold the old coordinates, but the labels have blown away.",
+    clue: "The moon rises in the east. The sun belongs opposite it. A single star holds still in the north.",
+    reveal: "That empty patch between the stars is a keyhole. Head due north to the observatory beneath the hill.",
+    thanks: "Vesper\u2019s orbit is steady. I named the smallest star after your ship.",
+    side: "I want to polish a lens that sees the heart of a giant. Show me the records of three different guardians.",
+    proof: "Defeat 3 different guardians anywhere in Lumina.",
+    can: (p) => Object.values(p.bosses || {}).filter((n) => n > 0).length >= 3,
+    sideEnd: "I can see three new stars through this glass. Each has the color of a guardian."
+  }
+};
+var directions = ["west", "north", "east"];
+var circuits = {
+  rime: [[-14, 2], [6, -9], [14, 1]],
+  cinder: [[-10, 6], [0, -18], [17, -3]],
+  falls: [[-15, -2], [-6, -12], [11, 6]],
+  solar: [[-12, -6], [5, -17], [12, -6]],
+  orbit: [[-17, 4], [0, -6], [17, 4]]
+};
+var outer = Object.fromEntries(Object.entries(stories).map(([id, data2]) => [id, {
+  ...data2,
+  id,
+  boss: outports[id].boss,
+  name: outports[id].name,
+  guardian: outports[id].guardian,
+  icon: outports[id].icon,
+  npcs: data2.cast.map(([name, role], i) => ({ id: id + "-" + ["guide", "helper", "keeper"][i], name, role, x: [-3.33, 3.33, -12][i], z: 17.7 })),
+  sites: data2.sites.map((name, i) => ({ id: id + "-" + directions[i], name, key: directions[i], x: circuits[id][i][0], z: circuits[id][i][1] }))
+}]));
+var caveOpen = (p, port) => Object.hasOwn(outer, port) && p.frontier?.[port]?.open === true;
+var empty = () => ({ taken: false, solved: false, open: false, helped: false, claimed: false, marks: [0, 0, 0], step: 0 });
+function initFrontier(p) {
+  const saved2 = p.frontier;
+  p.frontier = Object.fromEntries(Object.keys(outer).map((port) => {
+    const a = saved2?.[port], q = empty();
+    if (a) {
+      q.claimed = a.claimed === true;
+      q.helped = a.helped === true;
+      q.open = q.claimed || a.open === true;
+      q.solved = q.open || a.solved === true;
+      q.taken = q.solved || a.taken === true;
+      if (q.taken) q.marks = q.marks.map((_, i) => q.solved || a.marks?.[i] === 1 ? 1 : 0);
+      q.step = q.marks.reduce((sum, n) => sum + n, 0);
+      if (q.step === 3) q.solved = true;
+    }
+    return [port, q];
+  }));
+  return p;
+}
+function frontierPoints(s) {
+  const p = s.self, d = outer[p.zone];
+  if (!Object.hasOwn(outer, p.zone) || p.duel) return [];
+  const points2 = d.npcs.map(({ id, name, x, z, role }) => ({ action: "frontier", id, name, x, z, role, npc: true, range: 2.65 }));
+  if (p.frontier?.[p.zone]?.taken && !caveOpen(p, p.zone))
+    for (const q of d.sites) points2.push({ ...q, action: "frontier", range: 2.3 });
+  return points2;
+}
+function frontierHint(p) {
+  if (!Object.hasOwn(outer, p.zone)) return "";
+  const d = outer[p.zone], a = p.frontier?.[d.id] || empty();
+  if (!a.taken) return "Speak to " + d.npcs[0].name + " on the quay";
+  if (!a.solved) return d.quest + " \xB7 " + a.step + "/3";
+  if (!a.open) return "Ask " + d.npcs[2].name + " about the hidden cave";
+  if (!p.bosses?.[d.boss]) return "Find the cave \xB7 Defeat " + d.guardian.split(" \xB7 ")[0];
+  if (!a.claimed) return "Return to " + d.npcs[2].name + " for your badge";
+  return a.helped ? d.badge + " \xB7 Both quests complete" : "Help " + d.npcs[1].name + " on the quay";
+}
+function canHelp(p, d) {
+  return d.cost ? Object.entries(d.cost).every(([id, n]) => (p.inv?.[id] || 0) >= n) : d.can(p);
+}
+var order = [0, 2, 1];
+var choices3 = {
+  rime: ["Ring the bell"],
+  cinder: ["One breath", "Two breaths", "Three breaths"],
+  falls: ["Build a dry perch", "Weave a warm cradle", "Float a reed raft"],
+  solar: ["Turn the mirror"],
+  orbit: ["Moon", "Sun", "Star"]
+};
+function siteOptions(d, a, i) {
+  if (a.solved || !a.taken || a.marks[i] && d.id !== "solar" && d.id !== "rime") return [];
+  return choices3[d.id].map((label2, j) => ({ label: label2, item: "set-" + a.marks.join("") + "-" + j }));
+}
+function tune(d, a, i, item) {
+  const option = siteOptions(d, a, i).findIndex((q) => q.item === item);
+  if (option < 0) return "Check the current pattern in your log.";
+  const key2 = d.id;
+  if (key2 === "rime" && order[a.step] !== i) {
+    a.marks = [0, 0, 0];
+    a.step = 0;
+    return "The ice fell quiet. Begin again with the low bell in the west.";
+  }
+  if (key2 === "cinder" && option !== [2, 0, 1][i]) return "The pipes are rattling. Check the furnace rhythm.";
+  if (key2 === "falls" && option !== [0, 1, 2][i]) return "The chick turns away. Look again at its tracks.";
+  if (key2 === "orbit" && option !== [1, 2, 0][i]) return "The instrument cannot hold that object in view.";
+  if (key2 === "solar") {
+    a.marks[i] ^= 1;
+    if (i !== 1) a.marks[1] ^= 1;
+  } else a.marks[i] = 1;
+  a.step = a.marks.reduce((sum, n) => sum + n, 0);
+  a.solved = a.step === 3;
+  if (a.solved) return d.quest + " \xB7 Seek " + d.npcs[2].name + " on the quay.";
+  return d.sites[i].name + " \xB7 " + a.step + " / 3";
+}
+function award(w, p, d, ctx, kind) {
+  w.rewardCheckpoint = true;
+  const side = kind === "helped", first = kind === "open";
+  const items2 = first ? { crystal: 12, potion: 2 } : side ? { shard: 3, crystal: 10 } : { raidDust: 5, crystal: 30 };
+  for (const [id, n] of Object.entries(items2)) p.inv[id] = (p.inv[id] || 0) + n;
+  p.xp += first ? 40 : side ? 35 : 90;
+  ctx.progress?.(p, "quest", d.id + "-" + kind);
+  ctx.emit?.({ type: "quest", to: p.id, who: p.id, zone: p.zone, x: p.x, z: p.z });
+}
+function frontierAct(w, p, msg, ctx) {
+  if (p.duel || p.arena || p.travel || !(p.hp > 0) || !Object.hasOwn(outer, p.zone)) return;
+  const q = frontierPoints({ self: p }).find((q2) => q2.id === msg.id);
+  if (!q || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.12)) return "Move closer to interact.";
+  const d = outer[p.zone], a = p.frontier?.[p.zone];
+  if (!a) return;
+  const item = msg.item;
+  if (q.id === d.npcs[0].id && item === "begin" && !a.taken) {
+    a.taken = true;
+    ctx.emit?.({ type: "talk", to: p.id, who: p.id, zone: p.zone, x: q.x, z: q.z });
+    return d.quest + " \xB7 Three sites marked on your chart.";
+  }
+  if (q.id === d.npcs[1].id && item === "help" && !a.helped) {
+    if (!canHelp(p, d)) return d.proof;
+    for (const [id, n] of Object.entries(d.cost || {})) p.inv[id] -= n;
+    a.helped = true;
+    award(w, p, d, ctx, "helped");
+    return d.town + " friend \xB7 +10 crystals \xB7 +3 shards \xB7 +35 XP";
+  }
+  if (q.id === d.npcs[2].id) {
+    if (item === "reveal" && a.solved && !a.open) {
+      a.open = true;
+      award(w, p, d, ctx, "open");
+      return "Hidden cave charted \xB7 +12 crystals \xB7 +2 potions \xB7 +40 XP";
+    }
+    if (item === "claim" && a.open && !a.claimed && p.bosses?.[d.boss] > 0) {
+      a.claimed = true;
+      award(w, p, d, ctx, "claimed");
+      return d.badge + " \xB7 +30 crystals \xB7 +5 raid dust \xB7 +90 XP";
+    }
+  }
+  const i = d.sites.findIndex((r) => r.id === q.id);
+  if (i >= 0 && a.taken && !a.solved) {
+    const text = tune(d, a, i, item);
+    ctx.emit?.({ type: a.solved ? "quest" : "gather", to: p.id, who: p.id, zone: p.zone, x: q.x, z: q.z });
+    return text;
+  }
+  return frontierHint(p);
+}
+
 // src/fleet.js
 var guardians = Object.keys(prizes);
 var number = (n) => Number.isSafeInteger(n) && n > 0 ? n : 0;
 function record(p) {
   return {
-    quests: quests_default.filter((q) => p.claims?.[q.id] === true).length,
+    quests: quests_default.filter((q) => p.claims?.[q.id] === true).length + Object.keys(outports).reduce((n, id) => n + Number(p.frontier?.[id]?.open === true) + Number(p.frontier?.[id]?.helped === true), 0),
     bosses: guardians.filter((id) => number(p.bosses?.[id])).length,
     catches: number(p.skills?.fishing),
     wins: number(p.duelStats?.sea)
@@ -7082,53 +7417,119 @@ function fleetView(p) {
 
 // src/depth-plan.js
 var route = {
-  // Title, first elbow, far elbow, ambusher, lieutenant, guardian, burst.
-  orchid: ["Mothglass Canopy", 14, -14, "wolf", "wisp", "briar", "petal"],
-  ember: ["Vault of Cinders", -16, 14, "brawler", "sapper", "colossus", "artillery"],
-  caldera: ["Sundered Orrery", 16, -18, "wisp", "wolf", "breaker", "fissure"],
-  frost: ["Midwinter Belfry", -14, 16, "wolf", "wolf", "yule", "hail"],
-  gale: ["Meridian Engine", 18, -16, "sapper", "brawler", "admiral", "cannon"],
-  lagoon: ["Sunken Sanctuary", -18, 18, "ray", "wisp", "oracle", "tide"]
+  // Expedition, ambusher, lieutenant, guardian, trap element, branch objective.
+  orchid: ["Mothglass Canopy", "wolf", "wisp", "briar", "petal", "Gather pollen"],
+  ember: ["Vault of Cinders", "brawler", "sapper", "colossus", "artillery", "Disarm fuse"],
+  caldera: ["Sundered Orrery", "wisp", "wolf", "breaker", "fissure", "Align crystal"],
+  frost: ["Midwinter Belfry", "wolf", "wolf", "yule", "hail", "Ring bell"],
+  gale: ["Meridian Engine", "sapper", "brawler", "admiral", "cannon", "Wind gear"],
+  lagoon: ["Sunken Sanctuary", "ray", "wisp", "oracle", "tide", "Tune shell"],
+  rime: ["Catacombs of Hoarfrost", "wolf", "wisp", "rimelord", "hail", "Thaw seal"],
+  cinder: ["The Ember Kilns", "sapper", "brawler", "cinderlord", "fissure", "Vent furnace"],
+  falls: ["Underfall Grotto", "ray", "wolf", "fallslord", "tide", "Divert flow"],
+  solar: ["Temple of Noon", "wisp", "sapper", "solarlord", "bloom", "Focus lens"],
+  orbit: ["The Broken Ephemeris", "wisp", "ray", "orbitlord", "vortex", "Anchor star"]
 };
-var cache = /* @__PURE__ */ new Map();
-for (const port of tuning.depth.ports) {
-  const [name, a, b, ambusher, lieutenant, guardian, burst] = route[port];
-  const room = (x, z, name2, r = 4) => ({ x, z, name: name2, r });
-  const rooms = [
-    room(0, 18, "Landing", 3),
-    room(0, 11, "Turn", 3),
-    room(a, 11, "Rune plate"),
-    room(a, 0, "Watch"),
-    room(0, 0, "Wayshrine"),
-    room(b, 0, "Warden", 5),
-    room(b, -12, "Span"),
-    room(0, -12, "Keyway"),
-    room(0, -29, "Sanctum", 9)
-  ];
-  const areas = rooms.map(({ x, z, r }) => ({ x, z, w: r * 2, d: r * 2 }));
-  for (const [i, here] of rooms.entries()) {
-    if (!i) continue;
-    const prev = rooms[i - 1];
+function makePlan(port, tier, index2) {
+  const [name, ambusher, lieutenant, guardian, burst, objective] = route[port];
+  let seed = port.split("").reduce((a2, c) => Math.imul(a2, 31) + c.charCodeAt(0), tier);
+  const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296;
+  const rooms = [], areas = [], links = [];
+  function room(x, z, name2, r = 2) {
+    const q = { x, z, name: name2, r };
+    rooms.push(q);
+    areas.push({ x, z, w: r * 2, d: r * 2 });
+    return q;
+  }
+  function link(u, v, width2 = 4) {
+    links.push({ x: u.x, z: u.z, to: v });
     areas.push({
-      x: (prev.x + here.x) / 2,
-      z: (prev.z + here.z) / 2,
-      w: Math.abs(prev.x - here.x) || 6,
-      d: Math.abs(prev.z - here.z) || 6
+      x: (u.x + v.x) / 2,
+      z: (u.z + v.z) / 2,
+      w: Math.abs(u.x - v.x) || width2,
+      d: Math.abs(u.z - v.z) || width2
     });
   }
+  const sign = (index2 + Math.floor((tier - 1) / 2)) % 2 ? -1 : 1;
+  const a = sign * (tier % 2 ? 18 : 12), b = -sign * (rand() < 0.5 ? 18 : 12);
+  const landing = room(0, 18, "Landing", 3);
+  const cells = [];
+  for (const z of [18, 11]) for (let x = -18; x <= 18; x += 6)
+    cells.push(x === 0 && z === 18 ? landing : room(x, z, "Junction"));
+  const plate = cells.find((q) => q.x === a && q.z === 11);
+  plate.name = "Rune plate";
+  const edges = [], component = cells.map((_, i) => i), degree = cells.map(() => 0);
+  for (let i = 0; i < 14; i++) {
+    if (i % 7 !== 6) edges.push([i, i + 1, rand()]);
+    if (i < 7) edges.push([i, i + 7, rand()]);
+  }
+  let shortcut = tier <= 2;
+  for (const [i, j] of edges.sort((a2, b2) => a2[2] - b2[2])) {
+    const from = component[i], to = component[j];
+    if (from === to) {
+      if (!shortcut) continue;
+      shortcut = false;
+    }
+    for (let k = 0; k < 14; k++) if (component[k] === from) component[k] = to;
+    link(cells[i], cells[j]);
+    degree[i]++;
+    degree[j]++;
+  }
+  const count4 = guardian.endsWith("lord") ? Math.ceil((tier + 2) / 2) : Math.max(0, tier - 2);
+  const exposed = port === "cinder" || port === "solar";
+  const choices4 = cells.filter((q) => q !== landing && q !== plate && (!exposed || q.z <= 15)), runes = [];
+  for (let i = 0; i < count4; i++) {
+    const origin = runes.at(-1) || landing;
+    const cost = (q) => degree[cells.indexOf(q)] * 60 + Math.hypot(q.x - origin.x, q.z - origin.z);
+    choices4.sort((a2, b2) => cost(a2) - cost(b2));
+    const { x, z } = choices4.shift();
+    runes.push({ id: "rune-" + i, x, z, name: objective + " " + (i + 1), hold: port === "rime" ? 1.65 : port === "solar" ? 0.85 : 0 });
+  }
+  const watch2 = room(a, 0, "Watch", 3), shrine = room(0, 0, "Wayshrine", 3);
+  const warden = room(b, 0, "Warden", 4), span = room(b, -12, "Span", 3);
+  const crossing = room(0, -12, "Keyway", 3), boss2 = room(0, -29, "Sanctum", 9);
+  link(plate, watch2, 6);
+  const dogleg = rand() < 0.5 ? -4 : 4;
+  const turn = room(a / 2, 0, "Turn"), spur = room(a / 2, dogleg, "Switchback");
+  const end = room(0, dogleg, "Bend");
+  link(watch2, turn);
+  link(turn, spur);
+  link(spur, end);
+  link(end, shrine);
+  if (tier < 3) link(turn, shrine);
+  link(shrine, warden, 6);
+  link(warden, span, 6);
+  link(span, crossing, 6);
+  link(crossing, boss2, 6);
+  const bend = room(sign * (rand() < 0.5 ? 12 : 14), -12, "Aqueduct");
+  const branch = room(bend.x, -18, "Sluice");
+  const spring = room(18 * sign, -18 - tier % 3 * 4, "Tidewell", 3);
+  link(crossing, bend);
+  link(bend, branch);
+  const elbow = spring.z === -18 ? spring : room(spring.x, -18, "Ledge");
+  link(branch, elbow);
+  if (elbow.z !== spring.z) link(elbow, spring);
   const gates = [{ x: a, z: 5.5 }, { x: b, z: -6 }, { x: 0, z: -17 }];
   const breach = { x: b / 2, z: -12, w: 4, d: 2 };
-  const traps = [{ x: a / 2, z: 11 }, { x: a / 2, z: 0 }, { x: b, z: -8.5 }, { x: b / 2, z: -10 }];
+  const hazards = [cells[8], cells[11], cells[12], turn, { x: b, z: -8.5 }, { x: b / 2, z: -10 }, { x: b / 2, z: 0 }, branch];
+  const traps = hazards.slice(3).concat(hazards.slice(0, 3)).slice(0, 4 + Math.min(tier - 1, 4)).map(({ x, z }, i) => ({
+    x,
+    z,
+    style: (index2 + tier + i) % 4,
+    phase: rand() * Math.PI * 2,
+    axis: i === 1 ? "x" : i === 2 ? "fixed" : "z"
+  }));
   const props2 = [
-    ["barrel", 1.6, 10],
-    ["keg", a - 1.5, 1],
+    ["barrel", a + 1.6, 1.1],
+    ["keg", a - 1.5, -1.2],
     ["barrel", b + 1.5, 2.1],
     ["barrel", b - 1.5, -10.3],
-    [port === "frost" ? "ice" : "pylon", 5.3, -31],
+    [burst === "hail" ? "ice" : "pylon", 5.3, -31],
     ["keg", -5.3, -26]
   ];
-  const plan2 = {
+  return {
     port,
+    tier,
     name,
     a,
     b,
@@ -7138,18 +7539,27 @@ for (const port of tuning.depth.ports) {
     burst,
     rooms,
     areas,
+    links,
     gates,
     breach,
     traps,
     props: props2,
-    plate: rooms[2],
-    shrine: rooms[4],
-    warden: rooms[5],
-    crossing: rooms[7],
-    boss: rooms[8]
+    plate,
+    shrine,
+    warden,
+    crossing,
+    boss: boss2,
+    runes,
+    spring
   };
-  for (let tier = 1; tier <= tuning.depth.tiers; tier++) cache.set("deep-" + port + "-" + tier, { ...plan2, tier });
 }
+function trapPosition(q, t) {
+  const shift = Math.sin(q.phase + t * 1.75);
+  return { x: q.x + (q.axis === "x" ? shift : 0), z: q.z + (q.axis === "z" ? shift : 0) };
+}
+var cache = /* @__PURE__ */ new Map();
+for (const [i, port] of tuning.depth.ports.entries())
+  for (let tier = 1; tier <= tuning.depth.tiers; tier++) cache.set("deep-" + port + "-" + tier, makePlan(port, tier, i));
 function depthPlan(zone) {
   if (typeof zone !== "string" || !zone.startsWith("deep-")) return;
   return cache.get(zone) ?? cache.get(zone.replace(/^(deep-[a-z]+-\d+)-[1-9]\d*$/, "$1"));
@@ -7175,6 +7585,19 @@ function depthLOS(a, b) {
   }
   return true;
 }
+
+// src/frontier-solids.js
+var streets = {
+  rime: { shops: [-16, -8, 8, 16], landmarks: [[-17, 7], [-17, -8], [17, 7], [17, -8]] },
+  cinder: { shops: [-18, -8, 8, 17], landmarks: [[-19, 5], [-12, -6], [13, 9], [19, -10]] },
+  falls: { shops: [-17, -8, 8, 18], landmarks: [[-13, 9], [-19, -8], [17, 1], [12, -10]] },
+  solar: { shops: [-18, -8, 8, 18], landmarks: [[-12, 5], [-18, -12], [12, 5], [18, -12]] },
+  orbit: { shops: [-16, -8, 8, 17], landmarks: [[-11, 6], [-17, -4], [17, -4], [11, 6]] }
+};
+var frontierSolids = Object.fromEntries(Object.entries(streets).map(([id, { shops, landmarks }]) => [id, [
+  ...shops.map((x) => ({ x, z: 16.6, w: 5.6, d: 2.45 })),
+  ...landmarks.map(([x, z]) => ({ x, z, w: 3.4, d: 3.4 }))
+]]));
 
 // src/surveys.js
 var surveys = {
@@ -7223,6 +7646,7 @@ function surveyAct(w, p, msg, ctx) {
 var sigil = (q) => ["sigil", q.x, q.z, 1.6, 1.6];
 var scenery = {
   sea: [],
+  ...Object.fromEntries(Object.entries(frontierSolids).map(([id, list]) => [id, list.map(({ x, z, w, d }) => ["quay", x, z, w, d])])),
   orchid: [
     ["bloom", -13, 8, 3.2, 3],
     ["bloom", 14, -9, 3.3, 3.2],
@@ -7888,6 +8312,178 @@ function harborFallen(w, m, ctx) {
   m.hits = {};
 }
 
+// src/guardians.js
+var guardians2 = {
+  rimelord: { name: "Skadi \xB7 Glacier Tusk", speed: 2.55, radius: 1.55, range: 5.6, windup: 1.42, rest: 1.33, aggro: 9, boss: true, hp: 1320, damage: 26 },
+  cinderlord: { name: "Varka \xB7 Magma Claw", speed: 3.1, radius: 1.36, range: 6.4, windup: 1.26, rest: 1.41, aggro: 9, boss: true, hp: 1480, damage: 27 },
+  fallslord: { name: "Nalu \xB7 Rainwing", speed: 3.97, radius: 1.08, range: 6.3, windup: 1.21, rest: 1.32, aggro: 8.7, boss: true, hp: 1210, damage: 24 },
+  solarlord: { name: "Aurex \xB7 Gilded Cobra", speed: 2.98, radius: 1.34, range: 5.8, windup: 1.33, rest: 1.28, aggro: 9, boss: true, hp: 1640, damage: 29 },
+  orbitlord: { name: "Vesper \xB7 Star Engine", speed: 2.68, radius: 1.39, range: 7.2, windup: 1.52, rest: 1.27, aggro: 9.5, boss: true, hp: 1820, damage: 30 }
+};
+var boss = (kind) => [kind, 0, -11, 0, kind];
+var islandPatrols = {
+  rime: [
+    ["wolf", -2, 9, 0, null, "Tundra hound"],
+    ["wolf", 3, 8, 0, null, "Tundra hound"],
+    ["wisp", -4, 3, 0, null, "Icicle sprite"],
+    ["brawler", 3, 1, 0, "Skeleton_Warrior", "Permafrost guard"],
+    ["wisp", -3, -4, 0, "Skeleton_Mage", "Frost whisperer"],
+    boss("rimelord")
+  ],
+  cinder: [
+    ["sapper", -3, 9, 0, null, "Crater raider"],
+    ["brawler", 2, 7, 0, null, "Basalt guard"],
+    ["wolf", -2, 3, 0, "Spider", "Cinder mite"],
+    ["sapper", 4, 0, 0, null, "Sulfur bomber"],
+    ["brawler", -3, -4, 0, "Skeleton_Warrior", "Scorched legionary"],
+    boss("cinderlord")
+  ],
+  falls: [
+    ["wolf", 2, 9, 0, "Frog", "Rainpool hopper"],
+    ["wisp", -3, 6, 0, "Wasp", "Honeyleaf wasp"],
+    ["wolf", 3, 3, 0, "Snake", "Bamboo viper"],
+    ["ray", -4, 0, 0, "ray", "Cascade skimmer"],
+    ["wisp", 2, -4, 0, "Wasp", "Nest guardian"],
+    boss("fallslord")
+  ],
+  solar: [
+    ["wolf", -2, 8, 0, "Snake", "Temple asp"],
+    ["brawler", 3, 7, 0, "Skeleton_Warrior", "Gilt legionary"],
+    ["wisp", -4, 2, 0, "Skeleton_Mage", "Sun priest"],
+    ["archer", 4, 0, 0, null, "Court archer"],
+    ["wolf", -2, -4, 0, "Snake", "Crown fang"],
+    boss("solarlord")
+  ],
+  orbit: [
+    ["wisp", -3, 8, 0, null, "Astral mote"],
+    ["ray", 3, 7, 0, "ray", "Nebula ray"],
+    ["brawler", -4, 2, 0, "Skeleton_Warrior", "Eclipse knight"],
+    ["wisp", 4, 0, 0, "Skeleton_Mage", "Comet reader"],
+    ["wisp", -2, -4, 0, null, "Void spark"],
+    boss("orbitlord")
+  ]
+};
+var islandProps = {
+  rime: [["ice", -5, 10], ["ice", 5, 5], ["ice", -4, -1], ["ice", -5, -10], ["ice", 5, -12]],
+  cinder: [["barrel", 5, 10], ["keg", 5, 7], ["barrel", -5, 3], ["keg", -5, -8], ["barrel", 5, -11]],
+  falls: [["pylon", -5, 9], ["barrel", 5, 4], ["pylon", -5, -4], ["pylon", 5, -12]],
+  solar: [["barrel", 5, 9], ["pylon", -5, 4], ["keg", 5, -5], ["pylon", -5, -10], ["pylon", 5, -13]],
+  orbit: [["pylon", 5, 10], ["pylon", -5, 6], ["pylon", 5, -3], ["pylon", -5, -9], ["pylon", 5, -11]]
+};
+function guardianCast(w, m, target, sequence, time, power, warn3) {
+  const { sin: sin4, cos: cos5, PI: PI3 } = Math, phase2 = m.phase, turn = sequence % 3, yaw = m.yaw;
+  const offset = (o, a, d) => ({ x: o.x + sin4(a) * d, z: o.z + cos5(a) * d });
+  const ring2 = (kind, o, r, delay = 0, arc = 0) => warn3(w, m, kind, o.x, o.z, r, time + delay, power, arc);
+  const lane = (kind, o, a, width2, length, delay = 0) => warn3(
+    w,
+    m,
+    kind,
+    o.x,
+    o.z,
+    length,
+    time + delay,
+    power,
+    0,
+    { shape: "lane", yaw: a, halfWidth: width2, halfLength: length }
+  );
+  const cone = (kind, r, a, halfAngle, delay = 0) => warn3(
+    w,
+    m,
+    kind,
+    m.x,
+    m.z,
+    r,
+    time + delay,
+    power,
+    0,
+    { shape: "cone", yaw: a, halfAngle }
+  );
+  switch (m.kind) {
+    case "rimelord":
+      if (turn === 0) {
+        m.tell = "Glacier march \xB7 dodge sideways";
+        lane("frost", target, yaw, 1.35, 6.8);
+        if (phase2 > 1) for (const k of [-1, 1]) lane("frost", offset(target, yaw + PI3 / 2, k * 3.1), yaw, 1.24, 6.8, 0.58);
+      } else if (turn === 1) {
+        m.tell = "Tusk sweep \xB7 circle behind";
+        cone("frost", 6.4, yaw, 1.34);
+        if (phase2 === 3) cone("frost", 4.85, yaw + PI3, 1.01, 0.8);
+      } else {
+        m.tell = "Icefall \xB7 run across the trail";
+        for (let i = 0; i < 2 + phase2; i++) ring2("hail", offset(target, yaw, (i - 1) * 2.38), 1.52, i * 0.17, 9);
+      }
+      break;
+    case "cinderlord":
+      if (turn === 0) {
+        m.tell = "Scalding sting \xB7 leave the mark";
+        ring2("artillery", target, 2.17, 0, 10);
+        for (let i = 0; i < phase2 + 1; i++) ring2("fissure", offset(target, yaw + 2 * PI3 * i / (phase2 + 1), 3.85), 1.47, 0.52);
+      } else if (turn === 1) {
+        m.tell = "Crushing claws \xB7 get past the pincers";
+        for (const k of [-1, 1]) cone("slam", 6.8, yaw + k * 0.62, 0.69, k === 1 ? 0.3 : 0);
+        if (phase2 === 3) ring2("quake", m, 3.35, 0.75);
+      } else {
+        m.tell = "Lava split \xB7 cross the first crack";
+        lane("fissure", target, yaw + 0.74, 1.22, 6.6);
+        lane("fissure", target, yaw - 0.74, 1.22, 6.6, 0.5);
+        if (phase2 === 3) ring2("artillery", target, 2.6, 0.97, 8);
+      }
+      break;
+    case "fallslord":
+      if (turn === 0) {
+        m.tell = "Plunging beak \xB7 roll aside";
+        ring2("dive", target, 2.15);
+        if (phase2 > 1) for (const k of [-1, 1]) ring2("tide", offset(target, yaw + PI3 / 2, 3.5 * k), 1.68, 0.52);
+      } else if (turn === 1) {
+        m.tell = "Feather blades \xB7 duck behind";
+        for (let i = 1 - phase2; i < phase2; i++) {
+          const a = yaw + i * 0.55;
+          lane("petal", offset(m, a, 4.05), a, 0.77, 4, 0.11 * (i + phase2 - 1));
+        }
+      } else {
+        m.tell = "Cascade \xB7 step through the first wave";
+        for (let i = 0; i < phase2 + 1; i++) lane("tide", offset(target, yaw, (i - 1) * 2.7), yaw + PI3 / 2, 1.11, 5.6, i * 0.34);
+      }
+      break;
+    case "solarlord":
+      if (turn === 0) {
+        m.tell = "Twin fangs \xB7 sidestep the second bite";
+        ring2("sun", target, 1.95, 0, 1.25);
+        ring2("sun", offset(target, yaw, 2.52), 2.17, 0.47, 1.25);
+        if (phase2 === 3) ring2("sun", offset(target, yaw, -2.52), 1.67, 0.89, 1.25);
+      } else if (turn === 1) {
+        m.tell = "Sun wheel \xB7 find a shaded wedge";
+        const count4 = 2 + phase2;
+        for (let i = 0; i < count4; i++) {
+          const a = yaw + i * 2 * PI3 / count4;
+          lane("sun", offset(m, a, 4.5), a, 0.89, 4.2);
+        }
+        if (phase2 === 3) ring2("sun", m, 3, 0.68);
+      } else {
+        m.tell = "Golden coil \xB7 close in after the flash";
+        ring2("sun", m, 3.8);
+        const count4 = 3 + phase2;
+        for (let i = 0; i < count4; i++) ring2("sun", offset(m, yaw + 2 * PI3 * i / count4, 5.25), 1.82, 0.76, 2.4);
+      }
+      break;
+    case "orbitlord":
+      if (turn === 0) {
+        m.tell = "Orbit sweep \xB7 rotate with the beam";
+        for (let i = 0; i <= phase2; i++) lane("void", m, yaw + i * PI3 / 4, 0.94, 8.3, i * 0.43);
+      } else if (turn === 1) {
+        m.tell = "Comet shower \xB7 leave the spiral";
+        ring2("vortex", target, 2.17, 0, 12);
+        for (let i = 1; i <= phase2 + 2; i++) ring2("vortex", offset(target, yaw + i * 2.4, 2 + i * 0.75), 1.69, 0.19 * i, 10);
+      } else {
+        m.tell = "Eclipse \xB7 dodge the cross, then roll in";
+        lane("void", target, yaw, 1.04, 7);
+        lane("void", target, yaw + PI3 / 2, 1.04, 7);
+        if (phase2 > 1) for (let i = 0; i < 4; i++) ring2("vortex", offset(target, yaw + PI3 / 4 + i * PI3 / 2, 3.3), 1.64, 0.62, 2);
+      }
+      break;
+  }
+}
+
 // src/siege.js
 var cart = { id: "cart", x: 4, z: 17, action: "siege", name: "Mara\u2019s powder cart", range: 2.4 };
 var quarters = [
@@ -8040,7 +8636,7 @@ var { sin: sin2, cos: cos3, min: min4, max: max4, hypot: hypot2, atan2: atan22, 
 var dist3 = (a, b) => hypot2(b.x - a.x, b.z - a.z);
 var angle = (a, b) => atan22(b.x - a.x, b.z - a.z);
 var clamp = (v, a, b) => max4(a, min4(v, b));
-var basis = (name, boss, speed, radius, range3, windup, rest, aggro = 8) => ({ name, speed, radius, range: range3, windup, rest, aggro, boss });
+var basis = (name, boss2, speed, radius, range3, windup, rest, aggro = 8) => ({ name, speed, radius, range: range3, windup, rest, aggro, boss: boss2 });
 var types = {
   brawler: basis("Brass knuckle", false, 2.5, 0.52, 1.9, 0.83, 1.12),
   archer: basis("Roofbow", false, 0, 0.5, 10.5, 1.2, 1.7, 10.5),
@@ -8054,7 +8650,8 @@ var types = {
   ray: basis("Moonveil ray", false, 3.7, 0.83, 4.35, 1.14, 1.35),
   briar: basis("Briar Matriarch", true, 2.38, 1.13, 5.1, 1.42, 1.58, 8),
   admiral: basis("The Brass Admiral", true, 2.6, 1.3, 6.15, 1.25, 1.34, 8),
-  oracle: basis("The Sunken Oracle", true, 2.84, 1.45, 6.42, 1.29, 1.3, 8)
+  oracle: basis("The Sunken Oracle", true, 2.84, 1.45, 6.42, 1.29, 1.3, 8),
+  ...guardians2
 };
 var bossKinds = Object.keys(types).filter((id) => types[id].boss);
 var towerRange = 12;
@@ -8095,7 +8692,8 @@ var encounters = {
     ["wisp", -4, -2, 0, "Skeleton_Mage", "Drowned cantor"],
     ["brawler", -1, -6, 0, "Skeleton_Warrior", "Coral revenant"],
     ["oracle", 0, -15, 0, "oracle"]
-  ]
+  ],
+  ...islandPatrols
 };
 var props = {
   ember: [
@@ -8130,10 +8728,11 @@ var props = {
     ["keg", 5, -14],
     ["keg", -5, -15]
   ],
-  lagoon: [["ice", -5, 11], ["pylon", -3, 7], ["ice", 3, 3], ["pylon", 4, -4], ["pylon", -4, -11], ["ice", 5, -12]]
+  lagoon: [["ice", -5, 11], ["pylon", -3, 7], ["ice", 3, 3], ["pylon", 4, -4], ["pylon", -4, -11], ["ice", 5, -12]],
+  ...islandProps
 };
 var toughness = { colossus: 2.16, wyvern: 2.8, breaker: 3.1, yule: 2.38, brawler: 1, archer: 1.1, wolf: 1.2, wisp: 1.27, sapper: 1.1 };
-var frontier = { ray: { hp: 82, damage: 13 }, briar: { hp: 560, damage: 14 }, admiral: { hp: 960, damage: 21 }, oracle: { hp: 1180, damage: 23 } };
+var frontier = { ...guardians2, ray: { hp: 82, damage: 13 }, briar: { hp: 560, damage: 14 }, admiral: { hp: 960, damage: 21 }, oracle: { hp: 1180, damage: 23 } };
 var health = (kind) => frontier[kind]?.hp ?? round(templates[kind].hp * toughness[kind]);
 var baseHP = (m) => health(m.kind) * (m.elite ? 2 : 1);
 var encountersInFlight = /* @__PURE__ */ new WeakMap();
@@ -8300,8 +8899,8 @@ function targets(w, p, r) {
 }
 function cycle(w, p, dir) {
   const ids = targets(w, p, 18).map((m) => m.id);
-  const order = p.target ? p.order.filter((id) => ids.includes(id)) : [];
-  p.order = order.concat(ids.filter((id) => !order.includes(id)));
+  const order2 = p.target ? p.order.filter((id) => ids.includes(id)) : [];
+  p.order = order2.concat(ids.filter((id) => !order2.includes(id)));
   const n = p.order.length, i = p.order.indexOf(p.target);
   p.target = n ? p.order[i < 0 ? dir === 1 ? 0 : n - 1 : (i + dir + n) % n] : null;
   return n ? void 0 : "No enemies in view.";
@@ -8856,7 +9455,8 @@ function plan(w, m, target, ctx) {
       ring2(kind, { x: q.x + cos3(m.yaw) * offset, z: q.z - sin2(m.yaw) * offset }, r, arc, t + 0.08 * i, n);
     }
   };
-  switch (m.kind) {
+  if (Object.hasOwn(guardians2, m.kind)) guardianCast(w, m, target, k, t, n, warn2);
+  else switch (m.kind) {
     case "brawler":
       ring2("slam", target, 1.52);
       break;
@@ -9123,7 +9723,11 @@ function tickCombat(w, dt, ctx) {
     }
     if (p.auto && !p.block && !p.roll && !p.cd.attack && p.mode === "fight" && battle(p)) basic(w, p, ctx, true);
   }
-  for (const m of w.enemies) actor(w, m, dt, ctx);
+  const occupied = new Set(w.players.map((p) => p.zone));
+  for (const m of w.enemies) {
+    if (!occupied.has(m.zone) && m.state === "idle" && m.hp === m.maxHp && !m.party && Object.hasOwn(islandPatrols, m.zone)) continue;
+    actor(w, m, dt, ctx);
+  }
   weather(w, dt, ctx);
   hazardsTick(w, dt, ctx);
   propsTick(w, dt, ctx);
@@ -9186,11 +9790,14 @@ function depthPoints({ self: p }) {
   const plan2 = depthPlan(p.zone);
   if (!plan2) {
     const entrance2 = depthPlan("deep-" + p.zone + "-1");
-    return entrance2 ? [point("entry", threshold, "Descend \xB7 " + entrance2.name, 2.25)] : [];
+    if (!entrance2 || outer[p.zone] && !caveOpen(p, p.zone)) return [];
+    return [point("entry", outer[p.zone]?.cave || threshold, "Descend \xB7 " + entrance2.name, 2.25)];
   }
   const { stage, lit } = p.depth;
   const points2 = [point("return", escape, "Return to landing", 1.75)];
-  if (!stage) points2.push(point("plate", plan2.plate, "Press rune plate"));
+  const rune = plan2.runes[p.depth.runes || 0];
+  if (!stage) points2.push(rune ? point(rune.id, rune, rune.name, 1.8) : point("plate", plan2.plate, "Press rune plate"));
+  if (stage >= 2 && !p.depth.drank) points2.push(point("spring", plan2.spring, "Drink from Tidewell", 2.1));
   if (stage >= 1 && !lit) points2.push(point("shrine", plan2.shrine, "Light wayshrine", 2.1));
   if (stage === 1) points2.push(point("gate", plan2.warden, "Challenge the warden", 2.75));
   if (stage === 2) points2.push(point("crossing", plan2.crossing, "Awaken the guardian", 2.2));
@@ -9200,7 +9807,9 @@ function depthHint(p) {
   const plan2 = depthPlan(p.zone);
   if (!plan2 || !p.depth) return "";
   const { stage, lit } = p.depth;
-  if (!stage) return "Take the " + (plan2.a > 0 ? "right" : "left") + " turn to the rune plate";
+  const rune = plan2.runes[p.depth.runes || 0];
+  if (!stage && rune) return rune.name + " / " + plan2.runes.length + " \xB7 " + (plan2.port === "rime" ? "Stand on the ice" : plan2.port === "cinder" ? "Dodge the flare" : plan2.port === "solar" ? "Hold in the light" : "Follow the marked branch");
+  if (!stage) return "Find the " + (plan2.a > 0 ? "east" : "west") + " rune plate \xB7 Step on it";
   if (stage === 1) return lit ? "Slay the warden beyond the shrine" : "Cross the gate and light the central shrine";
   if (stage === 2) return "Cross the split span \xB7 awaken the guardian";
   if (stage === 3) return "Enter the sanctum \xB7 defeat the guardian";
@@ -9228,6 +9837,7 @@ function clean(w) {
   }
 }
 function enterDepth(w, p, port, tier, ctx, go) {
+  if (outer[port] && !caveOpen(p, port)) return "Discover the hidden passage on this island first.";
   if (!tuning.depth.ports.includes(port) || !Number.isInteger(tier) || tier < 1 || tier > tuning.depth.tiers) return "Unknown expedition.";
   w.halls ??= /* @__PURE__ */ new Map();
   clean(w);
@@ -9236,13 +9846,13 @@ function enterDepth(w, p, port, tier, ctx, go) {
   if (!run) {
     let zone = base, i = 1;
     while (w.halls.has(zone)) zone = base + "-" + i++;
-    run = { zone, plan: plan2, gates: { stage: 0 }, clocks: plan2.traps.map((_, i2) => 1.2 + i2 * 0.62) };
+    run = { zone, plan: plan2, gates: { stage: 0, runes: 0 }, clocks: plan2.traps.map((_, i2) => 1.2 + i2 * 0.62) };
     w.halls.set(zone, run);
     spawn(w, run, [], plan2.props);
   }
   go(run.zone, 0, 18);
   p.mode = "fight";
-  p.depth = { stage: run.gates.stage, lit: false, trail: [] };
+  p.depth = { stage: run.gates.stage, runes: run.gates.runes, lit: false, drank: false, trail: [] };
   cue(ctx, p, "travel");
   clean(w);
   return plan2.name + " \xB7 Tier " + tier + " \xB7 " + depthHint(p);
@@ -9250,7 +9860,41 @@ function enterDepth(w, p, port, tier, ctx, go) {
 function touch(w, run, p, id, ctx) {
   const { plan: plan2 } = run;
   const { a, b, ambusher, lieutenant, guardian } = plan2;
-  if (id === "plate" && !run.gates.stage) {
+  const rune = plan2.runes[run.gates.runes];
+  if (rune && id === rune.id && !run.gates.stage) {
+    if ((rune.hold || 0) > (p.depth.hold || 0)) return "Stay on the rune to charge it.";
+    run.gates.runes++;
+    for (const hero of w.players) if (hero.zone === run.zone && hero.depth) {
+      hero.depth.runes = run.gates.runes;
+      hero.depth.hold = 0;
+    }
+    const origin = { zone: p.zone, x: rune.x, z: rune.z, depth: run.gates };
+    if (plan2.port === "cinder") warn2(w, origin, plan2.burst, rune.x, rune.z, 2.55, 1.35, 12 + plan2.tier * 2);
+    if (plan2.port === "solar") warn2(
+      w,
+      origin,
+      plan2.burst,
+      rune.x,
+      rune.z,
+      3,
+      1.5,
+      12 + plan2.tier * 2,
+      0,
+      { shape: "lane", yaw: Math.PI / 2, halfWidth: 1.24, halfLength: 3 }
+    );
+    if (plan2.port === "falls") run.floodUntil = w.time + 8;
+    if (plan2.port === "orbit") p.stamina = tuning.combat.cap;
+    cue(ctx, p, "door");
+    return "Seal " + run.gates.runes + " / " + plan2.runes.length + " \xB7 " + depthHint(p);
+  }
+  if (id === "spring" && run.gates.stage >= 2 && !p.depth.drank) {
+    p.depth.drank = true;
+    p.hp = p.maxHp;
+    p.stamina = tuning.combat.cap;
+    cue(ctx, p, "heal");
+    return "Tidewell \xB7 Health and stamina restored";
+  }
+  if (id === "plate" && !rune && !run.gates.stage) {
     p.catalog["trap:plate"] = true;
     advance(w, run, 1);
     spawn(w, run, [
@@ -9280,10 +9924,15 @@ function depthAct(w, p, msg, ctx, go) {
   const q = depthPoints({ self: p }).find((d) => d.id === msg.id);
   if (!q) return;
   if (distance2(p, q) > q.range + 0.12) return "Move closer to the rune.";
-  if (q.id === "entry") return enterDepth(w, p, p.zone, 1, ctx, go);
+  if (q.id === "entry") {
+    const requested = msg.item ?? "1";
+    if (typeof requested !== "string" || !/^[1-9]$/.test(requested) || Number(requested) > Math.max(1, p.caveTiers?.[p.zone] || 1)) return "Unlock this tier by defeating the previous guardian.";
+    return enterDepth(w, p, p.zone, Number(requested), ctx, go);
+  }
   if (q.id === "return") {
     const { port } = depthPlan(p.zone);
-    go(port, 0, 18.5);
+    const cave = outer[port]?.cave;
+    go(port, cave?.x ?? 0, cave?.z ?? 18.5);
     delete p.depth;
     p.mode = "fight";
     cue(ctx, p, "travel");
@@ -9320,17 +9969,25 @@ function tickDepths(w, dt, ctx) {
         if (trail.length === 36) trail.shift();
         trail.push({ x: Math.round(p.x * 4) / 4, z: Math.round(p.z * 4) / 4 });
       }
+      const rune = plan2.runes[gates.runes];
+      if (!gates.stage && rune) {
+        p.depth.hold = distance2(p, rune) <= 1.8 ? (p.depth.hold || 0) + dt : 0;
+        if (p.depth.hold >= (rune.hold || 0.01)) notify(ctx, p, touch(w, run, p, rune.id, ctx));
+        continue;
+      }
       const id = !gates.stage && distance2(p, plan2.plate) < 1.2 ? "plate" : gates.stage && !p.depth.lit && distance2(p, plan2.shrine) < 2 ? "shrine" : gates.stage === 2 && distance2(p, plan2.crossing) < 2 ? "crossing" : "";
       if (id) notify(ctx, p, touch(w, run, p, id, ctx));
     }
-    if (gates.stage === 4) continue;
+    if (gates.stage === 4 || w.time < run.floodUntil) continue;
     for (const [i, q] of plan2.traps.entries()) {
       const nearby2 = players.filter((p) => distance2(p, q) < 7.5);
       if (!nearby2.length || (clocks[i] -= dt) > 0) continue;
-      const t = w.time;
-      const x = q.x + (i === 2 ? Math.sin(t * 1.75) : 0), z = q.z + (i === 2 || i === 3 ? 0 : Math.sin(t * 1.75));
-      warn2(w, { x, z, zone }, plan2.burst, x, z, 1.64, 1.25, 9 + plan2.tier * 2);
-      clocks[i] = 4.6 - 0.3 * plan2.tier;
+      const { x, z } = trapPosition(q, w.time);
+      const yaw = q.axis === "x" ? 0 : Math.PI / 2;
+      const shape = q.style === 1 ? { shape: "lane", yaw, halfWidth: 0.85, halfLength: 2.75 } : q.style === 2 ? { shape: "cone", yaw: Math.atan2(nearby2[0].x - x, nearby2[0].z - z), halfAngle: 1 } : void 0;
+      const radius = [1.64, 2.75, 3.15, 2.15][q.style];
+      warn2(w, { x, z, zone }, plan2.burst, x, z, radius, q.style === 3 ? 1.65 : 1.25, 9 + plan2.tier * 2, 0, shape);
+      clocks[i] = 4.6 - 0.3 * plan2.tier + q.phase * 0.13;
       for (const p of nearby2) p.catalog["trap:rune"] = true;
     }
   }
@@ -9366,7 +10023,7 @@ function rollPrize(p, chest, rand = Math.random) {
   const grades = [draw()];
   if ((chest.stats.hits === 0 || chest.stats.time <= fast) && rand() < bonus) grades.push(draw());
   p.pityCounter = grades.includes(4) ? 0 : p.pityCounter + 1;
-  let dust = chest.tier;
+  let dust = chest.tier + (p.inv.orbitLens ? 2 : 0);
   const cards = grades.sort((a, b) => b - a).map((index2) => {
     const rarity = rarities[index2], key2 = "loot:" + chest.kind + ":" + rarity;
     const duplicate = !!p.catalog[key2];
@@ -9386,7 +10043,13 @@ function position(w, zone, x, z, avoid = []) {
 }
 function victory(w, p, m, stats) {
   const tier = isDepth(m.zone) ? depthTier(m.zone) : 1;
+  if (isDepth(m.zone)) {
+    const port = depthPort(m.zone);
+    p.caveTiers ??= {};
+    p.caveTiers[port] = Math.max(unlockedTier(p, port), Math.min(cap, tier + 1));
+  }
   progress(p, "kill", m.kind, 1, true);
+  w.rewardCheckpoint = true;
   const token = { kind: m.kind, ordinal: p.bosses[m.kind], tier, stats, id: String(++p.chestSerial), opened: false };
   p.parcels.push(token);
   p.xp += 95 + (p.inv.deepEye ? 5 : 0);
@@ -9419,7 +10082,7 @@ function rewardPoints(p) {
   };
   if (!c.opened) add("chest", c, "Open treasure");
   add("portal", c.portal, "Extract to Accord");
-  add("altar", c.altar, !isDepth(p.zone) ? "Enter Tier I" : c.tier === cap ? "Replay Tier V" : "Ascend \xB7 Tier " + (c.tier + 1));
+  if (!outports[p.zone] || caveOpen(p, p.zone)) add("altar", c.altar, !isDepth(p.zone) ? "Enter Tier I" : c.tier === cap ? "Replay Tier V" : "Ascend \xB7 Tier " + (c.tier + 1));
   return list;
 }
 function rewardAct(w, p, msg, ctx, go) {
@@ -9429,8 +10092,11 @@ function rewardAct(w, p, msg, ctx, go) {
   if (id === "chest") {
     const i = p.parcels.findIndex((a) => a.id === c.id);
     if (i < 0 || c.opened) return;
-    const baseline = grantTreasure(p, c.kind, c.ordinal);
-    for (const key2 of ["roseheart", "fuse", "deepEye", "ironSeal", "feather", "crownstone", "gift"])
+    const baseline = grantTreasure(p, c.kind, c.ordinal) + (p.inv.solarCoin ? " \xB7 +10 bonus crystals" : "") + (p.inv.magmaCore ? " \xB7 +2 fire flasks" : "");
+    if (p.inv.magmaCore) p.inv.bomb = (p.inv.bomb || 0) + 2;
+    if (p.inv.solarCoin) p.inv.crystal += 10;
+    w.rewardCheckpoint = true;
+    for (const key2 of [...Object.values(outports).map((q2) => q2.relic), "roseheart", "fuse", "deepEye", "ironSeal", "feather", "crownstone", "gift"])
       if (p.inv[key2]) p.catalog["relic:" + key2] = true;
     const result = rollPrize(p, c);
     p.parcels.splice(i, 1);
@@ -9984,6 +10650,8 @@ function join(w, id, saved2, opts = {}) {
   initRide(p);
   initSettlement(p);
   if (collidesDecor(p, p.x, p.z)) Object.assign(p, { x: 0, z: 5 });
+  initFrontier(p);
+  p.caveTiers = Object.fromEntries(tuning.depth.ports.map((port) => [port, unlockedTier(p, port)]));
   initFleet(p);
   recoverChests(p);
   notice2(w, p, catchUpGarden(p, p.savedAt));
@@ -10048,6 +10716,7 @@ function points(s) {
   const list = [...extras, { ...dock, action: "ferry", name: "Board ferry", range: 3.3, id: "dock" }];
   if (p.zone === "gale") list.push(...siegePoints(s));
   list.push(...surveyPoints(s));
+  if (outports[p.zone]) list.push(...frontierPoints(s));
   if (p.zone === "settlement") list.push(...settlementPoints(s));
   if (p.zone === "harbor" && !raiding(p)) list.push(
     museum,
@@ -10125,6 +10794,7 @@ function command(w, id, msg) {
   const toast = (msg2) => notice2(w, p, msg2);
   const ctx = context(w);
   const go = (zone, x, z) => relocate(w, p, zone, x, z);
+  if (a === "frontier") return toast(frontierAct(w, p, msg, ctx));
   if (a === "fleet") return toast(fleetAct(p, msg));
   if (a === "homestead") return toast(homesteadAct(p, msg, ctx));
   if (a === "depth" || a === "reward") {
@@ -10269,10 +10939,10 @@ function advance3(w, dt) {
       if ((p.travel.t += dt) >= voyage) {
         const { to } = p.travel;
         relocate(w, p, to, 0, 18.5);
-        p.mode = zones[to].rating ? "fight" : "farm";
+        p.mode = zones[to].rating && !outports[to] ? "fight" : "farm";
         progress(p, "sail", to);
         emit3(w, p, "travel");
-        notice2(w, p, to === "harbor" ? "Welcome home." : to === "settlement" ? "Welcome to Willowstead." : "Safe landing \xB7 Cross the glowing line to fight.");
+        notice2(w, p, to === "harbor" ? "Welcome home." : to === "settlement" ? "Welcome to Willowstead." : outports[to] ? "Open Quests to meet the local guide. Switch to Fight beyond the line." : "Safe landing \xB7 Cross the glowing line to fight.");
       }
       continue;
     }
@@ -10965,9 +11635,10 @@ function createHost(config, store) {
       tick(world, STEP);
       if (++counter % 2 === 0) send = true;
     }
-    if (world.duelCheckpoint) {
+    if (world.duelCheckpoint || world.rewardCheckpoint) {
       checkpoint();
       delete world.duelCheckpoint;
+      delete world.rewardCheckpoint;
     }
     if (send) broadcast();
   }

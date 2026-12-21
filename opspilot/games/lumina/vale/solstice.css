@@ -103,3 +103,22 @@
  @view-transition{navigation:auto}
  ::view-transition-old(root),::view-transition-new(root){animation-duration:.28s}
 }
+
+/* The pad remains available while the other thumb aims or turns the camera.
+   Keep the existing hide rules when a garden or a menu captures input. */
+@media(any-pointer:coarse){
+ body.playing:not(.browsing,.tending,.sailing) #hud #stick{display:block}
+ body.playing.island:not(.browsing,.tending,.sailing) #hud #stick{bottom:calc(var(--base) + 85px);left:var(--edge);transform:scale(.78);transform-origin:bottom left}
+ #stick i{pointer-events:none}
+ #intro :is(input,select),#details select,#intro #origin{font-size:16px}
+ #intro,#trail{-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+ #view,#hud{-webkit-touch-callout:none}
+}
+body.playing[data-parked-browser=true]:not(.browsing,.tending,.sailing) #hud #stick{display:block;left:max(20px,env(safe-area-inset-left));bottom:max(105px,calc(env(safe-area-inset-bottom) + 95px))}
+body[data-parked-browser=true] :is(#trail,#intro) :is(button,input,select){min-height:44px}
+@media(max-height:465px) and (orientation:landscape){
+ body.playing.island:not(.browsing,.tending,.sailing) #hud #stick{transform:scale(.65);bottom:calc(var(--base) + 69px)}
+}
+@media(max-width:520px) and (pointer:coarse){
+ .island #nearby{max-width:calc(100vw - 165px);left:56%;line-height:1.18;white-space:normal;overflow-wrap:anywhere;padding-inline:8px}
+}

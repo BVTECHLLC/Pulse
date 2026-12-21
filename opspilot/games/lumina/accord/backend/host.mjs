@@ -159,7 +159,9 @@ export function createHost(config,store) {
       if(++counter%2===0)send=true;
     }
     // Save both participants in one transaction before the result is shown.
-    if(world.duelCheckpoint){checkpoint();delete world.duelCheckpoint;}
+    if(world.duelCheckpoint||world.rewardCheckpoint){
+      checkpoint();delete world.duelCheckpoint;delete world.rewardCheckpoint;
+    }
     if(send)broadcast();
   }
   function checkpoint() {

@@ -71,6 +71,11 @@ const cues = {
 // A score and two or three free-running loops at different tempos per location.
 // All one-shot voices share this one speaker context and a bounded effects bus.
 const scenes = {
+  rime: [['ambient_wind',.19,1.38],['iceSong',.20,.93]],
+  cinder: [['embers',.24,1.13],['warSong',.20,.88],['ambient_wind',.08,.72]],
+  falls: [['water_babbling_loop',.26,1.25],['harborSong',.17,1.06],['ambient_wind',.05,1.12]],
+  solar: [['water_babbling_loop',.15,.66],['warSong',.14,.92],['iceSong',.06,.84]],
+  orbit: [['ambient_wind',.14,.46],['iceSong',.18,.70]],
   sea: [['water_babbling_loop',.25,.69],['ambient_wind',.15,1.1],['harborSong',.18,.94]],
   settlement: [['ambient_wind',.11,.82],['harborSong',.17,.91],['iceSong',.04,.94]],
   arena: [['warSong',.22,1.10],['embers',.1,.8]],
@@ -83,7 +88,7 @@ const scenes = {
   ember:    [['embers', .23, 1.21], ['ambient_wind', .10, .63], ['warSong', .16, 1]],
   caldera:  [['ambient_wind', .17, .54], ['embers', .20, .7], ['warSong', .19, .79]],
 };
-const terrain = { orchid:'grass',gale:'concrete',lagoon:'concrete', settlement:'grass',arena:'concrete',sea:'wood',harbor:'grass', interior:'wood', frost:'snow', ember:'concrete', caldera:'concrete' };
+const terrain = { rime:'snow',cinder:'concrete',falls:'grass',solar:'concrete',orbit:'snow',orchid:'grass',gale:'concrete',lagoon:'concrete', settlement:'grass',arena:'concrete',sea:'wood',harbor:'grass', interior:'wood', frost:'snow', ember:'concrete', caldera:'concrete' };
 const spacing = { step:.17, attack:.065, hit:.065, block:.12, parry:.14, explosion:.09,
   shatter:.09, danger:.4, horn:1.2, boss:1.5, travel:.75, death:.5,
   victory:1.4, chest:.4, startle:.9, breaker:.28 };
