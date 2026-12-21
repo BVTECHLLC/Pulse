@@ -1,71 +1,26 @@
-# Autonomous Cold-Email Outreach — Operator Runbook
+# Outreach and publishing operations
 
-**What it is.** A fully self-driving acquisition engine that works toward emailing
-every business in Texas (then neighbouring states), ~200/day, on **free infra**:
-OpenStreetMap for leads, the **free Groq** LLM for a tailored opener, and **M365
-Graph** for delivery. It runs off the normal 2-minute heartbeat on the Linode box —
-**no Claude, no API spend, no human in the loop** once armed.
+Start at [BVTech LLC → Outreach](https://portal.bvtech.org/dashboard?tab=outreach) as the owner. The board reads existing records. Refreshing it does not send, publish or run a search. Contact and permission details are private. Keep screenshots and exports out of public repos.
 
-Pipeline per heartbeat (`outbound.tick()`):
-1. **Scrape** — keeps the lead tank full: when the untouched-emailable pool drops
-   below ~3× today's cap it scrapes the next metro×industry combos (27 TX metros ×
-   19 verticals = 513-combo rotation) from OpenStreetMap and enriches emails from
-   each business's own website. Free. (`PULSE_PROSPECT=off` disables.)
-2. **Research + write** — Groq pre-reads the business and writes a short, custom
-   one-line opener; the touch‑1 body is concise: *"are you happy with your current
-   IT provider / want to add cameras, smart-door access, cybersecurity — reach out."*
-   Falls back to a deterministic opener if Groq is unreachable (still $0).
-3. **Send** — M365 Graph, ramped and in business hours only (9am–6pm Central).
-4. **Comply + listen** — CAN-SPAM footer (physical address + one-click opt-out),
-   RFC 8058 one-click unsubscribe, suppression list, and a reply watcher that stops
-   the sequence on a reply, honours STOP/unsubscribe in minutes, and retires bounces.
+## Operating limits
 
-**Safe by construction.** It is **OFF until explicitly armed**, and even when armed it
-*refuses to send* without a From: address and a real physical mailing address
-(CAN-SPAM). The warm-up ramp protects your domain: **20/day on day 1, +15/day, to
-200/day by ~day 12** — M365-safe so you are not flagged or banned.
+* The mailbox permits at most five outreach attempts in a rolling 24 hours, spaced by at least 15 minutes. A lower configured target applies. This is an application ceiling, never a guarantee of delivery or a quota to fill.
+* The business send window is 9 a.m. to 6 p.m. Central on weekdays. The observer queue shares the ceiling and has a separate one-invitation limit and daytime window.
+* PULSE_OUTBOUND=off stops both. Leaving it unset places control in the portal. An explicit live setting takes precedence over the portal switch. PULSE_OBSERVER_DELIVERY=off stops the observer queue independently. Check the effective settings after any restart.
+* Do not reset recent attempts, opt-outs, bounce holds, organization holds or history to get around a restriction. Resolve Microsoft restrictions with the tenant administrator, review nondelivery reports, and let the automatic checks re-establish current mailbox history. An unconfirmed attempt requires inspection in Sent Items and provider records. Never automatically retry it.
 
----
+## Daily work
 
-## Arming it on the Linode box (one time)
+1. Check the last completed automatic run. Investigate a stale scheduler using the service logs and database connectivity. A manual maintenance run cannot dispatch mail. Review each daily search independently, including partial results and retries.
+2. In Business review, inspect the official source, service fit, current need and stated purpose of the mailbox. Reject stale, generic or unrelated listings. Verify that the sender identity, valid postal address, reply inbox and public opt-out are working. Choose a documented opt-in only when the recipient actually opted in. An owner decision is a different record. Approval does not guarantee a send.
+3. In Court observers, check first-party evidence that a program welcomes independent observation requests. Discovery grants no permission. Record permission separately, inspect the plain invitation and explicitly schedule one organization at a time. Withdraw permission or cancel queued work from this view. Never import this list into a sales campaign. Do not use case details, endorsements or requests to influence participants.
+4. In Contact history, inspect individual flags, email history, replies and holds. Status counts overlap. The map uses market centers, not exact addresses. The activity chart uses Central dates. A CRM entry or a provider response does not establish inbox delivery.
+5. Check [Publishing](https://portal.bvtech.org/dashboard?tab=outreach&view=posts) for queued work, connectivity, next windows and receipts. Inspect the canonical page for each article and the actual profile for social posts. An IndexNow submission requests crawling. Autumn's memorial requires human review. Avoid automatic resubmission of uncertain deliveries.
 
-Everything is already deployed. To turn it on, set these in the box's `.env`
-(or the service environment) and restart the app:
+## Recovery and continuity
 
-| Variable | Value | Required? |
-|---|---|---|
-| `PULSE_OUTBOUND` | `test` first, then `live` | **yes** — `live` actually sends |
-| `PULSE_OUTBOUND_ADDRESS` | your real registered address, e.g. `BVTech LLC, 1902 Kirby Rd, El Campo, TX 77437` | **yes** (CAN-SPAM — it will not send without it) |
-| `PULSE_OUTBOUND_SENDER` | From: mailbox, e.g. `jordan@bvtech.org` | optional — defaults to the connected M365 mailbox |
-| `PULSE_OUTBOUND_TARGET` | `200` | optional — default is already 200 |
+The public [opt-out form](https://bvtech.org/optout/) accepts manual addresses and links from messages. Verify with a reserved test address. Check the confirmation and suppression record, including after restoring backups. A GET alone must never change preferences. Keep old links working.
 
-Prerequisites (set once in the portal, not env):
-- **M365 mailbox connected** (Integrations → M365) — this is the send transport and
-  the reply/bounce inbox. Without it the tick returns `no_transport` and sends nothing.
-- **Groq connector** in the secure vault (free key) — for the custom opener. Optional;
-  without it the engine still runs on the deterministic opener.
-- The 2-minute heartbeat/cron must be running (it already is — it drives everything else).
+Preserve the database, encryption keys, consent records, reservations, mailbox configuration and suppression history as one recovery set. Before allowing dispatch after a restore, reconcile later opt-outs and attempts from the current system. Keep dispatch off if anything is missing. Store recovery credentials and renewal instructions in the owner's access-controlled vault. Maintain a second authorized operator. Review provider permissions and expiring tokens monthly.
 
-## Recommended first run: preview in TEST mode
-
-Set `PULSE_OUTBOUND=test` and leave it for a day. Once per day the engine emails
-**your own shop inbox** the exact batch it *would* send (recipients, subjects, and a
-fully rendered sample) — **no prospect is emailed**. Read it, confirm the tone and the
-targeting, then switch `PULSE_OUTBOUND=live`.
-
-## Watching it run
-
-- Portal → **Campaigns / Outbound** shows config, today's count, the ramp day, and cap.
-- A **Monday-morning scorecard** lands in the shop inbox automatically.
-- Notifications post each day: `📬 Outbound: N cold touch(es) sent today (cap C, ramp
-  day D) via graph`.
-
-## Turning it off
-
-Set `PULSE_OUTBOUND=off` (or flip the portal Outbound toggle). In-flight sequences
-stop; suppression and unsubscribe handling keep working regardless.
-
-> Cold email is the owner's decision and the owner's legal responsibility under
-> CAN-SPAM. This engine enforces the physical address + one-click opt-out on **every**
-> message and honours opt-outs automatically, but arming it (and the address used) is
-> intentionally left to you.
+For publication failures, inspect the source commit, CI and public page before intervening. BVTech may prove a content build using a revision-specific Cloudflare receipt when GitLab has no pipeline. A stale receipt or an explicit failed pipeline does not confirm publication. Resolve the specific issue without creating empty commits, automatic reverts or repeated posts.

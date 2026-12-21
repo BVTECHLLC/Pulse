@@ -1,0 +1,338 @@
+// This module is loaded only in the authenticated owner's Outreach section.
+const root='/api/campaigns/outbound/';
+const parts=new URL('outbound_review.js',import.meta.url);
+parts.search=new URL(import.meta.url).search;
+const names={total:'All addresses',review:'Needs review',approved:'Owner approved',opt_in:'Email opt-in',sent:'Emailed',reply:'Replied',bounce:'Bounced',opt_out:'Opted out',blocked:'Do not contact',prior:'Prior contact or hold',unconfirmed:'Unconfirmed',other:'Other'};
+const evidence={provider_accepted:'Provider accepted',submitted:'Submitted for crawling',repository_commit:'Repository commit',recorded:'Recorded',none:'No receipt'};
+const logos={linkedin:'in',bvtech:'BV',autumn:'AP',jp:'JP',bing:'B',gbp:'G',txplants:'TX'};
+const ct=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const time=x=>x&&Number.isFinite(Date.parse(x))?ct.format(new Date(x))+' CT':'No record';
+const phrase=x=>String(x||'pending').replaceAll('_',' ');
+const fmt=n=>Number.isFinite(n)?n.toLocaleString('en-US'):'—';
+function add(p,tag,t,cls){
+  const el=document.createElement(tag);
+  if(cls)el.className=cls;
+  if(t!=null)el.textContent=t;
+  p.append(el);
+  return el;
+}
+const box=(p,c='ob-box ob-col')=>add(p,'div',null,c);
+const sub=(p,t)=>add(p,'div',t,'ob-sub');
+const label=(p,t)=>add(p,'div',t,'ob-cap');
+const title=(p,t)=>add(p,'h3',t);
+const chip=(p,t,cl='')=>add(p,'span',t,'ob-tag '+cl);
+function btn(p,t,fn,c='ob-btn'){
+  const b=add(p,'button',t,c);b.type='button';b.onclick=fn;return b;
+}
+function link(p,t,href){
+  try{
+    const url=new URL(href);
+    if(url.protocol!=='https:'||url.username||url.password)return;
+    const l=add(p,'a',t);l.href=url.href;l.target='_blank';l.rel='noopener noreferrer';
+  }catch{}
+}
+function kpi(p,n,t,detail,fn,color){
+  const item=btn(p,'',fn,'ob-kpi');
+  add(item,'span',t);add(item,'b',fmt(n));sub(item,detail);if(color)item.style.setProperty('--ink2',color);
+}
+function svg(p,tag,attrs={},t){
+  const n=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+  if(t!=null)n.textContent=t;
+  p.append(n);return n;
+}
+function dayChart(p,days){
+  title(p,'Email activity');
+  const tracks=[['sent','Sent','#73d9ff'],['reply','Replies','#71e6ca'],['bounce','Bounces','#ffacc5'],['opt_out','Opt-outs','#bcb1ff']];
+  const legend=box(p,'ob-legend');
+  for(const [k,t,c] of tracks){
+    const el=add(legend,'span',t+' '+fmt(days.reduce((s,d)=>s+(d[k]||0),0)),'ob-led');
+    el.style.color=c;
+  }
+  const chart=svg(p,'svg',{viewBox:'0 0 474 190',role:'img','aria-label':'Daily CRM email events over the last fourteen Central dates'});
+  const max=Math.max(2,...days.flatMap(d=>tracks.map(([k])=>d[k]||0)));
+  const top=Math.ceil(max/2)*2;
+  for(const value of [0,top/2,top]){
+    const y=155-134*value/top;
+    svg(chart,'path',{d:'M28 '+y+' H470',stroke:'#355171','stroke-dasharray':'3 4'});
+    svg(chart,'text',{x:21,y:y+4,fill:'#a6bddd','font-size':11,'text-anchor':'end'},value);
+  }
+  days.forEach((d,i)=>{
+    const x=32+i*31;
+    const g=svg(chart,'g');
+    const text=d.date+' · '+tracks.map(([k,t])=>t+' '+(d[k]||0)).join(' · ');
+    svg(g,'title',{},text);
+    svg(g,'rect',{x,y:10,width:29,height:146,fill:'transparent'});
+    tracks.forEach(([k,t,c],j)=>{
+      if(!d[k])return;
+      const h=Math.max(3,134*d[k]/top);
+      svg(g,'rect',{x:x+j*6,y:155-h,width:5,height:h,fill:c,rx:2});
+    });
+    if(i%3===0&&i<12||i===13)svg(g,'text',{x:x+9,y:177,'font-size':11,fill:'#bfcee7','text-anchor':'middle'},d.date.slice(5).replace('-','/'));
+  });
+  if(!days.some(d=>tracks.some(([k])=>d[k])))svg(chart,'text',{x:245,y:74,'text-anchor':'middle','font-size':14,fill:'#bee7ff'},'No events recorded in the last 14 days');
+  sub(p,'14 days · CRM send records and recorded responses. Delivery is unverified.');
+  const details=add(p,'details');add(details,'summary','Daily totals');
+  for(const d of days)sub(details,d.date+' · '+tracks.map(([k,t])=>t+' '+(d[k]||0)).join(' · '));
+}
+function geography(p,markets,open){
+  title(p,'Texas coverage');
+  sub(p,'Choose a market to open its CRM records.');
+  const grid=box(p,'ob-map');
+  const m=svg(grid,'svg',{viewBox:'0 0 352 300',role:'group','aria-label':'Texas service markets. Positions are approximate city centers.'});
+  const defs=svg(m,'defs');
+  const grad=svg(defs,'linearGradient',{id:'ob-land',x1:0,y1:0,x2:1,y2:1});
+  for(const [offset,color] of [['0%','#2f4d88'],['60%','#1c4371'],['100%','#105b70']])svg(grad,'stop',{offset,'stop-color':color});
+  const project=(lo,la)=>[16+(lo+106.65)*24.7,12+(36.60-la)*24.6];
+  // Simplified Texas border in geographic coordinates. No street addresses or tile services.
+  const border=[[-106.52,31.78],[-106.46,32],[-103.05,32],[-103.04,36.5],[-100,36.5],[-100,34.56],[-99.7,34.4],[-99.2,34.21],[-98.9,34.21],[-98.63,34.16],[-98.13,34.15],[-97.95,33.89],[-97.58,33.92],[-97.4,33.81],[-97.14,33.9],[-96.92,33.94],[-96.65,33.82],[-96.35,33.7],[-96.12,33.84],[-95.82,33.85],[-95.59,33.91],[-95.28,33.87],[-94.91,33.66],[-94.49,33.64],[-94.04,33.56],[-94.04,31.99],[-93.6,31.34],[-93.52,30.98],[-93.73,30.37],[-93.71,30.03],[-93.84,29.69],[-94.68,29.45],[-94.97,29.6],[-94.8,29.28],[-95.2,29.05],[-96.1,28.67],[-96.72,28.4],[-97.14,27.88],[-97.38,27.12],[-97.28,26.38],[-97.14,25.96],[-97.56,25.91],[-98.2,26.1],[-98.82,26.36],[-99.21,26.54],[-99.5,27.46],[-99.88,27.8],[-100.52,28.67],[-100.77,29.17],[-101.25,29.6],[-101.93,29.8],[-102.4,29.76],[-102.78,29.19],[-103.14,28.98],[-103.8,29.29],[-104.53,29.68],[-104.85,30.44],[-105.55,31.01],[-106.52,31.78]];
+  const path='M'+border.map(q=>project(...q).join(',')).join('L')+'Z';
+  svg(m,'path',{d:path,transform:'translate(0 6)',fill:'#0a1b36',stroke:'#416893'});
+  svg(m,'path',{d:path,fill:'url(#ob-land)',stroke:'#7daedb','stroke-width':1.4});
+  const clip=svg(defs,'clipPath',{id:'ob-clip'});svg(clip,'path',{d:path});
+  const mesh=svg(m,'g',{'clip-path':'url(#ob-clip)',stroke:'#81d4ff','stroke-opacity':.14});
+  for(let i=0;i<360;i+=19)svg(mesh,'path',{d:'M'+i+' 0v300 M0 '+i+'h352'});
+  const cities=box(grid,'ob-cities');
+  const selected=add(p,'div','Market centers · '+fmt(markets.length)+' mapped','ob-sub');
+  selected.setAttribute('aria-live','polite');
+  for(const r of markets){
+    const [x,y]=project(r.lng,r.lat);
+    const words=r.name+' · '+r.total+' addresses · '+(r.sent||0)+' emailed · '+(r.blocked||0)+' blocked';
+    const g=svg(m,'g',{role:'button',tabindex:0,'aria-label':words,class:'ob-point',transform:'translate('+x+' '+y+')'});
+    svg(g,'title',{},words);
+    const radius=Math.min(12,4+Math.sqrt(r.total)*.5);
+    svg(g,'circle',{r:radius+5,fill:'#77e8ff',opacity:.21});
+    svg(g,'circle',{r:radius,fill:'#63e7eb',stroke:'#c5fcfa','stroke-width':1.3});
+    const go=()=>open('',r.id);
+    const b=btn(cities,r.name,go,'ob-city');add(b,'b',fmt(r.total));
+    g.onclick=go;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
+    g.onfocus=g.onmouseenter=b.onfocus=b.onmouseenter=()=>selected.textContent=words;
+  }
+  if(!markets.length)sub(cities,'No mapped contacts yet.');
+}
+function overview(p,d,open,select){
+  const n=d.counts,h=d.health,g=d.guard;
+  const ks=box(p,'ob-kpis');
+  kpi(ks,n.total,'CRM addresses','Unique business records',()=>open());
+  kpi(ks,n.review,'Needs review','Inspect the source',()=>select('review'),'var(--ice)');
+  kpi(ks,n.reply,'Replied','Review conversations',()=>open('reply'),'var(--mint)');
+  kpi(ks,n.blocked,'Do not contact',n.opt_out+' opt-outs · '+n.bounce+' bounces',()=>open('blocked'),'var(--rose)');
+  const a=box(p,'ob-split');
+  geography(box(a),d.markets,open);dayChart(box(a),d.days);
+  const funnel=box(p);
+  const head=box(funnel,'ob-line');title(head,'Business outreach');chip(head,fmt(g.attempts_24h)+' / '+g.daily_limit+' attempts · rolling 24h');
+  const flow=box(funnel,'ob-flow');
+  for(const k of ['review','approved','sent','reply']){
+    const node=btn(flow,'',()=>open(k),'ob-node');
+    add(node,'b',fmt(n[k]));add(node,'span',names[k]);
+  }
+  sub(funnel,'Select a stage to inspect it. Opt-ins, prior contact and suppression can overlap with earlier activity.');
+  const grids=box(p,'ob-split'),mb=box(grids),sc=box(grids);
+  title(mb,'Microsoft 365');
+  const reason=!d.enabled?(d.mode==='test'?'Internal tests only':'Sending paused'):!d.configured?'Missing sender or postal address':!g.ready?phrase(g.reason):!d.in_window?'Outside weekday hours':'Ready for reviewed contacts';
+  const badges=box(mb,'ob-chips');
+  chip(badges,reason,g.ready&&d.enabled&&d.in_window&&d.configured?'good':'warn');
+  chip(badges,'Mailbox check · '+time(g.checked_at));
+  sub(mb,'Business hours are 9 a.m. to 6 p.m. Central, Monday through Friday. A 15-minute minimum gap applies across campaigns.');
+  link(mb,'Open the public opt-out page','https://bvtech.org/optout/');
+  title(sc,'Automatic scheduler');
+  const line=box(sc,'ob-chips');
+  chip(line,phrase(h.state),h.ticking&&h.state!=='degraded'?'good ob-led':'warn ob-led');
+  if(h.in_progress_seconds!=null)chip(line,h.in_progress_seconds+'s elapsed');
+  sub(sc,'Last completion · '+time(h.last_tick_completed_at));
+  sub(sc,'Last duration · '+(h.last_tick_duration_ms==null?'Unknown':Math.round(h.last_tick_duration_ms/1000)+'s'));
+  btn(sc,'Review publishing',()=>select('posts'));
+}
+function forms(p,d,post,open,initialKind,initialMarket){
+  const f=add(p,'form',null,'ob-filter');
+  const q=add(f,'input');q.placeholder='Find a company or address';q.setAttribute('aria-label',q.placeholder);q.type='search';q.maxLength=254;q.autocomplete='off';
+  function choose(desc,items,v){
+    const c=add(f,'select');c.setAttribute('aria-label',desc);
+    for(const [k,n] of items)c.add(new Option(n,k));
+    c.value=v||'';return c;
+  }
+  const kind=choose('Contact status',Object.entries(names).map(([k,v])=>[k==='total'?'':k,v+' · '+d.counts[k]]),initialKind);
+  const market=choose('Market',[['','All markets'],...d.markets.map(m=>[m.id,m.name])],initialMarket);
+  add(f,'button','Search','ob-btn').type='submit';
+  const status=sub(p,'Loading contacts…');status.setAttribute('role','status');
+  const rows=box(p,'ob-entries'),pager=box(p,'ob-actions');
+  let seq=0;
+  async function load(offset=0){
+    const id=++seq;
+    rows.replaceChildren();pager.replaceChildren();status.textContent='Checking contacts…';
+    try{
+      const r=await post(root+'directory',{kind:kind.value,market:market.value,term:q.value,offset});
+      if(!r.ok)throw Error();
+      const body=await r.json();
+      if(seq!==id||!p.isConnected)return;
+      status.textContent=body.total? (offset+1)+'–'+(offset+body.rows.length)+' of '+fmt(body.total)+' matching addresses':'No matching records.';
+      for(const row of body.rows){
+        const item=box(rows,'ob-entry'),who=box(item,'ob-copy');
+        add(who,'b',row.company);sub(who,row.email);sub(who,[row.city,row.score==null?'':'Fit '+row.score].filter(Boolean).join(' · '));
+        const tags=box(item,'ob-chips');
+        for(const k of row.flags)chip(tags,names[k],['blocked','bounce','opt_out','unconfirmed'].includes(k)?'warn':k==='reply'||k==='opt_in'?'good':'');
+        const recent=box(item,'ob-copy');sub(recent,fmt(row.touches)+' sent');sub(recent,time(row.last));
+        const buttons=box(item,'ob-actions');
+        if(row.id)btn(buttons,'CRM',()=>{window.tab('crm');window.crmOpen(row.id)});
+        if(row.id&&!row.flags.includes('blocked')){
+          btn(buttons,'Block',async e=>{
+            if(!confirm('Block all further outreach to '+row.email+'?'))return;
+            const b=e.currentTarget;b.disabled=true;
+            try{
+              const res=await post(root+'hold/'+row.id,{email:row.email});
+              if(!res.ok||!(await res.json()).ok)throw Error();
+              open(kind.value,market.value);
+            }catch{b.disabled=false;status.textContent='Hold unconfirmed. Refresh before trying again.'}
+          },'ob-btn danger');
+        }
+      }
+      if(offset>0)btn(pager,'Previous',()=>load(Math.max(0,offset-body.page_size)));
+      if(offset+body.rows.length<body.total)btn(pager,'Next',()=>load(offset+body.page_size));
+    }catch{if(id===seq)status.textContent='CRM unavailable. Check your owner session and refresh.'}
+  }
+  f.onsubmit=e=>{e.preventDefault();load()};kind.onchange=market.onchange=()=>load();load();
+}
+function posts(p,d){
+  const head=box(p,'ob-line');
+  title(head,'Publishing calendar');btn(head,'Open publishing tools',()=>window.tab('content'));
+  sub(p,'Upcoming times are projections in Central time. A commit, submission or provider receipt does not establish public visibility.');
+  const cards=box(p,'ob-sites');
+  for(const r of d.channels){
+    const c=box(cards),a=box(c,'ob-line'),brand=box(a,'ob-flag');
+    add(brand,'span',logos[r.key],'ob-logo');add(brand,'b',r.name);
+    chip(a,phrase(r.state),r.state==='blocked'?'warn':['queued','scheduled'].includes(r.state)?'good':'');
+    sub(c,r.cadence+' · '+r.queued+' waiting'+(r.builds_pending?' · '+r.builds_pending+' builds pending':''));
+    if(r.blocker)add(c,'div',r.blocker,'warn');
+    if(r.renew_at)sub(c,'Authorization expires · '+time(r.renew_at));
+    const next=box(c,'ob-next ob-copy');
+    label(next,r.key==='autumn'?'Moderation':'Next window');if(r.key!=='autumn')add(next,'b',r.next_at?time(r.next_at):'No scheduled time');
+    if(r.next_title)sub(next,r.next_title);
+    sub(c,(evidence[r.evidence]||phrase(r.evidence))+(r.last_at?' · '+time(r.last_at):''));
+    if(r.last_title)add(c,'div',r.last_title);
+  }
+  const rec=box(p);title(rec,'Recent publishing records');
+  if(!d.receipts.length)sub(rec,'No recent receipts on file.');
+  for(const row of d.receipts){
+    const l=box(rec,'ob-release');sub(l,time(row.at));add(l,'div',row.name+' · '+(row.title||'Record'));chip(l,evidence[row.evidence]||phrase(row.evidence));
+  }
+}
+function reviewStats(p,d){
+  const r=d.business;
+  const a=box(p,'ob-split'),l=box(a),b=box(a);
+  title(l,'Business discovery');
+  sub(l,'Daily after 8 a.m. Central · '+time(r.started_at));
+  if(r.reason){
+    chip(l,phrase(r.reason),r.reason==='review_complete'?'good':'warn');
+    add(l,'b',[phrase(r.market),r.industry].join(' · '));
+    sub(l,[fmt(r.found)+' found',fmt(r.evaluated)+' checked',fmt(r.created)+' added'].join(' · '));
+    if(d.retry)sub(l,'Retry scheduled · '+time(d.retry));
+    if(r.time_budget_reached)sub(l,'The daily time limit was reached.');
+  }else sub(l,'Waiting for the first recorded search.');
+  title(b,'Why listings were excluded');
+  const bars=box(b,'ob-bars');
+  const rejected=Object.entries(r.rejected||{}).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
+  if(!rejected.length)sub(b,'No exclusion counts are available for this search.');
+  for(const [why,n] of rejected){
+    const row=box(bars,'');add(row,'span',phrase(why));add(row,'b',fmt(n));
+    add(row,'i').style.setProperty('--w',Math.round(100*n/rejected[0][1])+'%');
+  }
+  if(r.pages){const details=add(b,'details');add(details,'summary','Source checks');for(const [k,v] of Object.entries(r.pages))sub(details,phrase(k)+' · '+v)}
+}
+function programs(p,d,data,delivery,post,reload){
+  const info=d.observers;
+  const top=box(p,'ob-split'),a=box(top),b=box(top);
+  title(a,'Independent public observation');
+  sub(a,'Daily after 9 a.m. Central · '+time(info.checked_at));
+  const row=box(a,'ob-chips');
+  chip(row,phrase(info.status));chip(row,info.checked+' sources');chip(row,info.matched+' intake signals');chip(row,info.failed+' unavailable',info.failed?'warn':'');
+  if(info.retry_at)sub(a,'Next retry · '+time(info.retry_at));
+  for(const r of info.sources||[]){
+    const line=box(a,'ob-line');link(line,r.organization+'',r.source_url);
+    chip(line,phrase(r.status),r.status==='intake_review'?'good':'');
+  }
+  sub(a,'An intake signal needs verification. Discovery never schedules an invitation.');
+  title(b,'Invitation queue');
+  if(!delivery){sub(b,'Delivery status unavailable. Check your owner session.');return}
+  const badges=box(b,'ob-chips');
+  chip(badges,delivery.reason?phrase(delivery.reason):'Ready for review',delivery.reason?'warn':'good');
+  chip(badges,delivery.queued+' queued');chip(badges,delivery.accepted+' accepted');chip(badges,delivery.uncertain+' unconfirmed',delivery.uncertain?'warn':'');
+  sub(b,delivery.mailbox+' · One invitation per organization. At most one per day, included in the shared limit.');
+  const notice=sub(b,'');notice.setAttribute('aria-live','polite');
+  async function change(button,op,payload,question){
+    if(!confirm(question))return;
+    button.disabled=true;
+    try{
+      const response=await post(root+'review/observers/'+op,payload);
+      const result=await response.json();
+      if(!response.ok){notice.textContent=typeof result.detail==='string'?result.detail:'Refresh and check the invitation.';return}
+      reload();
+    }catch{notice.textContent='Change unconfirmed. Refresh before trying again.'}finally{button.disabled=false}
+  }
+  for(const item of data.observers.organizations){
+    if(delivery.items.some(r=>r.email===item.email&&!['cancelled','held'].includes(r.status)))continue;
+    const line=box(b,'ob-next ob-copy');add(line,'b',item.organization);sub(line,item.email);
+    if(delivery.enabled)btn(line,'Schedule one invitation',e=>change(e.currentTarget,'schedule',{email:item.email,consent_ref:item.consent_ref,confirmed:true},'Schedule this invitation from '+delivery.mailbox+' to '+item.email+'?\n\n'+data.observers.subject+'\n\n'+data.observers.body+'\n\nA private unsubscribe link will be included.'));
+  }
+  for(const r of delivery.items){
+    const line=box(b,'ob-next ob-copy');add(line,'b',r.organization+' · '+phrase(r.status));sub(line,time(r.updated_at)+' · '+phrase(r.reason));
+    if(r.status==='queued')btn(line,'Cancel invitation',e=>change(e.currentTarget,'cancel',{id:r.id},'Cancel the invitation for '+r.organization+'?'));
+  }
+  if(d.historical.sent)sub(b,'Legacy campaign history · '+d.historical.sent+' sent. No automatic follow-ups.');
+}
+export async function mount(panel,api,post){
+  panel.replaceChildren();
+  const bar=box(panel,'ob-line'),id=box(bar,'');
+  label(id,'BVTech LLC  /  Owner workspace');add(id,'h2','Outreach & publishing');
+  const stamp=sub(id,'Retrieving records…');
+  const tools=box(bar,'ob-actions');
+  const tabs=box(panel,'ob-tabs');tabs.setAttribute('role','navigation');tabs.setAttribute('aria-label','Outreach views');
+  const views={home:'Overview',crm:'Contact history',review:'Business review',civic:'Court observers',posts:'Publishing'};
+  const buttons={};
+  let data,active='home',seq=0,kind='',market='',offset=0;
+  const param=new URLSearchParams(location.search);
+  if(param.get('tab')==='outreach'&&Object.hasOwn(views,param.get('view')))active=param.get('view');
+  for(const [k,v] of Object.entries(views))buttons[k]=btn(tabs,v,()=>select(k),'ob-tab');
+  const out=box(panel,'ob-col');out.setAttribute('aria-live','polite');
+  const refresh=btn(tools,'Refresh',()=>load());
+  const open=(k='',m='')=>{kind=k;market=m;active='crm';load()};
+  function select(v){
+    kind=market='';offset=0;active=v;load();
+  }
+  async function load(){
+    const run=++seq;refresh.disabled=true;
+    for(const k in buttons)buttons[k].setAttribute('aria-pressed',String(k===active));
+    out.replaceChildren();const p=box(out,'ob-col');sub(p,'Loading '+views[active].toLowerCase()+'…');
+    const live=()=>run===seq&&panel.isConnected;
+    try{
+      if(active==='posts'){
+        const feed=await api(root+'publications');
+        if(!live())return;
+        p.replaceChildren();posts(p,feed);
+        stamp.textContent='Publishing records · Retrieved '+time(new Date().toISOString());
+        return;
+      }
+      data=await api(root+'board');
+      if(!live())return;
+      if(!data?.counts)throw Error();
+      p.replaceChildren();stamp.textContent='Updated '+time(data.now);
+      if(active==='home')overview(p,data,open,select);
+      if(active==='crm')forms(p,data,post,open,kind,market);
+      if(['review','civic'].includes(active)){
+        const [mod,review,delivery]=await Promise.all([import(parts.href),api(root+'review?offset='+offset),active==='civic'?api(root+'review/observers/delivery'):Promise.resolve(null)]);
+        if(!live())return;
+        if(!review?.review_only)throw Error();
+        if(active==='review'){
+          reviewStats(p,data);
+          mod.business(box(p,'ob-review'),review,next=>{offset=next;load()},post);
+        }else{
+          programs(p,data,review,delivery,post,load);
+          mod.observers(box(p,'ob-review'),review.observers,post,load);
+        }
+      }
+    }catch{
+      if(!live())return;
+      stamp.textContent='Refresh needed';p.replaceChildren();sub(p,'This view could not load. Check your owner session and try again.');btn(p,'Retry',load);
+    }finally{if(live())refresh.disabled=false}
+  }
+  await load();
+}

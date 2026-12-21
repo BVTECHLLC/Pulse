@@ -1,21 +1,8 @@
-"""v1.20 Content Autopilot — one switch, four channels, daily, never silent.
+"""Editorial generation, repository publishing and social queueing.
 
-The marketing engine the operator asked for: every day Pulse writes and ships
-CHANNEL-CUSTOMIZED content to all four surfaces —
-
-  * bvtech.org        — full SEO article via WordPress (blog_autopilot)
-  * jordanpolasek.com — founder/thought-leadership post committed to the site
-                        repo via the GitLab API, with the Cloudflare build
-                        VERIFIED and auto-reverted on failure (jp_site)
-  * LinkedIn          — a short, punchy insight post (autopost queue: retries,
-                        guards, requeue already built in)
-  * Google Business   — a local-flavored update rotating the target metros
-                        (Sugar Land / Houston / Austin / San Antonio)
-
-Rules of the road: one post per channel per day (deduped per channel), a failed
-channel NEVER blocks the others, every failure raises a notification and the
-channel retries on the next heartbeat tick — success is the only thing that
-marks a channel done for the day.
+Weekly BVTech and founder articles, one reviewed LinkedIn lesson per week,
+a Monday business listing update and optional daily Texas field notes.
+Generation, submission and public visibility are distinct events.
 """
 from __future__ import annotations
 
@@ -31,13 +18,7 @@ PROVIDER = "content_autopilot"
 POST_HOUR_UTC = 14        # ~9am Central — content lands before the business day
 CHANNELS = ("bvtech", "news", "jp", "txplants", "linkedin", "gbp")
 
-# v1.81 SEO STAGGER — the posts must NOT all fire in the same minute, or search
-# engines read the network as one automated program. Each channel posts 15
-# minutes after the previous one, as an offset (MINUTES) from the base post time
-# (cfg["hour_utc"]:00, default 14:00 UTC = 9:00am Central). Seven posts across six
-# surfaces, walked out over ~1h15: bvtech SMB 9:00, jordanpolasek 9:15, bvtech
-# KEV 9:30, tx-plants 9:45, LinkedIn 10:00, Google Business 10:15. A 2-minute
-# heartbeat tick publishes each as its slot arrives; force ignores the stagger.
+# Stagger scheduled jobs by 15 minutes to keep API and worker load bounded.
 CHANNEL_MINUTE_OFFSET = {
     "bvtech": 0,      # 9:00 CT  — SMB IT article (bvtech.org/blog)
     "jp": 15,         # 9:15 CT  — founder post (jordanpolasek.com)
@@ -91,14 +72,11 @@ _JP_SYSTEM = (
     "<the article BODY as clean HTML: <p>, <h2>, <ul> — no <html>/<head>>"
 )
 _LI_SYSTEM = (
-    "You are the voice of BVTech LLC — an award-winning managed IT & cybersecurity "
-    "provider serving Sugar Land, Houston, Austin and San Antonio since 2013. Write ONE "
-    "LinkedIn post (70-130 words) that delivers REAL value first, then positions BVTech as "
-    "the better, more modern MSP: faster response times, flat predictable pricing (no "
-    "surprise break-fix invoices), AI-driven proactive monitoring, tested backup & disaster "
-    "recovery, and strong email protection. Strong hook first line, concrete and specific, "
-    "confident but never hypey, one clear CTA. Put the given LINK on its own final line and "
-    "end with the given HASHTAGS. Never mention El Campo. Return the post text only."
+    "Write for BVTech LLC, a Texas IT and cybersecurity provider. Give an office "
+    "manager one useful decision, a concrete example, a way to check the outcome and "
+    "one optional next step in 70–130 words. No invented incidents, unsupported claims, "
+    "statistics, rankings, guarantees or superlatives. Include the supplied link and "
+    "hashtags only. Never mention El Campo. Return the post text only."
 )
 
 # v1.84 LinkedIn editorial rotation — cyber tips, the free Academy, our tools, and
@@ -122,14 +100,10 @@ LINKEDIN_THEMES = [
              "problems instead of billing you to fix them"},
     {"key": "backup_dr", "link": "https://bvtech.org/contact",
      "tags": "#DataProtection #DisasterRecovery #Ransomware",
-     "seed": "backup & disaster recovery: 94% of businesses that suffer major data loss "
-             "never fully recover (Gartner). BVTech runs verified, regularly-TESTED backups "
-             "and fast recovery - a backup you've never restored is only a hope"},
+     "seed": "testing recovery with an isolated restore, an owner and a measured result"},
     {"key": "email_protection", "link": "https://bvtech.org",
      "tags": "#EmailSecurity #Phishing #BEC",
-     "seed": "email is the #1 way attackers get in. How BVTech stops phishing, domain "
-             "spoofing (DMARC/SPF/DKIM) and business email compromise before it ever "
-             "reaches an inbox"},
+     "seed": "how to verify a payment change using a trusted phone number"},
     {"key": "ai_automation", "link": "https://bvtech.org",
      "tags": "#AI #Automation #ManagedIT",
      "seed": "how BVTech uses AI and automation to catch issues before they cause "
@@ -158,63 +132,23 @@ def _linkedin_deterministic(theme: dict, metro: str) -> str:
     link and hashtags baked in. The floor when no LLM (free or paid) is reachable,
     so daily posting never depends on any AI balance."""
     posts = {
-        "cyber_tip": (
-            f"Quick security win for {metro}-area owners: turn on multi-factor "
-            "authentication everywhere - email, banking, remote access. It's free, takes "
-            "an afternoon, and stops the vast majority of account takeovers cold. Most "
-            "breaches we clean up started with one password and no second factor. If you "
-            "want a hand rolling it out across your team, that's exactly what we do."),
-        "academy": (
-            "Your team is your first firewall - so we made training it free. BVTech's "
-            "Cyber Academy has 60+ hands-on labs where anyone can learn to spot phishing, "
-            "understand how attacks actually work, and defend against them - with a live "
-            "leaderboard to keep it fun. No cost, no catch. Send it to your staff."),
-        "switch_msp": (
-            f"If your {metro} business dreads opening the IT invoice, that's the problem. "
-            "Break-fix pricing rewards your provider when things break. BVTech is flat and "
-            "predictable - one monthly price, proactive monitoring, and we're on the hook "
-            "to keep things running, not to bill you when they don't. Growing companies "
-            "deserve a partner, not a meter."),
-        "backup_dr": (
-            "94% of businesses that suffer major data loss never fully recover (Gartner). "
-            "A single ransomware hit, failed drive, or wrong-click delete can erase years "
-            "of work in minutes. BVTech runs verified, regularly-TESTED backups and fast "
-            "disaster recovery - because a backup you've never restored is a hope, not a "
-            "plan. When did you last test yours?"),
-        "email_protection": (
-            "Nine out of ten attacks start in the inbox. Phishing, spoofed domains, and "
-            "business email compromise are how attackers get a foot in the door of Texas "
-            "SMBs every day. BVTech layers real email protection - DMARC/SPF/DKIM, threat "
-            "filtering, and impersonation defense - so the bad stuff is stopped before "
-            "anyone has to be perfect."),
-        "ai_automation": (
-            "The best IT problem is the one you never noticed. BVTech pairs 24/7 "
-            "monitoring with AI and automation that flags trouble early, auto-fixes common "
-            "issues, and gets clients answers faster. That's the difference between a "
-            "modern MSP and a break-fix shop still waiting for the phone to ring."),
-        "response_time": (
-            f"When IT goes down in {metro}, minutes are money. BVTech's proactive "
-            "monitoring catches many issues before you ever feel them - and when you do "
-            "need us, a real person answers, not a ticket black hole. Fast, human, "
-            "accountable response is the whole point of managed IT. Ask us what our "
-            "response times actually look like."),
-        "vciso": (
-            "Most small businesses have no idea where they really stand on security - "
-            "until it's tested the hard way. BVTech's vCISO scorecard gives you a clear "
-            "letter grade and a prioritized roadmap, so you fix what matters first. "
-            "Board-level security guidance without a full-time hire. The first assessment "
-            "is on us."),
-        "threat_intel": (
-            "Attackers move fast - so we translate the noise into plain English. Every "
-            "week BVTech breaks down the newest actively-exploited vulnerabilities (the "
-            "CISA KEV list) and the one thing a Texas business should actually do about "
-            "each. No hype, no jargon - just what to patch and by when."),
+        "cyber_tip": f"Who can reset an administrator’s sign-in at your {metro} office? Confirm the recovery contact is current, then review the backup sign-in method with the account owner. Put the next review on the calendar.",
+        "academy": "Ask staff where they would report a suspicious message. If two answers differ, pick one route and practice it together. BVTech Academy offers free exercises for the next team meeting.",
+        "switch_msp": f"Comparing IT quotes in {metro}? Ask both providers what an after-hours outage would cost. Include travel, recovery work and the next day’s follow-up. The same example makes two different proposals easier to compare.",
+        "backup_dr": "Which file would hold up payroll if it disappeared? Restore a safe sample to a separate folder. Have the person who uses it check the date and contents. Record how long the whole exercise took.",
+        "email_protection": "A supplier asks you to change bank details. Call the number already on file and have a second person review the change. A familiar sender name alone cannot tell you who initiated it.",
+        "ai_automation": "Before automating a support task, write down the exception that should stop it. Try a sample request with a missing field and confirm a person receives it for review.",
+        "response_time": f"What counts as a response when your {metro} office loses internet? Ask who owns the incident, when the next update is due and which phone number works while email is down.",
+        "vciso": "A security review should leave the team with a decision. For each finding, record the business process affected, the person who can fix it, a due date and the evidence needed to close it.",
+        "threat_intel": "When a software advisory arrives, start with your inventory. Find the product and version, identify the owner and verify the vendor’s recommended action. BVTech’s news page can help you plan the review.",
     }
     body = posts.get(theme["key"], posts["cyber_tip"])
     return f"{body}\n\n{theme['link']}\n\n{theme['tags']}"
 _GBP_SYSTEM = (
     "You write Google Business Profile updates for BVTech (managed IT, cybersecurity). "
-    "2-3 sentences, local flavor for the given metro, one clear CTA to bvtech.org. "
+    "Write two or three sentences with a specific office scenario and a practical check. "
+    "No links, phone numbers, statistics, guarantees or client anecdotes. The platform "
+    "provides a contact button. "
     "Never mention El Campo. Return the update text only."
 )
 _TXP_SYSTEM = (
@@ -222,7 +156,10 @@ _TXP_SYSTEM = (
     "and self-reliance blog. Voice: warm, down-to-earth, practical for Texas Gulf-Coast "
     "growers (hot summers, mild winters, clay/sandy soils). Give specific, doable advice: "
     "seasonal timing, heat/drought-tolerant and native picks, growing food, preserving, "
-    "and simple homesteading/preparedness skills. No fear-mongering, no politics. "
+    "and simple gardening skills. Include a seasonal observation, a small experiment, "
+    "a way to check results later and a caveat about local conditions. Never fabricate "
+    "a personal memory, field report or citation. Avoid pesticide rates, food preservation "
+    "instructions, foraging advice, hazardous repairs and medical claims. "
     "NEVER mention El Campo.\n"
     "Reply in EXACTLY this delimited format (NOT JSON, no code fences):\n"
     "TITLE: <the headline>\n"
@@ -254,7 +191,7 @@ def _pub_note(out: dict) -> str:
     elif out.get("listings_skipped"):
         bits.append("WARNING: not added to the blog index - run the Doctor")
     if out.get("cache_purged"):
-        bits.append("cache purged - visible now")
+        bits.append("cache purged")
     elif out.get("cache_detail"):
         bits.append(f"cache: {out['cache_detail']}")
     return " | ".join(bits)
@@ -269,7 +206,7 @@ def get_config(db: Session) -> dict:
         # turned off. Channels that aren't connected just report that and skip —
         # nothing breaks — so the safe default is "publish every day".
         "enabled": bool(cfg.get("enabled", True)),
-        "hour_utc": int(cfg.get("hour_utc") or POST_HOUR_UTC),
+        "hour_utc": int(cfg["hour_utc"] if cfg.get("hour_utc") is not None else POST_HOUR_UTC),
         # tx-plants defaults ON only where the box says so (PULSE_TXPLANTS_AUTOPOST=1
         # in the Linode .env) — CI and fresh installs stay quiet, the production box
         # posts daily hands-free. An explicit portal toggle always wins. Every other
@@ -279,6 +216,7 @@ def get_config(db: Session) -> dict:
                      for c in CHANNELS},
         "last": cfg.get("last") or {},         # {channel: ISO date of last SUCCESS}
         "last_error": cfg.get("last_error") or {},
+        "last_skipped": cfg.get("last_skipped") or {},
         # v1.185 LinkedIn style: "story_arc" (Mon-Thu free value building one
         # story, Friday pitch — the default) or "daily_themes" (the old v1.84
         # one-tip-a-day rotation).
@@ -309,7 +247,7 @@ def save_config(db: Session, *, enabled: bool | None = None, hour_utc: int | Non
 
 
 def _mark(db: Session, channel: str, *, ok: bool, error: str | None = None,
-          now: datetime | None = None) -> None:
+          now: datetime | None = None, skipped: bool = False) -> None:
     now = now or datetime.now(timezone.utc)
     conn = secure_config.get_platform(db, PROVIDER)
     raw = dict((conn.config if conn else None) or {})
@@ -317,6 +255,12 @@ def _mark(db: Session, channel: str, *, ok: bool, error: str | None = None,
         last = dict(raw.get("last") or {})
         last[channel] = _today(now)
         raw["last"] = last
+        held = dict(raw.get("last_skipped") or {})
+        if skipped:
+            held[channel] = _today(now)
+        else:
+            held.pop(channel, None)
+        raw["last_skipped"] = held
         le = dict(raw.get("last_error") or {})
         le.pop(channel, None)
         raw["last_error"] = le
@@ -353,9 +297,8 @@ def _llm_status(db: Session, channel: str, error: str | None, now: datetime) -> 
             try:
                 db.add(Notification(
                     client_id=None, target_user_id=None, kind="content", severity="warning",
-                    message=(f"✍️ AI writing failed for {channel} — published a BACKUP "
-                             f"(evergreen) post instead. Reason: {error[:220]}. Run "
-                             "ai.free_llm_selftest() on the box for details.")[:1000]))
+                    message=(f"AI writing failed for {channel}. "
+                             "Check the publication board for the outcome.")))
                 db.commit()
             except Exception:  # noqa: BLE001
                 db.rollback()
@@ -368,7 +311,7 @@ def _notify_fail(db: Session, channel: str, error: str) -> None:
         db.add(Notification(client_id=None, target_user_id=None, kind="content",
                             severity="warning",
                             message=(f"📣 Content Autopilot: the {channel} post failed — "
-                                     f"{error[:200]}. Will retry on the next tick.")[:1000]))
+                                     f"{error[:200]}. Review Content Autopilot.")[:1000]))
         db.commit()
     except Exception:  # noqa: BLE001
         db.rollback()
@@ -809,6 +752,18 @@ def _run_news(db: Session, now: datetime) -> tuple[bool, str]:
     return True, out.get("url") or npost.get("title", "news edition")
 
 
+def founder_focus(now):
+    choices = ("How to compare two IT proposals with different exclusions",
+               "What to put in the handoff when an employee leaves",
+               "When a single recurring support ticket deserves a process change",
+               "How to budget for a second office before signing a lease",
+               "Who signs off on a recovery test and what they should see",
+               "How to find software subscriptions nobody uses",
+               "How to design a first day with working logins and equipment",
+               "What to ask before giving a vendor access to company files")
+    return choices[editorial.story_arc.week_index(biz_now(now).date()) % len(choices)]
+
+
 def _run_jp(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
     from . import jp_site
     if not jp_site.configured(db):
@@ -823,7 +778,7 @@ def _run_jp(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
     # path is wrapped — if it's down/exhausted/unparseable, fall to the
     # zero-token evergreen floor so JP publishes daily regardless.
     if weekly:
-        prompt += editorial.ADVICE
+        prompt += " Focus on this decision: " + founder_focus(now) + "." + editorial.ADVICE
     post, llm_err = None, None
     try:
         raw = ai.complete(_JP_SYSTEM, prompt, smart=True, max_tokens=4000)
@@ -856,11 +811,11 @@ def _run_jp(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
 
 _TXP_TOPICS = ("watering & drought-tolerance", "heat-loving vegetables", "starting a fall garden",
                "building soil on Texas clay/sand", "native & pollinator plants", "container & small-space growing",
-               "preserving the harvest", "composting", "seed saving", "beginner homesteading skills",
+               "planning harvest dates", "composting", "seed saving", "beginner garden skills",
                "reading & choosing land (what a property tells you)", "planning a small acreage or half-acre homestead",
                "rainwater & water storage", "backyard herbs", "chickens & small livestock basics",
-               "perennial food plants & orchard starts", "wild & foraged Texas plants (safety first)",
-               "storm & hurricane-season preparedness", "natural pest control")
+               "perennial food plants & orchard starts", "observing native plants in bloom",
+               "supporting tall plants in coastal wind", "tracking garden pests")
 
 
 def _run_txplants(db: Session, now: datetime) -> tuple[bool, str]:
@@ -889,6 +844,11 @@ def _run_txplants(db: Session, now: datetime) -> tuple[bool, str]:
         post, llm_err = None, str(e)
     _llm_status(db, "txplants", None if post else (llm_err or "AI reply could not be parsed"), now)
     if post:
+        problem = editorial.field_note_problem(post)
+        if problem:
+            return False, "Editorial hold: " + problem
+        if jp_site.post_exists(db, "txplants", post["title"]):
+            return True, "SKIPPED: this field note title is already on the site"
         # Always append the sister-site/Scripture/remembrance block to LLM posts too.
         post["html"] = (post.get("html") or "") + "\n" + _TXP_CTA
     else:
@@ -912,13 +872,16 @@ def _enqueue_social(db: Session, body: str, channel: str, link: str = "",
     # (v1.185: `now` stamps the draft with the day it was written for; the
     # story arc's stale-draft check compares that date.)
     when = now or datetime.now(timezone.utc)
-    queued = [r for r in db.query(SocialPost).filter(SocialPost.status == "queued").all()
-              if channel in (r.channels or [])]
+    queued = [r for r in db.query(SocialPost).filter(SocialPost.status == "queued")
+              .order_by(SocialPost.id.desc()).all()
+              if not r.created_by_user_id and r.channels == [channel]]
     keep = queued[0] if queued else None
     for r in queued[1:]:
         r.status = "skipped"
         r.result = "superseded by a newer draft (1-post-per-day flood guard)"
     if keep is not None:
+        if keep.body != body[:2800]:
+            keep.attempts = 0
         keep.body = body[:2800]
         keep.link = link or "https://bvtech.org"
         keep.scheduled_for = when
@@ -943,7 +906,7 @@ def collapse_queue(db: Session, *, preserve_linkedin=False) -> int:
     collapsed = 0
     for r in rows:                                   # newest first
         chans = tuple(r.channels or ["linkedin"])
-        if preserve_linkedin and "linkedin" in chans:
+        if r.created_by_user_id or len(chans) != 1 or (preserve_linkedin and "linkedin" in chans):
             continue  # Keep existing operator drafts intact for review.
         if all(c in seen for c in chans):
             r.status = "skipped"
@@ -958,31 +921,10 @@ def collapse_queue(db: Session, *, preserve_linkedin=False) -> int:
 def _social_deterministic(metro: str, kind: str, now: datetime) -> str:
     """Zero-token social post — the floor when no LLM (free or paid) is reachable.
     Short, on-voice, metro-aware, rotates by day. Never mentions El Campo."""
-    tips = [
-        ("Turn on multi-factor authentication everywhere — email, banking, remote "
-         "access. It's free, takes an afternoon, and stops the vast majority of "
-         "account takeovers."),
-        ("Test your backups by actually restoring one. A backup you've never "
-         "restored is a hope, not a plan."),
-        ("That 'IT can wait' repair quote is cheaper than the outage it prevents. "
-         "Small problems are the affordable ones."),
-        ("Patch the known stuff fast. Most breaches ride in on vulnerabilities that "
-         "had a fix available for weeks."),
-        ("Write down who to call before something breaks. The worst time to find a "
-         "provider is mid-outage."),
-        ("Password managers beat sticky notes and reused passwords — for every "
-         "person on your team, on every login."),
-        ("Old accounts for people who left are open doors. Review who still has "
-         "access this month."),
-    ]
-    tip = tips[now.toordinal() % len(tips)]
-    if kind == "gbp":
-        return (f"Serving {metro} and the surrounding Texas communities. Quick tip "
-                f"from the BVTech team: {tip} Need a hand? Call (210) 538-3669 or "
-                f"visit bvtech.org.")
-    return (f"{tip}\n\nWe see it constantly with {metro}-area businesses. BVTech has "
-            f"handled IT and cybersecurity for Texas small businesses since 2013 — "
-            f"happy to point you in the right direction. bvtech.org")
+    from . import post_generator
+    # Mondays always landed on the same tip in the old seven-day rotation.
+    body = post_generator.generate_drafts(1, city=metro, start=now.toordinal() // 7)[0]["body"]
+    return body + " Find BVTech at bvtech.org." if kind == "gbp" else body
 
 
 def _run_linkedin(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
@@ -1006,9 +948,9 @@ def _run_linkedin(db: Session, now: datetime, *, weekly=False) -> tuple[bool, st
                for p in queued):
             return True, "weekly lesson already queued"
         # Keep the approved series intact. A repeated lesson needs a new edit.
-        if db.query(SocialPost).filter(SocialPost.status == "posted",
+        if db.query(SocialPost).filter(SocialPost.status.in_(("posted", "failed", "publishing")),
                                        SocialPost.body == sp["text"]).first():
-            return False, "Editorial hold: lesson previously published, fresh copy needed"
+            return False, "Editorial hold: review the previous attempt before reusing the lesson"
         # Never overwrite, auto-send or remove unrelated owner drafts.
         db.add(SocialPost(body=sp["text"], link=sp["link"], channels=["linkedin"],
                           status="queued", scheduled_for=now))
@@ -1096,7 +1038,8 @@ def story_arc_owns_linkedin(db: Session) -> bool:
 def public_receipts(db: Session, cfg: dict) -> dict:
     """Publish timestamps only. Never equate an enqueue with successful delivery."""
     from . import autopost
-    receipts = dict(cfg["last"])
+    receipts = {ch: day for ch, day in cfg["last"].items()
+                if cfg.get("last_skipped", {}).get(ch) != day}
     for key, service in (("linkedin", "linkedin"), ("gbp", "google_business")):
         receipts.pop(key, None)
         sent = autopost._last_posted_channel(db, service)
@@ -1159,7 +1102,10 @@ def _run_gbp(db: Session, now: datetime) -> tuple[bool, str]:
                            max_tokens=300)
     except ai.AIError:
         text = _social_deterministic(metro, "gbp", now)        # zero-token floor
-    _enqueue_social(db, text.strip(), "google_business")
+    from . import post_generator
+    if not post_generator.usable_draft(text):
+        text = _social_deterministic(metro, "gbp", now)
+    _enqueue_social(db, text.strip(), "google_business", link="https://bvtech.org/contact/", now=now)
     return True, "queued to Google Business (autopost engine delivers + retries)"
 
 
@@ -1240,9 +1186,30 @@ def publish_custom(db: Session, channel: str, *, title: str | None = None,
 # --------------------------------------------------------------------------- #
 # The daily tick + on-demand runs
 # --------------------------------------------------------------------------- #
+def preferred_edition(cfg, today):
+    """One shared BVTech slot, falling back if no fresh advisory is available."""
+    if (cfg["last_error"].get("news") or {}).get("date", "") >= editorial.monday(today).isoformat():
+        return "bvtech"
+    return "bvtech" if editorial.story_arc.week_index(today) % 2 == 0 else "news"
+
+
+PUBLICATION_LOCK = 93257501
+
+
 def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) -> dict:
-    """Heartbeat entrypoint (and the 'Post to all now' button with force=True).
-    One customized post per enabled channel per day; failures notify + retry."""
+    """Serialize scheduler, external tick and owner actions across workers.
+
+    Use per-channel fallbacks so one unavailable writing service cannot halt
+    unrelated destinations or prevent delivery of approved social drafts.
+    """
+    from . import scheduler
+    with scheduler.exclusive(db, PUBLICATION_LOCK) as acquired:
+        if not acquired:
+            return {"ran": False, "reason": "publishing_in_progress", "results": {}}
+        return _run_daily(db, now, force=force)
+
+
+def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False) -> dict:
     now = now or datetime.now(timezone.utc)
     cfg = get_config(db)
     if not force:
@@ -1265,9 +1232,7 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
     # Keep one publication slot on bvtech.org. Alternate practical articles
     # with source-based security briefings when both channels are enabled.
     # Open with practical advice after the previous weekend's two KEV editions.
-    preferred = "bvtech" if editorial.story_arc.week_index(today) % 2 == 0 else "news"
-    if preferred == "news" and (cfg["last_error"].get("news") or {}).get("date", "") >= editorial.monday(today).isoformat():
-        preferred = "bvtech"
+    preferred = preferred_edition(cfg, today)
     base_dt = now.replace(hour=cfg["hour_utc"], minute=0, second=0, microsecond=0)
     for ch in CHANNELS:
         if not cfg["channels"].get(ch, True):
@@ -1278,6 +1243,8 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
         slot = base_dt + _timedelta(minutes=CHANNEL_MINUTE_OFFSET.get(ch, 0))
         if not force and now < slot:
             continue
+        if weekly and not force and (cfg["last_error"].get(ch) or {}).get("date") == _today(now):
+            continue  # Avoid repeated model calls and alerts for a held draft.
         if weekly and ch in editorial.WEEKLY:
             if not editorial.eligible(ch, today, cfg["last"], force=force):
                 if force:
@@ -1285,9 +1252,6 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
                                    "detail": "already scheduled or published this week"}
                 continue
             if ch in ("news", "bvtech") and ch != preferred and cfg["channels"].get(preferred):
-                continue
-            # A rejected draft must not spend tokens or notify every two minutes.
-            if (not force and (cfg["last_error"].get(ch) or {}).get("date") == _today(now)):
                 continue
         # v1.81: Google Business is WEEKLY - Mondays only (Google penalizes
         # spammy daily local-post cadence). LinkedIn now posts a DAILY SMB IT tip.
@@ -1317,7 +1281,7 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
                 db.rollback()
                 g = None
             if g:
-                _mark(db, ch, ok=True, now=now)
+                _mark(db, ch, ok=True, now=now, skipped=True)
                 results[ch] = {"ok": True, "skipped_daily_cap": True,
                                "detail": f"skipped - {_js.SITES[site_key]['site']} already has "
                                          f"today's post ({(g.get('title') or g.get('slug') or '')[:70]}); "
@@ -1341,7 +1305,8 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
             ok = True                      # capped is a deliberate skip, not a failure
         if weekly and ch in editorial.WEEKLY and ok:
             cfg["last"][ch] = _today(now)
-        _mark(db, ch, ok=ok, error=None if ok else detail, now=now)
+        skipped = str(detail).startswith(("SKIPPED:", "DAILY CAP", "weekly feature already current"))
+        _mark(db, ch, ok=ok, error=None if ok else detail, now=now, skipped=skipped)
         if not ok:
             _notify_fail(db, ch, detail)
         results[ch] = {"ok": ok, "detail": detail}
@@ -1354,7 +1319,7 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
     delivered_n = 0
     try:
         from . import autopost as _ap
-        delivered_n = len(_ap.deliver_all_due(db, now))
+        delivered_n = sum(bool(item.get("ok")) for item in _ap.deliver_all_due(db, now))
     except Exception:  # noqa: BLE001
         db.rollback()
     # v1.44: refresh bvtech.org's LIVE CISA-KEV homepage ticker with today's
@@ -1383,12 +1348,12 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
     # individually; this is the "it worked" side of never-silent.
     if not force and any(r["ok"] for r in results.values()):
         try:
-            lines = "; ".join(f"{ch} OK - {r['detail'][:120]}" if r["ok"] else f"{ch} FAILED"
-                              for ch, r in results.items())
+            lines = " · ".join(f"{ch} OK — {r['detail'][:120]}" if r["ok"] else f"{ch} FAILED"
+                               for ch, r in results.items())
+            heading = "Publishing activity" if weekly else "Today's content shipped"
             db.add(Notification(client_id=None, target_user_id=None, kind="content",
                                 severity="info",
-                                message=(("Publishing activity: " if weekly else
-                                          "📣 Today's content shipped: ") + lines)[:1000]))
+                                message=(heading + " — " + lines)[:1000]))
             db.commit()
         except Exception:  # noqa: BLE001
             db.rollback()
@@ -1421,7 +1386,7 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
         return {"ran": False, "reason": "already_today"}
 
     cfg = get_config(db)
-    last, lerr = cfg["last"], cfg["last_error"]
+    last, lerr = public_receipts(db, cfg), cfg["last_error"]
     site_names = {"bvtech": "bvtech.org (SMB post)", "news": "bvtech.org/news (KEV)",
                   "jp": "jordanpolasek.com", "txplants": "tx-plants.com",
                   "linkedin": "LinkedIn", "gbp": "Google Business"}
@@ -1439,7 +1404,7 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
         if ch in ("linkedin", "gbp"):
             ap_key = "linkedin" if ch == "linkedin" else "google_business"
             if _delivered_today(ap_key):
-                return f"  [OK]   {site_names[ch]}"
+                return f"  [PROVIDER ACCEPTED] {site_names[ch]}"
             if ch == "linkedin":
                 st = _ap.linkedin_connection_status(db, now)
                 if st.get("connected") and st.get("expired"):
@@ -1450,7 +1415,7 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
                 return f"  [!!]   {site_names[ch]} — paused: {str(ra.get('reason',''))[:90]}"
             return f"  [--]   {site_names[ch]} — no confirmed delivery today"
         if last.get(ch) == today:
-            return f"  [OK]   {site_names[ch]}"
+            return f"  [RECORDED] {site_names[ch]} — check deployment for public visibility"
         e = lerr.get(ch)
         if e and e.get("date") == today:
             return f"  [FAIL] {site_names[ch]} — {str(e.get('error',''))[:120]} (retries automatically)"
@@ -1463,9 +1428,11 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
         ob = _ob.get_config(db)
         mode = _ob._env_mode()
         sent_today = int((ob.get("last") or {}).get(today, 0))
-        pool = _ob._untouched_pool(db)
-        ob_block = (f"  Mode: {mode.upper()}   Sent today: {sent_today}   "
-                    f"Emailable prospects waiting: {pool}")
+        from . import outreach_guard
+        gate = outreach_guard.status(db, now)
+        status_label = str(gate.get("reason") or "ready").replace("_", " ")
+        ob_block = (f"  {mode.upper()} · {sent_today} sends recorded today · "
+                    f"{gate['remaining']} available · {status_label}")
     except Exception:  # noqa: BLE001
         ob_block = "  (outbound engine not configured)"
 
@@ -1502,9 +1469,8 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
         send_fn(inbox, f"Pulse Daily Report — {biz_now(now):%b %-d}", body)
     except Exception as e:  # noqa: BLE001
         return {"ran": False, "reason": "send_failed", "error": str(e)[:200]}
-    raw["digest_on"] = today
-    secure_config.upsert_platform(db, "content_autopilot", "Content Autopilot",
-                                  "Publishing", raw)
+    secure_config.upsert_platform(db, PROVIDER, "Content Autopilot",
+                                  "Publishing", {"digest_on": today})
     return {"ran": True, "sent_to": inbox, "transport": transport}
 
 
@@ -1582,6 +1548,8 @@ def status(db: Session) -> dict:
     channels_out = []
     for c in CHANNELS:
         conn_c, last_c, err_c = connected[c], cfg["last"].get(c), cfg["last_error"].get(c)
+        if cfg.get("last_skipped", {}).get(c) == last_c:
+            last_c = None
         if c == "linkedin":
             can, last_iso, err = _queue_truth("linkedin", "linkedin", bool(conn_c))
             conn_c, last_c, err_c = bool(conn_c and can), last_iso, (err or err_c)

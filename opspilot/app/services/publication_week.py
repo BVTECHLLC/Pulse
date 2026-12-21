@@ -45,6 +45,22 @@ def eligible(channel, today, last, *, force=False):
     return True
 
 
+def field_note_problem(post):
+    """AI garden articles may use simple editorial markup only."""
+    title = str(post.get("title") or "").strip()
+    body = str(post.get("html") or "")
+    text = html.unescape(re.sub(r"<[^>]+>", " ", body))
+    if (len(title) < 12 or len(text.split()) < 100 or len(set(text.lower().split())) < 55
+            or not re.search(r"<h[23]>", body, re.I)):
+        return "garden article needs a developed example and useful sections"
+    if (re.search(r"[<>]", title + str(post.get("excerpt") or "")) or
+            re.search(r"<(?!/?(?:p|h2|h3|ul|ol|li|strong|em|b|i)\s*>)|https?://", body, re.I)):
+        return "unexpected field note markup"
+    if re.search(r"as an ai|guarantee|lorem ipsum|\[insert|\d+\s*%|study shows", text, re.I):
+        return "unsupported claim or placeholder"
+    return None
+
+
 def article_problem(post):
     """Reject clear red flags. These checks do not certify factual accuracy."""
     title = str(post.get("title") or "").strip()

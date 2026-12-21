@@ -22,6 +22,26 @@ def fingerprint(address):
     return hashlib.sha256(suppression.normalize(address).encode()).hexdigest()
 
 
+def domain_key(address):
+    return fingerprint(suppression.normalize(address).rpartition("@")[2])
+
+
+def domain_holds(db):
+    """No contact rotation within a previously reached organization."""
+    from ..models import CrmActivity, CrmContact
+    blocked = set(_read(db).get("domains", {}))
+    blocked.update(domain_key(row["email"]) for row in suppression.all_entries(db))
+    blocked.update(domain_key(a) for a, dnc, status_, client_id, tags in db.query(
+        CrmContact.email, CrmContact.do_not_contact, CrmContact.status,
+        CrmContact.client_id, CrmContact.tags) if a and (dnc or client_id or
+        (status_ or "").lower() in {"contacted", "bounced", "replied", "unsubscribed",
+                                    "customer", "client", "won", "do_not_contact"}))
+    touches = (db.query(CrmContact.email).join(CrmActivity, CrmActivity.contact_id == CrmContact.id)
+               .filter(CrmActivity.type == "email"))
+    blocked.update(domain_key(addr) for (addr,) in touches if addr)
+    return blocked
+
+
 def _now():
     return datetime.now(timezone.utc)
 
@@ -60,7 +80,7 @@ def _mailbox(db):
 def _readiness(state, mailbox, now):
     if not mailbox or mailbox != state.get("mailbox"):
         return "missing_history"
-    if state.get("error") or state.get("cursor") or not state.get("checked") or not state["prior"]:
+    if "domains" not in state or state.get("error") or state.get("cursor") or not state.get("checked") or not state["prior"]:
         return "incomplete_history"
     if state.get("pause_until") and now < datetime.fromisoformat(state["pause_until"]):
         return "mailbox_restricted"
@@ -80,11 +100,12 @@ def status(db, now=None):
         raw = (cfg.config or {}) if cfg else {}
         limit = max(0, min(DAILY, int(raw.get("target", DAILY))))
         prior_count = int((raw.get("last") or {}).get(now.date().isoformat(), 0))
-        remaining = limit - max(prior_count, sum(t > now - timedelta(days=1) for t in times))
+        recent = sum(t > now - timedelta(days=1) for t in times)
+        remaining = limit - max(prior_count, recent)
         if not reason and (remaining <= 0 or any(now - t < GAP for t in times)):
             reason = "daily_limit" if remaining <= 0 else "send_spacing"
         return {"ready": not reason, "reason": reason, "daily_limit": limit,
-                "remaining": 0 if reason else remaining, "checked_at": state.get("checked")}
+                "attempts_24h": recent, "remaining": 0 if reason else remaining, "checked_at": state.get("checked")}
     except Exception:
         return {"ready": False, "reason": "history_unavailable", "daily_limit": DAILY,
                 "remaining": 0, "checked_at": None}
@@ -121,6 +142,19 @@ def automatic_reply(subject, preview):
                             (preview or "").strip(), re.I))
 
 
+def wants_stop(subject, preview):
+    # Strip quoted correspondence and our own footer before matching a request.
+    body = re.split(r"(?:^|\s)(?:On .{0,150} wrote:|From: |-----Original Message-----|"
+                    r"Business advertisement from BVTech|>\s|Sent from my )", preview or "",
+                    maxsplit=1, flags=re.I)[0]
+    return bool(re.search(r"\b(?:unsubscribe|opt[ -]?out|remove (?:me|us|my email)|take (?:me|us) off"
+                          r"|stop (?:email|send|contact)\w*|do not (?:email|contact)"
+                          r"|don[’']?t (?:email|contact)|no (?:more )?(?:emails?|thanks)|not interested)\b",
+                          (subject or "") + " " + body, re.I)
+                or any(re.match(r"^\s*(?:re:\s*)?(?:please\s+)?stop\b", v, re.I)
+                       for v in (subject or "", body)))
+
+
 def _participants(rows, own):
     """All active message folders, including Sent, archived and moved mail."""
     found = {}
@@ -146,9 +180,8 @@ def _participants(rows, own):
                 for address in _NDR_ADDRESS.findall(preview):
                     if address.lower() != own and address.lower() != sender.lower():
                         found[address.lower()] = disposition
-        elif sender and sender.lower() != own and not automatic_reply(subject, preview) and any(re.match(
-                r"^\s*(?:stop|unsubscribe|opt[ -]?out|remove me|do not (?:contact|email))\b",
-                value, re.I) for value in (preview, subject)):
+        elif (sender and sender.lower() != own and not automatic_reply(subject, preview)
+              and wants_stop(subject, preview)):
             found[sender.lower()] = "stop"
     return found
 
@@ -173,7 +206,7 @@ def refresh(db, graph, mailbox, now):
     """
     mailbox = suppression.normalize(mailbox)
     initial = _read(db)
-    same = initial.get("mailbox") == mailbox
+    same = initial.get("mailbox") == mailbox and "domains" in initial
     if (same and not _readiness(initial, mailbox, now)
             and now - datetime.fromisoformat(initial["checked"]) < timedelta(minutes=3)):
         return status(db, now)
@@ -220,8 +253,10 @@ def refresh(db, graph, mailbox, now):
             db.rollback()
             return status(db, now)
         for addr, kind in updates.items():
+            state.setdefault("domains", {})[domain_key(addr)] = True
             if state["prior"].get(fingerprint(addr)) not in ("bounce", "stop"):
                 state["prior"][fingerprint(addr)] = kind
+        state.setdefault("domains", {})
         state.update(mailbox=mailbox, cursor=cursor, start=start, error=False, pause_until=pause,
                      checked=(initial.get("checked") if same else None) if cursor else start)
         _save(db, state)
@@ -238,6 +273,7 @@ def holds(db):
     """Normalize across duplicate CRM contacts, campaigns, vault and mailbox."""
     from ..models import CrmActivity, CrmContact
     blocked = set(_read(db)["prior"])
+    domains = domain_holds(db)
     blocked.update(fingerprint(row["email"]) for row in suppression.all_entries(db))
     from .outbound_campaigns import FAITH_TAG_SET
     for addr, dnc, status_, client_id, labels in db.query(
@@ -245,7 +281,7 @@ def holds(db):
             CrmContact.tags):
         tags = {str(t).strip().lower() for t in (labels or [])}
         approved = tags & {"outreach:approved", "email:opt_in"}
-        if (not approved or dnc or client_id or tags & FAITH_TAG_SET or "campaign:court_support" in tags
+        if (not approved or dnc or client_id or domain_key(addr) in domains or tags & FAITH_TAG_SET or "campaign:court_support" in tags
                 or (status_ or "").lower() not in {"new", "lead", "prospect", "approved"}):
             blocked.add(fingerprint(addr))
     touches = (db.query(CrmContact.email).join(CrmActivity, CrmActivity.contact_id == CrmContact.id)
@@ -287,6 +323,9 @@ def reserve(db, email, now=None, sender=None):
             raise RuntimeError("mailbox_mismatch")
         if not _ADDRESS.fullmatch(address) or fingerprint(address) in holds(db) or address == state["mailbox"]:
             raise RuntimeError("prior_contact_or_suppressed")
+        if domain_key(address) in domain_holds(db):
+            raise RuntimeError("prior_contact_or_suppressed")
+        state.setdefault("domains", {})[domain_key(address)] = True
         state["prior"][fingerprint(address)] = "reserved"
         state["attempts"] = [s for s in state["attempts"]
                              if datetime.fromisoformat(s) > now - timedelta(days=1)] + [now.isoformat()]

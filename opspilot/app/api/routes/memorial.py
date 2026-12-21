@@ -20,8 +20,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Request, Response
 
 from ...core.db import SessionLocal
-from ...core.deps import current_user
-from ...models import Notification, User
+from ...core.deps import require_roles
+from ...models import Notification, User, STAFF_ROLES
 from ...services import moderation, secure_config
 
 router = APIRouter(prefix="/api/memorial", tags=["memorial"])
@@ -190,15 +190,16 @@ async def submit_memory(request: Request, resp: Response):
 
 
 # --------------------------------------------------------------------------- #
-# Staff review (authenticated portal user) — approve / hide submitted memories.
+# Staff review (owner or technician) — approve / hide submitted memories.
 # --------------------------------------------------------------------------- #
 @router.get("/review/pending")
-def review_pending(user: User = Depends(current_user)):
+def review_pending(response: Response, user: User = Depends(require_roles(*STAFF_ROLES))):
+    response.headers["Cache-Control"] = "private, no-store"
     db = SessionLocal()
     try:
         cfg = _load(db)
         mem = cfg.get("memories") or []
-        return {"pending": [m for m in mem if m.get("status") == "pending"],
+        return {"pending": [_public_card(m) for m in mem if m.get("status") == "pending"],
                 "approved": sum(1 for m in mem if m.get("status") == "approved"),
                 "candles": int(cfg.get("candles") or 0)}
     finally:
@@ -206,7 +207,7 @@ def review_pending(user: User = Depends(current_user)):
 
 
 @router.post("/review/{mid}/{action}")
-def review_action(mid: str, action: str, user: User = Depends(current_user)):
+def review_action(mid: str, action: str, user: User = Depends(require_roles(*STAFF_ROLES))):
     if action not in ("approve", "reject"):
         return {"ok": False, "error": "unknown action"}
     db = SessionLocal()
@@ -215,6 +216,8 @@ def review_action(mid: str, action: str, user: User = Depends(current_user)):
         found = False
         for m in (cfg.get("memories") or []):
             if m.get("id") == mid:
+                if action == "approve" and m.get("status") != "approved":
+                    m["approved_at"] = datetime.now(timezone.utc).isoformat()
                 m["status"] = "approved" if action == "approve" else "rejected"
                 found = True
                 break

@@ -1,104 +1,252 @@
-"""v1.1 Autopilot — the in-process scheduler. Pulse now runs itself.
-
-Before this, every recurring behavior (offline sweeps, SLA breach detection,
-weekly digest, scheduled reports, recurring invoices, auto-posts, connector
-health) only happened when an EXTERNAL cron hit /api/automation/run-checks —
-one more thing to install, one more thing to silently not be running.
-
-Now a daemon thread inside the API process runs the same master tick every
-couple of minutes. Nothing to install, nothing to forget. The thread:
-  * starts on app startup (disable with SCHEDULER_ENABLED=0 for tests/dev),
-  * waits FIRST_DELAY_SEC before the first tick so boot (and fast test runs)
-    finish undisturbed,
-  * skips a tick when another worker ran one recently (DB-recency guard, so
-    multi-worker deployments don't double-send),
-  * records every tick as a SchedulerRun row driving the Settings panel.
-
-Every job inside the tick is idempotent/deduped, so an occasional double-run
-is harmless by design — the guard just avoids pointless work.
-"""
+"""One maintenance heartbeat across background workers and staff requests."""
 from __future__ import annotations
 
 import json
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..models import SchedulerRun
 
-INTERVAL_SEC = 120        # matches the cadence the old external cron used
-FIRST_DELAY_SEC = 90      # let boot/migrations settle; outlives fast test runs
-
+INTERVAL_SEC = 120
+FIRST_DELAY_SEC = 90
+STALE_SEC = 3 * INTERVAL_SEC
+HEARTBEAT_LOCK = 66153122
 _thread: threading.Thread | None = None
 _stop = threading.Event()
+_locks: dict[int, threading.Lock] = {}
+
+
+@contextmanager
+def exclusive(db: Session, key: int):
+    """Nonblocking, survives commits by jobs. Use a distinct key per operation."""
+    local = _locks.setdefault(key, threading.Lock())
+    if not local.acquire(blocking=False):
+        yield False
+        return
+    try:
+        bind = db.get_bind()
+        if bind.dialect.name != "postgresql":
+            # The local SQLite deployment has one process.
+            yield True
+            return
+        # A session-level lock belongs to a dedicated connection. Never share
+        # it with the job, which commits and releases its own connection often.
+        with bind.engine.connect() as lease:
+            lease = lease.execution_options(isolation_level="AUTOCOMMIT")
+            params = {"key": key}
+            try:
+                acquired = lease.scalar(text("SELECT pg_try_advisory_lock(:key)"), params)
+            except BaseException:
+                lease.invalidate()
+                raise
+            try:
+                yield bool(acquired)
+            finally:
+                if acquired:
+                    try:
+                        if not lease.scalar(text("SELECT pg_advisory_unlock(:key)"), params):
+                            raise RuntimeError("Maintenance lock was lost")
+                    except BaseException:
+                        # Never put an uncertain, possibly locked session back in the pool.
+                        lease.invalidate()
+                        raise
+    finally:
+        local.release()
 
 
 def _aware(dt):
-    if dt is not None and dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
 def enabled_by_env() -> bool:
-    return str(os.environ.get("SCHEDULER_ENABLED", "1")).lower() not in (
+    return os.getenv("SCHEDULER_ENABLED", "1").strip().lower() not in (
         "0", "false", "no", "off")
 
 
-def _recent_auto_run(db: Session, now: datetime) -> bool:
-    last = (db.query(SchedulerRun).filter(SchedulerRun.source == "auto")
+def _completed_at(row):
+    return _aware(row.ran_at) + timedelta(milliseconds=max(0, row.duration_ms or 0))
+
+
+def _last_auto(db: Session):
+    return (db.query(SchedulerRun).filter(SchedulerRun.source == "auto",
+                                          SchedulerRun.duration_ms.isnot(None))
             .order_by(SchedulerRun.id.desc()).first())
-    if not last or not last.ran_at:
-        return False
-    return (now - _aware(last.ran_at)) < timedelta(seconds=INTERVAL_SEC * 0.75)
+
+
+def _recent_auto_run(db: Session, now: datetime) -> bool:
+    last = _last_auto(db)
+    return bool(last and now - _completed_at(last) < timedelta(seconds=INTERVAL_SEC * .75))
+
+
+def telemetry(db: Session, now: datetime | None = None) -> dict:
+    """Public timing fields only. Manual checks never refresh automatic health."""
+    now = _aware(now or datetime.now(timezone.utc))
+    enabled = enabled_by_env()
+    last = _last_auto(db)
+    ended = _completed_at(last) if last else None
+    age = max(0, int((now - ended).total_seconds())) if ended else None
+    running = (db.query(SchedulerRun).filter(SchedulerRun.source == "auto",
+               SchedulerRun.duration_ms.is_(None), SchedulerRun.id > (last.id if last else 0))
+               .order_by(SchedulerRun.id.desc()).first())
+    elapsed = max(0, int((now - _aware(running.ran_at)).total_seconds())) if running else None
+    fresh = age is not None and age < STALE_SEC
+    if not enabled:
+        state = "disabled"
+    elif running:
+        state = "running" if elapsed < STALE_SEC else "overdue"
+    elif not last:
+        state = "waiting"
+    elif not fresh:
+        state = "stale"
+    else:
+        state = "healthy" if last.ok else "degraded"
+    return {
+        "enabled": enabled, "state": state, "fresh": fresh,
+        "ticking": state in {"running", "healthy", "degraded"},
+        "last_tick_age_seconds": age, "last_tick_ok": last.ok if last else None,
+        "last_tick_duration_ms": last.duration_ms if last else None,
+        "last_tick_completed_at": ended.isoformat() if ended else None,
+        "in_progress_seconds": elapsed,
+    }
+
+
+def _encode(result: dict) -> str:
+    """Keep bounded, independently decodable records even for very large results."""
+    packed = {}
+    priority = ("error", "failed_jobs", "outbound", "prospect_discovery",
+                "observer_discovery", "content_autopilot", "seo_boost")
+    for key in dict.fromkeys((*priority, *result)):
+        if key not in result:
+            continue
+        try:
+            candidate = json.dumps({**packed, key: result[key]}, default=str,
+                                   allow_nan=False, separators=(",", ":"))
+        except (ValueError, TypeError, RecursionError):
+            candidate = None
+        if candidate is None or len(candidate) > 3960:
+            packed["truncated"] = True
+        else:
+            packed[key] = result[key]
+    return json.dumps(packed, default=str, allow_nan=False, separators=(",", ":"))
+
+
+def _decode(summary):
+    try:
+        data = json.loads(summary or "{}")
+        if isinstance(data, dict):
+            return data
+    except (ValueError, TypeError, RecursionError):
+        pass
+    return {"error": "Older run summary incomplete"}
+
+
+def _discover(db: Session, now: datetime) -> dict:
+    """Two separately reserved daily reviews. No names, URLs or contacts in logs."""
+    records = {}
+    for key in ("prospect_discovery", "observer_discovery"):
+        try:
+            if key == "prospect_discovery":
+                from . import prospecting
+                row = prospecting.discover_daily(db, now)
+            else:
+                from . import civic_observers
+                row = civic_observers.discover_daily(db, now)
+            records[key] = {k: row[k] for k in (
+                "ran", "reason", "market", "industry", "found", "created", "review",
+                "skipped_existing", "rejected", "checked", "matched", "failed"
+            ) if k in row}
+            db.commit()
+        except Exception:
+            db.rollback()
+            records[key] = {"ran": False, "reason": "unavailable"}
+    return records
+
+
+def _discovery_worker(engine, now):
+    # Never pass a SQLAlchemy session to another thread.
+    with Session(bind=engine, autoflush=False, expire_on_commit=False) as db:
+        return _discover(db, now)
+
+
+def _work(db: Session, now: datetime, automatic: bool) -> dict:
+    discovery = {}
+    future = None
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pulse-research") as pool:
+        if automatic:
+            # Run alongside publishing on the server. For in-memory SQLite,
+            # use the same thread before any slow maintenance or mailbox job.
+            if db.get_bind().dialect.name == "postgresql":
+                future = pool.submit(_discovery_worker, db.get_bind().engine, now)
+            else:
+                discovery = _discover(db, now)
+        try:
+            from . import heartbeat
+            result = heartbeat.run_all(db, now, automatic=automatic)
+        except Exception as exc:
+            db.rollback()
+            result = {"error": "Maintenance failed", "failed_jobs": ["heartbeat"]}
+            print(f"[autopilot] heartbeat failed ({type(exc).__name__})")
+        if future:
+            try:
+                discovery = future.result()
+            except Exception:
+                discovery = {k: {"ran": False, "reason": "unavailable"}
+                             for k in ("prospect_discovery", "observer_discovery")}
+    for name, receipt in discovery.items():
+        if receipt.get("reason") in {"unavailable", "directory_unavailable",
+                                    "discovery_failed", "partial"}:
+            result.setdefault("failed_jobs", []).append(name)
+    return {**result, **discovery}
 
 
 def tick(db: Session, *, source: str = "auto") -> dict:
-    """Run the master heartbeat once and record it. Used by the background
-    thread (source='auto') and the Settings panel's Run-now (source='manual')."""
-    from . import heartbeat
-    now = datetime.now(timezone.utc)
-    t0 = time.monotonic()
-    ok = True
-    try:
-        result = heartbeat.run_all(db, now)
-    except Exception as e:  # noqa: BLE001
-        db.rollback()
-        ok = False
-        result = {"error": str(e)[:400]}
-    # Discovery is independent of the sending switches. A staff preview,
-    # CI run or manual "run checks" must never start a network crawl.
-    if source == "auto" and enabled_by_env():
+    """Manual checks never start discovery or trigger the outreach sender."""
+    if source not in {"auto", "manual"}:
+        raise ValueError("Unknown heartbeat source")
+    automatic = source == "auto"
+    if automatic and not enabled_by_env():
+        return {"ran": False, "reason": "disabled"}
+    with exclusive(db, HEARTBEAT_LOCK) as acquired:
+        if not acquired:
+            return {"ran": False, "reason": "busy"}
+        now = datetime.now(timezone.utc)
+        if automatic and _recent_auto_run(db, now):
+            db.rollback()
+            return {"ran": False, "reason": "recent"}
+        started = time.monotonic()
+        # Persist a start before network calls. A crash leaves an incomplete
+        # receipt, never a successful completion or a permanent lock.
+        run = SchedulerRun(ran_at=now, source=source, ok=False, duration_ms=None,
+                           summary='{"state":"started"}')
+        db.add(run)
+        db.commit()
         try:
-            from . import prospecting
-            discovery = prospecting.discover_daily(db, now)
-            result["prospect_discovery"] = {
-                key: discovery[key] for key in (
-                    "ran", "reason", "market", "industry", "found", "created",
-                    "review", "skipped_existing", "rejected"
-                ) if key in discovery
-            }
+            result = _work(db, now, automatic)
+        except Exception as exc:
+            db.rollback()
+            print(f"[autopilot] scheduler failed ({type(exc).__name__})")
+            result = {"error": "Maintenance failed", "failed_jobs": ["scheduler"]}
+        run.ok = not (result.get("error") or result.get("failed_jobs"))
+        run.duration_ms = int((time.monotonic() - started) * 1000)
+        run.summary = _encode(result)
+        db.commit()
+        try:
+            # Keep a week of two-minute ticks, without building a giant IN clause.
+            cutoff = db.query(SchedulerRun.id).order_by(SchedulerRun.id.desc()).offset(5040).first()
+            if cutoff:
+                db.query(SchedulerRun).filter(SchedulerRun.id <= cutoff[0]).delete(
+                    synchronize_session=False)
+                db.commit()
         except Exception:
             db.rollback()
-            result["prospect_discovery"] = {"ran": False, "reason": "unavailable"}
-    run = SchedulerRun(ran_at=now, source=source, ok=ok,
-                       duration_ms=int((time.monotonic() - t0) * 1000),
-                       summary=json.dumps(result, default=str)[:4000])
-    db.add(run)
-    # Keep history bounded (~last 500 ticks ≈ 17 hours at 2-min cadence).
-    try:
-        stale = (db.query(SchedulerRun.id)
-                 .order_by(SchedulerRun.id.desc()).offset(500).all())
-        if stale:
-            (db.query(SchedulerRun)
-             .filter(SchedulerRun.id.in_([s[0] for s in stale]))
-             .delete(synchronize_session=False))
-    except Exception:  # noqa: BLE001
-        pass
-    db.commit()
-    return result
+        return result
 
 
 def _loop() -> None:
@@ -106,19 +254,11 @@ def _loop() -> None:
     if _stop.wait(FIRST_DELAY_SEC):
         return
     while not _stop.is_set():
-        db = SessionLocal()
         try:
-            now = datetime.now(timezone.utc)
-            if not _recent_auto_run(db, now):
+            with SessionLocal() as db:
                 tick(db, source="auto")
-        except Exception as e:  # noqa: BLE001
-            print(f"[autopilot] tick error: {e}")
-            try:
-                db.rollback()
-            except Exception:  # noqa: BLE001
-                pass
-        finally:
-            db.close()
+        except Exception as exc:
+            print(f"[autopilot] cycle failed ({type(exc).__name__})")
         if _stop.wait(INTERVAL_SEC):
             return
 
@@ -141,24 +281,21 @@ def stop() -> None:
 
 
 def status(db: Session) -> dict:
+    now = datetime.now(timezone.utc)
+    pulse = telemetry(db, now)
     runs = (db.query(SchedulerRun)
             .order_by(SchedulerRun.id.desc()).limit(10).all())
-    now = datetime.now(timezone.utc)
-    last_auto = next((r for r in runs if r.source == "auto"), None)
-    next_eta = None
-    running = _thread is not None and _thread.is_alive()
-    if running:
-        base = _aware(last_auto.ran_at) if last_auto else now
-        next_eta = max(0, int((base + timedelta(seconds=INTERVAL_SEC) - now)
-                              .total_seconds())) if last_auto else FIRST_DELAY_SEC
+    running = _thread is not None and _thread.is_alive() and not _stop.is_set()
+    age = pulse["last_tick_age_seconds"]
+    eta = None
+    if running and pulse["in_progress_seconds"] is None:
+        eta = max(0, INTERVAL_SEC - age) if age is not None else FIRST_DELAY_SEC
     return {
-        "running": running,
-        "enabled": enabled_by_env(),
-        "interval_seconds": INTERVAL_SEC,
-        "next_tick_eta_seconds": next_eta,
+        **pulse, "running": running, "interval_seconds": INTERVAL_SEC,
+        "next_tick_eta_seconds": eta,
         "recent_runs": [{
-            "ran_at": r.ran_at.isoformat() if r.ran_at else None,
+            "ran_at": _aware(r.ran_at).isoformat(),
             "source": r.source, "ok": r.ok, "duration_ms": r.duration_ms,
-            "summary": (json.loads(r.summary) if r.summary else None),
+            "summary": _decode(r.summary),
         } for r in runs],
     }

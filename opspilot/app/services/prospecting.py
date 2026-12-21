@@ -6,12 +6,18 @@ contact link is permission to send. Unverified records stay outside the CRM.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import http.client
 from html.parser import HTMLParser
 import ipaddress
 import json
 import re
 import socket
+import ssl
+import time
+import unicodedata
+from urllib.robotparser import RobotFileParser
+from urllib.error import HTTPError
 from urllib import parse
 from urllib import request as urlrequest
 from urllib.parse import urlparse
@@ -35,6 +41,8 @@ MARKETS = {
     "corpus_christi": {"name": "Corpus Christi", "lat": 27.8006, "lng": -97.3964, "radius": 35000},
     "waco": {"name": "Waco", "lat": 31.5493, "lng": -97.1467, "radius": 35000},
     "el_campo": {"name": "El Campo", "lat": 29.1966, "lng": -96.2697, "radius": 45000},
+    "richmond": {"name": "Richmond", "lat": 29.5822, "lng": -95.7608, "radius": 20000},
+    "rosenberg": {"name": "Rosenberg", "lat": 29.5572, "lng": -95.8086, "radius": 20000},
     # v1.172: widen across the whole state so the rotation reaches every Texas
     # metro before it ever repeats — the goal is every business in Texas.
     "dallas_plano": {"name": "Plano", "lat": 33.0198, "lng": -96.6989, "radius": 30000},
@@ -84,6 +92,10 @@ class ProspectingError(Exception):
     pass
 
 
+class DirectoryUnavailable(ProspectingError):
+    """Transport failure eligible for a single delayed directory retry."""
+
+
 class PlacesClient:
     """Thin Google Places client (Text Search + Details)."""
 
@@ -98,13 +110,14 @@ class PlacesClient:
         params = {**params, "key": self.api_key}
         url = f"{self.BASE}/{path}?{parse.urlencode(params)}"
         try:
-            with urlrequest.urlopen(url, timeout=30) as r:
-                data = json.loads(r.read().decode())
-        except Exception as e:  # noqa: BLE001
-            raise ProspectingError(f"Google Places request failed: {e}")
+            with urlrequest.urlopen(url, timeout=8) as r:
+                data = json.loads(r.read(1_000_000).decode())
+        except Exception:
+            # Transport errors can contain the credential-bearing URL.
+            raise ProspectingError("Google Places request failed") from None
         st = data.get("status")
         if st not in ("OK", "ZERO_RESULTS"):
-            raise ProspectingError(f"Google Places error: {st} {data.get('error_message','')}".strip())
+            raise ProspectingError("Google Places did not return a complete result")
         return data
 
     def text_search(self, query: str, lat: float, lng: float, radius: int) -> list[dict]:
@@ -136,14 +149,14 @@ OSM_SELECTORS: dict[str, list[str]] = {
     "architecture firm": ['["office"="architect"]'],
     "engineering firm": ['["office"="engineer"]', '["office"="engineering"]'],
     "real estate agency": ['["office"="estate_agent"]'],
-    "marketing agency": ['["office"="advertising_agency"]', '["office"="it"]'],
-    "manufacturing company": ['["office"="company"]', '["craft"="metal_construction"]'],
+    "marketing agency": ['["office"="advertising_agency"]'],
+    "manufacturing company": ['["craft"="metal_construction"]', '["industrial"="factory"]'],
     "construction company": ['["craft"="builder"]', '["office"="construction_company"]'],
     "veterinary clinic": ['["amenity"="veterinary"]'],
     "chiropractor": ['["healthcare"="chiropractor"]', '["healthcare:speciality"="chiropractic"]'],
     "optometrist": ['["shop"="optician"]', '["healthcare"="optometrist"]'],
     "physical therapy": ['["healthcare"="physiotherapist"]'],
-    "title company": ['["office"="company"]', '["office"="notary"]'],
+    "title company": ['["office"="notary"]', '["office"="title_company"]'],
     "credit union": ['["amenity"="bank"]'],
 }
 
@@ -174,9 +187,11 @@ class OverpassClient:
 
     ENDPOINT = "https://overpass-api.de/api/interpreter"
 
-    def __init__(self, endpoint: str | None = None):
+    def __init__(self, endpoint: str | None = None, *, sectors=(), cycle=0):
         self.endpoint = endpoint or self.ENDPOINT
         self._by_id: dict[str, dict] = {}
+        self.sectors = sectors
+        self.cycle = cycle
 
     def _post(self, query: str) -> dict:
         body = parse.urlencode({"data": query}).encode()
@@ -185,19 +200,28 @@ class OverpassClient:
             "Content-Type": "application/x-www-form-urlencoded"})
         try:
             with urlrequest.urlopen(req, timeout=15) as r:
-                return json.loads(r.read().decode())
-        except Exception as e:  # noqa: BLE001
-            raise ProspectingError(f"Overpass request failed: {e}")
+                data = json.loads(r.read(1_000_000))
+        except HTTPError as exc:
+            if exc.code < 500 and exc.code != 408:
+                raise ProspectingError("Directory declined the request") from None
+            raise DirectoryUnavailable("Directory unavailable") from None
+        except (OSError, ValueError, http.client.HTTPException):
+            raise DirectoryUnavailable("Directory unavailable") from None
+        if not isinstance(data, dict) or data.get("remark") or not isinstance(data.get("elements"), list):
+            raise DirectoryUnavailable("Incomplete directory response")
+        return data
 
     def text_search(self, query: str, lat: float, lng: float, radius: int) -> list[dict]:
-        selectors = OSM_SELECTORS.get(query)
-        if not selectors:
+        sectors = self.sectors or (query,)
+        if any(q not in OSM_SELECTORS for q in sectors):
             raise ProspectingError("Unsupported business industry")
-        blocks = []
-        for sel in selectors:
-            for typ in ("node", "way"):
-                blocks.append(f'{typ}{sel}(around:{int(radius)},{lat},{lng});')
-        q = f"[out:json][timeout:12];({''.join(blocks)});out center tags 10;"
+        # One request, using only fixed selectors. Filter unusable listings
+        # at source before the result cap rather than after the first ten.
+        selectors = dict.fromkeys(s for topic in sectors for s in OSM_SELECTORS[topic])
+        blocks = [f'{typ}{sel}["name"][~"^(website|contact:website|url)$"~"."]'
+                  f'(around:{int(radius)},{lat},{lng});'
+                  for sel in selectors for typ in ("node", "way")]
+        q = f"[out:json][timeout:12];({''.join(blocks)});out tags 80;"
         data = self._post(q)
         results: list[dict] = []
         for el in data.get("elements", []):
@@ -211,19 +235,39 @@ class OverpassClient:
                     "brand", "brand:wikidata", "operator:wikidata", "franchise",
                     "disused", "abandoned", "end_date")):
                 continue
-            if tags.get("addr:country", "US").upper() not in {"US", "USA"}:
+            if (tags.get("addr:country", "US").upper() not in {"US", "USA"}
+                    or tags.get("addr:state", "TX").upper() not in {"TX", "TEXAS"}
+                    or tags.get("access") in {"private", "no"}):
+                continue
+            sector = next((s for s in sectors if _vertical_match(s, name)), None)
+            if not sector or _INSTITUTION.search(name) or not _domain_of(website):
                 continue
             phone = tags.get("phone") or tags.get("contact:phone")
             addr = _osm_address(tags)
             pid = f"osm/{el.get('type')}/{el.get('id')}"
             self._by_id[pid] = {
                 "website": website, "formatted_phone_number": phone,
+                "email": _pick_email([tags.get("contact:email"), tags.get("email")], _domain_of(website)),
+                "listed_city": tags.get("addr:city"),
                 "formatted_address": addr, "employees": tags.get("employees"),
                 "business_status": "OPERATIONAL",
             }
-            results.append({"name": name, "place_id": pid,
+            results.append({"name": name, "place_id": pid, "sector": sector,
                             "business_status": "OPERATIONAL",
                             "formatted_address": addr})
+        if results:
+            start = self.cycle * 10 % len(results)
+            results = results[start:] + results[:start]
+            # Don't spend the bounded daily review on a neighboring city
+            # simply because its listing has a lower OpenStreetMap ID.
+            city = next((m["name"] for m in MARKETS.values() if (m["lat"], m["lng"]) == (lat, lng)), "")
+            def priority(item):
+                details = self._by_id[item["place_id"]]
+                listed = details.get("listed_city") or ""
+                return (0 if listed.casefold() == city.casefold() else 1 if not listed else 2,
+                        not details.get("email"), not details.get("employees"))
+
+            results.sort(key=priority)
         return results
 
     def place_details(self, place_id: str) -> dict:
@@ -232,8 +276,10 @@ class OverpassClient:
 
 # --------------------------------------------------------------------------- #
 # Only an explicit mailbox on the listed company's own public site qualifies.
-_ROLES = ("contact", "office", "hello", "info", "inquiries", "enquiries", "frontdesk", "reception")
-_CONTACT_PATHS = ("", "/contact", "/contact-us")
+_VENDOR_ROLES = ("procurement", "purchasing", "vendors", "vendor", "operations", "partnerships")
+_ROLES = _VENDOR_ROLES + ("office", "contact", "hello", "info", "inquiries", "enquiries")
+_CONTACT_LINK = re.compile(
+    r"/(?:vendors?|procurement|purchasing|partnerships?|contact(?:-?us)?|about(?:-?us)?)(?:\.html?)?/?", re.I)
 _EXCLUDED_HOSTS = {
     "gmail.com", "outlook.com", "yahoo.com", "hotmail.com", "icloud.com",
     "live.com", "proton.me", "protonmail.com", "aol.com", "mail.com", "example.com",
@@ -241,11 +287,12 @@ _EXCLUDED_HOSTS = {
     "google.com", "facebook.com", "instagram.com", "linkedin.com", "linktr.ee",
     "weebly.com", "wordpress.com", "wixsite.com", "yelp.com", "square.site",
     "squarespace.com", "onmicrosoft.com", "business.site", "sites.google.com",
-    "bvtech.org", "tx-plants.com", "jordanpolasek.com",
+    "bvtech.org", "tx-plants.com", "tx-plants.org", "jordanpolasek.com", "autumnpolasek.com",
+    "godaddysites.com", "carrd.co", "sites.com", "webflow.io", "domain.com", "test.com",
 }
 
 
-def _domain_of(url: str | None) -> str | None:
+def _domain_of(url: str | None, *, allow_education=False) -> str | None:
     if not url or re.search(r"[\s\\\x00-\x1f]", url):
         return None
     try:
@@ -257,29 +304,37 @@ def _domain_of(url: str | None) -> str | None:
         return None
     if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.[a-z]{2,24}", host):
         return None
+    if host.endswith(".edu") and not allow_education:
+        return None
     if host in _EXCLUDED_HOSTS or host.startswith("xn--") or host.endswith(
-            (".edu", ".gov", ".mil", ".local", ".internal", ".invalid", ".test", ".example")):
+            (".gov", ".mil", ".local", ".internal", ".invalid", ".test", ".example")):
         return None
     return host
 
 
-def _host_is_public(host: str) -> bool:
-    """True only if every resolved IP is a normal public address (SSRF guard)."""
+def _public_address(host, deadline):
+    """One bounded resolution. Connect only to a checked IP, keeping TLS hostname checks."""
+    import dns.resolver
+    budget = min(3, deadline - time.monotonic())
+    if budget <= 0:
+        raise TimeoutError
     try:
-        infos = socket.getaddrinfo(host, None)
-    except Exception:  # noqa: BLE001
+        ips = [ipaddress.ip_address(host)]
+    except ValueError:
+        answers = dns.resolver.resolve_name(host + ".", lifetime=budget)
+        ips = [ipaddress.ip_address(raw) for raw in answers.addresses()]
+    if not ips or any(not addr.is_global or addr.is_private or addr.is_loopback or
+                      addr.is_link_local or addr.is_reserved or addr.is_multicast or
+                      addr.is_unspecified or getattr(addr, "ipv4_mapped", None) for addr in ips):
+        raise ValueError("Not a public web host")
+    return str(min(ips, key=lambda ip: ip.version))
+
+
+def _host_is_public(host: str) -> bool:
+    try:
+        return bool(_public_address(host, time.monotonic() + 3))
+    except Exception:
         return False
-    if not infos:
-        return False
-    for info in infos:
-        try:
-            addr = ipaddress.ip_address(info[4][0])
-        except ValueError:
-            return False
-        if (not addr.is_global or addr.is_private or addr.is_loopback or addr.is_link_local
-                or addr.is_reserved or addr.is_multicast or addr.is_unspecified):
-            return False
-    return True
 
 
 class _NoRedirect(urlrequest.HTTPRedirectHandler):
@@ -288,21 +343,122 @@ class _NoRedirect(urlrequest.HTTPRedirectHandler):
         return None
 
 
-def _fetch_text(url: str, timeout: int = 8, max_bytes: int = 350_000) -> str:
-    host = _domain_of(url)
-    if not host or not url.startswith("https://") or not _host_is_public(urlparse(url).hostname):
-        return ""
-    req = urlrequest.Request(url, headers={
-        "User-Agent": "BVTech-Pulse/1.0 (+https://bvtech.org)",
-        "Accept": "text/html,application/xhtml+xml"})
+_AGENT = "BVTech-Pulse"
+
+
+def _get_public(host, path, deadline, max_bytes):
+    """No redirects, proxy configuration, cookies, session state or compressed data."""
+    ip = _public_address(host, deadline)
+
+    def budget():
+        seconds = deadline - time.monotonic()
+        if seconds <= 0:
+            raise TimeoutError
+        return seconds
+
+    client = http.client.HTTPSConnection(host, timeout=budget())
     try:
-        with urlrequest.build_opener(_NoRedirect()).open(req, timeout=timeout) as response:
-            if (response.geturl() != url or response.headers.get_content_type()
-                    not in {"text/html", "application/xhtml+xml"}):
+        sock = socket.create_connection((ip, 443), timeout=budget())
+        with sock:
+            sock.settimeout(budget())
+            with ssl.create_default_context().wrap_socket(sock, server_hostname=host) as tls:
+                client.sock = tls
+                client.request("GET", path, headers={
+                    "User-Agent": _AGENT + "/2.0 (+https://bvtech.org)",
+                    "Accept": "text/plain" if path == "/robots.txt" else "text/html,application/xhtml+xml"})
+                with client.getresponse() as response:
+                    if response.status != 200:
+                        return response.status, ""
+                    types = ("text/plain",) if path == "/robots.txt" else ("text/html", "application/xhtml+xml")
+                    if response.headers.get_content_type() not in types or response.headers.get("Content-Encoding"):
+                        raise ValueError("Unexpected media type")
+                    body = bytearray()
+                    while len(body) <= max_bytes:
+                        if response.isclosed():
+                            return 200, body.decode("utf-8", errors="replace")
+                        tls.settimeout(budget())
+                        chunk = response.read1(min(max_bytes + 1 - len(body), 32_768))
+                        if not chunk:
+                            return 200, body.decode("utf-8", errors="replace")
+                        body.extend(chunk)
+                    raise ValueError("Document too large")
+    finally:
+        client.close()
+
+
+class PublicPages:
+    """Fetch a bounded set of public pages, respecting each origin's crawl rules."""
+
+    def __init__(self, *, deadline, allow_education=False):
+        self.deadline = deadline
+        self.allow_education = allow_education
+        self.rules = {}
+        self.seen = set()
+        self.next_allowed = {}
+        self.stats = Counter()
+
+    def __call__(self, url, timeout=5, max_bytes=350_000):
+        if not _domain_of(url, allow_education=self.allow_education) or not url.startswith("https://"):
+            return ""
+        parts = urlparse(url)
+        host, path = parts.hostname, parts.path or "/"
+        if ("?" in url or "#" in url or parts.params or ".." in path or "//" in path
+                or not re.fullmatch(r"/[a-zA-Z0-9/_.-]{0,240}", path) or path == "/robots.txt"
+                or (host, path) in self.seen or time.monotonic() >= self.deadline):
+            return ""
+        self.seen.add((host, path))
+        end = min(self.deadline, time.monotonic() + timeout)
+        try:
+            if host not in self.rules:
+                self.rules[host] = None  # Failed robots checks stay closed throughout this run.
+                status, body = _get_public(host, "/robots.txt", end, 512_000)
+                if status not in (200, 404, 410):
+                    self.stats["robots_unavailable"] += 1
+                    return ""
+                rules = RobotFileParser()
+                # RobotFileParser lacks wildcard support in older Python versions.
+                # A disallowed prefix is conservative even on these interpreters.
+                lines = []
+                for line in body.splitlines():
+                    if re.match(r"^\s*disallow:", line, re.I) and re.search(r"[*$]", line.partition("#")[0]):
+                        prefix = re.split(r"[*$]", line, 1)[0]
+                        line = prefix if prefix.partition(":")[2].strip() else "Disallow: /"
+                    lines.append(line)
+                rules.parse(lines)
+                self.rules[host] = rules
+            rules = self.rules[host]
+            if not rules:
                 return ""
-            return response.read(max_bytes).decode("utf-8", errors="replace")
-    except Exception:  # unavailable or redirecting sites require manual review
-        return ""
+            if not rules.can_fetch(_AGENT, url):
+                self.stats["disallowed"] += 1
+                return ""
+            delay = self.next_allowed.get(host, 0) - time.monotonic()
+            if delay > 0:
+                if time.monotonic() + delay >= end:
+                    self.stats["rate_limited"] += 1
+                    return ""
+                time.sleep(delay)
+            status, body = _get_public(host, path, end, max_bytes)
+            rate = rules.request_rate(_AGENT)
+            self.next_allowed[host] = time.monotonic() + max(
+                0.5, rules.crawl_delay(_AGENT) or 0, rate.seconds if rate else 0)
+            if status in (401, 403, 429) or status >= 500:
+                self.rules[host] = None
+            self.stats["read" if status == 200 else "redirect" if 300 <= status < 400 else "http_error"] += 1
+            return body if status == 200 else ""
+        except TimeoutError:
+            self.stats["timeout"] += 1
+            self.rules[host] = None
+            return ""
+        except Exception:
+            self.stats["unavailable"] += 1
+            self.rules[host] = None
+            return ""
+
+
+def _fetch_text(url: str, timeout: int = 8, max_bytes: int = 350_000, *, crawler=None) -> str:
+    pages = crawler or PublicPages(deadline=time.monotonic() + timeout)
+    return pages(url, timeout=timeout, max_bytes=max_bytes)
 
 
 _FETCH_PAGE = _fetch_text
@@ -321,26 +477,40 @@ def _pick_email(candidates, domain: str | None = None) -> str | None:
 
 
 class _CompanyPage(HTMLParser):
+    _VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
     def __init__(self, domain):
         super().__init__()
         self.domain = domain
         self.roles = set()
+        self.links = []
         self.text = []
-        self.ignored = 0
+        self.ignored = []
 
     def handle_starttag(self, tag, attrs):
-        if tag in ("style", "script", "template", "noscript"):
-            self.ignored += 1
+        attrs = dict(attrs)
+        if (tag in ("style", "script", "template", "noscript") or "hidden" in attrs
+                or attrs.get("aria-hidden") == "true" or (self.ignored and tag == self.ignored[-1])
+                or re.search(r"display\s*:\s*none|visibility\s*:\s*hidden", attrs.get("style") or "", re.I)):
+            if tag not in self._VOID:
+                self.ignored.append(tag)
+            return
         if not self.ignored and tag == "a":
-            href = (dict(attrs).get("href") or "").strip()
+            href = (attrs.get("href") or "").strip()
             if href.lower().startswith("mailto:"):
-                email = _pick_email([href[7:].partition("?")[0]], self.domain)
+                address, _, query = href[7:].partition("?")
+                if re.search(r"patient|appointment|claim|support|billing|careers?|client intake",
+                             parse.unquote_plus(query), re.I):
+                    return
+                email = _pick_email([address], self.domain)
                 if email:
                     self.roles.add(email)
+            elif href and len(href) <= 240:
+                self.links.append(href)
 
     def handle_endtag(self, tag):
-        if tag in ("style", "script", "template", "noscript"):
-            self.ignored = max(0, self.ignored - 1)
+        if self.ignored and tag == self.ignored[-1]:
+            self.ignored.pop()
 
     def handle_data(self, data):
         if not self.ignored:
@@ -353,15 +523,40 @@ def _published_role(html_text, site_host):
     return _pick_email(page.roles, site_host)
 
 
-def enrich_email(website: str | None, fetch=_fetch_text) -> str | None:
+def _company_pages(origin, host, fetch):
+    """The home page plus at most two *linked* same-origin business pages."""
+    paths = [origin]
+    for url in paths:
+        html = fetch(url)
+        if not html:
+            continue
+        page = _CompanyPage(host)
+        page.feed(html)
+        page.close()
+        yield url, page, " ".join(" ".join(page.text).split())
+        if url == origin:
+            links = {}
+            for href in page.links:
+                dest = parse.urljoin(origin + "/", href)
+                if not dest.startswith(origin + "/") or not _CONTACT_LINK.fullmatch(dest[len(origin):]):
+                    continue
+                path = dest[len(origin):].lower()
+                links[dest] = 2 if path.startswith("/about") else int(path.startswith("/contact"))
+            paths.extend(sorted(links, key=links.get)[:2])
+
+
+def enrich_email(website: str | None, fetch=None) -> str | None:
     dom = _domain_of(website)
     if not dom:
         return None
-    for path in _CONTACT_PATHS:
-        role = _published_role(fetch("https://" + dom + path), dom)
-        if role:
-            return role
-    return None
+    origin = "https://" + (urlparse(website).hostname if "://" in website else dom)
+    roles = set()
+    fetch = fetch or PublicPages(deadline=time.monotonic() + 15)
+    for _, page, text in _company_pages(origin, dom, fetch):
+        if _NO_SALES.search(text) or _LARGE.search(text):
+            return None
+        roles.update(page.roles)
+    return _pick_email(roles, dom)
 
 
 # Search terms and generic OSM categories alone are not evidence of business fit.
@@ -397,19 +592,38 @@ _LARGE = re.compile(
     r"\b(?:our locations|find a location|multiple locations|nationwide|franchise\w*|"
     r"part of (?:the )?[\w ]{1,60}(?:group|network)|[2-9]\d* (?:offices|locations)|"
     r"\d{2,} (?:offices|locations)|(?:[5-9]\d|\d{3,})\+? (?:employees|staff|team members))\b", re.I)
-_LOCAL = re.compile(r"\b(?:locally|independently|family)[ -]owned\b|\bsmall (?:firm|practice)\b", re.I)
+_LOCAL = re.compile(r"\b(?:locally|independently|family|privately)[ -]owned\b|"
+                    r"\b(?:small|independent|boutique) (?:firm|practice|law firm|business)\b", re.I)
+_NO_SALES = re.compile(
+    r"\b(?:no (?:unsolicited )?(?:vendors?|marketing|sales|solicitations?|soliciting)|"
+    r"(?:do not|don't|not accepting|will not accept) (?:send |accept )?(?:any )?"
+    r"(?:unsolicited |sales |vendor |marketing )?(?:emails?|inquiries|proposals|solicitations?)|"
+    r"not (?:open to|interested in) sales|permanently closed|this domain is for sale)\b", re.I)
+_WORKFLOWS = {
+    "Vendor inquiries": r"vendor (?:inquiries|registration|applications?)|supplier registration",
+    "Secure file exchange": r"secure (?:file|document) (?:sharing|transfer|uploads?)|upload (?:your )?documents",
+    "Online portal": r"(?:patient|client|tenant|customer) (?:portal|login)",
+    "Cloud collaboration": r"Microsoft 365|Office 365|Google Workspace|SharePoint",
+    "Team hiring": r"now hiring|we(?:'re| are) hiring|current (?:job )?openings",
+}
 _LEGAL_SUFFIX = re.compile(r"\b(?:llc|pllc|llp|lp|inc|pa|pc|company|co)\s*$")
 
 
+def _vertical_match(query, name):
+    return bool(re.search(r"\b(?:" + _VERTICAL[query] + r")\b", name, re.I))
+
+
 def _company_key(name):
-    clean = re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()
+    name = unicodedata.normalize("NFKD", (name or "").lower()).encode("ascii", "ignore").decode()
+    name = re.sub(r"(?<=[a-z])\.(?=[a-z]\.)", "", name)
+    clean = re.sub(r"[^a-z0-9]+", " ", name.replace("&", " and ")).strip()
     return _LEGAL_SUFFIX.sub("", clean).strip()
 
 
 def _keys(company, website, email, phone):
     digits = re.sub(r"\D", "", phone or "")[-10:]
     domain = _domain_of(website)
-    mail_domain = (email or "").lower().partition("@")[2]
+    mail_domain = (email or "").strip().lower().partition("@")[2].rstrip(".")
     return {("name", _company_key(company)), ("site", domain), ("site", mail_domain),
             ("phone", digits if len(digits) == 10 else None)} - {
                 ("name", ""), ("site", None), ("site", ""), ("phone", None)}
@@ -426,58 +640,114 @@ def _size(details):
 
 def score_prospect(place: dict, details: dict, boost: int = 0) -> int:
     """Rank only after the hard qualification gates. No popularity bonus."""
-    return min(100, 55 + boost + (12 if _size(details) not in (None, "excluded") else 0)
-               + (6 if details.get("formatted_phone_number") else 0)
-               + (5 if details.get("listed_role_confirmed") else 0))
+    return min(100, 43 + boost + (9 if _size(details) not in (None, "excluded") else 0)
+               + (4 if details.get("listed_role_confirmed") else 0)
+               + (12 if details.get("vendor_channel") else 0)
+               + min(12, 6 * len(details.get("workflows", {}))))
 
 
 def _review(place, details, market, query, fetch):
     name = (place.get("name") or "").strip()
     address = details.get("formatted_address") or place.get("formatted_address") or ""
     city = re.escape(MARKETS[market]["name"])
-    if not re.search(rf",\s*{city},\s*(?:TX|Texas)(?:\s+\d{{5}}(?:-\d{{4}})?)?"
-                     r"(?:,\s*(?:USA|United States))?$", address, re.I):
-        return "outside_market"
+    listed = bool(re.search(rf"(?:^|,\s*){city},\s*(?:TX|Texas)(?:\s+\d{{5}}(?:-\d{{4}})?)?"
+                            r"(?:,\s*(?:USA|United States))?$", address, re.I))
+    if not listed:
+        # A partial OpenStreetMap address requires city, state and ZIP on the
+        # company site. Never replace a conflicting listing with a guess.
+        if "listed_city" not in details or (details["listed_city"] and
+                details["listed_city"].casefold() != MARKETS[market]["name"].casefold()):
+            return "outside_market"
     if (any(row.get("business_status", "OPERATIONAL") != "OPERATIONAL" for row in (place, details))
             or not (place.get("business_status") or details.get("business_status"))):
         return "not_operational"
     if (not name or len(name) > 200 or len(address) > 300 or _INSTITUTION.search(name)
-            or not re.search(r"\b(?:" + _VERTICAL[query] + r")\b", name, re.I)):
+            or re.search(r"[<>@{}]|[\x00-\x1f]", name + address) or not _vertical_match(query, name)):
         return "industry_or_institution"
     reviews = str(place.get("user_ratings_total") or details.get("user_ratings_total") or 0)
     if not reviews.isdigit() or len(reviews) > 3 or int(reviews) >= 500 or _size(details) == "excluded":
         return "size_or_chain"
     website = details.get("website")
     host = _domain_of(website)
-    if not host or urlparse(website).path.rstrip("/"):
+    parsed = urlparse(website if "://" in (website or "") else "https://" + (website or ""))
+    if not host or parsed.path.rstrip("/") or parsed.params:
         return "unverified_site"
-    origin = "https://" + urlparse(website).hostname if "://" in website else "https://" + host
+    origin = "https://" + parsed.hostname
     # Do not retain listing emails unless independently published by the company.
     listing_role = _pick_email([details.get("email")], host)
     size = _size(details)
-    for path in _CONTACT_PATHS:
-        page = _CompanyPage(host)
-        try:
-            html = fetch(origin + path)
-            if not html:
-                if not path:
-                    return "unverified_site"
-                continue
-            page.feed(html)
-        except Exception:
-            return "unverified_site"
-        text = " ".join(" ".join(page.text).split())
-        if _LARGE.search(text):
-            return "size_or_chain"
-        if not size and _LOCAL.search(text):
-            size = "site describes local/independent ownership or small practice; headcount unverified"
-        if not size:
-            return "size_unverified"
-        email = _pick_email(page.roles, host)
-        if email:
-            return dict(email=email, mailbox_url=origin + path, website=origin, address=address,
-                        size_evidence=size, listed_role_confirmed=(email == listing_role))
-    return "no_published_role"
+    contacts, workflows = {}, {}
+    site_city, size_source = None, None
+    identity, sector = False, False
+    key = _company_key(name)
+    compact = key.replace(" ", "")
+    try:
+        for url, page, text in _company_pages(origin, host, fetch):
+            if _LARGE.search(text):
+                return "size_or_chain"
+            if _NO_SALES.search(text):
+                return "no_solicitation"
+            # Either an exact business name in the site's own text or its
+            # compact equivalent as the domain, plus sector corroboration.
+            identity |= bool(key and (compact == host.split(".")[0] or
+                                      " " + key + " " in " " + _company_key(text) + " "))
+            sector |= _vertical_match(query, text)
+            city_match = re.search(rf"\b{city},?\s+(?:TX|Texas)\s+\d{{5}}\b", text, re.I)
+            if city_match:
+                site_city = city_match.group()
+            if not size and _LOCAL.search(text):
+                size = "Site describes local ownership or a small practice. Headcount unverified."
+                size_source = url
+            for email in page.roles:
+                contacts.setdefault(email, url)
+            for label, pattern in _WORKFLOWS.items():
+                if re.search(r"\b(?:" + pattern + r")\b", text, re.I):
+                    workflows.setdefault(label, url)
+    except Exception:
+        return "unverified_site"
+    if not listed and not site_city:
+        return "outside_market"
+    if not identity or not sector:
+        return "unverified_site"
+    if not size:
+        return "size_unverified"
+    email = _pick_email(contacts, host)
+    if not email:
+        return "no_published_role"
+    return dict(email=email, mailbox_url=contacts[email], website=origin,
+                address=address if listed else site_city, workflows=workflows,
+                vendor_channel=email.partition("@")[0] in _VENDOR_ROLES,
+                size_evidence=size, size_url=size_source, listed_role_confirmed=(email == listing_role))
+
+
+def _crm_keys(db):
+    seen = set()
+    for row in db.query(CrmContact.company, CrmContact.website, CrmContact.email,
+                        CrmContact.phone).yield_per(500):
+        seen.update(_keys(*row))
+    return seen
+
+
+def _serialize(db):
+    from sqlalchemy import text
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(61382217)"))
+    elif db.get_bind().dialect.name == "sqlite":
+        db.execute(text("UPDATE integration_connections SET id=id WHERE 0"))
+    else:
+        raise ProspectingError("Unsupported database")
+    db.expire_all()
+
+
+def _history(db):
+    # The public opt-out form can suppress a mailbox before a CRM row exists.
+    # Recheck its domain too, so aliases cannot replace a declined contact.
+    from . import outreach_guard, suppression
+    _serialize(db)
+    seen = _crm_keys(db)
+    for row in suppression.all_entries(db):
+        seen.update(_keys(None, None, row["email"], None))
+    return seen, outreach_guard.holds(db)
 
 
 def run(db: Session, client, market: str, industry_query: str, max_results: int = 20,
@@ -487,22 +757,34 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
     meta = _INDUSTRY_BY_QUERY.get(industry_query)
     if not mk or not meta:
         raise ProspectingError("Choose a supported Texas market and business industry")
+    from .outreach_guard import fingerprint
+    deadline = time.monotonic() + 45
+    pages = PublicPages(deadline=deadline)
+    if fetch is None:
+        fetch = lambda url: _FETCH_PAGE(url, crawler=pages, timeout=5)
     results = client.text_search(industry_query, mk["lat"], mk["lng"], mk["radius"])
-    # Compare exact normalized keys statewide, including existing suppressed rows.
-    seen = set()
-    for row in db.query(CrmContact.company, CrmContact.website, CrmContact.email,
-                        CrmContact.phone).yield_per(500):
-        seen.update(_keys(*row))
-    rejected, pending = Counter(), []
-    for place in results[:max(0, min(max_results, 60))]:
+    seen = _crm_keys(db)
+    db.commit()  # Release the read transaction during network I/O.
+    attempted, rejected, pending = set(), Counter(), []
+    count = 0
+    for place in results:
+        if count >= max(0, min(max_results, 60)) or time.monotonic() >= deadline:
+            break
         pid = place.get("place_id") or ""
         name = (place.get("name") or "").strip()
         if not re.fullmatch(r"(?:osm/(?:node|way)/\d+|[\w-]{1,220})", pid):
             rejected["missing_listing_id"] += 1
             continue
-        if ("name", _company_key(name)) in seen:
+        key = ("name", _company_key(name))
+        if key in seen or key in attempted:
             rejected["existing"] += 1
             continue
+        query = place.get("sector", industry_query) if pid.startswith("osm/") else industry_query
+        sector = _INDUSTRY_BY_QUERY.get(query)
+        if not sector:
+            rejected["unsupported_sector"] += 1
+            continue
+        count += 1
         try:
             details = client.place_details(pid) or {}
         except ProspectingError:
@@ -510,29 +792,43 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
             continue
         phone = details.get("formatted_phone_number") or ""
         keys = _keys(name, details.get("website"), None, phone)
-        if keys & seen:
+        if keys & seen or keys & attempted:
             rejected["existing"] += 1
             continue
-        result = _review(place, details, market, industry_query, fetch or _FETCH_PAGE)
+        result = _review(place, details, market, query, fetch)
         if isinstance(result, str):
             rejected[result] += 1
             continue
-        score = score_prospect(place, {**details, **result}, meta["boost"])
+        attempted.update(keys)
+        score = score_prospect(place, {**details, **result}, sector["boost"])
         notes = {
             "listing_provider": "OpenStreetMap" if pid.startswith("osm/") else "Google Places",
             "listing_id": pid, "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "listing_url": ("https://www.openstreetmap.org/" + pid[4:] if pid.startswith("osm/")
+                            else "https://www.google.com/maps/search/?api=1&query=" + parse.quote(name)
+                            + "&query_place_id=" + pid),
             "mailbox_url": result["mailbox_url"], "size_evidence": result["size_evidence"],
-            "reasons": [f"{mk['name']}, TX address", f"{meta['industry']} name match",
-                        "Published first-party role mailbox", "Requires owner approval"],
+            "size_url": result["size_url"], "workflows": result["workflows"],
+            "vendor_channel": result["vendor_channel"],
+            "reasons": [f"{mk['name']}, TX address", f"{sector['industry']} site and name match",
+                        "Vendor or operations mailbox" if result["vendor_channel"] else "General office mailbox",
+                        *result["workflows"], "Requires owner approval"],
         }
         pending.append((score, keys, CrmContact(
             company=name, name=name, email=result["email"], website=result["website"],
-            address=result["address"], phone=phone if len(phone) <= 50 else None,
+            address=result["address"], phone=phone if re.fullmatch(r"[+\d(). -]{7,50}", phone) else None,
             source="scrape", status="review", score=score, market=market,
-            tags=[meta["industry"]], notes=json.dumps(notes, ensure_ascii=False),
+            tags=[sector["industry"]], notes=json.dumps(notes, ensure_ascii=False),
             owner_user_id=user_id)))
     samples, created = [], 0
+    if pending:
+        # Serialize only the final read/write. Other workers may have imported
+        # the business or received an opt-out during our network requests.
+        seen, held = _history(db)
     for score, keys, contact in sorted(pending, key=lambda item: -item[0]):
+        if fingerprint(contact.email) in held:
+            rejected["prior_contact_or_suppressed"] += 1
+            continue
         if seen & keys:
             rejected["existing"] += 1
             continue
@@ -543,62 +839,95 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
             samples.append({"name": contact.company, "score": score, "phone": contact.phone})
     db.commit()
     return {"market": market, "industry": meta["industry"], "found": len(results),
-            "created": created, "emailable": 0, "review": created,
+            "created": created, "emailable": 0, "review": created, "evaluated": count,
+            "pages": dict(pages.stats), "time_budget_reached": time.monotonic() >= deadline,
             "skipped_existing": rejected["existing"], "rejected": dict(rejected), "samples": samples}
 
 
-def _reserve_day(db, today):
-    """Serialize scheduler workers, then persist the date BEFORE any network I/O."""
-    from sqlalchemy import text
+_PROVIDER = "prospect_review"
+
+
+def _reserve_day(db, now):
+    """At most one successful daily batch, one delayed retry on an unavailable source."""
     from . import secure_config
-    if db.get_bind().dialect.name == "postgresql":
-        db.execute(text("SELECT pg_advisory_xact_lock(61382217)"))
-    elif db.get_bind().dialect.name == "sqlite":
-        db.execute(text("UPDATE integration_connections SET id=id WHERE 0"))
-    else:
-        return None
-    provider = "prospect_review"
-    row = secure_config.get_platform(db, provider)
+    _serialize(db)
+    today = now.date().isoformat()
+    row = secure_config.get_platform(db, _PROVIDER)
     current = (row.config if row else None) or {}
-    if (row and not row.enabled) or current.get("day", "") >= today:
+    day = current.get("day", "")
+    retry = (day == today and current.get("retry_after") and current.get("attempt") == 1
+             and now >= datetime.fromisoformat(current["retry_after"]))
+    if (row and not row.enabled) or (day >= today and not retry):
         db.commit()
         return None
-    index = int(current.get("cycle", 0))
-    secure_config.upsert_platform(db, provider, "Texas business review", "Growth",
-                                  {"day": today, "cycle": index + 1})
+    index = int(current.get("cycle", 0)) - int(bool(retry))
+    # If the worker crashes before it writes an outcome, one recovery is
+    # allowed. A completed run clears the lease even if it yielded no leads.
+    secure_config.upsert_platform(db, _PROVIDER, "Texas business review", "Growth", {
+        "day": today, "cycle": index + 1, "attempt": 2 if retry else 1,
+        "started_at": now.isoformat(),
+        "retry_after": None if retry else (now + timedelta(minutes=90)).isoformat()})
+    db.commit()
     return index
+
+
+def _finish_day(db, now, outcome):
+    from . import secure_config
+    _serialize(db)
+    row = secure_config.get_platform(db, _PROVIDER)
+    if not row or not row.enabled or row.config.get("started_at") != now.isoformat():
+        db.rollback()
+        return
+    retry = None
+    if outcome["reason"] == "directory_unavailable" and row.config.get("attempt") == 1:
+        retry = (now + timedelta(minutes=90)).isoformat()
+    receipt = dict(outcome, started_at=now.isoformat(), attempt=row.config["attempt"])
+    secure_config.upsert_platform(db, _PROVIDER, "Texas business review", "Growth",
+                                  {"last_result": receipt, "retry_after": retry})
+
+
+def _rotation(cycle):
+    # Alternate local service areas with wider Texas coverage. Pool three
+    # sectors in one directory request to avoid empty single-category days.
+    local = ("austin", "houston", "sugar_land", "san_antonio", "el_campo",
+             "richmond", "rosenberg", "new_braunfels")
+    markets = [m for m in MARKETS if m not in local] if cycle % 2 else local
+    index = cycle // 2
+    market = markets[index % len(markets)]
+    industries = [i["query"] for i in INDUSTRIES if i["query"] != "credit union"]
+    offset = (index % len(markets) + (index // len(markets)) * 3) % len(industries)
+    sectors = tuple(industries[(offset + n) % len(industries)] for n in range(3))
+    return market, sectors, index // len(markets) // 6
 
 
 def discover_daily(db: Session, now: datetime) -> dict:
     """One bounded public-directory review after 08:00 Central, independent of mail."""
     import os
-    import time
     from zoneinfo import ZoneInfo
-    if os.getenv("PULSE_PROSPECT", "").strip().lower() in {"off", "0", "false"}:
+    if os.getenv("PULSE_PROSPECT", "").strip().lower() in {"off", "0", "false", "no"}:
         return {"ran": False, "reason": "disabled"}
     local = (now if now.tzinfo else now.replace(tzinfo=timezone.utc)).astimezone(
         ZoneInfo("America/Chicago"))
     if local.hour < 8:
         return {"ran": False, "reason": "before_window"}
-    cycle = _reserve_day(db, local.date().isoformat())
+    cycle = _reserve_day(db, local)
     if cycle is None:
         return {"ran": False, "reason": "already_reserved_or_disabled"}
-    markets = list(MARKETS)
-    industries = [i["query"] for i in INDUSTRIES if i["query"] != "credit union"]
-    market = markets[cycle % len(markets)]
-    query = industries[(cycle + cycle // len(markets)) % len(industries)]
-    deadline = time.monotonic() + 45
-
-    def bounded_fetch(url):
-        remaining = deadline - time.monotonic()
-        if remaining < 1:
-            return ""
-        return _FETCH_PAGE(url, timeout=min(5, int(remaining)))
-
+    market, sectors, page = _rotation(cycle)
+    client = OverpassClient()
+    client.sectors, client.cycle = sectors, page
     try:
-        outcome = run(db, OverpassClient(), market, query, max_results=10, fetch=bounded_fetch)
+        outcome = run(db, client, market, sectors[0], max_results=10)
+        outcome.pop("samples", None)
+        pages = outcome.get("pages") or {}
+        reason = "sites_unavailable" if pages and not pages.get("read") else "review_complete"
+    except DirectoryUnavailable:
+        db.rollback()
+        reason, outcome = "directory_unavailable", {}
     except Exception:
         db.rollback()
-        return {"ran": True, "reason": "discovery_failed", "market": market, "industry": query}
-    outcome.pop("samples", None)
-    return {"ran": True, "reason": "review_complete", **outcome}
+        reason, outcome = "discovery_failed", {}
+    outcome.update(ran=True, reason=reason, market=market,
+                   industry=", ".join(_INDUSTRY_BY_QUERY[q]["industry"] for q in sectors))
+    _finish_day(db, local, outcome)
+    return outcome

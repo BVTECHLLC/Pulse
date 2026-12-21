@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from email.message import EmailMessage
+from email.policy import EmailPolicy
 from email.utils import make_msgid
 from hashlib import sha256
 from html import escape
@@ -18,7 +19,44 @@ _PORTRAIT = re.compile(
     re.I,
 )
 _MARKED = re.compile(r"<!--\s*bvtech-signature-start\s*-->(.*?)<!--\s*bvtech-signature-end\s*-->", re.I | re.S)
-_UNSUB = re.compile(r"https://(?:portal\.)?bvtech\.org/unsubscribe\?e=[A-Za-z0-9_.~%=-]+(?=\s|$)")
+_UNSUB = re.compile(
+    r"https://(?:(?:portal\.)?bvtech\.org/unsubscribe\?e=|"
+    r"(?:www\.)?bvtech\.org/optout/?[?#](?:e|token)=)[A-Za-z0-9_.~%=-]+(?=\s|$)"
+)
+
+
+class _WirePolicy(EmailPolicy):
+    """Leave the ASCII one-click URL intact for native mail client controls."""
+
+    def fold_binary(self, name, value):
+        if name.lower() == "list-unsubscribe":
+            # The default 78-column header encoder can turn the URL into
+            # encoded words. A recipient-specific URL fits one RFC 5322 line.
+            line = f"{name}: {value}"
+            if len(line) > 998 or not line.isascii() or not line.isprintable():
+                raise ValueError("Invalid unsubscribe header")
+            return (line + self.linesep).encode("ascii")
+        return super().fold_binary(name, value)
+
+
+WIRE_POLICY = _WirePolicy(linesep="\r\n")
+
+
+def add_delivery_headers(message: EmailMessage, headers: dict) -> None:
+    """Metadata may never add recipients or redirect replies."""
+    seen = set()
+    for name, value in headers.items():
+        if value is None:
+            continue
+        if (not re.fullmatch(r"(?:List-Unsubscribe(?:-Post)?|X-[A-Za-z0-9-]+)", name, re.I | re.ASCII)
+                or name.lower() in seen):
+            raise ValueError("Unexpected or duplicate mail header")
+        message[name] = str(value)
+        seen.add(name.lower())
+    if "list-unsubscribe" in seen:
+        target = message.get("To")
+        if not target or target.defects or len(target.addresses) != 1:
+            raise ValueError("A personalized opt-out requires a single To address")
 
 
 def signature_fragment(source: str, *, hosted: bool = False) -> str:
@@ -66,7 +104,7 @@ def add_html_alternative(message: EmailMessage, html: str) -> None:
             image = data
             cid = make_msgid(domain="bvtech.org")
             html = _PORTRAIT.sub(lambda m: m[1] + '"cid:' + cid[1:-1] + '"', html)
-    message.add_alternative(html, subtype="html")
+    message.add_alternative(html, subtype="html", charset="utf-8", cte="base64")
     if image is not None:
         message.get_payload()[-1].add_related(
             image, maintype="image", subtype="gif", disposition="inline",

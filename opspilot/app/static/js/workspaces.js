@@ -68,7 +68,7 @@
 (() => {
   const area = document.getElementById('outreach');
   if (!area) return;
-  const source = new URL('outbound_review.js', document.currentScript.src);
+  const source = new URL('outreach_board.js', document.currentScript.src);
   source.search = new URL(document.currentScript.src).search;
   let panel;
   function changed() {
@@ -76,7 +76,7 @@
     panel = null;
     if (area.classList.contains('hidden') || typeof prefUser === 'undefined' || prefUser !== 'owner') return;
     const node = panel = document.createElement('div');
-    node.className = 'card';
+    node.className = 'obx';
     node.style.marginBottom = '16px';
     node.textContent = 'Loading outreach review…';
     area.prepend(node);

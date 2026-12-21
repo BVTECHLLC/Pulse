@@ -6,10 +6,8 @@ Runs once per day per CONNECTED site (gated on jp_site config, so it no-ops
 cleanly while a GitLab token is missing). Every step is best-effort and wrapped
 so it can NEVER break the heartbeat. Three pillars:
 
-  * SEO  — IndexNow instant indexing: the moment a post ships, Bing / Yandex /
-    Seznam (and, through Bing, Copilot + ChatGPT search) are pinged to crawl the
-    new URL within minutes instead of days. A one-time key file is auto-placed
-    at the site root.
+  * SEO  — IndexNow submissions for connected websites. A 200/202 response
+    acknowledges a submission only. Crawling and indexing remain unverified.
   * AEO  — existing robots.txt access policy stays under site control.
   * GEO  — an optional llms.txt directory summarizes the site's public pages.
 
@@ -28,6 +26,7 @@ import secrets as _secrets
 from collections.abc import Callable
 from datetime import datetime, timezone
 from urllib import error as _urlerror
+from urllib.parse import urlsplit
 from urllib import request as _urlrequest
 
 from sqlalchemy.orm import Session
@@ -253,18 +252,42 @@ def run_for_site(db: Session, site: str, now: datetime,
         out["robots_txt"] = _ensure_file(ops, "robots.txt", lambda cur: build_robots_txt(site, cur))
     except Exception as e:  # noqa: BLE001
         out["robots_txt"] = f"error: {str(e)[:80]}"
-    # 3) IndexNow ping — the day's new URLs + the always-refresh roots
-    urls = list(dict.fromkeys((new_urls or []) + [
-        f"{base}/", f"{base}/blog/", f"{base}/sitemap.xml"]))
+    # A post may arrive hours after the daily site maintenance run.
+    if out.get("indexnow_key") == "ready":
+        urls = _public_urls(site, new_urls) + [f"{base}/", f"{base}/blog/", f"{base}/sitemap.xml"]
+        out["indexnow_ping"] = _submit(base, key, list(dict.fromkeys(urls)))
+    return out
+
+
+def _public_urls(site, urls):
+    """Only new public article paths on the configured host, never a signed link."""
+    from . import jp_site
+    host = _host(jp_site.SITES[site]["site"])
+    clean = []
+    for raw in urls or []:
+        if not isinstance(raw, str) or len(raw) > 512 or "\\" in raw:
+            continue
+        try:
+            link = urlsplit(raw)
+        except ValueError:
+            continue
+        if (link.scheme == "https" and link.netloc == host and link.path.startswith("/")
+                and not link.query and not link.fragment and raw not in clean):
+            clean.append(raw)
+        if len(clean) >= 40:
+            break
+    return clean
+
+
+def _submit(base, key, urls):
+    key_path = f"{key}.txt"
     try:
         status = _HTTP_FN(INDEXNOW_ENDPOINT, {
             "host": _host(base), "key": key,
             "keyLocation": f"{base}/{key_path}", "urlList": urls})
-        out["indexnow_ping"] = {"status": status, "urls": len(urls),
-                                "ok": status in (200, 202)}
-    except Exception as e:  # noqa: BLE001
-        out["indexnow_ping"] = {"error": str(e)[:80]}
-    return out
+        return {"status": status, "urls": len(urls), "ok": status in (200, 202)}
+    except Exception:
+        return {"status": 0, "urls": len(urls), "ok": False}
 
 
 def run_daily(db: Session, now: datetime | None = None,
@@ -276,18 +299,45 @@ def run_daily(db: Session, now: datetime | None = None,
     if not force and not cfg["enabled"]:
         return {"ran": False, "reason": "disabled"}
     today = now.date().isoformat()
+    from . import jp_site
     results: dict = {}
+    receipts = list(cfg["_raw"].get("submissions") or [])
+    pending = dict(cfg["_raw"].get("pending_urls") or {})
+    seen = dict(cfg["_raw"].get("submitted_urls") or {})
     for site in SITES:
-        if not force and cfg["last"].get(site) == today:
+        daily = force or cfg["last"].get(site) != today
+        known = [] if daily else seen.get(site, [])
+        fresh = [url for url in _public_urls(site, (new_urls_by_site or {}).get(site))
+                 if url not in known]
+        if not daily and not fresh:
             results[site] = {"ran": False, "reason": "already_today"}
             continue
+        retry = list(pending.get(site) or [])
+        urls = _public_urls(site, fresh + retry if daily else fresh)
         try:
-            r = run_for_site(db, site, now, (new_urls_by_site or {}).get(site))
-        except Exception as e:  # noqa: BLE001
+            if daily:
+                r = run_for_site(db, site, now, urls)
+            elif jp_site.configured(db, site) and cfg["indexnow_ids"].get(site):
+                base = jp_site.SITES[site]["site"].rstrip("/")
+                r = {"ran": True, "indexnow_ping": _submit(base, cfg["indexnow_ids"][site], urls)}
+            else:
+                r = {"ran": False, "reason": "not_connected"}
+        except Exception:
             db.rollback()
-            r = {"ran": False, "error": str(e)[:150]}
+            r = {"ran": False, "reason": "submission_unavailable"}
         results[site] = r
-        if r.get("ran"):
-            cfg["last"][site] = today
-            save_config(db, last=cfg["last"])
+        if not r.get("ran") and r.get("reason") == "not_connected" and not fresh:
+            continue
+        ping = r.get("indexnow_ping") or {}
+        # Once per URL per UTC day, including failures. Retry failed URLs
+        # with the next daily check, never on every heartbeat.
+        cfg["last"][site] = today
+        seen[site] = (known + urls)[-80:]
+        pending[site] = _public_urls(site, [u for u in retry if u not in urls] +
+                                      ([] if ping.get("ok") else urls))
+        receipts.append({"at": now.isoformat(), "site": site,
+                         "code": int(ping.get("status") or 0),
+                         "count": int(ping.get("urls") or 0)})
+        save_config(db, last=cfg["last"], submissions=receipts[-90:],
+                    pending_urls=pending, submitted_urls=seen)
     return {"ran": True, "results": results}

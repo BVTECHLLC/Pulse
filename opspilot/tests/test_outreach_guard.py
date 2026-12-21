@@ -117,10 +117,10 @@ class GuardTests(TestCase):
                 with self.assertRaisesRegex(RuntimeError, "daily_limit"):
                     self.g.reserve(self.db, "extra@example.org", when)
                 break
-            self.g.reserve(self.db, f"new{i}@example.org", when)
+            self.g.reserve(self.db, f"new{i}@example{i}.org", when)
             with self.assertRaisesRegex(RuntimeError, "daily_limit" if i == 4 else "send_spacing"):
                 self.g.reserve(self.db, "different@example.org", when)
-            self.assertEqual(self.g._read(self.db)["prior"][self.g.fingerprint(f"new{i}@example.org")], "reserved")
+            self.assertEqual(self.g._read(self.db)["prior"][self.g.fingerprint(f"new{i}@example{i}.org")], "reserved")
 
     def test_short_sender_notice_and_automatic_acknowledgements(self):
         result = self.g.delivery_issue("Undeliverable",
@@ -161,3 +161,21 @@ class GuardTests(TestCase):
         for local in ("dup","no-consent","review","faith","previous"):
             with self.assertRaisesRegex(RuntimeError,"prior_contact"):
                 self.g.reserve(self.db,local+"@example.org",NOW)
+
+
+    def test_no_second_mailbox_at_contacted_domain(self):
+        for i in range(2):
+            when = NOW + timedelta(minutes=20*i)
+            self.g.refresh(self.db, Graph({"value":[row()]}), BOX, when)
+            if not i:
+                self.g.reserve(self.db, "new@sample.org", when)
+            else:
+                with self.assertRaisesRegex(RuntimeError, "prior_contact"):
+                    self.g.reserve(self.db, "other@sample.org", when)
+                with self.assertRaisesRegex(RuntimeError, "prior_contact"):
+                    self.g.reserve(self.db, "info@example.test", when)
+
+    def test_inline_footer_and_actual_opt_out(self):
+        self.assertFalse(self.g.wants_stop("Re: IT", "Please send a quote. On Monday Jordan wrote: Reply STOP or unsubscribe"))
+        self.assertTrue(self.g.wants_stop("Re: IT", "Thanks, please remove us from the list."))
+        self.assertTrue(self.g.wants_stop("", "Please stop."))

@@ -36,7 +36,7 @@ function source(parent, href) {
   link.style.color = '#9de3ff';
 }
 
-function business(root, data, load, post) {
+export function business(root, data, load, post) {
   const {rows, more, offset, page_size: size} = data.business;
   add(root, 'p', 'These businesses need owner review. A public mailbox alone does not grant permission to contact it.');
   add(root, 'p', 'Verify each source and choose a basis below. This saves one CRM decision and changes Review to New. Only tagged records with New, Lead, Prospect or Approved status can pass the remaining mailbox checks.', 'muted');
@@ -62,6 +62,13 @@ function business(root, data, load, post) {
     const reasons = add(details, 'ul');
     for (const reason of [...r.reasons, r.size].filter(Boolean)) add(reasons, 'li', reason);
     add(item, 'small', [r.provider, r.date].filter(Boolean).join(' · '), 'muted');
+    if(r.preview){
+      const copy=add(item,'details');
+      add(copy,'summary','Read the proposed email');
+      add(copy,'strong',r.preview.subject);
+      add(copy,'p',r.preview.body).style.whiteSpace='pre-wrap';
+      add(copy,'small','The configured sender, mailing address and unsubscribe link are added at send time.');
+    }
     const action = add(item, 'details');
     action.style.marginTop = '10px';
     add(action, 'summary', 'Review this CRM record').style.cursor = 'pointer';
@@ -105,8 +112,10 @@ function business(root, data, load, post) {
           add(action, 'summary', 'Saved in CRM · New · ' + decision.basis);
           return;
         }
+        save.disabled=false;
         result.textContent = typeof decision.detail === 'string' ? decision.detail : 'Refresh to review the current record.';
       } catch {
+        save.disabled=false;
         result.textContent = 'Decision unconfirmed. Refresh before trying again.';
       }
     };
@@ -116,7 +125,7 @@ function business(root, data, load, post) {
   if (more) button(controls, 'Next', () => load(offset + size));
 }
 
-function observers(root, records, post) {
+export function observers(root, records, post, reload) {
   add(root, 'p', 'Only independent organizations that requested public trial observation invitations belong here. This directory is separate from the business CRM.');
   const draft = add(root, 'details', '', 'ac-ch');
   add(draft, 'summary', 'Preview the invitation draft').style.cursor = 'pointer';
@@ -223,6 +232,7 @@ function observers(root, records, post) {
       editor.open = remove.open = false;
       msg.textContent = deleting ? 'Permission revoked.' : 'Permission recorded for review.';
       show(data);
+      if(reload)reload();
     } catch {
       msg.textContent = 'Save unconfirmed. Refresh to verify the directory before retrying.';
     } finally {
@@ -230,50 +240,4 @@ function observers(root, records, post) {
     }
   }
   show(records);
-}
-
-export function mount(panel, api, post) {
-  panel.style.overflowWrap = 'anywhere';
-  panel.replaceChildren();
-  const heading = add(panel, 'div', '', 'flex');
-  add(heading, 'h2', 'Outreach review').style.margin = '0';
-  add(heading, 'span', 'No email is sent here', 'pill');
-  const controls = add(panel, 'p', '', 'flex');
-  const businessView = add(panel, 'div');
-  const observerView = add(panel, 'div');
-  const businesses = button(controls, 'Business prospects', () => select(false));
-  const civic = button(controls, 'Court observers', () => select(true));
-  const refresh = button(controls, 'Refresh', () => load(0));
-  const msg = add(panel, 'div', '', 'muted');
-  msg.setAttribute('role', 'status');
-  function select(observing) {
-    businesses.classList.toggle('ghost', observing);
-    civic.classList.toggle('ghost', !observing);
-    businesses.setAttribute('aria-pressed', String(!observing));
-    civic.setAttribute('aria-pressed', String(observing));
-    businessView.hidden = observing;
-    observerView.hidden = !observing;
-  }
-  async function load(offset, pageOnly = false) {
-    if (refresh.disabled || observerView.getAttribute('aria-busy') === 'true') return;
-    refresh.disabled = true;
-    businessView.replaceChildren();
-    if (!pageOnly) observerView.replaceChildren();
-    msg.textContent = 'Checking review records…';
-    try {
-      const result = await api(endpoint + '?offset=' + offset);
-      if (!panel.isConnected) return;
-      if (!result?.review_only) throw new Error();
-      business(businessView, result, next => load(next, true), post);
-      if (!pageOnly) observers(observerView, result.observers, post);
-      msg.textContent = '';
-      if (pageOnly) businesses.focus();
-    } catch {
-      msg.textContent = 'Review unavailable. Check your owner session and refresh.';
-    } finally {
-      refresh.disabled = false;
-    }
-  }
-  select(false);
-  load(0);
 }
