@@ -1,12 +1,17 @@
 import * as T from 'three'
-import {fish,rareFish} from '../angling.js'
+import {makeRig} from './rod.js'
+import {fish,rareFish,trophyFish,shoalAt} from '../angling.js'
 const {cos,sin,PI}=Math
 const palette=[
  [0x1264ba,0x18e4c4,0xffb327],[0xad2858,0xff756e,0xffcd83],
  [0x3b46af,0x7dbfff,0xffeeee],[0x391872,0x8847cc,0x49ffe2],
  [0x0c4879,0x30d9ef,0xff902a],[0x177caa,0xa7edff,0x4e79d4],
  [0x9a2689,0xff99c3,0xff405e],[0x172877,0x3290c3,0xbb89ff],
- [0x9f393a,0xff9849,0xffec8c],[0x185859,0x4ec7ad,0xff7690]
+ [0x9f393a,0xff9849,0xffec8c],[0x185859,0x4ec7ad,0xff7690],
+ [0x493061,0xb677a2,0xffedbb],[0x13678c,0x72e8ee,0xefffff],
+ [0x702439,0xff5d36,0xffd55d],[0x126560,0x36dc98,0xffca6c],
+ [0x2b2149,0xffbe23,0xff872c],[0x34287a,0xbe80fa,0x6dfff0],
+ [0x3740bc,0x5aefff,0xcaf8ff],[0x8f211a,0xf0ad22,0xfff7a7],[0x181638,0x5331c7,0xffbe33]
 ]
 const scales=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.42,metalness:.12})
 const templates=new Map()
@@ -15,8 +20,8 @@ const templates=new Map()
 export function catchModel(kind){
  if(templates.has(kind))return templates.get(kind).clone()
  const [back,side,fin]=palette[kind],belly=0xfff8d8
- const ray=kind===2||kind===8,eel=kind===3||kind===6,bill=kind===4||kind===7
- const h=ray?.186:eel?.19:bill?.295:.405,w=ray?.53:eel?.14:.28
+ const ray=[2,8,15,18].includes(kind),eel=[3,6,16].includes(kind),bill=[4,7,16].includes(kind)
+ const h=ray?.186:eel?.19:bill?.295:kind===14?.59:kind===11?.32:.405,w=ray?.53:eel?.14:.28
  const points=[],colors=[]
  function triangle(c,...vs){
   const tint=new T.Color(c)
@@ -51,6 +56,21 @@ export function catchModel(kind){
   ball(belly,.54,h*.26,z,.11)
   ball(0x10223d,.56,h*.25,z+.055*s,.079)
   ball(0xffffff,.584,h*.38,z+.114*s,.028)
+  if(kind===10){
+   for(const j of [0,1]){
+    const point=[1.25+j*.16,-.2-j*.16,s*(.64-.17*j)]
+    triangle(fin,[.78,.05,.1*s],[.8,-.03,.1*s],point)
+   }
+   triangle(back,[.27,.31,0],[.64,.24,0],[.47,.64,.12*s])
+  }
+  if(kind===12||kind===17){
+   for(let i=0;i<7;i++){
+    const a=i*.35
+    triangle(i%2?side:fin,[.26,.04,.22*s],[.14,-.12,.21*s],[-.78*cos(a)-.25,.88*sin(a)-.43,s*.71])
+   }
+  }
+  if(kind===14)ball(back,.05,.2,w*s,.13,.18,.041)
+  if(kind===18)for(let j=1;j<6;j++)ball(fin,-.14,.06,s*j*.201,.078,.052,.047)
   if(ray){
    const a=[.71,.01,s*.24],b=[-.75,.01,s*.16],tip=[-.29,.32,s*1.58],fold=[-.18,.02,s*.99]
    triangle(side,a,b,fold);triangle(fin,a,fold,tip);triangle(back,fold,b,tip)
@@ -64,7 +84,7 @@ export function catchModel(kind){
   }
  }
  if(!ray){
-  const crest=kind===7?.88:bill?.48:eel?.24:.28
+  const crest=kind===7||kind===17?.88:kind===12?.64:bill?.48:eel?.24:.28
   for(let j=0;j<7;j++){
    const [x,r]=ribs[j],[v,q]=ribs[j+1]
    const a=[x,h*r*.85,0],b=[v,h*q*.85,0]
@@ -106,7 +126,11 @@ export class Angling {
   this.entries=[]
   this.ring=new T.Mesh(ripple,ringInk)
   this.ring.visible=false
-  this.scene.add(this.ring)
+  this.group=new T.Group()
+  this.group.visible=false
+  this.group.add(this.ring)
+  this.rig=makeRig(this.group)
+  this.scene.add(this.group)
  }
  remove(i){
   const [v]=this.entries.splice(i,1)
@@ -115,7 +139,7 @@ export class Angling {
  }
  clear(){
   while(this.entries.length)this.remove(0)
-  this.ring.visible=false
+  this.aim=null;this.group.visible=false
  }
  land(e,s,profile){
   const owner=e.who===s.self.id?s.self:s.players.find(a=>a.id===e.who)
@@ -124,7 +148,7 @@ export class Angling {
   const n=profile.reduceMotion?0:profile.q<.55?8:18
   const spray=new T.InstancedMesh(drop,sprayInk,n)
   spray.frustumCulled=false;spray.visible=false
-  const rare=rareFish.includes(e.kind)
+  const rare=rareFish.includes(e.kind)||trophyFish.includes(e.kind)
   const scale=(rare?1.55:1.05)+.38*e.cm/fish[e.kind].max
   if(this.entries.length>=20)this.remove(0)
   mesh.visible=false
@@ -132,19 +156,15 @@ export class Angling {
   this.entries.push({mesh,spray,scale,e,age:0,x:owner.x,z:owner.z})
  }
  update(view,s,dt){
-  const line=s.self.fishing,t=s.time
-  this.ring.visible=!!line
-  if(line){
-   const bite=t>=line.bite
-   this.ring.material=bite?ringGold:ringInk
-   this.ring.position.set(line.x??-6,.01,line.z??25.36)
-   this.ring.scale.setScalar(view.profile.reduceMotion?.52:.46+(bite?.4*Math.abs(sin(t*8)):.12*sin(t*4)))
-  }
+  let reeled=null
+  const f=s.self.fishing
+  this.ring.material=f?s.time>=f.bite?ringGold:ringInk:this.aim&&shoalAt(this.aim)?ringGold:ringInk
   const still=view.profile.reduceMotion
   for(let i=this.entries.length-1;i>=0;i--){
    const c=this.entries[i],{mesh,spray,e}=c
    c.age+=dt
    const u=c.age/2.1
+   if(u<.43&&e.who===s.self.id)reeled=c
    if(u>=1){this.remove(i);continue}
    const a=4*u*(1-u),q=still?.5:u
    const turn=1.6*cos(PI*q)
@@ -160,7 +180,7 @@ export class Angling {
     e.z+(c.z-e.z)*across+cos(yaw)*arc*1.86)
    mesh.rotation.set(-tilt,yaw,0,'YXZ')
    mesh.rotateZ(still?.12:turn*.58)
-   mesh.rotateX(e.kind===2||e.kind===8?1.08:.18)
+   mesh.rotateX([2,8,15,18].includes(e.kind)?1.08:.18)
    mesh.children[0].rotation.y=still?0:sin(u*34)*.74
    if(!still)mesh.rotateY(.28*sin(u*22))
    const phase=c.age/.86
@@ -180,5 +200,6 @@ export class Angling {
     if(at?.y>129)view.tag(at,mesh.name+' · '+e.cm+' cm',e.perfect?'angler gold':'angler',e.best?'Personal best':e.perfect?'Perfect reel':'')
    }
   }
+  this.rig(view,s,dt,this.aim,reeled,this.ring)
  }
 }

@@ -1,3 +1,5 @@
+import {castTarget} from './angling.js'
+import {updateAim} from './challenges.js'
 import {loadOffline,saveOffline} from './save.js'
 import {isDepth} from './depth-plan.js'
 import {View} from './view.js'
@@ -8,7 +10,7 @@ import {audio} from './audio.js'
 import {UI,$,toast} from './ui.js'
 
 const {sin,cos,atan2,hypot,min,max}=Math
-const shortcuts={KeyE:'interact',KeyF:'mode',KeyQ:'roll',KeyX:'heavy',KeyU:'homestead',KeyI:'bag',KeyM:'map',KeyC:'craft',KeyJ:'journal',KeyB:'bomb',KeyT:'auto',KeyH:'potion',Digit1:'skill',Digit2:'support',Digit3:'ultimate',Space:'attack',Tab:'cycle',KeyG:'emote',KeyR:'mounts',KeyV:'voyages',KeyP:'arena',KeyL:'line'}
+const shortcuts={KeyE:'interact',KeyF:'mode',KeyQ:'roll',KeyX:'heavy',KeyU:'homestead',KeyI:'bag',KeyM:'map',KeyC:'craft',KeyJ:'journal',KeyB:'bomb',KeyT:'auto',KeyH:'potion',Digit1:'skill',Digit2:'support',Digit3:'ultimate',Space:'attack',Tab:'cycle',KeyG:'emote',KeyR:'mounts',KeyV:'voyages',KeyP:'arena',KeyL:'line',KeyK:'challenges',KeyY:'shipyard'}
 class Game{
  constructor(){
   this.offline=!!globalThis.__luminaAssets
@@ -163,6 +165,14 @@ class Game{
   if(this.portal){
    const url=new URL(location.href)
    if(url.searchParams.get('shore')==='harbor'){
+    try{
+     const launch=Number(sessionStorage.getItem('lumina.cannonPass'))>Date.now()
+     sessionStorage.removeItem('lumina.cannonPass')
+     if(launch&&this.state.self.zone==='harbor'){
+      this.openSeaMenuUntil=performance.now()+10000
+      this.act('boat','dock')
+     }
+    }catch{}
     url.searchParams.delete('shore')
     history.replaceState(history.state,'',url)
    }
@@ -220,18 +230,45 @@ class Game{
   if(this.ui.modal){this.ui.lastClick=performance.now();this.ui.refreshSoon=true}
   this.lastUI=0
  }
+ cancelAim(){
+  this.aiming=false
+  if(this.view?.angling){this.view.angling.aim=null;this.view.angling.aiming=false}
+  document.body.classList.remove('aiming')
+ }
+ line(){
+  const p=this.state.self
+  if(p.fishing){
+   if(p.fishing.bite>this.state.time)return toast('Wait until the float dips.')
+   return this.act('fish','shoal','reel')
+  }
+  if(!this.aiming){
+   this.reset()
+   this.view.angling.aiming=true
+   this.view.angling.aim=castTarget(p)
+   this.aiming=true
+   document.body.classList.add('aiming')
+   return
+  }
+  const aim=this.view.angling.aim
+  if(!aim)return toast('Choose clear water within reach of your line.')
+  this.cancelAim()
+  this.send({type:'act',action:'fish',id:'shoal',item:'cast',x:aim.x,z:aim.z})
+ }
  go(q,activate){
   if(!q||!this.state||this.departing)return
+  if(q.action==='challenge')return this.ui.open('challenges',q)
   if(q.action==='lock')return this.act('lock',q.id)
   this.ui.close()
   const p=this.state.self
   if(activate&&q.action&&dist(p,q)<(q.action==='plot'?.7:q.range)){this.ui.interact(q);return}
   this.goal={...q,activate,area:p.zone};this.dx=this.dz=0;this.lastMove=0
   this.send({type:'walk',x:q.x,z:q.z,range:q.action==='plot'?.63:q.range||.35})
-  this.until=performance.now()+(p.zone==='sea'?45000:isDepth(p.zone)?33000:18000);this.walkStarted=performance.now()
+  this.walkStarted=this.world?this.world.time*1000:performance.now()
+  this.until=this.walkStarted+(p.zone==='sea'?45000:isDepth(p.zone)?33000:18000)
   this.hasMoved=true
  }
  reset(){
+  this.cancelAim()
   this.stick=[0,0];this.keys.clear();this.goal=null;this.holding=false;this.drag=null
   $('stick').firstElementChild.style.transform=''
   if(this.state){
@@ -254,6 +291,7 @@ class Game{
   window.addEventListener('keydown',e=>{
    if(this.departing||this.opening)return
    if(e.code==='Escape'){
+    if(this.aiming)return this.cancelAim()
     if(this.ui.modal)this.ui.close()
     else if(this.state)this.ui.open('settings')
     return
@@ -279,6 +317,16 @@ class Game{
     const drag=this.drag;this.drag=null
     if(e.type==='pointerup'&&!drag.moved&&this.state){
      const me=this.state.self
+     if(me.duel){
+      const hit=this.view.pick(e.clientX,e.clientY)
+      if(me.duel.naval&&hit)this.send({type:'act',action:'duel',item:'fire',x:hit.x,z:hit.z})
+      else this.ui.go('attack')
+      return
+     }
+     if(this.aiming){
+      updateAim(this,e.clientX,e.clientY)
+      return this.line()
+     }
      const foe=me.mode==='fight'&&!me.arena&&this.view.foeAt(e.clientX,e.clientY,this.state)
      if(foe){
       if(me.target===foe.id)this.act('attack')
@@ -300,6 +348,8 @@ class Game{
   world.addEventListener('pointerdown',e=>{
    if(!this.state||this.departing)return
    if(e.button===2){
+    if(this.aiming)return this.cancelAim()
+    if(this.state.self.duel)return this.ui.go('roll')
     if(this.state.self.mode==='fight'){this.guarding=true;this.guardID=e.pointerId;this.act('block')}
     else this.ui.interact()
     return
@@ -307,6 +357,7 @@ class Game{
    this.drag={id:e.pointerId,x:e.clientX,y:e.clientY};world.setPointerCapture(e.pointerId)
   })
   world.addEventListener('pointermove',e=>{
+   if(this.aiming&&!this.drag)updateAim(this,e.clientX,e.clientY)
    const d=this.drag
    if(!d||d.id!==e.pointerId)return
    const dx=e.clientX-d.x,dy=e.clientY-d.y
@@ -327,6 +378,7 @@ class Game{
  controls(dt,now){
   if(this.departing)return
   const p=this.state.self,keys=this.keys
+  if(this.aiming&&(p.zone!=='sea'||p.travel||p.fishing||p.duel||p.hp<=0))this.cancelAim()
   const pad=navigator.getGamepads?.()?.[0]
   const axis=i=>Math.abs(pad?.axes[i]||0)>.19?pad.axes[i]:0
   if(pad){
@@ -348,17 +400,18 @@ class Game{
   const z=k('KeyS','ArrowDown')-k('KeyW','ArrowUp')+this.stick[1]+axis(1)
   const yaw=this.view.angle
   let dx=x*cos(yaw)+z*sin(yaw),dz=z*cos(yaw)-x*sin(yaw)
-  if(hypot(dx,dz)>.12){this.goal=null;this.hasMoved=true}
+  if(hypot(dx,dz)>.12){if(this.aiming)this.cancelAim();this.goal=null;this.hasMoved=true}
   if(this.goal){
    const end=this.goal
-   if(end.area!==p.zone||now>this.until){this.goal=null;return}
+   const travelClock=this.world?this.world.time*1000:now
+   if(end.area!==p.zone||travelClock>this.until){this.goal=null;return}
    if(end.action==='talk'){
     const q=points(this.state).find(q=>q.id===end.id)
     if(q){end.x=q.x;end.z=q.z}
    }
    
    const atEnd=dist(p,end)<(end.action==='plot'?.61:max(.36,(end.range||0)*.86))
-   if(atEnd||!p.moving&&now-this.walkStarted>600){
+   if(atEnd||!p.moving&&travelClock-this.walkStarted>600){
     this.goal=null
     this.send({type:'move',dx:0,dz:0})
     if(end.activate&&end.action){
@@ -384,7 +437,7 @@ class Game{
   this.controls(dt,now)
   if(this.world){
    const pause=this.ui.modal==='settings'||this.ui.modal==='help'||this.ui.modal==='credits'
-   if(!pause)this.debt+=dt*(this.view.freeze>0?.18:1)
+   if(!pause)this.debt+=min(elapsed,.15)*(this.view.freeze>0?.18:1)
    while(this.debt>=1/30){tick(this.world,1/30);this.debt-=1/30}
    this.state=snapshot(this.world,1);this.queue.push(...drain(this.world))
    if(now-this.lastSave>3500){this.checkpoint();this.lastSave=now}
@@ -395,7 +448,13 @@ class Game{
    else{this.view.event(e);if(e.type==='phase')toast(e.name+' · Phase '+e.phase)}
   }
   this.queue.length=0
-  if(now-this.lastUI>85){this.ui.update(now);this.lastUI=now}
+  if(now-this.lastUI>85){
+   this.ui.update(now);this.lastUI=now
+   if(this.openSeaMenuUntil>now&&this.state.self.zone==='sea'){
+    this.openSeaMenuUntil=0
+    if(!this.ui.modal&&!this.state.self.duel)this.ui.open('challenges')
+   }
+  }
   this.frameToken=requestAnimationFrame(t=>this.frame(t))
  }
 }

@@ -127,7 +127,7 @@ export function tickDepths(w,dt,ctx){
  clean(w)
  for(const run of w.halls.values()){
   const {zone,plan,clocks,gates}=run
-  const players=w.players.filter(p=>p.zone===zone&&p.hp>0&&p.depth)
+  const players=w.players.filter(p=>p.zone===zone&&p.hp>0&&p.depth&&!p.duel)
   if(!players.length)continue
   if(gates.stage===1&&w.enemies.some(m=>m.zone===zone&&m.elite&&m.hp<=0)){
    advance(w,run,2)

@@ -1,3 +1,4 @@
+import {publicLook} from './appearance.js'
 // Sunspire Arena. The host owns both consent and identities. Only the two matched
 // controllers receive events, and no arena action touches a wallet or inventory.
 import {abilities,initFighter} from './combat.js'
@@ -61,8 +62,8 @@ function say(w,p,msg){w.events.push({type:'notice',to:p.id,msg})}
 export function arenaPeer(w,p){
   const m=data(w).pair.get(p)
   if(!m)return []
-  const {id,name,job,x,z,yaw,hp,maxHp,mode,level,moving,roll,attack,block,shield,hit,gear,outfit}=other(m,p)
-  return [{id,name,job,x,z,yaw,hp,maxHp,mode,level,moving,roll,attack,block,shield,hit,gear,outfit,zone:'arena'}]
+  const {id,name,job,x,z,yaw,hp,maxHp,mode,level,moving,roll,attack,block,shield,hit,gear,outfit,look}=other(m,p)
+  return [{id,name,job,x,z,yaw,hp,maxHp,mode,level,moving,roll,attack,block,shield,hit,gear,outfit,look:publicLook(look),zone:'arena'}]
 }
 function finish(m,winner,reason){
   const d=data(m.world)

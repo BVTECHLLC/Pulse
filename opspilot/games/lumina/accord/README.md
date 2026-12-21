@@ -10,6 +10,16 @@ In Lumina Harbor, open **Journey** to sail to **Nine Shores** or take the skiff 
 
 Ride a stag or wolf in Explore mode. The ferry reaches Willowstead and the battle ports. Press P in the harbor for an opt-in arena duel. The [field guide](docs/field-guide.md) covers combat. See [Willowstead](docs/willowstead.md) for the eight homestead lots. Your original district still has its own building positions, structures and vaults.
 
+## Cannon Tides
+
+In Lumina Harbor press **F** to join the shared raid. Nine residents defend seven buildings. The town rebuilds 20 minutes after the first player starts the raid. Switch back to Explore whenever you want to leave. Your cat keeps its appearance and friendship progress.
+
+Visit the east pier or press **K** for quick duels and best-of-three matches. Both players must agree. On Nine Shores, press **V** to challenge a nearby traveler on foot. When sailing there, the Cannon battle shortcut takes you through the harbor and launches your skiff into open water.
+
+For naval combat, choose **Launch skiff** and open **Battle** to challenge another skiff or practice unranked. Steer with WASD or the stick, tap the water to lead a shot, or press Space to fire at your rival. X fires scattershot and Q braces. Sink the opposing boat twice to win a series.
+
+Visit the west pier or press **Y** to change your hull, paint, cannon and armor. Three designs are free immediately. Earn the other five and upgrade equipment through play. For fishing, press **L**, aim and tap a spot in range, then reel with **L** when the float dips. Four and twelve catches extend the line. Chart the five offshore beacons from your skiff for crystals.
+
 ## Production
 
 The parent Node realm mounts `mount.mjs` and `dist/` at `/arcade/lumina/accord/`. These are built files. The published Docker image needs no package downloads. Both coast renderers use the same login and signed gateway. The server owns the roster, progress and destination.

@@ -1,6 +1,8 @@
 // The only combat simulation, shared by the offline runner and the server.
 // Positions are in metres, time in seconds. No scene graph or wall clock here.
 import {templates, elements, itemRules} from './data/lore/templates.js'
+import {raiding,harborFallen} from './harbor-battle.js'
+import {valid} from './navigation.js'
 import {siegeBomb} from './siege.js'
 import {isDepth,depthWalkable,depthFree,depthLOS} from './depth-plan.js'
 import {tuning} from './voyage.js'
@@ -136,11 +138,11 @@ const basicPower=p=>p.job==='Barbarian'?22:abilities(p.job)===rogue?20:p.job==='
 const boosted=(p,power)=>round((power+min(7,(p.level||1)-1)+(p.gear||0)*itemRules.sword.bonus)*(p.buff>0?1.25:1)*(p.charmTime>0?1.1:1))
 const slots=['skill','support','ultimate']
 const timers=['roll','parry','parryCD','attack','hit','comboWindow','shield','invuln','alert','staminaDelay']
-const battle=q=>(Object.hasOwn(encounters,q.zone)||isDepth(q.zone))&&q.z<=15&&!q.travel&&!q.ferry&&!q.room
+const battle=q=>q.zone==='harbor'?raiding(q):!q.duel&&(Object.hasOwn(encounters,q.zone)||isDepth(q.zone))&&q.z<=15&&!q.travel&&!q.ferry&&!q.room
 const vulnerable=q=>q.hp>0&&battle(q)
 const clear=(a,b)=>!isDepth(a.zone)||(!a.depth&&b.depth?depthLOS(b,a):depthLOS(a,b))
 const nearby=(p,q,r)=>p.zone===q.zone&&q.hp>0&&dist(p,q)<=r+(q.radius||0)&&clear(p,q)
-const emit=(ctx,q,type,info)=>ctx.emit({type,x:q.x,z:q.z,zone:q.zone,...info})
+const emit=(ctx,q,type,info)=>ctx.emit({type,x:q.x,z:q.z,zone:q.zone,...(q.zone==='harbor'?{battle:true}:{}),...info})
 const countdown=(q,k,dt)=>{q[k]=max(0,q[k]-dt)}
 const pools=new WeakMap()
 function pooled(w){
@@ -241,7 +243,12 @@ function push(q,from,speed){
   q.vz=cos(a)*speed
 }
 function moveMob(w,m,x,z){
-  if(m.y>0)return
+  if(m.y>0||m.structure)return
+  if(m.villager){
+    if(valid('harbor',x,m.z))m.x=x
+    if(valid('harbor',m.x,z))m.z=z
+    return
+  }
   if(isDepth(m.zone)){
     const fits=(x,z)=>z<=14.75&&depthWalkable(m.zone,x,z)&&depthFree(m,x,z)&&!blockedByProp(w,m.zone,x,z)
     // A dive can span several metres. Resolve the whole path to prevent
@@ -262,7 +269,7 @@ function moveMob(w,m,x,z){
   if(!blockedByProp(w,m.zone,m.x,z))m.z=z
 }
 function interrupt(w,m,time,p){
-  if(m.hp<=0||m.state==='transition'||m.state==='enrage')return
+  if(m.structure||m.hp<=0||m.state==='transition'||m.state==='enrage')return
   // Several players alternating stuns should still have to dodge. Phase
   // changes (zero duration) must always retire the previous warning.
   if((m.boss||m.elite)&&time>0){
@@ -338,6 +345,7 @@ function wound(w,m,p,power,ctx,source,impact=1,tag=''){
     if(!amount)return
   }
   m.hp-=amount
+  if(m.structure)m.hitAt=ctx.time
   m.hit=.15
   if(p&&m.boss)book(m,p).damage+=amount
   emit(ctx,m,'hit',{amount,who:m.id,y:m.y,ally:false,heavy:impact>=2,tag:resist?'Resist':tag})
@@ -347,6 +355,7 @@ function wound(w,m,p,power,ctx,source,impact=1,tag=''){
     m.death=0
     for(const h of w.hazards)if(h.mob===m.id)h.cancelled=true
     emit(ctx,m,'death',{who:m.id,boss:m.boss,kind:m.kind,y:m.y})
+    if(m.zone==='harbor')return harborFallen(w,m,ctx)
     for(const q of w.players)if(eligible(m,q,ctx.time)){
       if(q.target===m.id)q.target=null
       if(m.boss&&ctx.boss){
@@ -360,7 +369,7 @@ function wound(w,m,p,power,ctx,source,impact=1,tag=''){
     m.hits={}
     return
   }
-  if(!m.boss&&m.y===0&&impact>0)push(m,source,impact*3.4)
+  if(!m.structure&&!m.boss&&m.y===0&&impact>0)push(m,source,impact*3.4)
   if(m.boss){
     const phase=m.hp<=m.maxHp*rules.phases[1]?3:m.hp<=m.maxHp*rules.phases[0]?2:1
     if(phase>m.phase){
@@ -840,9 +849,10 @@ function resetMob(m){
 function actor(w,m,dt,ctx){
   countdown(m,'timer',dt)
   if(m.hp>0)tickStatus(w,m,dt,ctx)
+  if(m.structure){countdown(m,'hit',dt);return}
   if(m.hp<=0){
     m.death+=dt
-    if(!m.timer&&!isDepth(m.zone)&&!w.players.some(p=>p.zone===m.zone&&hypot(m.homeX-p.x,m.homeZ-p.z)<4))resetMob(m)
+    if(!m.villager&&!m.timer&&!isDepth(m.zone)&&!w.players.some(p=>p.zone===m.zone&&hypot(m.homeX-p.x,m.homeZ-p.z)<4))resetMob(m)
     return
   }
   if(m.hp<m.maxHp&&m.affixes.includes('regenerating')&&!m.status.burn&&!m.status.bleed&&
@@ -879,7 +889,7 @@ function actor(w,m,dt,ctx){
   if(!target){
     if(m.hp===m.maxHp&&m.party){m.party=0;m.hp=m.maxHp=baseHP(m);encountersInFlight.delete(m)}
     m.target=null
-    if(m.hp<m.maxHp&&ctx.time-max(-Infinity,...Object.values(m.hits))>30)resetMob(m)
+    if(!m.villager&&m.hp<m.maxHp&&ctx.time-max(-Infinity,...Object.values(m.hits))>30)resetMob(m)
     const a=ctx.time*.54+m.seed
     const dest={x:m.homeX+sin(a)*1.6,z:m.homeZ+cos(a)*.93}
     const still=m.boss||!def.speed||sin(a*.61)>.81
@@ -925,7 +935,7 @@ export function tickCombat(w,dt,ctx){
   if(!Number.isFinite(dt)||dt<=0)return
   dt=min(dt,.05)
   for(const p of w.players){
-    if(p.hp<=0||p.zone==='arena')continue
+    if(p.hp<=0||p.zone==='arena'||p.duel)continue
     if(!p.cd)initFighter(p)
     for(const k of timers)countdown(p,k,dt)
     for(const k in p.cd)countdown(p.cd,k,dt)

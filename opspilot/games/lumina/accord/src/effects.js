@@ -1,3 +1,4 @@
+import {navalShots} from './models/fleet.js'
 // All transient geometry lives in three fixed batches. No event owns a mesh,
 // material, texture, timer or render loop. Times and positions are simulation units.
 import * as T from 'three';
@@ -461,6 +462,7 @@ export class Effects {
       if(!motif||h.shape==='cone'||h.shape==='lane')continue;
       this.glyphs.put(h.x,FLOOR+.014,h.z,h.r,h.r,1,hue[h.kind],Math.PI/2,0,0,motif,clamp(1-h.t/max(.001,h.delay)),.81,time);
     }
+    if(s?.duelShots?.length)navalShots(this,s)
     for(const shot of s?.shots||empty) {
       if(shot.zone && shot.zone!==zone)continue;
       const h=this.flights.get(shot.id), u=h?clamp(1-h.t/max(.001,h.delay)):0;

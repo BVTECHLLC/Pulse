@@ -51,7 +51,100 @@ function award(p,xp,gold) {
 function districtWeapon(p){
  return ['willow','brass','dusk'].includes(p.zone)?p.tasks?.camp?.gun||'Knife':p.tasks?.tides?.weapon
 }
+// Friendly duels have a separate resolve meter. Nothing from the match is
+// written into either character, the expedition kill ledger or Halo Court.
+const spars=new WeakMap();
+function sparView(p,now){
+ const m=spars.get(p);
+ if(!m)return;
+ const i=m.a===p?0:1,other=i?m.a:m.b;
+ const card={token:m.token,id:other.id,name:other.name,seconds:Math.max(0,Math.ceil((m.until-now)/1000))};
+ if(!m.round)return {...card,state:i?'offer':'waiting'};
+ const seat=m.round[i],rival=m.round[1-i];
+ return {...card,state:'fight',hp:seat.hp,other:rival.hp,guard:rival.ward>now,
+  wait:Math.max(0,Math.ceil((m.ready-now)/1000)),shield:seat.ward>now,
+  burst:Math.max(0,Math.ceil((seat.burst-now)/1000)),ward:Math.max(0,Math.ceil((seat.block-now)/1000))};
+}
+function shoreDuels(online,store,tell){
+ let serial=0;
+ const next=new WeakMap();
+ const foot=(p,now)=>p&&online.get(p.id)===p&&p.expires>now&&p.hp>0&&!p.ride&&!sailing(p)&&p.zone!=='arena'&&!risky(p);
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+ function end(m,msg,winner){
+  if(!m)return;
+  for(const p of [m.a,m.b]){
+   spars.delete(p);
+   if(online.get(p.id)===p)tell(p,winner?(winner===p?'You win!':'Defeat · '+winner.name+' wins'):msg,'quest');
+  }
+ }
+ function live(p,now){
+  const m=spars.get(p);
+  if(!m)return;
+  const {a,b}=m;
+  if(now>=m.until){
+   if(!m.round)return end(m,'Duel invitation expired.');
+   const diff=m.round[0].hp-m.round[1].hp;
+   return end(m,'Time · Draw',diff===0?null:diff>0?a:b);
+  }
+  if(!foot(a,now)||!foot(b,now)||a.zone!==m.zone||b.zone!==m.zone||distance(a,b)>(m.round?26:14))
+   return end(m,'Duel closed · stay together on foot.');
+  return m;
+ }
+ function act(p,msg,now){
+  if(store.offline)return;
+  const {op}=msg,m=live(p,now);
+  if(op==='invite'){
+   if(m||now<(next.get(p)||0))return;
+   const q=online.get(msg.id);
+   if(!foot(p,now)||!foot(q,now)||p===q||q.zone!==p.zone||distance(p,q)>14||live(q,now))
+    return tell(p,'Choose a free rival on foot within 14 m.');
+   next.set(p,now+6000);
+   const match={token:++serial,a:p,b:q,zone:p.zone,until:now+20000};
+   spars.set(p,match);spars.set(q,match);
+   return;
+  }
+  if(!m||m.token!==msg.token)return;
+  if(op==='cancel')return end(m,m.round?'Sparring ended.':'Invitation closed.');
+  if(!m.round){
+   if(m.b!==p)return;
+   if(op==='no')return end(m,'Duel declined.');
+   if(op!=='yes')return;
+   m.round=[0,1].map(()=>({hp:100,reload:0,ward:0,block:0,burst:0}));
+   m.ready=now+2500;m.until=m.ready+90000;
+   return;
+  }
+  if(now<m.ready)return;
+  const i=p===m.a?0:1,q=i?m.a:m.b,seat=m.round[i],rival=m.round[1-i];
+  if(seat.reload>now)return;
+  if(op==='ward'&&seat.block<=now){
+   seat.ward=now+940;seat.block=now+3900;seat.reload=now+350;
+   return;
+  }
+  const burst=op==='burst';
+  if(op!=='strike'&&!burst||burst&&seat.burst>now)return;
+  const reach=burst?9:4.5;
+  if(distance(p,q)>reach){
+   seat.reload=now+420;
+   return tell(p,'Move within '+reach+' m.');
+  }
+  seat.reload=now+(burst?900:585);
+  if(burst)seat.burst=now+4000;
+  seat.attack=now;
+  if(rival.ward>now){
+   tell(p,'Blocked!');tell(q,'Guard held!');return;
+  }
+  const amount=burst?25:13;
+  rival.hp=Math.max(0,rival.hp-amount);
+  if(!rival.hp)return end(m,'',p);
+  tell(q,'−'+amount+' resolve','hurt');
+  tell(p,'−'+amount+' resolve','hit');
+ }
+ return {live,act,leave:p=>end(spars.get(p),'Duel closed · opponent left.')};
+}
+
 function publicView(p,now) {
+  const match=spars.get(p),i=match?.a===p?0:1,seat=match?.round?.[i];
+  const swing=seat?.attack+340>now;
   const state = p.attackedAt+340>now && (p.targetId||p.targetPlayerId||p.castFx) ? 'attack' : p.waveAt+1300>now ? 'wave' : p.moving ? 'walk' : 'idle';
   return {id:p.id,name:p.name,palette:p.palette,zone:p.zone||'field',gear:p.gear||0,
     ...p.style,job:p.job??0,cat:!!p.tasks?.vivian,weapon:districtWeapon(p),gem:p.tasks?.tides?.gem,ride:p.ride,skiff:sailing(p),voice:p.voiceUntil>now?p.voice:undefined,
@@ -66,7 +159,9 @@ function publicView(p,now) {
     ...(p.targetPlayerId&&state==='attack'?{targetPlayerId:p.targetPlayerId}:{}),
     sprint:!!(p.sprint&&p.moving),jumpAt:p.jumpAt||0,targetId:p.targetId||null,
     companion:p.quest===3 && p.mining>=2 && p.fishing>=2 ? (p.pearl ? 2 : 1) : 0,
-    x:+p.x.toFixed(3),y:+p.y.toFixed(3),hp:p.hp,maxHp:maxHp(p),level:p.level,state};
+    x:+p.x.toFixed(3),y:+p.y.toFixed(3),hp:p.hp,maxHp:maxHp(p),level:p.level,state,
+    ...(swing?{state:'attack',targetPlayerId:(i?match.a:match.b).id}:{}),
+    ...(seat?.ward>now?{guardUntil:seat.ward}:{})};
 }
 function privateView(p,now) {
   const {gold,xp,quest,scale,ore,fish,pearl,mining,fishing,mineAt,fishAt,
@@ -120,6 +215,7 @@ export function createRealm(store,away=()=>0) {
       if (p.zone === other.zone && (!omitSelf || other!==p)) tell(other,msg,kind);
     }
   }
+  const duels=shoreDuels(online,store,tell);
   const district=settlements(world,online,store,save,travel,halt,maxHp,tell);
   const tides=tideRealm(online,store,tell,save,halt);
   function save(p) { store.save(mirrorWallet(p)); p.dirty = false; }
@@ -187,6 +283,7 @@ export function createRealm(store,away=()=>0) {
     if (p?.socket !== socket) return;
     if (p.dirty) save(p);
     online.delete(id);
+    duels.leave(p);
     if (!online.size) for (const m of monsters) m.windupAt = 0;
   }
   function snapshot(now,one) {
@@ -210,7 +307,7 @@ export function createRealm(store,away=()=>0) {
         }
       }
       p.townZone=zone
-      p.socket.send({...view,town,online:online.size+away(),offers:tides.incoming(p,now),self:privateView(p,now)});
+      p.socket.send({...view,town,spar:sparView(p,now),online:online.size+away(),offers:tides.incoming(p,now),self:privateView(p,now)});
     }
   }
 
@@ -765,6 +862,8 @@ export function createRealm(store,away=()=>0) {
     const p = online.get(id);
     if (p?.socket !== socket) return;
     if (now >= p.expires) return socket.close(4003);
+    if (msg.type==='spar')return duels.act(p,msg,now);
+    if (msg.type!=='input'&&duels.live(p,now)?.round)return;
     if (msg.type==='district')return district.act(p,msg,now);
     if (msg.type==='tides') return tides.act(p,msg,now);
     if (msg.type === 'input') {
@@ -905,7 +1004,7 @@ export function createRealm(store,away=()=>0) {
     const byZone=Object.create(null);
     for (const p of online.values()) {
       if (now>=p.expires) p.socket.close(4003);
-      else {move(p,now,recover);collect(p,now);(byZone[p.zone]??=[]).push(p);}
+      else {move(p,now,recover);duels.live(p,now);collect(p,now);(byZone[p.zone]??=[]).push(p);}
     }
     for (const m of monsters) danger(m,now,byZone[m.zone]||[]);
     if (now>=nextSave) {

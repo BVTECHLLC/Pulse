@@ -1,3 +1,8 @@
+import {initFleet,fleetAct,fleetView} from './fleet.js'
+import {initDuels,duelPersist,duelView,duelLeave,duelAct,tickDuels} from './duels.js'
+import {publicLook} from './appearance.js'
+import {raiding,enterHarborBattle,advanceHarbor,harborView} from './harbor-battle.js'
+import {spawnDepth} from './combat.js'
 import {migrateSave} from './save.js'
 import {seaLimit} from './sea.js'
 import {homesteadAct,collidesDecor,catchUpGarden,museum} from './homestead.js'
@@ -6,7 +11,7 @@ import {victory,rewardPoints,rewardAct,tickRewards,recoverChests} from './reward
 import {initRide,rideAct,rideStep,seaPoints} from './riding.js'
 import {initSettlement,tickSettlement,settlementPoints,settlementAct,settlementView} from './settlement.js'
 import {arenaAct,tickArena,arenaLeave,arenaPeer,arenaSafe,arenaPersist} from './arena.js'
-import {zones, houses, plots, sites, dock, entrance, exit} from './map.js'
+import {zones, houses, plots, sites, dock, wharves, entrance, exit} from './map.js'
 import {valid,solids,path} from './navigation.js'
 import {crewAct,crewView,disband} from './crew.js'
 import {initSiege,siegeView,siegePoints,siegeAct,tickSiege} from './siege.js'
@@ -18,7 +23,7 @@ export const jobs=['Knight','Mage','Ranger','Barbarian','Rogue','Rogue_Hooded']
 export const labels=['Bastion','Arcanist','Lifebinder','Firebrand','Nightblade','Shade']
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export const indoors=id=>houses.some(h=>h.id===id)
-export const isSafe=p=>p.zone==='arena'?arenaSafe(p):['sea','harbor','settlement'].includes(p.zone)||indoors(p.zone)||p.z>15
+export const isSafe=p=>raiding(p)?false:p.zone==='arena'?arenaSafe(p):['sea','harbor','settlement'].includes(p.zone)||indoors(p.zone)||p.z>15
 export const xpGoal=p=>60+40*p.level
 export const voyage=3.6
 export {valid}
@@ -49,20 +54,27 @@ export function join(w,id,saved,opts={}){
     gear:0,bosses:{},auto:true,companion:'Fox',...migrateSave(saved??{}),id,yaw:Math.PI,dx:0,dz:0,moving:false,sprint:false,travel:null,input:0,actionAt:0,fishing:null,dead:0}
  p.name=String(p.name||'Wayfarer').normalize('NFKC').replace(/[^\p{L}\p{N} _'’-]/gu,'').trim().slice(0,18)||'Wayfarer'
  if(!jobs.includes(p.job))p.job='Knight'
+ delete p.harborFight
+ if(p.zone==='harbor')p.mode='farm'
  if(p.zone==='arena'||!Object.hasOwn(solids,p.zone)||!valid(p.zone,p.x,p.z)||!isSafe(p))Object.assign(p,{zone:'harbor',x:0,z:5,mode:'farm'})
  p.maxHp=(p.job==='Knight'?140:100)+(p.level-1)*6
  p.hp=Math.min(p.maxHp,p.hp>0?p.hp:p.maxHp)
+ initDuels(w,p)
  initFighter(p);initTown(p);initRide(p);initSettlement(p)
  if(collidesDecor(p,p.x,p.z))Object.assign(p,{x:0,z:5})
+ initFleet(p)
  recoverChests(p)
  notice(w,p,catchUpGarden(p,p.savedAt))
  if(p.reward)notice(w,p,'Unopened treasure · Collect at the harbor steps.')
  w.players.push(p)
  return p
 }
-export function leave(w,id){const p=w.players.find(a=>a.id===id);disband(w,p);arenaLeave(w,p);w.players=w.players.filter(p=>p.id!==id)}
+export function leave(w,id){const p=w.players.find(a=>a.id===id);duelLeave(w,p);disband(w,p);arenaLeave(w,p);w.players=w.players.filter(p=>p.id!==id)}
 export function persist(p){
  const saved={...p,savedAt:Date.now()}
+ duelPersist(p,saved)
+ delete saved.harborFight
+ if(saved.zone==='harbor')saved.mode='farm'
  for(const key of ['id','depth','reward','confirm','stamina','staminaDelay','surge','startled','spinGrace','walkDistance','travel','fishing','input','target','cd','order','dx','dz','vx','vz','block','attack','roll','moving','ward','actionAt','dead','hit','sprint','doorAt','shield','invuln','parry','parryCD','combo','charge','buffUntil','action','lastEmote','gesture','gestureUntil','lastChat','pathAt'])delete saved[key]
  return structuredClone(arenaPersist(p,saved))
 }
@@ -71,10 +83,15 @@ export function snapshot(w,id){
  const p=w.players.find(a=>a.id===id)
  if(!p)return null
  const here=a=>a.zone===p.zone
- const players=p.zone==='arena'?arenaPeer(w,p):w.players.filter(q=>q!==p&&here(q)).map(({id,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone,museumTitle})=>({museumTitle,id,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone}))
- return {...clock(w),...settlementView(w,p),...siegeView(w,p),...crewView(w,p),self:p,players,online:w.players.length,
-   enemies:w.enemies.filter(here).map(({hits,sequence,taunt,stagger,seed,rest,...e})=>e),
-   props:w.props.filter(here),hazards:w.hazards.filter(here),shots:w.shots.filter(here)}
+ const encounter=a=>here(a)&&(p.zone!=='harbor'||raiding(p))
+ const players=p.zone==='arena'?arenaPeer(w,p):w.players.filter(q=>q!==p&&here(q)).map(({id,look,hit,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone,museumTitle})=>({museumTitle,id,look:publicLook(look),hit,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone}))
+ if(p.zone==='sea')for(const remote of players){
+  const source=w.players.find(r=>r.id===remote.id)
+  if(source)remote.fleet=fleetView(source)
+ }
+ return {...clock(w),...duelView(w,p,players),...settlementView(w,p),...siegeView(w,p),...harborView(w,p),...crewView(w,p),self:p,players,online:w.players.length,
+   enemies:w.enemies.filter(encounter).map(({hits,sequence,taunt,stagger,seed,rest,...e})=>e),
+   props:w.props.filter(here),hazards:w.hazards.filter(encounter),shots:w.shots.filter(encounter)}
 }
 export function points(s){
  const p=s.self
@@ -90,7 +107,7 @@ export function points(s){
  if(p.zone==='gale')list.push(...siegePoints(s))
  list.push(...surveyPoints(s))
  if(p.zone==='settlement')list.push(...settlementPoints(s))
- if(p.zone==='harbor')list.push(museum,...houses.map(h=>({...entrance(h),name:h.name,action:'enter',range:2.25,id:h.id})),
+ if(p.zone==='harbor'&&!raiding(p))list.push(museum,...wharves,...houses.map(h=>({...entrance(h),name:h.name,action:'enter',range:2.25,id:h.id})),
    ...sites.map(q=>({...q,range:2.4,action:q.id==='pond'?'fish':'gather'})),
    ...plots.map(q=>({...q,range:1.62,action:'plot',name:p.plots[q.id].ready?'Harvest':p.plots[q.id].crop?(p.plots[q.id].water?'Check crop':'Water'):'Plant seed'})),
    ...npcList(s).map(n=>({...n,action:'talk',range:2.9})))
@@ -116,6 +133,7 @@ function move(w,p,dx,dz){
 export function command(w,id,msg){
  const p=w.players.find(a=>a.id===id)
  if(!p||!msg||p.travel||p.hp<=0)return
+ if(p.duel&&p.duel.state!=='fight'&&msg.type!=='act')return
  if(p.zone==='arena'&&msg.type!=='act'&&(p.arena?.state!=='fight'||p.stun>0))return
  if(msg.type==='walk'){
   const limit=p.zone==='sea'?seaLimit:40
@@ -135,6 +153,7 @@ export function command(w,id,msg){
  }
  if(msg.type!=='act'||typeof msg.action!=='string')return
  const {action:a,id:key,item}=msg
+ if(p.duel||a==='duel')return notice(w,p,duelAct(w,p,msg,stop))
  if(p.zone==='arena'||a==='arena'){
   if(a==='arena')walks.delete(p)
   return notice(w,p,arenaAct(w,p,msg,context(w)))
@@ -146,6 +165,7 @@ export function command(w,id,msg){
  const toast=msg=>notice(w,p,msg)
  const ctx=context(w)
  const go=(zone,x,z)=>relocate(w,p,zone,x,z)
+ if(a==='fleet')return toast(fleetAct(p,msg))
  if(a==='homestead')return toast(homesteadAct(p,msg,ctx))
  if(a==='depth'||a==='reward'){
   if(w.time<(p.doorAt||0))return
@@ -158,12 +178,14 @@ export function command(w,id,msg){
  if(a==='mode'){
   stop(p);p.mode=p.mode==='fight'?'farm':'fight'
   emit(w,p,p.mode==='fight'?'draw':'sheathe')
+  if(p.zone==='harbor')return enterHarborBattle(w,p,ctx,spawnDepth)
   if(isSafe(p)&&p.mode==='fight')toast('Sanctuary · Weapons are peacebound here.')
   else if(!isSafe(p)&&p.mode==='farm')toast('Keep moving. Enemies can still strike.')
   return
  }
  if(a==='auto'){p.auto=!p.auto;toast('Auto-strike '+(p.auto?'on':'off'));return}
  if(a==='pet'&&['Fox','Husky','Deer',''].includes(item)){p.companion=item;return}
+ if(raiding(p)&&['job','talk','enter','market','fish'].includes(a))return toast('Return to Explore to visit the village.')
  if(a==='job'&&jobs.includes(item)&&p.zone==='harbor'){
   if(p.job!==item){
    if(p.look)p.look.job=({Knight:1,Mage:0,Rogue:2,Barbarian:1,Ranger:3,Rogue_Hooded:2})[item]
@@ -217,6 +239,7 @@ export function tick(w,rawDt){
 }
 function advance(w,dt){
  w.time+=dt
+ advanceHarbor(w,dt)
  const ctx=context(w)
  for(const p of w.players){
   tickTown(p,dt,ctx);tickSettlement(p,dt);tickRewards(w,p)
@@ -258,6 +281,16 @@ function advance(w,dt){
   if(w.time-p.input>.52){p.dx=p.dz=0;p.block=false}
   const active=Math.hypot(p.dx,p.dz)>.06&&!p.roll
   p.moving=!!active
+  // Separate duel movement from mount speed, eddies, loot and safe-zone healing.
+  if(p.duel){
+   if(active&&p.duel.state==='fight'){
+    const speed=p.duel.naval?10:p.block?3:p.sprint?7.6:5.2
+    const step=Math.min(speed*dt,p.walkDistance||Infinity)
+    move(w,p,p.dx*step,p.dz*step)
+    if(!p.attack&&!p.block)p.yaw=Math.atan2(p.dx,p.dz)
+   }
+   continue
+  }
   if(!rideStep(p,dt,ctx)&&active){
    const step=dt*(p.sprint?7.6:5.2)*(p.block?.45:1)
    move(w,p,p.dx*step,p.dz*step)
@@ -273,5 +306,6 @@ function advance(w,dt){
  tickDepths(w,dt,ctx)
  tickSiege(w,dt,ctx,siegeBlast)
  tickArena(w,dt,ctx)
+ tickDuels(w,dt)
 }
 

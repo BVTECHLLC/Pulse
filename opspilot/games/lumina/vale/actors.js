@@ -1021,18 +1021,19 @@ export function actor(b,palette=0,phase=0,pose='idle',npc=false,hero=0,skin=0,ha
     if(!npc){
       // Knee leads during recovery, heel lifts on the back half of the stride.
       const x=.125*side;
-      const foot=[x,.104+.158*lift,.269*s];
-      const knee=[x,.403+y+.095*lift,.041+.114*s+.172*lift];
+      const seated=b.saddle===true;
+      const foot=seated?[side*.42,.241,.052]:[x,.104+.158*lift,.269*s];
+      const knee=seated?[side*.379,.537,.256]:[x,.403+y+.095*lift,.041+.114*s+.172*lift];
       span(b,[x*.81,.81+y,0],knee,.111,.087,ink);
       span(b,knee,foot,.106,.083,silk);
-      span(b,knee,[x,knee[1]-.076,knee[2]],.116,.117,accent);
-      span(b,knee,[x,knee[1]-.027,knee[2]],.12,.12,gold);
-      profile(b,x,foot[1],foot[2],8,[
+      span(b,knee,[knee[0],knee[1]-.076,knee[2]],.116,.117,accent);
+      span(b,knee,[knee[0],knee[1]-.027,knee[2]],.12,.12,gold);
+      profile(b,foot[0],foot[1],foot[2],8,[
         [-.102,.108,.17,.042],[-.064,.109,.176,.042,ink],[-.043,.109,.17,.042,gold],
         [.037,.107,.167,.038,silk],[.091,.079,.088,.003,leather]
       ]);
-      b.box(x,foot[1]-.009,foot[2]+.157,.129,.047,.062,leather);
-      b.box(x,foot[1]-.004,foot[2]+.187,.036,.04,.019,trim);
+      b.box(foot[0],foot[1]-.009,foot[2]+.157,.129,.047,.062,leather);
+      b.box(foot[0],foot[1]-.004,foot[2]+.187,.036,.04,.019,trim);
     }
     let elbow=[.307*side,1+y,-s*.142],hand=[.334*side,.776+y,.106-.293*s];
     if((cast||npc)&&side<0){
@@ -1060,12 +1061,14 @@ export function actor(b,palette=0,phase=0,pose='idle',npc=false,hero=0,skin=0,ha
       elbow=[.466,1.289+y,.08];hand=[.532+.171*sin(t),1.564+y,.145];
     }
     const shoulder=[.214*side,1.19+y,0];
+    const firstArm=b.limb?b.data.length/9:0;
     span(b,shoulder,elbow,.112,.089,rural?'#f6dbb1':cloth);
     orb(b,...shoulder,.113,.11,.135,rural?'#f6e8c4':shade,8);
     orb(b,...elbow,.088,.101,.091,rural?fold:shade);
     span(b,elbow,hand,.097,.07,npc?leather:rural?skinTones[skin]||skinTones[0]:silk);
     span(b,hand,elbow.map((v,i)=>.68*hand[i]+v*.32),.073,.092,gold);
     orb(b,...hand,.082,.096,.079,npc?'#ac6746':rural?'#934c39':ink,8);
+    const firstProp=b.limb?b.data.length/9:0;
     if(gear&&!npc&&side<0){
       carry(b,gear,hand,t,cast);
       if(gem)jewel(b,hand[0]-.068,hand[1],hand[2]+.054,.052,
@@ -1113,6 +1116,8 @@ export function actor(b,palette=0,phase=0,pose='idle',npc=false,hero=0,skin=0,ha
       jewel(b,u,1.65+.034*sin(t),w+.017,.103,moon);
       jewel(b,u,1.9,w,.045,lamp);
     }
+    // The harbor renderer can animate a palm and stow just its carried prop.
+    if(b.limb)b.limb(side,firstArm,firstProp,b.data.length/9,shoulder,hand);
   }
   if(cat&&!npc){
     const felt=locks[hair]||locks[0],fur=look.cut?felt[1]:'#39284e',cream=look.cut?skinTones[skin]||'#ffdcc1':'#ffdcc1'

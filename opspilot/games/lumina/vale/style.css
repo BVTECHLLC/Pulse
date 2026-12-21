@@ -307,3 +307,22 @@ kbd{background:#0d1933;color:#cde3ff;border-color:#72a4dd79}
  #hotbar button{height:49px}#hotbar{width:auto;left:auto;right:7px;transform:none}
  .playing #tools{bottom:67px}#hint{bottom:71px;max-width:40%}#hotbar #wave{display:none}
 }
+
+/* On-foot duels stay within the same scene, leaving movement controls free. */
+#spar{position:absolute;z-index:9;top:clamp(104px,17vh,178px);left:50%;transform:translateX(-50%);display:flex;flex-flow:row wrap;align-items:center;justify-content:center;gap:5px;max-width:min(440px,94vw);width:max-content;max-height:41vh;overflow:auto;pointer-events:auto;background:#121a35ed;border:1px solid #b09adead;border-radius:16px;box-shadow:0 9px 27px #110d2544;padding:9px;color:#fff;font-size:13px}
+#spar.compact{padding:0;border-radius:24px}
+#spar button{border:1px solid #a0cef477;border-radius:18px;padding:9px 12px;background:#2a435d;color:#ebfaff;font-weight:700;font-size:13px;min-height:37px}
+#spar strong{white-space:normal;max-width:100%;overflow-wrap:anywhere;text-align:center}
+#spar button:hover,#spar #spar-yes{background:#196052}
+#spar button:disabled{opacity:.63}
+#spar #spar-cancel,#spar #spar-no{background:#63344e}
+#spar #sparHealth{color:#b2ffeb}
+#hud.sparring #spar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(386px,95vw);gap:7px 5px;top:clamp(94px,17vh,153px)}
+#hud.sparring #spar strong{font-family:inherit;font-size:14px;grid-column:span 2}
+#hud.sparring #sparName{color:#ffeab9}
+#hud.sparring #spar button{padding:9px 3px}
+#hud.sparring :is(#targetTools,#hotbar,#farmTravel,#task,#nearby,#bearing,#islandBar,#toHarbor){display:none!important}
+@media(max-width:700px) and (min-height:496px){#hud:not(.sparring) #spar{top:205px}#hud:not(.sparring) #spar.compact{left:auto;right:14px;transform:none}#hud.sparring #spar{top:139px}}
+@media(max-width:410px){#hud.sparring #spar button{font-size:12px}}
+@media(max-height:495px){#hud.sparring #spar{top:56px;max-width:63vw}}
+@media(max-height:495px){#spar{top:60px;max-width:64vw;gap:3px;padding:5px}#spar button{padding:5px 7px;min-height:32px}}
