@@ -74,7 +74,7 @@ class Game{
   this.opts=this.portal?{...opts,slot:this.slot,...(binding?{binding}:{})}:opts
   this.retries=0
   $('start').disabled=true;$('start').textContent='Opening the harbor…'
-  if(!this.portal||navigator.userActivation?.isActive)audio.unlock()
+  if(!this.ui.muted&&(!this.portal||navigator.userActivation?.isActive))audio.unlock()
   audio.zone('harbor')
   if(this.offline){
    this.world=createWorld()
@@ -333,7 +333,10 @@ class Game{
    toast('Graphics paused. Restoring the world…')
   })
   world.addEventListener('webglcontextrestored',()=>location.reload())
-  const unlock=()=>audio.unlock()
+  const unlock=e=>{
+   if(!this.ui.muted&&!document.hidden&&!e?.target.closest?.('[data-go="sound"]'))audio.unlock()
+  }
+  if(navigator.userActivation?.isActive||navigator.getAutoplayPolicy?.('audiocontext')==='allowed')unlock()
   // On iOS the release of a finger can be the first activation for Web Audio.
   for(const name of ['keydown','pointerdown','touchend'])window.addEventListener(name,unlock,{capture:true,passive:true})
   window.addEventListener('keydown',e=>{

@@ -20,6 +20,7 @@ with sync_playwright() as pw:
     p.wait_for_function("[...document.querySelectorAll('img.portrait')].filter(i=>i.naturalWidth===192).length===6")
     p.fill('#name', 'Juniper')
     p.locator('[data-go=hero-1]').click()
+    p.locator('#isAdult').check()
     p.locator('#start').click()
     p.wait_for_function("document.querySelector('#hud').innerText.includes('Juniper') && document.querySelector('#stats img').naturalWidth===192")
     print('Entered',p.locator('#stats').inner_text()[:90])

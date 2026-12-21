@@ -47,7 +47,13 @@ function frame(b,x,z,a=0,y0=0) {
     for(let j=0;j<n;j++){
       const v=(i,q,Y)=>[u+q*sin(tau*i/n),Y,w+q*cos(tau*i/n)];
       const A=v(j,r,y),B=v(j+1,r,y),C=v(j+1,top,y+h),D=v(j,top,y+h);
-      if(!r)tri(A,C,D,col);
+      if(n>=7&&r&&top&&h>0){
+        const side=i=>normal(unit([sin(tau*i/n)*h,r-top,cos(tau*i/n)*h]))
+        const a=side(j),c=side(j+1)
+        b.smooth(p(A),p(B),p(C),col,a,c,c)
+        b.smooth(p(A),p(C),p(D),col,a,c,a)
+      }
+      else if(!r)tri(A,C,D,col);
       else if(!top)tri(A,B,D,col);
       else quad(A,B,C,D,col);
     }
@@ -92,14 +98,18 @@ function frame(b,x,z,a=0,y0=0) {
     }
   }
   return {tri,quad,box,facing,spire,jewel,rod,chain,edging,plane,ring,
+    halo:(x,y,z,size,tint=[1,.39,.065])=>(b.halos??=[]).push([p([x,y,z]),size,tint]),
     rotate:(ang)=>frame(b,x,z,a+ang,y0),
     at:(u,w,ang=0)=>{const [X,,Z]=p([u,0,w]);return frame(b,X,Z,a+ang,y0)}};
 }
 
 function lantern(f,x,y,z,scale=1) {
+  f.halo(x,y,z,scale)
   const R=.136*scale;
   f.spire(x,y-.22*scale,z,R*.45,.07*scale,bronze,R,5);
-  f.spire(x,y-.15*scale,z,R,.28*scale,lamp,R*.78,5);
+  f.spire(x,y-.15*scale,z,R,.073*scale,[1.41,.64,.18],R*1.15,6)
+  f.spire(x,y-.077*scale,z,R*1.15,.144*scale,[1.8,1.38,.66],R,6)
+  f.spire(x,y+.067*scale,z,R,.063*scale,[1.44,.77,.25],R*.78,6)
   f.spire(x,y+.13*scale,z,R*1.28,.15*scale,brass,.024,5);
   f.jewel(x,y-.23*scale,z,R*.45,.135*scale,gold,4);
   for(const d of [-1,1])f.rod([x+d*R,y-.15*scale,z],[x+d*R*.78,y+.14*scale,z],.016*scale,ink);
@@ -112,6 +122,7 @@ function arch(f,u,y,z,r,h,col,edge,thickness=.05) {
   f.edging(pts,thickness,edge);
 }
 function windowLight(f,u,y,w,r,h,tint=lamp) {
+  f.halo(u,y+h*.56,w+.055,1.45*r+.47,tint[0]>tint[2]?[.77,.34,.08]:[.19,.58,.78])
   arch(f,u,y,w,r,h,tint,ink,.056);
   f.box(u,y-.055,w,2*r+.22,.1,.16,oak);
   f.facing(u,y,w+.023,.043,h-.032,.046,beam);

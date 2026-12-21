@@ -1,3 +1,4 @@
+import {orchardTrees,clump,sunwings,daisy} from './garden-art.js'
 import {settlementPlots,settlementSites} from '../map.js'
 import {scenery} from '../landmarks.js'
 import {frame,lantern,pot,windowLight} from './honeybell/village.js'
@@ -151,15 +152,7 @@ function lot(w,q){
   for(let i=0;i<4;i++)pot(f,x+2.84,z-1.99+i*.686,.041,rng)
 }
 function orchard(w,x,z){
-  const {rng,f,b}=w,g=f.at(x,z)
-  g.spire(0,0,0,.337,2.61,oak,.132,7)
-  for(let k=0;k<8;k++){
-    const a=tau*k/8,u=1.368*sin(a),v=1.368*cos(a),h=2.577+rng()*.889
-    g.rod([0,1.38,0],[u,h,v],.22,oak,.071,5)
-    b.sphere(x+u,h,z+v,1.216,k%2?'#6faf42':'#479245',4,7)
-    for(let i=0;i<4;i++)b.sphere(x+u+.781*sin(a+i*.41),h-.746,z+v+.801*cos(a+i*.41),.168,i%3?red:gold,3,6)
-  }
-  b.sphere(x,3.91,z,1.522,'#92b847',5,8)
+  orchardTrees(w,x,z,'green',5.27,true)
 }
 function board(w){
   const {f,rng,put}=w,g=f.at(0,11.8)
@@ -190,6 +183,15 @@ export function willowstead(w){
   }
   w.flush(b,'Founders’ strand',false)
   board(w)
+  sunwings(w,[[-5,17],[5,16],[-7,3],[6,-9],[-15,6],[16,-8]])
+  for(const s of [-1,1]){
+    orchardTrees(w,23.9*s,10.6,s<0?'pink':'gold',7.96)
+    for(let j=0;j<18;j++){
+      const x=s*(3.34+.24*sin(j)),z=18.78-j*1.94
+      if(![-14,-5,4,13].some(q=>abs(q-z)<1.1))clump(f.at(x,z),j+s+4,.86,.34,b.simple)
+    }
+    for(let j=0;j<16;j++)clump(f.at(s*(3.07+j*1.17),19.1+.37*sin(j)),j+3,.75,.49,b.simple)
+  }
   settlementPlots.forEach(q=>lot(w,q))
   for(const q of settlementSites){
     const {x,z,kind}=q,g=f.at(x,z)
@@ -220,7 +222,7 @@ export function willowstead(w){
       }
       put('canoe',x-3.136,z+4.918,.767,-.644,-.04)
       put('pulley-crate',x+2.31,z,2.794)
-      put('Chain_Coil',x-.996,z+.063,.11,.073,0,1.017)
+      if(!b.simple)put('Chain_Coil',x-.996,z+.063,.11,.073,0,1.017)
     }
   }
   part('Gristmill',19,-18,g=>mill(g,styles[3]))
@@ -246,13 +248,14 @@ export function willowstead(w){
     const s=j%2===1?1:-1
     const x=s*(20.917+rng()*.826),z=-5.911+Math.floor(j/2)*6.681
     pine(f.at(x,z),3.517+rng()*2.166)
-    put('Bush_Common_Flowers',x-s*1.671,z+.413,1.069)
+    if(b.simple)clump(f.at(x-s*1.671,z+.413),j,.84,.68)
+    else put('Bush_Common_Flowers',x-s*1.671,z+.413,1.069)
   }
   for(let j=0;j<530;j++){
     const x=(rng()-.5)*45,z=(rng()-.5)*39
     if(abs(x)<4||abs(x)<5.6&&z< -15||settlementPlots.some(q=>abs(x-q.x)<2.69&&abs(z-q.z)<2.69))continue
     const g=f.at(x,z,rng()*6)
     for(let s=-1;s<=1;s++)g.tri([-.081,.012,0],[.08,.034,.068],[s*.15,.253,.104],green,[.18,.94,.21])
-    if(j%8===0)g.jewel(0,.292,0,.113,.108,j%3?gold:ivory,5)
+    if(j%8===0)daisy(g,.269,.126,j)
   }
 }

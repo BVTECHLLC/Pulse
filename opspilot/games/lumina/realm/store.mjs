@@ -5,11 +5,11 @@ import {mkdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {worldMaps as islands} from '../vale/archipelago.js';
 import {ZONES} from '../vale/luminaConfig.js';
+import {cosmetics,kinOf} from '../vale/kin.js';
 import {CLASSES} from '../vale/classes.js';
 
 const identityPart = s => typeof s==='string' && /^[\x20-\x7e]{1,255}$/.test(s);
 const identityHash = (issuer,value) => createHash('sha256').update(issuer).update('\0').update(value).digest('hex');
-const cosmetics = ({build=0,cut=0,iris=0,adorn=0,mark=0,kit=0}={}) => ({build,cut,iris,adorn,mark,kit});
 
 export function openStore(dir) {
   mkdirSync(dir, {recursive:true, mode:0o700});
@@ -185,7 +185,7 @@ function initializeStore(db,lock) {
   function create(name,hash,salt,palette,now,look={}) {
     const {hero=0,hair=0,skin=0,job=0}=look;
     if (!Number.isInteger(job) || !CLASSES[job]) throw new RangeError('Invalid character class');
-    const state={outfit:cosmetics(look),...(look.cat===1?{vivian:true}:{})};
+    const state={outfit:cosmetics(look),...(kinOf(look)===1?{vivian:true}:{})};
     return sql.add.get(name,hash,salt,palette,now,now,hero,hair,skin,job,CLASSES[job].hp,JSON.stringify(state))?.id;
   }
   function portalId(issuer,subject) {
@@ -232,7 +232,7 @@ function initializeStore(db,lock) {
     },
     styleCharacter(id,look) {
       sql.outfit.run(look.palette,look.hero,look.hair,look.skin,Date.now(),
-        JSON.stringify(cosmetics(look)),JSON.stringify(look.cat===1),id);
+        JSON.stringify(cosmetics(look)),JSON.stringify(kinOf(look)===1),id);
     },
     account: name => sql.byName.get(name),
     privateCredential: id=>query('SELECT id,password_hash,salt FROM players WHERE id=?').get(id),

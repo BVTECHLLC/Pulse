@@ -2,6 +2,7 @@ import {offer,shopSafe,shopSerial,shops,stock,gearSlots,wears} from './merchandi
 import {guardianBook} from './guardian-book.js'
 import {heraldry} from './guardian-panel.js'
 import {icon} from './icons.js'
+import {enamel} from './enamel.js'
 import {items,itemName,crops,produceIcon,recipes} from './town.js'
 import {supplies,designs} from './homestead.js'
 import {guardianRelics} from './relics.js'
@@ -52,7 +53,7 @@ const faces={
  colors:'<path d="M13 7 51 7 51 55 32 45 13 55Z" fill="var(--fabric)"/><path d="M11 7H53V14H11ZM13 43 32 34 51 43 51 49 32 40 13 49Z" fill="var(--ink)"/><path d="M32 16 35 23 42 26 35 29 32 35 29 29 22 26 29 23Z" fill="#fff6d3"/>'
 }
 function medal(glyph,ink,art='',base='#224263'){
- return '<i class="medal-art" style="--ink:'+ink+';--fabric:'+base+'">'+(art||icon(glyph,25))+'</i>'
+ return '<i class="medal-art" style="--ink:'+ink+';--fabric:'+base+'">'+(art||enamel(glyph,31))+'</i>'
 }
 function illustration(q){
  const art=q.produce?produceIcon(q.produce):faces[q.shop]?'<svg viewBox="0 0 64 64" width="42" height="42" aria-hidden="true">'+faces[q.shop]+'</svg>':''
@@ -82,7 +83,7 @@ function itemInfo(id){
 function choice(action,text,active=false,glyph=''){
  return '<button data-go="'+action+'" aria-pressed="'+active+'">'+(glyph?icon(glyph,16):'')+text+'</button>'
 }
-const wallet=p=>'<b class="trader-balance">'+icon('Gem',18)+(p.inv.crystal||0)+' crystals</b>'
+const wallet=p=>'<b class="trader-balance">'+enamel('Gem',22)+(p.inv.crystal||0)+' crystals</b>'
 const packTabs=(p,tab)=>'<div class="trader-top">'+wallet(p)+choice('boutique','Shops',false,'ShoppingBag')+'</div>'+
  '<div class="trader-tabs">'+choice('pack-adventure','Adventure',tab==='adventure','Swords')+choice('pack-farm','Farm & build',tab==='farm','Wheat')+choice('pack-wardrobe','Gear',tab==='wardrobe','Shirt')+'</div>'
 export function packPage(p,tab){
@@ -120,7 +121,7 @@ export const shopHeading=key=>shops[key.split('-')[1]]?.[0]||'Harbor exchange'
 function card(p,q,confirm=false){
  const {action,lock,owned,equipped}=offer(p,q)
  const worn=q.slot&&wears(p,q.slot)
- const label=equipped?'Wearing':owned?'Owned':icon('Gem',14)+' '+q.price
+ const label=equipped?'Wearing':owned?'Owned':enamel('Gem',16)+' '+q.price
  const cta=lock||(action==='buy'?(confirm?'Confirm':'Buy'):equipped?'Store':'Equip')
  const verb=lock?'':action==='buy'&&!confirm?'order-'+q.id:'merch-'+q.id+'-'+action+':'+shopSerial(p)
  return '<div class="trader-card'+(equipped?' wearing':'')+(confirm?' review':'')+'">'+illustration(q)+

@@ -9589,7 +9589,7 @@ function tickDuels(w, dt) {
 }
 
 // src/appearance.js
-var fields = ["job", "palette", "hero", "hair", "skin", "cat", "build", "cut", "iris", "adorn", "mark", "kit", "weapon", "gem"];
+var fields = ["job", "palette", "hero", "hair", "skin", "cat", "race", "face", "pattern", "build", "cut", "iris", "adorn", "mark", "kit", "weapon", "gem"];
 function publicLook(look) {
   if (!look) return;
   const out = { cat: !!look.cat };

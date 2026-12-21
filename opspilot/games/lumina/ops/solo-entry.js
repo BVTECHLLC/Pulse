@@ -1,10 +1,11 @@
+import {cosmetics,kinOf} from '../vale/kin.js'
 import {CLASSES} from '../vale/classes.js'
 // A throwaway local simulator for the standalone file. It deliberately has
 // no persistence interface to the network realm, accounts or order book.
 import {createRealm} from '../realm/rules.mjs'
 export function startLocal(onMessage,profile={}) {
  let p={id:1,name:'Lark',palette:0,x:0,y:14,hp:CLASSES[profile.job??0].hp,level:1,xp:0,gold:0,quest:0,scale:0,
-   fish:0,ore:0,pearl:0,mining:0,fishing:0,mineAt:0,fishAt:0,attackedAt:0,zone:'field',...profile}
+   fish:0,ore:0,pearl:0,mining:0,fishing:0,mineAt:0,fishAt:0,attackedAt:0,zone:'field',...profile,style:cosmetics(profile),tasks:{vivian:kinOf(profile)===1}}
  let bell={spawn:1,hp:105,respawnAt:0,lastHit:0,bell:0,encounters:{}},lastHit=0
  const receipts=new Set()
  const memory={

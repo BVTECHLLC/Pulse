@@ -1,9 +1,10 @@
+import {orchardTrees,clump,sunwings,daisy} from './garden-art.js'
 import {houses,plots} from '../map.js'
 import {scenery} from '../landmarks.js'
 import {lantern,market,pavilion,windowLight,skiff,pot} from './honeybell/village.js'
 import {styles,cottage,mill,sails,beacon,fountain,fishmonger,oldWell,festoon,orchardFence,observatory,lodge,opening,shingle,awning} from './honeybell/harbor.js'
 import {wreath,garland,evergreen,snowman,canopy,star} from './honeybell/winter.js'
-import {crystals,cobble,rosette,shadow} from './detail.js'
+import {pine,crystals,cobble,rosette,shadow} from './detail.js'
 import {lamp} from './coast.js'
 
 const {PI,sin,cos,hypot,abs}=Math, turn=PI*2
@@ -202,22 +203,9 @@ function garden({f,b,put,part,rng,extras}){
   }
 }
 function tree(w,key,x,z){
-  const {b,f,rng,put}=w
   const fruit=key==='oak'||key==='apple',pink=key==='pink'||key==='cherry'
-  const h=fruit?3.86:pink?4.37:4.589
-  const g=f.at(x,z)
-  g.rod([0,0,0],[.18,h*.571,-.11],.252,'#81483d',.138,7)
-  for(let j=0;j<7;j++){
-    const a=turn*j/6,off=j===6?0:h*.202,u=off*sin(a),v=off*cos(a),y=j===6?h*.83:h*(.601+.119*rng())
-    const color=(pink?['#ed84a4','#ff9eb3','#ffaca7','#f085a2']:fruit?['#7fa953','#8ab341','#a6c747','#74b549']:['#4c964f','#7fba45','#93c155','#59a857'])[j%4]
-    const r=h*(.212+.07*rng())
-    g.rod([.069,1.1,0],[u,y,v],.125,'#693b3c',.042)
-    b.sphere(x+u,y,z+v,r,color,4,7)
-    if(j!==6)for(let k=0;k<3;k++){
-      const angle=a+k*.359,px=x+u+.808*r*sin(angle),pz=z+v+.808*r*cos(angle)
-      b.sphere(px,y-r*.55,pz,fruit?.141:.095,pink?'#fff3ce':fruit?(j%2?'#e94135':'#ffb62e'):'#f7b858',3,5)
-    }
-  }
+  orchardTrees(w,x,z,pink?'pink':key==='birch'?'gold':'green',pink?4.94:4.23,fruit)
+  clump(w.f.at(x,z),17,.86,.31,w.b.simple)
 }
 function settlement(w){
   const {b,f,part,rng,put,anim}=w
@@ -244,10 +232,10 @@ function settlement(w){
         put('basket_tomatoes',x+1.173,z+1.21,.52)
         break
       case 'bench':put('Bench',x,z,1.051,0,.156,2.294);break
-      case 'pine':put('Pine_4',x,z,5.182);break
-      case 'spruce':put('Pine_1',x,z,4.771);break
-      case 'evergreen':put('CommonTree_1',x,z,4.667);break
-      case 'wind-tree':put('TwistedTree_2',x,z,4.29);break
+      case 'pine':b.simple?pine(g,5.182):put('Pine_4',x,z,5.182);break
+      case 'spruce':b.simple?pine(g,4.771):put('Pine_1',x,z,4.771);break
+      case 'evergreen':b.simple?tree(w,id,x,z):put('CommonTree_1',x,z,4.667);break
+      case 'wind-tree':b.simple?tree(w,id,x,z):put('TwistedTree_2',x,z,4.29);break
       case 'rock':
         put('Rock_Medium_1',x,z,.927)
         crystals(g,1.391,2.892);break
@@ -307,8 +295,7 @@ function meadow(w){
         for(let n=-1;n<=1;n++)p.tri([n*.053-.071,-.011,0],[n*.053+.073,0,.132],[n*.156,.131+rng()*.181,.093],col,[.18,.835,.515])
         if(j%5===0){
           const h=.192+rng()*.182
-          p.jewel(0,h,0,.113,.106,['#fa6e54','#fff3c8','#ffcf49','#c65bd8','#fff2df'][j%7%5],5)
-          p.jewel(0,h+.064,0,.044,.059,'#ffbc3d',4)
+          daisy(p,h,.122,j)
           p.rod([0,0,0],[0,h,0],.016,'#3b8956')
         }
       }
@@ -357,4 +344,6 @@ export function village(w){
   facades(w)
   settlement(w)
   meadow(w)
+  sunwings(w,[[-4,15],[-7,11],[-4,1],[3.5,2],[7,-4],[-10,-4],[14,2]])
+  for(const s of [-1,1])for(let j=0;j<10;j++)clump(w.f.at(s*(2.49+.23*sin(j*3)),18.53-j*1.73),j+s+9,.68,.38,w.b.simple)
 }

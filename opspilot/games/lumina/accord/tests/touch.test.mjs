@@ -83,3 +83,25 @@ test('Touch and car displays stay within GPU budgets across rotations and retain
   for(const k of ['document','innerWidth','innerHeight','devicePixelRatio'])delete globalThis[k]
  }
 })
+
+test('Graphics preferences keep car and software budgets and respond to slow frames',()=>{
+ const previous=new Map()
+ for(const [key,value] of Object.entries({innerWidth:1600,innerHeight:900,devicePixelRatio:1,document:{hidden:false,body:{dataset:{},classList:{toggle(){}}}}})){
+  previous.set(key,globalThis[key]);globalThis[key]=value
+ }
+ try{
+  const p=Object.create(Profile.prototype)
+  p.hints={cores:8,memory:12,gpu:'fast'};p.detected='PC'
+  p.select('Auto');const native=p.ratio
+  p.setGraphics('detail');assert.ok(p.ratio>native&&p.ratio<=1.5)
+  for(let i=0;i<300;i++)p.frame(.05)
+  assert.ok(p.ratio<native)
+  p.setGraphics('eco');assert.ok(p.q<.5&&p.ratio<native)
+  p.select('Tesla');p.setGraphics('detail');assert.ok(p.ratio<=1&&p.cap<=.55)
+  p.hints.gpu='SwiftShader';p.select('PC')
+  assert.ok(p.ratio**2*innerWidth*innerHeight<165001)
+  p.setGraphics('unknown');assert.equal(p.graphics,'auto')
+ }finally{
+  for(const [key,value] of previous)if(value===undefined)delete globalThis[key];else globalThis[key]=value
+ }
+})

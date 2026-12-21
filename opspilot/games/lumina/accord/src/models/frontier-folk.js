@@ -19,11 +19,19 @@ function head(g,b,t,i,simple){
   g.tri(a,p,q,coat);g.tri(a,q,d,trim);g.tri(q,p,d,trim)
   g.tri([s*.183,.284,.186],[s*.34,.208,.141],[s*.359,.487,.034],inner,[0,.12,1])
   ball(s*.129,-.098,.323,.127,milk)
-  ball(s*.17,.061,.336,.095,ink)
-  ball(s*.152,.091,.416,.027,glint)
-  ball(s*.191,.025,.412,.016,t.light)
+  // A dark rim, a coloured iris and two different glints keep the
+  // shopkeepers readable from an overhead camera.
+  ball(s*.17,.061,.336,.107,ink)
+  g.ring(s*.17,.061,.44,.082,.081,i%2?'#75c8bc':'#e3ab60',12)
+  g.ring(s*.17,.066,.443,.061,.062,ink,12)
+  for(let j=0;j<3;j++){
+   const x=.29+j*.042,y=-.08+.069*j
+   g.tri([s*x,y,.26],[s*(x-.057),y-.083,.24],[s*(x+.132),y-.091,.199],coat,[s*.4,.18,.86])
+  }
+  ball(s*.15,.092,.446,.027,glint)
+  ball(s*.191,.025,.445,.016,t.light)
   const r=i%2?.097:.114
-  g.ring(s*.17,.061,.421,r,.011,i%2?gold:trim,12)
+  g.ring(s*.17,.061,.427,r,.011,i%2?gold:trim,12)
   g.jewel(s*.324,-.085,.244,.041,.082,blush)
   for(let j=-1;j<=1;j++)g.rod([s*.21,-.113,.379],[s*.472,-.119+j*.064,.323],.009,ink,.004)
  }

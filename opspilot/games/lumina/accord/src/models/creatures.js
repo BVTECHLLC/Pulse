@@ -13,25 +13,32 @@ function unit(key,build){
   if(!shapes.has(key)){
     let g=build()
     if(g.index)g=g.toNonIndexed()
-    shapes.set(key,g.attributes.position)
+    // Use the smooth radial normals of a sphere for fur and rounded armor.
+    // Cylinders retain their hard cap edges, and jewels keep sharp facets.
+    shapes.set(key,{position:g.attributes.position,normal:key==='orb'?g.attributes.position:g.attributes.normal})
   }
   return shapes.get(key)
 }
 const cube=unit('box',()=>new T.BoxGeometry())
 const ball=unit('orb',()=>new T.IcosahedronGeometry(1,0))
 const cut=unit('gem',()=>new T.OctahedronGeometry())
+const normalMatrix=new T.Matrix3(),edge=new T.Vector3()
 const temp=new T.Vector3(), paint=new T.Color(), mat=new T.Matrix4(), quat=new T.Quaternion()
 const XYZ=(a,b,c)=>new T.Vector3(a,b,c)
 function add(j,g,c,x,y,z,w,h,d,q=null){
   paint.set(c)
   // Value boost for luminous facet highlights. Rest of the surface uses
-  // physically lit, flat-shaded facets in the same vertex-color draw call.
+  // physically lit through transformed normals in the same vertex-color draw call.
   if(c===ember||c===cyan||c===gold)paint.multiplyScalar(1.65)
   mat.compose(XYZ(x,y,z),q||new T.Quaternion(),XYZ(w,h,d))
-  for(let i=0;i<g.count;i++){
-    temp.fromBufferAttribute(g,i).applyMatrix4(mat)
+  normalMatrix.getNormalMatrix(mat)
+  for(let i=0;i<g.position.count;i++){
+    temp.fromBufferAttribute(g.position,i).applyMatrix4(mat)
     j.p.push(temp.x,temp.y,temp.z)
-    j.c.push(paint.r,paint.g,paint.b)
+    temp.fromBufferAttribute(g.normal,i).applyNormalMatrix(normalMatrix)
+    j.n.push(temp.x,temp.y,temp.z)
+    const shade=.935+.125*temp.y
+    j.c.push(paint.r*shade,paint.g*shade,paint.b*(.5+.5*shade))
   }
 }
 function orb(j,c,x,y,z,w,h=w,d=w){add(j,ball,c,x,y,z,w,h,d)}
@@ -46,13 +53,18 @@ function pipe(j,c,a,b,r,s=r,n=7){
 }
 function face(j,c,a,b,d){
   paint.set(c);j.p.push(...a,...b,...d)
-  for(let i=0;i<3;i++)j.c.push(paint.r,paint.g,paint.b)
+  const n=temp.fromArray(b).sub(edge.fromArray(a))
+  n.cross(edge.set(d[0]-a[0],d[1]-a[1],d[2]-a[2])).normalize()
+  for(let i=0;i<3;i++){
+    j.c.push(paint.r,paint.g,paint.b)
+    j.n.push(n.x,n.y,n.z)
+  }
 }
 function joint(parent,name,x=0,y=0,z=0){
   const node=new T.Group()
   node.name=name
   node.position.set(x,y,z)
-  node.p=[];node.c=[]
+  node.p=[];node.c=[];node.n=[]
   parent.add(node)
   return node
 }
@@ -63,12 +75,12 @@ function finish(root){
     const geom=new T.BufferGeometry()
     geom.setAttribute('position',new T.Float32BufferAttribute(j.p,3))
     geom.setAttribute('color',new T.Float32BufferAttribute(j.c,3))
-    geom.computeVertexNormals()
+    geom.setAttribute('normal',new T.Float32BufferAttribute(j.n,3))
     geom.computeBoundingSphere()
     const mesh=new T.Mesh(geom,null)
     mesh.castShadow=mesh.receiveShadow=true
     j.add(mesh)
-    delete j.p;delete j.c
+    delete j.p;delete j.c;delete j.n
   }
 }
 function seal(j,x,y,z,r,glow){
@@ -523,7 +535,14 @@ export function creature(kind,skin){
   }
   const model=templates.get(kind)
   const root=model.root.clone(), joints={}
-  const material=new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,roughness:.79,metalness:.09})
+  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.54,metalness:.095})
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+     float edgeFade=max(0.,1.-abs(dot(normal,normalize(vViewPosition))));
+     vec3 furGlint=max(diffuseColor.rgb-vec3(.91),vec3(0.));
+     outgoingLight+=vec3(.07,.125,.17)*pow(edgeFade,3.)+.64*furGlint;
+     #include <opaque_fragment>`)
+  }
   root.traverse(node=>{if(node.isMesh)node.material=material;else joints[node.name]=node})
   const {body,head}=joints, restY=body.position.y
   root.name=kind

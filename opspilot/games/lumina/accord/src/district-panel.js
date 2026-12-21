@@ -1,3 +1,4 @@
+import {roof} from './cartography.js'
 import {districts,districtAt,districtFlags,districtPoints,orders,seals,cacheVisible,priceFor} from './districts.js'
 import {icon} from './icons.js'
 import {itemName,crops} from './town.js'
@@ -110,7 +111,7 @@ export function districtGo(ui,k){
  }
  ui.open('district',{id})
 }
-export function drawDistrictMap(p,rect,dot,caption,large){
+export function drawDistrictMap(p,rect,dot,caption,large,c){
  for(const d of districts){
   if(Math.abs(d.x-p.x)>75||Math.abs(d.z-p.z)>65)continue
   rect(d.x,d.z,44,38,'#426158')
@@ -119,7 +120,7 @@ export function drawDistrictMap(p,rect,dot,caption,large){
   dot(d,6,d.silk);dot(d,5.6,d.dye)
   dot(d,1.72,(districtFlags(p,d)&64)?'#70fff3':'#ffd77e')
   for(const m of d.merchants){
-   rect(m.stall.x,m.stall.z,5.6,3.4,d.dye)
+   roof(c,{x:m.stall.x,z:m.stall.z,w:5.6,d:3.4},d.dye)
    dot(m,.78,districtFlags(p,d)&m.bit?'#a4cbc8':has(p,m)?'#a3ffb3':'#ffcf80')
    if(large)caption(m.name,m.stall.x,m.stall.z+.52,'#fff',1.64)
   }

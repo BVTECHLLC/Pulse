@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Scene} from 'three'
 import {createWorld,join,command,snapshot,jobs} from '../src/sim.js'
 import {createTraveler} from '../src/models/traveler.js'
+import {travelerKey} from '../src/appearance.js'
 import {View} from '../src/view.js'
 
 const look={cat:true,job:1,palette:3,hero:2,hair:2,skin:1,build:2,cut:3,mark:1,iris:4,adorn:1,kit:0}
@@ -69,4 +70,17 @@ test('Mounted cats use the exact roster appearance with a seated stance and stow
  assert.ok(mesh.position.y<0)
  assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite))
  traveler.dispose()
+})
+
+
+test('Hares and deer show their chosen expression and fur to peers without leaking private data',()=>{
+ const w=createWorld(),p=join(w,1),q=join(w,2)
+ for(const race of [2,3]){
+  const appearance={...look,cat:false,race,face:race,pattern:race+1}
+  p.look={...appearance,account:'private'}
+  const peer=snapshot(w,q.id).players.find(other=>other.id===p.id)
+  assert.deepEqual(peer.look,appearance)
+  for(const field of ['race','face','pattern'])
+   assert.notEqual(travelerKey(appearance),travelerKey({...appearance,[field]:0}))
+ }
 })

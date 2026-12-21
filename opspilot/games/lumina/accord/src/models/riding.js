@@ -7,15 +7,23 @@ const {sin,cos,PI}=Math
 const ink=0x193347,teal=0x107575,mint=0x6eecd9,gold=0xf8bb56,wood=0x824226,
  leather=0x5a2b23,linen=0xfff0ce,red=0xdc4050,sea=0x115268
 const prototypes=new Map()
-const cloth=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.76})
+const cloth=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.57})
 // Bake the handcrafted parts once. Every subsequent boat or saddle shares
 // geometry, materials and GPU buffers with the first, including remote players.
 function part(name,build){
  if(!prototypes.has(name)){
-  const points=[],colors=[]
+  const points=[],colors=[],normals=[]
   function push(c,...vs){
    const tint=new T.Color(c)
-   for(const v of vs){points.push(...v);colors.push(tint.r,tint.g,tint.b)}
+   // Chine panels and embroidery remain crisp while the timber rails
+   // and nacre figurehead preserve their own smooth normals.
+   for(let i=0;i<vs.length;i+=3){
+    const a=new T.Vector3(...vs[i]),b=new T.Vector3(...vs[i+1]),c=new T.Vector3(...vs[i+2])
+    const n=b.sub(a).cross(c.sub(a)).normalize()
+    for(let j=0;j<3;j++){
+     points.push(...vs[i+j]);normals.push(n.x,n.y,n.z);colors.push(tint.r,tint.g,tint.b)
+    }
+   }
   }
   function quad(c,a,b,d,e){push(c,a,b,d,a,d,e)}
   function solid(c,g,x,y,z){
@@ -23,6 +31,7 @@ function part(name,build){
    geo.translate(x,y,z)
    const col=new T.Color(c)
    points.push(...geo.attributes.position.array)
+   normals.push(...geo.attributes.normal.array)
    for(let i=0;i<geo.attributes.position.count;i++)colors.push(col.r,col.g,col.b)
    geo.dispose();if(geo!==g)g.dispose()
   }
@@ -38,7 +47,7 @@ function part(name,build){
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  geo.computeVertexNormals()
+  geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
   prototypes.set(name,geo)
  }
  const model=new T.Mesh(prototypes.get(name),cloth)

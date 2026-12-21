@@ -8,6 +8,7 @@ import {lantern} from './honeybell/village.js'
 import {beacon,lodge,styles} from './honeybell/harbor.js'
 import {star} from './honeybell/winter.js'
 import {ferry} from './coast.js'
+import {canopy} from './garden-art.js'
 import {pine,crystals} from './detail.js'
 
 const {sin,cos,PI}=Math,tau=2*PI
@@ -281,14 +282,15 @@ function body(w,q,index){
       for(let j=0;j<15;j++){
         const t=g.rotate(tau*j/15),r=2.7+.66*sin(4*j),h=5.2+.74*cos(2*j)
         t.rod([0,3,0],[0,h,r],.22,wood,.073)
-        t.jewel(0,h,r*.78,1.57,2.56,j%2?'#16635b':'#3a9569',8)
+        if(j%2||w.b.simple)t.jewel(0,h,r*.78,1.57,2.56,j%2?'#16635b':'#3a9569',8)
+        else canopy(t.at(0,r*.78),1.49,h,j+42,'green',true)
         for(const s of [-1,1]){
          const end=1.01+.93*(1+sin(j*2.1+s)),color=s>0?'#a4d373':'#53b880'
          t.chain([[0,h,r],[s*.43,h+.21,r+.78],[s*.66,h-.8,r+1.33],[s*.71,end,r+1.17]],.097,color)
          if(j%3===0&&s<0)lantern(t,s*.71,end-.22,r+1.17,.84)
         }
       }
-      g.jewel(0,5.6,0,3.47,3.21,'#257a62',10)
+      canopy(g,2.65,5.78,71,'green',w.b.simple)
     }
     else if(id==='harbor')beacon(g,false,styles[0])
     else if(id==='frost')lodge(g)
@@ -315,11 +317,15 @@ function body(w,q,index){
     }else if(id==='bloom'){
       for(let j=0;j<8;j++){
         const t=g.rotate(j*.773)
-        t.rod([0,0,0],[0,3.7,1.867],.361,wood,.133,6)
-        t.spire(0,2.731,1.846,1.289,1.069,j%2?'#df5582':'#e879a9',1.71,7)
-        t.spire(0,3.794,1.846,1.71,1.677,j%2?'#ff9cd3':'#ffb9bc',.334,7)
+        const high=3.91+.69*cos(j*2.44)
+        t.rod([0,0,0],[0,high,1.867],.361,wood,.133,6)
+        canopy(t.at(0,1.846),1.84,high,j,'pink',w.b.simple)
+        if(j%2===0){
+          t.rod([0,high,2.67],[0,high-1.29,2.67],.013,wood)
+          lantern(t,0,high-1.45,2.67,1.27)
+        }
       }
-      g.spire(0,4.746,0,2.298,1.37,'#ffbee0',.116,7)
+      canopy(g,2.14,5.28,17,'pink',w.b.simple)
     }else if(!snow){
       for(let j=0;j<3;j++)palm(g.rotate(j*2.249).at(0,r*.362),3.478+rng()*2.621)
       if(id==='shoal')g.jewel(0,2.711,0,1.467,2.797,foam,10)

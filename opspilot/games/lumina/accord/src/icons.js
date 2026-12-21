@@ -4,9 +4,19 @@ export function icon(id,size=20){
  const glyph=icons[id]||Star
  return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">'+glyph.map(([tag,a])=>'<'+tag+' '+Object.entries(a).map(([k,v])=>k+'="'+v+'"').join(' ')+'/>').join('')+'</svg>'
 }
-export const crest=`<svg aria-hidden="true" viewBox="0 0 180 66" fill="none" stroke="currentColor" stroke-width="1.1">
-<path d="M1 34h42l7-3h8l10 3h9M179 34h-42l-7-3h-8l-10 3h-9M38 34l6 3 13-1 10 5 12-3m63-4-6 3-13-1-10 5-12-3"/>
-<path d="M90 1 75 34l15 28 15-28zM90 10l-8 23 8 18 8-18zM65 34l25-13 25 13-25 12z"/>
-<path fill="currentColor" d="m90 18 3 13 7 3-7 2-3 11-3-11-7-2 7-3zM31 34l4 2 4-2-4-2zm110 0 4 2 4-2-4-2z"/>
-<circle cx="90" cy="34" r="18"/><path d="m58 29 20-14 5-1m39 15-20-14-5-1"/>
-</svg>`
+export const crest=`<svg aria-hidden="true" viewBox="-150 -48 300 96">
+ <defs>
+  <path id="wing" d="M40 0Q60-3 77-14Q88-21 97-19C73-10 80-8 60-3Q91-3 111-9L99-2L145 0L87 2L100 6Q79 5 67 3L78 8Q54 3 44 3Z"/>
+  <path id="ray" d="M0-46L3-31 0-22-3-31ZM0-34V-17"/>
+  <linearGradient id="starWash" x2=".28" y2="1"><stop stop-color="#fffacd"/><stop offset=".5" stop-color="#ffe0a4"/><stop offset="1" stop-color="#d19856"/></linearGradient>
+ </defs>
+ <g fill="none" stroke="url(#starWash)" stroke-width="1.1">
+  <circle r="33"/><circle r="28" stroke-dasharray=".3 3.22" stroke-width="1.7"/>
+  <path d="M-45 14A46 46 0 0 0 45 14M-45-14A46 46 0 0 1 45-14M0-26L17 0 0 26 -17 0Z" opacity=".58"/>
+  <use href="#wing"/><use transform="scale(-1,1)" href="#wing"/>
+ </g>
+ <g fill="url(#starWash)" stroke="none">
+  <use href="#ray"/><use transform="rotate(45)" href="#ray"/><use transform="rotate(90)" href="#ray"/><use transform="rotate(135)" href="#ray"/>
+  <use transform="rotate(180)" href="#ray"/><use transform="rotate(225)" href="#ray"/><use transform="rotate(270)" href="#ray"/><use transform="rotate(315)" href="#ray"/>
+ </g>
+</svg><div class="moonstone"><i></i><i></i><i></i><i></i></div>`

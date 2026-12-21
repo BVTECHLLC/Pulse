@@ -1,5 +1,9 @@
 # ART, AUDIO AND THIRD-PARTY LICENSE NOTES
 
+## Realm of Lumina · Starfall Harbor
+
+The title painting (`starfall.webp`) and race gallery background (`lagoon.webp`) are original AI-generated illustrations created for this release. They are served locally from `vale/art` and `accord/public/assets`. The game draws the gallery travelers and stage in real time with WebGL.
+
 ## Realm of Lumina · Honeybell audio
 
 The browser performs an original score, weather soundscapes and gameplay cues in Web Audio. Five short sounds by [Kenney](https://kenney.nl/) are also bundled in `vale/sound.js`. The clips were trimmed, downmixed to mono and converted to 16 kHz G.711 µ-law. They work offline.

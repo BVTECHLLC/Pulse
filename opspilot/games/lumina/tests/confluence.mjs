@@ -118,8 +118,8 @@ async function fixture(t) {
     await Promise.race([ready,once(deadline().signal,'abort').then(()=>assert.fail('No realm ready event. '+logs))]);
     const health=await fetch(url+'accord/health',deadline());
     assert.equal(health.status,200,logs);
-    assert.deepEqual(await health.json(),{ok:true,gameVersion:'4.0.0',edition:'confluence-1',sharedProgress:true,
-      release:'grand-voyage',saveVersion:2,preLaunchSnapshot:true,expansion:'lantern-coast-1',islandSnapshot:true,coastSnapshot:true});
+    assert.deepEqual(await health.json(),{ok:true,gameVersion:'5.0.0',edition:'confluence-1',sharedProgress:true,
+      release:'grand-voyage',saveVersion:2,preLaunchSnapshot:true,expansion:'lantern-coast-1',islandSnapshot:true,coastSnapshot:true,starfallSnapshot:true});
   }
   function account(sub){
     let cookie='';
@@ -503,5 +503,81 @@ test('Lantern Coast captures the current roster after the old expansion and rest
    rmSync(join(archive,'vesper.sqlite'));
    await assert.rejects(()=>confluence({dir,store,api}),/Lantern Coast recovery/);
    assert.equal(store.player(seller).gold,464);
+ }finally{store.close();}
+});
+
+
+test('Vesperi and Hartkin retain appearance, job and earned progress across both transports and restart',async t=>{
+  const realm=await fixture(t);
+  const {seller}=seed(realm.dir);
+  const user=realm.account('seller');
+  const appearance=p=>[p.race,p.cat,p.face,p.pattern,p.cut];
+  await realm.start();
+  await user.request('api/portal',{age18:true});
+  for(const race of [2,3]){
+    const attrs={race,face:race,pattern:race+2,cut:5};
+    const expected=[race,false,race,race+2,5];
+    const edited=await user.request('api/portal',{roster:'style',id:seller,...attrs});
+    assert.equal(edited.player.race,race);
+    const harbor=await user.connect('accord/ws',1);
+    const previous=await harbor.next();
+    assert.deepEqual(appearance(previous.look),expected);
+    assert.equal(previous.settlement.lots[0].stock,7);
+    const shores=await user.connect('ws');
+    const arrived=await shores.next();
+    await harbor.closed;
+    assert.deepEqual(appearance(arrived),expected);
+    assert.equal(arrived.gold,previous.inv.crystal);
+    assert.equal(arrived.job,previous.look.job);
+    await realm.stop();
+    await realm.start();
+    const after=await user.request('api/portal',{age18:true});
+    assert.equal(after.characters[0].race,race);
+    assert.equal(after.characters[1].race,0,'sibling unchanged');
+    const returned=await (await user.connect('accord/ws',1)).next();
+    assert.deepEqual(appearance(returned.look),expected);
+    assert.equal(returned.inv.crystal,previous.inv.crystal);
+    assert.equal(returned.bosses.yule,1);
+  }
+  await realm.stop();
+});
+
+test('Starfall Harbor preserves a current Lantern Coast realm once, including existing kitten slots',async t=>{
+ const tmp=mkdtempSync(join(tmpdir(),'lumina-starfall-'));
+ t.after(()=>rmSync(tmp,{recursive:true,force:true,maxRetries:3}));
+ const dir=join(tmp,'live'),api={convert,toHarbor,toShores};
+ const {seller,alt,listing}=seed(dir),store=openStore(dir);
+ const path=join(dir,'snapshot-before-starfall-harbor-v1');
+ const archive=join(path,'backup'),copy=join(archive,'vesper.sqlite');
+ const old=join(dir,'snapshot-before-lantern-coast-v1','backup','vesper.sqlite');
+ try{
+   (await confluence({dir,store,api})).close();
+   // Simulate the folder layout of a running v4 realm.
+   rmSync(path,{recursive:true});
+   const original=digest(old),row=store.player(seller);
+   row.tasks.vivian=true;
+   row.gold=263;row.farm.coins=263;
+   store.save(row);
+   const existing=store.player(seller),second=store.player(alt);
+   const current=await confluence({dir,store,api});
+   assert.equal(current.starfallSnapshot,true);
+   assert.equal(current.hero(seller).saved.look.race,1);
+   current.close();
+   const once=digest(copy);
+   row.gold=250;row.farm.coins=250;store.save(row);
+   (await confluence({dir,store,api})).close();
+   assert.equal(digest(copy),once);
+   assert.equal(digest(old),original);
+   const target=join(tmp,'restored');
+   execFileSync(process.execPath,['ops/backup.mjs','restore',archive,target],{cwd:new URL('../',import.meta.url),stdio:'pipe',timeout:10000});
+   const restored=openStore(target);
+   try{
+     assert.deepEqual(restored.player(seller),existing);
+     assert.deepEqual(restored.player(alt),second);
+     assert.equal(restored.market()[0].id,listing);
+   }finally{restored.close();}
+   rmSync(copy);
+   await assert.rejects(()=>confluence({dir,store,api}),/Starfall Harbor recovery/);
+   assert.equal(store.player(seller).gold,250);
  }finally{store.close();}
 });

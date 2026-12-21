@@ -37,6 +37,7 @@ function opening(f,x,y,z,r,h,c,door=false){
   // Recessed arch, vertical muntins and a tiny diamond of stained glass.
   const cap=y+h-r,p=[[x-r,y,z],[x-r,cap,z],[x-r*.7,cap+r*.7,z],
     [x,cap+r,z],[x+r*.7,cap+r*.7,z],[x+r,cap,z],[x+r,y,z]]
+  if(!door)f.halo(x,y+h*.54,z+.05,1.02)
   f.plane(p,door?c[1]:light)
   f.edging(p,.067,wood)
   f.box(x,y-.09,z,r*2+.25,.11,.19,door?stone:pine)
@@ -452,10 +453,10 @@ function expedition(f){
 }
 
 function festoon(f,w,c){
-  const p=t=>[w*(t-.5),4.261-.86*sin(PI*t),.219*sin(turn*t)]
+  const p=t=>[w*(t-.5),4.955-.653*sin(PI*t),.219*sin(turn*t)]
   for(const k of directions){
-    f.spire(k*w*.5,0,0,.09,4.371,wood,.061)
-    f.jewel(k*w*.5,4.422,0,.113,.36,light)
+    f.spire(k*w*.5,0,0,.097,5.061,wood,.061)
+    f.jewel(k*w*.5,5.122,0,.113,.36,light)
     f.spire(k*w*.5,.413,0,.101,.137,brass,.102)
   }
   const n=Math.round(w/.646)
@@ -464,9 +465,10 @@ function festoon(f,w,c){
     f.rod(A,B,.022,wood)
     if(j%4===2)lantern(f,x,y-.266,z,.802)
     else{
-      const col=[c,gilt,mint,berry][j%4]
+      const col=[c,'#236781',mint,'#ba4656'][j%4]
       f.tri(A,[x,y-.553,z+.113],B,col,[0,.27,.962])
-      f.tri([x-.094,y-.049,z+.031],[x,y-.218,z+.065],[x+.094,y-.049,z+.031],shell,[0,.27,.962])
+      f.tri([x-.144,y-.053,z+.031],[x,y-.381,z+.095],[x+.144,y-.053,z+.031],gilt,[0,.27,.962])
+      f.tri([x-.11,y-.061,z+.037],[x,y-.273,z+.091],[x+.11,y-.061,z+.037],col,[0,.27,.962])
     }
   }
 }

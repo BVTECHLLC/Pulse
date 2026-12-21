@@ -1,4 +1,5 @@
 import {displayRelease,releaseTitle,changes,version} from '../../vale/release.js'
+import {channel,atoll,shore,roof,orchard,rose,bearing,lettering,chart as atlasSize,chartPoint} from './cartography.js'
 import {freeSail,chartLabels,harborReturn} from './helm.js'
 import {neighborhood,wardLink,districtMenu,districtGo,drawDistrictMap} from './district-panel.js'
 import {traders,orders,districtFlags,cacheVisible} from './districts.js'
@@ -6,7 +7,7 @@ import {atelier,districtsByPort,nextTask} from './frontier-houses.js'
 import {outports,unlockedTier} from './outer-isles.js'
 import {outer,caveOpen,frontierHint} from './frontier.js'
 import {frontierMenu,frontierGo} from './frontier-panel.js'
-import {catPortrait,paintCatPortrait} from './models/roster-portrait.js'
+import {rosterPortrait,paintRosterPortrait} from './models/roster-portrait.js'
 import {packPage,shopGo,shopHeading,shopPage,itemArt} from './boutique.js'
 import {shopSerial} from './merchandise.js'
 import {shipyard} from './shipyard.js'
@@ -18,7 +19,8 @@ import {tuning} from './voyage.js'
 import {weights} from './rewards.js'
 import {fieldGuide,huntLink} from './guardian-panel.js'
 import {icon,crest} from './icons.js'
-import {profiles,read,save} from './device.js'
+import {enamel} from './enamel.js'
+import {profiles,graphicsModes,read,save} from './device.js'
 import {townOptions,lore,villagers,crops,journal,dialogue,produceIcon,itemName,questTarget} from './town.js'
 import {points,closest} from './passages.js'
 import {jobs,labels,indoors,dist,isSafe,xpGoal,voyage} from './sim.js'
@@ -39,13 +41,14 @@ const portrait=job=>'<img class="portrait" alt="" src="'+assetURL('portraits/'+(
 import credits from './credits.txt'
 export const $=id=>document.getElementById(id)
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-const button=(action,symbol,text='',cls='',extra='')=>`<button class="${cls}" data-go="${action}" ${extra}>${symbol?icon(symbol):''}${text}</button>`
-const tile=(action,symbol,name,desc='',disabled=false,graphic='')=>`<button class="row" data-go="${action}" ${disabled?'disabled':''}>${graphic||icon(symbol,24)}<span>${esc(name)}${desc?'<small>'+esc(desc)+'</small>':''}</span>${disabled?'':icon('ChevronRight',16)}</button>`
+const button=(action,symbol,text='',cls='',extra='')=>`<button class="${cls}" data-go="${action}" ${extra}>${symbol?(['Swords','BookOpen','Backpack'].includes(symbol)||action.startsWith('route-')?enamel(symbol,23):icon(symbol)):''}${text}</button>`
+const tile=(action,symbol,name,desc='',disabled=false,graphic='')=>`<button class="row" data-go="${action}" ${disabled?'disabled':''}>${graphic||enamel(symbol,29)}<span>${esc(name)}${desc?'<small>'+esc(desc)+'</small>':''}</span>${disabled?'':icon('ChevronRight',16)}</button>`
 const tools=(...args)=>args.map(([k,i,s])=>button(k,i,'','square','aria-label="'+s+'" title="'+s+'"')).join('')
 const jobsIcon=['Shield','WandSparkles','BowArrow','Axe','Swords','Moon']
 const zoneIcon={...Object.fromEntries(Object.entries(outports).map(([k,d])=>[k,d.icon])),orchid:'Flower2',gale:'Castle',lagoon:'Waves',settlement:'TentTree',arena:'Trophy',sea:'Sailboat',harbor:'Anchor',ember:'Castle',caldera:'Mountain',frost:'Snowflake'}
 const scheduled=()=>['harbor','ember','caldera','frost','settlement','orchid','gale','lagoon',...Object.keys(outports)].filter(id=>zones[id])
 const nameOf=id=>isDepth(id)?depthPlan(id).name+' · '+depthTier(id):id==='sea'?'Tidebound Passage':zones[id]?.name||atelier(id)?.name||houses.find(q=>q.id===id)?.name||''
+const insignia={updates:'BookOpen',district:'Castle',bestiary:'Shield',frontier:'Sailboat',tiers:'Flame',shipyard:'Anchor',challenges:'Swords',homestead:'Trophy',raids:'Castle',atlas:'Compass',siege:'Bomb',voyages:'Compass',settle:'TentTree',mounts:'Footprints',arena:'Swords',fishBook:'Fish',map:'Map',talk:'BookOpen',bag:'Backpack',craft:'Hammer',market:'Gem',decorate:'Sparkles',journal:'BookOpen',lore:'BookOpen',ferry:'Ship',plot:'Sprout',seed:'Wheat',boutique:'ShoppingBag'}
 const headings={updates:'What’s new',district:'Harbor districts',bestiary:'Guardian field guide',frontier:'The Outer Isles',tiers:'Cave tiers',shipyard:'Shipyard',challenges:'Duels & rankings',homestead:'Harbor workshop',raids:'Grand Voyage',atlas:'The Glasswake Isles',siege:'Galehaven',voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Crew & signals',credits:'Credits',help:'How to play'}
 // The outer coast and the town share one traveler. Keep story progress in
 // the journal even while that traveler is far from Dawnwell.
@@ -104,7 +107,6 @@ export class UI{
   $('hud').append(this.reel)
   $('crest').innerHTML=crest
   this.title();this.soundButtons()
-  $('corner').innerHTML=tools(['challenges','Swords','Challenge a player (K)'],['journal','BookOpen','Quests (J)'],['bag','Backpack','Pack (I)'],['settings','Settings','Settings (Esc)'])
   document.body.addEventListener('click',e=>{
    const tag=e.target.closest('.tag')
    if(tag?.action){game.go(tag.action,true);return}
@@ -112,13 +114,20 @@ export class UI{
   })
   $('veil').onclick=()=>this.close()
   document.body.addEventListener('change',e=>{
+   if(e.target.matches('.graphicsMode')){
+    game.profile.setGraphics(e.target.value)
+    if(this.modal)this.renderMenu()
+   }
    if(e.target.matches('.profile')){
     game.profile.select(e.target.value);this.title();if(this.modal)this.renderMenu()
    }
   })
  }
  soundButtons(){
-  $('titleTools').innerHTML=tools(['help','Info','How to play'],['sound',this.muted?'VolumeX':'Volume2',this.muted?'Unmute':'Mute'],['full','Maximize2','Full screen'])
+  const speaker=['sound',this.muted?'VolumeX':'Volume2',this.muted?'Turn sound on':'Mute sound']
+  $('titleTools').innerHTML=tools(speaker,['help','Info','How to play'],['full','Maximize2','Full screen'])
+  $('titleTools').firstElementChild.insertAdjacentHTML('beforeend','<span>'+(this.muted?'Sound off':'Sound on')+'</span>')
+  $('corner').innerHTML=tools(['challenges','Swords','Challenge a player (K)'],['journal','BookOpen','Quests (J)'],['bag','Backpack','Pack (I)'],['settings','Settings','Settings (Esc)'],speaker)
  }
  selector(){
   const d=this.game.profile
@@ -189,14 +198,16 @@ export class UI{
   this.renderMenu()
  }
  setSound(){
-  this.muted=!this.muted;audio.mute(this.muted);save('mute',this.muted);this.soundButtons()
+  this.muted=!this.muted;audio.mute(this.muted)
+  if(!this.muted){audio.unlock();audio.play('ui')}
+  save('mute',this.muted);this.soundButtons()
   if(this.modal==='settings')this.renderMenu()
  }
  go(k){
   const g=this.game,p=this.p
+  if(k==='sound')return this.setSound()
   if(!k||g.departing||g.opening)return
   if(!['attack','roll','skill','block','support','ultimate','bomb'].includes(k))audio.play('ui')
-  if(k==='sound')return this.setSound()
   if(k==='full'){
    if(document.fullscreenElement)document.exitFullscreen?.()
    else if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>toast('Use your browser’s full-screen mode.'))
@@ -422,6 +433,7 @@ export class UI{
   }else if(key==='role'){
    if(!p)html=`<label class="name">Traveler name<input id="name" maxlength="18" autocomplete="off" value="${esc(this.name)}"></label>`
    else html='<p>Change your calling at Lumina Harbor. Your level, gear and pack stay with you.</p>'
+   if(g.portal)html+=tile('travelers','UsersRound','Edit appearance','Return to your roster to change kin, coat, hair or expression.')
    const playstyles={
     Knight:'Armored defender · A forgiving first choice. Protect friends with Sunwall.',
     Mage:'Storm caster · Stay back and hit groups. Stillstorm interrupts attacks.',
@@ -436,13 +448,16 @@ export class UI{
    if(p?.zone==='settlement')html=freeSail(tile,false)+harborReturn(tile)+html
    if(p?.zone==='harbor')html=wardLink(p,tile)+html
   }else if(key==='settings'){
-   html=tile('updates','BookOpen','What’s new',releaseTitle)+'<div class="select">'+this.selector()+'</div><p id="meter"></p>'+
+   html=tile('updates','BookOpen','What’s new',releaseTitle)+'<div class="select">'+this.selector()+'</div>'+
+    '<div class="select"><label>'+icon('Sparkles',18)+'Graphics<select aria-label="Graphics" class="graphicsMode">'+
+    Object.entries(graphicsModes).map(([value,label])=>'<option value="'+value+'" '+(g.profile.graphics===value?'selected':'')+'>'+label+'</option>').join('')+
+    '</select></label></div><p id="meter"></p>'+
     tile('sound',this.muted?'VolumeX':'Volume2',this.muted?'Turn sound on':'Mute audio')+
     tile('full','Maximize2','Full screen')+tile('role','Shirt','Change hero',p?.job?.replace('_',' '))+
     tile('help','Gamepad2','Controls and abilities')+tile('credits','Star','Credits')
    if(p)html+='<h3>Travel companion</h3><div class="flex">'+['Fox','Husky','Deer',''].map(v=>button('opt-'+(this.options.push({action:'pet',item:v})-1),p.companion===v?'Check':'',v||'None','mini')).join('')+'</div>'
    if(!g.portal&&p)html+=tile('leave','DoorOpen','Return to title',g.offline?'Save your journey on this device.':'Disconnect from the shared world.')
-   if(g.portal)html+=tile('travelers','UsersRound','Change traveler','Go to your six traveler slots.')
+   if(g.portal)html+=tile('travelers','UsersRound','Travelers & appearance','Choose or edit one of your six saved travelers.')
   }else if(key==='help'){
    html='<h3>The Outer Isles</h3><p>Open Journey → The Outer Isles. Sail or take a ferry to Rimegate, Cinder Maw, Jade Falls, Sunken Court or Starwatch. Talk to the guide on the quay. Tap the quest to follow clues, reveal a cave and earn the town’s guardian badge. Each of the 11 battle islands has five different mazes.</p>'+
     '<h3>Touch controls</h3><p>Use the left stick to move. Push it to the rim to sprint. Drag the world to look around. Pinch to zoom. Keep a finger on Guard to block. Tap a name to approach. In a Tesla, play only while parked.</p>'+
@@ -588,7 +603,7 @@ export class UI{
    this.destinations=points(s)
    const add=q=>tile('walk-'+this.destinations.indexOf(q),actionIcon[q.action],q.name,Math.round(dist(q,p))+' m')
    if(!indoors(p.zone)){
-    html='<canvas id="chart" width="480" height="400"></canvas>'
+    html=`<canvas id="chart" width="${atlasSize.width*atlasSize.ratio}" height="${atlasSize.height*atlasSize.ratio}"></canvas>`
     if(p.zone==='harbor')html+=wardLink(p,tile)
     if(!p.arena&&!isDepth(p.zone))html+=outerLink(p)
     if(p.zone==='sea'){
@@ -681,16 +696,17 @@ export class UI{
    if(key==='decorate')html+=tile('craft','Hammer','Craft decorations')
    if(key==='seed'||key==='plot')html+=tile('market','ShoppingBag','Find more seeds')
   }
-  root.querySelector('header').innerHTML='<h2>'+esc(heading)+'</h2>'+button('close','X','','square','aria-label="Close"')
+  const section=key.split('-')[0]
+  root.dataset.section=section
+  const emblem=insignia[section]
+  root.querySelector('header').innerHTML=(emblem?'<i aria-hidden="true" class="page-seal">'+enamel(emblem,30)+'</i>':'')+'<h2>'+esc(heading)+'</h2>'+button('close','X','','square','aria-label="Close"')
   main.innerHTML=intro+html
   const chart=$('chart')
   if(chart){
    this.radar(chart,true)
    chart.onclick=e=>{
     if(p.arena)return
-    const r=e.target.getBoundingClientRect()
-    const {unit,zMid,xMid=0}=this.chartFrame(true)
-    const q={x:((e.clientX-r.left)*chart.width/r.width-chart.width*.5)/unit+xMid,z:((e.clientY-r.top)*chart.height/r.height-chart.height*.5)/unit+zMid}
+    const q=chartPoint(e,chart.getBoundingClientRect(),this.chartFrame(true))
     if(p.zone==='sea'){
      q.x=Math.max(bounds.left,Math.min(bounds.right,q.x))
      q.z=Math.max(bounds.top,Math.min(bounds.bottom,q.z))
@@ -733,17 +749,17 @@ export class UI{
   const s=this.s,p=s.self,c=canvas.getContext('2d'),w=canvas.width,h=canvas.height
   const colors={...Object.fromEntries(Object.entries(outports).map(([id,d])=>[id,d.hue])),orchid:'#634165',gale:'#815942',lagoon:'#234e65',harbor:'#446d60',ember:'#905446',caldera:'#513e6b',frost:'#7292a5',settlement:'#486e54',arena:'#3f3952'}
   const sea=p.zone==='sea'
-  c.fillStyle='#16334b';c.fillRect(0,0,w,h)
-  c.save();c.translate(w/2,h/2)
+  const ratio=large?atlasSize.ratio:1
+  c.save();c.scale(ratio,ratio)
+  channel(c,w/ratio,h/ratio)
+  c.translate(w/(2*ratio),h/(2*ratio))
   const {unit,zMid,xMid}=this.chartFrame(large)
   c.scale(unit,unit)
   c.translate(xMid!=null?-xMid:large||indoors(p.zone)?0:sea||isDepth(p.zone)?-p.x:-p.x*.5,-zMid)
   const rect=(x,z,b,d,color)=>{c.fillStyle=color;c.fillRect(x-b/2,z-d/2,b,d)}
   const dot=(q,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(q.x,q.z,r,0,Math.PI*2);c.fill()}
-  const caption=(name,x,z,color='#fff0c5',size=1.3)=>{
-   c.fillStyle=color;c.font='bold '+size+'px sans-serif';c.textAlign='center'
-   c.lineWidth=.7;c.strokeStyle='#0a1c33';c.strokeText(name,x,z);c.fillText(name,x,z)
-  }
+  const labels=large&&lettering(c,unit,sea,p)
+  const caption=labels?labels.caption:()=>{}
   if(isDepth(p.zone))depthMap(c,s,large)
   else if(sea){
    if(large){
@@ -752,27 +768,21 @@ export class UI{
     for(let z=-90;z<=90;z+=15){c.moveTo(bounds.left,z);c.lineTo(bounds.right,z)}
     c.stroke();c.lineWidth=.66;c.strokeStyle='#8ce5fb65'
     c.strokeRect(bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top)
-    caption('▲  N',-115,-87,'#eac991',5.5)
     for(const i of islands){dot(i,i.r+5,'#37b3c621');dot(i,i.r+2,'#46e6d72a')}
    }
    for(const a of whirlpools){dot(a,a.radius,'#ff695356');dot(a,a.core,'#ff7474')}
    for(const a of lanterns){
     dot(a,2,'#ffc35e')
-    if(large)caption(a.name,a.x,a.z+6,'#ffda8a',3.7)
+    if(large)caption(a.name.split(' ')[0],a.x,a.z+6,'#ffda8a',3.7)
    }
    for(const i of islands){
-    dot(i,i.r+.5,'#70c1be')
-    dot(i,i.r,colors[i.id]||'#48745e')
+    if(large||Math.hypot(i.x-p.x,i.z-p.z)<36+i.r*1.5)atoll(c,i,colors[i.id]||'#48745e')
    }
    for(const mark of seaSurveys){
     const i=islands.find(i=>i.id===mark.id),seen=p.catalog?.['relic:'+mark.id]
     if(large)caption(i.name,i.x,i.z+1.5,seen?'#c4ffdf':'#fff2cf',5)
     c.save();c.translate(mark.x,mark.z);c.rotate(Math.PI/4)
     rect(0,0,4.4,4.4,'#f4faff');rect(0,0,3.1,3.1,seen?'#3cce84':'#a054e7');c.restore()
-   }
-   for(const h of hotspots){
-    dot(h,2.4,'#2e789a');dot(h,1.15,'#a1f2ff')
-    if(large)caption(h.name,h.x,h.z+5,'#97e5ff',3.95)
    }
    for(const a of s.landings||[]){
     dot(a,2.5,'#144445');dot(a,1.8,'#72ffe2')
@@ -782,8 +792,12 @@ export class UI{
     dot(a,2.5,'#aa7848');dot(a,1.76,'#ffde8e')
     if(large&&!outports[a.id])caption(a.id==='settlement'?'Home':a.name.split(' ')[0],a.x,a.z-3.28,'#ffe9ab',4.2)
    }
+   for(const h of hotspots){
+    dot(h,2.4,'#2e789a');dot(h,1.15,'#a1f2ff')
+    if(large)caption(h.name.split(' ')[0],h.x,h.z+6,'#97e5ff',3.95)
+   }
   }else if(!indoors(p.zone)){
-   rect(0,-1,48,43,colors[p.zone]||'#593e45')
+   shore(c,0,-1,48,43,colors[p.zone]||'#593e45')
    if(p.arena){
     dot({x:0,z:-2},13.5,'#ffcf7d');dot({x:0,z:-2},13,'#624658')
    }else{
@@ -793,7 +807,8 @@ export class UI{
    }
   }else{rect(0,0,12,10,'#9d7456');rect(0,4.5,2.8,.85,'#ffe3ab')}
   if(p.zone==='harbor'){
-   drawDistrictMap(p,rect,dot,caption,large)
+   drawDistrictMap(p,rect,dot,caption,large,c)
+   for(const [kind,x,z] of scenery.harbor)if(['oak','pine','apple','birch','evergreen','cherry','spruce','pink','wind-tree'].includes(kind))orchard(c,x,z)
    for(const q of wharves){
     rect(q.x,23,3.8,7,'#bb945f')
     rect(q.x,31.5,13,12,'#95704c')
@@ -802,7 +817,7 @@ export class UI{
     if(large)caption(q.action==='shipyard'?'Shipyard':'Duel ring',q.x,35,'#fff0c5',1.7)
    }
    for(const h of houses){
-    rect(h.x,h.z,h.w,h.d,'#253041');rect(h.x,h.z-.35,h.w-.5,h.d-.5,'#dea269')
+    roof(c,h,({home:'#ba4e4a',chalet:'#4b9dc4',inn:'#e09a50',forge:'#985746',market:'#d87468',manor:'#ae89c5',library:'#489d9a'})[h.id])
     if(large)caption(({home:'Home',chalet:'Chalet',inn:'Inn',forge:'Forge',market:'Market',manor:'Manor',library:'Library'})[h.id],h.x,h.z+.4)
    }
    for(const q of plots)rect(q.x,q.z,1.65,1.65,'#a9704b')
@@ -811,12 +826,12 @@ export class UI{
   }else if(p.zone==='settlement'){
    for(const q of points(s).filter(q=>q.action==='settle')){
     if(q.id==='lodge'){
-     rect(0,-18.6,10.6,6.4,'#244860')
-     rect(0,-18.6,9.7,5.6,'#bf8f62')
+     roof(c,{x:0,z:-18.6,w:10.6,d:6.4},'#bc7650')
      dot(q,.94,'#fff0ac')
      if(large)caption('Lodge',0,-16.1)
     }else if(q.id.startsWith('plot')){
-     rect(q.x,q.z,5,3.9,'#9a7047')
+     rect(q.x,q.z,5,3.9,'#71533e')
+     for(let row=-2;row<=2;row++)rect(q.x+.87*row,q.z,.63,3.4,'#c6915d')
      if(large)caption(q.name.replace('Build · ',''),q.x,q.z+.5)
     }else{
      dot(q,.93,q.id==='board'?'#ffe09c':'#a0fbe8')
@@ -827,6 +842,7 @@ export class UI{
    for(const [,x,z,b,d] of scenery[p.zone]||[])rect(x,z,b,d,'#17243a80')
    if(!indoors(p.zone))rect(0,15,46,.24,'#7cffee')
    for(const h of districtsByPort[p.zone]||[]){
+    roof(c,h.foot,h.hue)
     dot(h.door,.86,'#18273a');dot(h.door,.57,h.hue)
     if(large)caption('◆',h.foot.x,h.foot.z+.5,'#fff9d3',1.5)
    }
@@ -856,14 +872,10 @@ export class UI{
    dot(q,paired?1.22:.78,p.arena?'#ff8063':paired?'#63ffab':'#68d6ff')
    if(large&&paired)caption(q.name,q.x,q.z-2.3,'#a4ffda',sea?2.7:1.5)
   }
-  const q=this.trackedGoal
-  if(q&&!indoors(p.zone)&&!p.arena&&!sea&&p.zone!=='settlement'){
-   c.lineWidth=.35;c.strokeStyle='#ffe197';c.beginPath();c.arc(q.x,q.z,1.55,0,6.29);c.stroke()
-  }
-  c.translate(p.x,p.z);c.rotate(-p.yaw);if(indoors(p.zone))c.scale(.47,.47)
-  if(sea)c.scale(1.7,1.7)
-  c.fillStyle='#fffefa';c.strokeStyle='#153141';c.lineWidth=.22;c.beginPath()
-  c.moveTo(0,1.68);c.lineTo(-1,-1.2);c.lineTo(0,-.75);c.lineTo(1,-1.2);c.closePath();c.fill();c.stroke()
+  const showGoal=!indoors(p.zone)&&!p.arena&&!sea&&p.zone!=='settlement'
+  if(large&&!isDepth(p.zone))rose(c)
+  if(labels)labels.paint()
+  bearing(c,p,unit,large,showGoal&&this.trackedGoal)
   c.restore()
  }
  update(now){
@@ -917,12 +929,12 @@ export class UI{
   prompt(this);castPrompt(g)
   const fight=p.mode==='fight',safe=isSafe(p),role=jobs.indexOf(p.job)
   document.body.classList.toggle('fight',fight)
-  same($('stats'),`<button data-go="role" class="medallion" aria-label="Change hero">${p.look?.cat?catPortrait:portrait(p.job)}<b>${p.level}</b></button><div class="meters"><strong>${esc(p.name)} <small>${labels[role]}</small></strong>
+  same($('stats'),`<button data-go="role" class="medallion" aria-label="Change hero">${p.look?rosterPortrait:portrait(p.job)}<b>${p.level}</b></button><div class="meters"><strong>${esc(p.name)} <small>${labels[role]}</small></strong>
     <div class="life"><i style="width:${p.hp/p.maxHp*100}%"></i><b>${Math.ceil(p.hp)} / ${p.maxHp}</b></div>
     <div class="power"><i style="width:${fight?p.charge:p.xp/xpGoal(p)*100}%"></i></div>
     ${fight?'<div class="endurance" aria-label="Stamina"><i style="width:'+Math.ceil(p.stamina)+'%"></i></div>':''}
-    <div class="stat-actions"><button data-go="bag">${icon('Gem',14)} ${p.inv.crystal} ${p.buff>0?' · Buff '+Math.ceil(p.buff)+'s':''}</button>${g.offline||p.arena?'':button('emote','UsersRound',s.invite?'Join?':s.mate?Math.ceil(s.mate.hp*100/s.mate.maxHp)+'%':'Crew','crew'+(s.invite?' invitation':''),'title="Crew (G) · '+s.online+' online"')}</div></div>`)
-  if(p.look?.cat)paintCatPortrait(g.view,p,$('stats').querySelector('canvas.portrait'))
+    <div class="stat-actions"><button data-go="bag">${enamel('Gem',16)} ${p.inv.crystal} ${p.buff>0?' · Buff '+Math.ceil(p.buff)+'s':''}</button>${g.offline||p.arena?'':button('emote','UsersRound',s.invite?'Join?':s.mate?Math.ceil(s.mate.hp*100/s.mate.maxHp)+'%':'Crew','crew'+(s.invite?' invitation':''),'title="Crew (G) · '+s.online+' online"')}</div></div>`)
+  if(p.look)paintRosterPortrait(g.view,p,$('stats').querySelector('canvas.portrait'))
   const sky=p.zone==='frost'?'Snow':s.weather
   const climate=p.zone!=='sea'?'':sky==='Rain'?'Squall':sky==='Mist'?'Mist':s.hour<5||s.hour>19?'Glow tide':Math.abs((s.hour%12)-6)<1.8?'Golden hour':'Clear water'
   const ward=neighborhood(p)
@@ -1006,7 +1018,7 @@ export class UI{
   if(q)same($('interact'),icon(sea&&p.fishing?'Fish':actionIcon[q.action],19)+esc(text)+'<kbd>E</kbd>')
   const stance=$('stance')
   stance.dataset.go=p.duel?'challenges':duel?'returnArena':sea?'map':'mode'
-  same(stance,icon(duel?'DoorOpen':sea?'Compass':fight?'Sprout':'Swords',23)+'<span>'+(duel?'Leave':sea?'Chart':fight?'Explore':'Fight')+'</span>'+(duel?'':'<kbd>F</kbd>'))
+  same(stance,enamel(duel?'DoorOpen':sea?'Compass':fight?'Sprout':'Swords',23)+'<span>'+(duel?'Leave':sea?'Chart':fight?'Explore':'Fight')+'</span>'+(duel?'':'<kbd>F</kbd>'))
   if(p.duel)same(stance,icon('Flag',20)+'<span>Match</span>')
   const lock=s.enemies.find(m=>m.id===p.target&&m.hp)
   const skyhook=lock?.kind==='archer'&&dist(lock,p)<=towerRange
@@ -1028,6 +1040,9 @@ export class UI{
   if(!fight&&outer[p.zone])row[2]=['frontier','ScrollText','Quests','']
   if(!fight&&p.zone==='harbor')row[2]=['homestead','Trophy','Workshop','U']
   if(!fight&&isDepth(p.zone))row=[['map','Map','Map','M'],['raids','Castle','Journey','V'],['bag','Backpack','Pack','I'],['dungeonExit','DoorOpen','Exit','']]
+  // Keep both exits visible even for a returning traveler with weapons
+  // drawn. There are no hostiles to target in the Willowstead sanctuary.
+  if(fight&&estate)row.splice(8,2,['boat','Sailboat','Free Sail',''],['dock','Ship','Ferry',''])
   if(!fight&&estate)row=[
    ['settle','TentTree','Board',''],['bag','Backpack','Pack','I'],
    ['boat','Sailboat','Free Sail',''],['map','Map','Plots','M'],['dock','Ship','Ferry',''],['voyages','Compass','Journey','V']
@@ -1045,7 +1060,7 @@ export class UI{
   document.body.classList.toggle('duel-wait',!!duel&&row.length<3)
   const barKey=JSON.stringify(row)
   if(this.barKey!==barKey){
-   $('bar').innerHTML=row.map(([k,i,n,h])=>`<button data-go="${k}" aria-label="${esc(n)}" title="${k==='ultimate'?skills[2].name:esc(n)}" class="slot ${k}">${icon(i,24)}<span>${esc(n)}</span>${h?'<kbd>'+h+'</kbd>':''}<b></b></button>`).join('')
+   $('bar').innerHTML=row.map(([k,i,n,h])=>`<button data-go="${k}" aria-label="${esc(n)}" title="${k==='ultimate'?skills[2].name:esc(n)}" class="slot ${k}">${enamel(i,32)}<span>${esc(n)}</span>${h?'<kbd>'+h+'</kbd>':''}<b></b></button>`).join('')
    this.barKey=barKey
   }
   for(const el of $('bar').children){

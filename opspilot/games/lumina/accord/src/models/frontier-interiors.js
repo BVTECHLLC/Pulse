@@ -26,6 +26,7 @@ function flower(g,x,y,z,c){
 }
 function window(g,t,h){
  const id=h.port
+ g.halo(0,3,.22,2.18,t.light.map(v=>v*.43))
  // Town skylines appear through copper-rimmed rose windows.
  g.ring(0,3,0,1.84,1.84,t.slate,28)
  g.ring(0,3,.02,1.64,1.64,t.roof,28)
@@ -36,6 +37,13 @@ function window(g,t,h){
  for(let j=0;j<4;j++){
   const a=j*PI/2
   g.rod([0,3,.117],[sin(a)*1.75,3+cos(a)*1.75,.117],.041,gold)
+ }
+ // A copper starburst set into the stone around each rose window.
+ for(let j=0;j<24;j++){
+  const a=j*tau/24
+  const pt=(v,r)=>[r*sin(a+v),3+r*cos(a+v),.159]
+  g.tri(pt(-.092,1.721),pt(0,j%2?1.84:1.99),pt(.092,1.721),j%2?brass:gold,[0,0,1])
+  if(j%2===0)g.jewel(...pt(0,1.679),.051,.126,t.light,4)
  }
  g.ring(0,3,.133,1.73,.089,gold,28)
  g.ring(0,3,.144,1.57,.027,t.light,28)
@@ -92,6 +100,13 @@ function shell(w,t,h){
  f.box(0,-.03,-4.76,11.8,5.42,.32,t.wall)
  for(const y of [.32,1.1,4.97])f.box(0,y,-4.45,11.92,.21,.39,t.slate)
  for(const s of [-1,1]){
+  // Brass tracks connect the shelves, teaching stations and entry.
+  f.box(s*5.19,.012,0,.06,.006,8.94,gold)
+  f.box(s*3.27,.013,4.11,3.84,.006,.061,gold)
+  for(let j=-5;j<=5;j++){
+   const u=s*4.98,v=.69*j
+   f.quad([u,.021,v-.17],[u-.12,.021,v],[u,.021,v+.17],[u+.12,.021,v],j%2?h.hue:gold,[0,1,0])
+  }
   f.box(s*5.64,0,0,.27,1.01,9.35,t.slate)
   f.box(s*5.64,1.015,0,.32,.099,9.35,gold)
   for(let j=0;j<4;j++){
@@ -144,7 +159,19 @@ function shell(w,t,h){
  bottle(f,x+.83,.86,z,t.light)
  f.box(x-.76,.86,z,.48,.075,.39,h.hue)
  f.box(x-.76,.932,z,.45,.027,.36,paper)
- b.disc(0,.026,1.03,1.872,h.hue,32)
+ for(const q of Object.values(h.stations)){
+  b.disc(q.center,.013,q.z,1.23,t.slate,24)
+  b.disc(q.center,.017,q.z,1.16,gold,24)
+  b.disc(q.center,.021,q.z,1.11,t.roof,24)
+  for(let j=0;j<12;j++){
+   const ray=f.at(q.center,q.z,PI*j/6)
+   ray.tri([-.12,.025,.88],[.12,.025,.88],[0,.025,1.09],j%3===0?h.hue:paper,[0,1,0])
+  }
+ }
+ b.disc(0,.016,1.03,2.11,t.slate,36)
+ b.disc(0,.02,1.03,2.044,gold,36)
+ b.disc(0,.023,1.03,1.977,t.roof,36)
+ b.disc(0,.026,1.03,1.872,h.hue,36)
  rosette(f.rotate(h.index*PI/16).at(-1.03*sin(h.index*PI/16),1.03*cos(h.index*PI/16)),1.79,[t.slate,paper,gold],0,.041)
  f.box(0,.034,3.838,2.09,.011,1.09,t.slate)
  for(const s of [-1,1]){
@@ -161,6 +188,7 @@ function station(g,q,t,h){
   g.spire(0,1.14,0,.82,.42,brass,.32,8)
   g.spire(0,1.56,0,.32,.51,t.slate,.32)
   g.spire(0,2.07,0,.37,.13,gold,.37)
+  g.halo(0,.55,.71,1.28)
   g.ring(0,.55,.626,.46,.46,ink,14)
   for(let j=-2;j<=2;j++)g.spire(j*.126,.37,.64,.094,.45-.105*Math.abs(j),j%2?honey:fire,0,6)
   if(name==='Oven')for(let j=-1;j<=1;j++)g.jewel(j*.338,1.23,.45,.178,.247,gold)
@@ -231,6 +259,7 @@ function station(g,q,t,h){
  }else if(name==='Beacon'){
   g.spire(0,.89,0,.55,.131,brass,.56,8)
   for(let j=0;j<6;j++)g.rotate(j*PI/3).spire(0,1,.51,.041,.914,brass,.041)
+  g.halo(0,1.45,.29,1.32,t.light)
   g.jewel(0,1.45,0,.363,.94,t.light)
   g.spire(0,1.91,0,.594,.48,gold,.127,8)
  }

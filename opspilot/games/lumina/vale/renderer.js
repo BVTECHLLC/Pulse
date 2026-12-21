@@ -18,6 +18,7 @@ import {islandBatches,islandDetails,tideCutter,voyage} from './isles.js'
 import {village} from './village.js'
 import {landscape} from './land.js'
 import * as src from './light.js'
+import {createGallery} from './gallery.js'
 const {cos,sin,max,min,atan2,hypot}=Math, PI=Math.PI
 const scale=(a,k)=>a.map(v=>v*k)
 const unit=translate(0,0,0)
@@ -47,7 +48,7 @@ function gardenFrame(w,h,aspect,top,bottom){
 }
 
 export function createRenderer(canvas){
- const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'})
+ const gl=canvas.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'})
  if(!gl)throw Error('This realm needs WebGL 2. Enable hardware acceleration and reload.')
  function program(v,f,keys){
    const p=gl.createProgram()
@@ -80,7 +81,7 @@ export function createRenderer(canvas){
    color=texture(picture,uv);
    gl_FragDepth=min(.999999,texture(distanceMap,uv).r);
  }`,'picture distanceMap')
- const post=program(src.flatVert,src.finish,'picture distanceMap ambient island portrait')
+ const post=program(src.flatVert,src.finish,'picture distanceMap ambient island')
  const mat=(where,m)=>gl.uniformMatrix4fv(where,false,m)
  const val=(where,v)=>gl.uniform3fv(where,v)
  const texture=(n,t)=>{gl.activeTexture(gl.TEXTURE0+n);gl.bindTexture(gl.TEXTURE_2D,t)}
@@ -277,35 +278,6 @@ export function createRenderer(canvas){
    }
    b.sphere(0,0,0,.065,[1.5,1.35,.93],4,6)
  }))
- // A compass rose on the jetty. The short and long points have separate
- // faces so the orbiting stones can pass behind the displayed traveler.
- // The floating watch lights orbit behind the traveler. One reusable mesh
- // keeps the lanterns, bronze rims and ribbons on the same draw call.
- const watchLight=mesh(b=>{
-   const lacquer='#9b473f',gilt='#ffbd64',fire=[1.67,1.29,.53]
-   b.cone(0,0,0,.084,.105,'#ff7f49',8,.152)
-   b.cone(0,.105,0,.152,.22,fire,8,.141)
-   b.cone(0,.325,0,.141,.076,'#ffbc55',8,.086)
-   b.cone(0,.395,0,.107,.044,lacquer,8,.083)
-   b.cone(0,.44,0,.077,.036,gilt,8)
-   b.cone(0,-.02,0,.086,.046,lacquer,8,.109)
-   b.box(0,-.164,0,.023,.149,.023,gilt)
-   for(let k=0;k<8;k++){
-     const a=k*PI/4
-     b.box(.146*cos(a),.097,.146*sin(a),.011,.236,.011,gilt)
-   }
- })
- const stageDial=mesh(b=>{
-   ring(b,0,0,0,1.02,.014,'#fff3c0',72)
-   ring(b,0,.001,0,.947,.006,'#a5f6ff',72)
-   for(let i=0;i<48;i++){
-     const a=i*PI/24,major=i%6===0,l=major?.14:.04,w=major?.06:.012
-     const point=(r,d)=>[r*cos(a)-sin(a)*d,.004,r*sin(a)+cos(a)*d]
-     b.tri(point(.98+l,0),point(.98,-w),point(.98-l,0),'#ffde8a')
-     b.tri(point(.98+l,0),point(.98,w),point(.98-l,0),'#fffade')
-   }
- })
- const reduceMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
  const glitter=mesh(b=>{
    b.cone(0,0,0,.044,.124,[1.55,1.34,.64],4)
    b.cone(0,-.12,0,.002,.12,[1.44,.78,.23],4,.044)
@@ -369,7 +341,7 @@ export function createRenderer(canvas){
  const actors=new Map()
  function figure(id,pose,phase,look={},far=false,rural=false){
    const count=far?(pose==='idle'?1:3):pose==='walk'?12:pose==='idle'?5:8
-   const idx=Math.floor(phase*count)%count,key=[id,pose,idx,look.hero,look.hair,look.skin,look.job,look.weapon,look.gem,look.cat,look.build,look.cut,look.mark,look.iris,look.adorn,look.kit,count,rural].join('.')
+   const idx=Math.floor(phase*count)%count,key=[id,pose,idx,look.hero,look.hair,look.skin,look.job,look.weapon,look.gem,look.cat,look.race,look.face,look.pattern,look.build,look.cut,look.mark,look.iris,look.adorn,look.kit,count,rural].join('.')
    let m=actors.get(key)
    if(!m){
      const phi=idx*2*PI/count
@@ -396,21 +368,26 @@ export function createRenderer(canvas){
  const lakeview=target(480,272)
  let cache, cacheKey, still=0, previous
  let lockLift=0,manualPitch=false,follow=null
- let portrait=0,warm=0,warmed='',pickRay=null
+ let warm=0,warmed='',pickRay=null
  let view=unit,cam=[0,0,0],angle=0,pitch=.58,distance=10.4,scene,last=0,frameCount=0
  const visual=new Map(),critters=new Map()
- let width=0,height=0,budget=1,slow=0,quality='auto',cachedZone='',sx=0,sz=0,light
- const adjustZoom=(a,b,dt)=>a+(b-a)*(1-Math.exp(-dt*10))
+ let width=0,height=0,budget=1,slow=0,quality='auto',cachedZone='',cachedFrost=false,sx=0,sz=0,light
+ const gallery=createGallery(gl,canvas,program,mesh,draw,figure,mobileBudget)
  function render(snapshot,t,look={},goal=null,lockedId=null,waypoint=null){
    const dt=min(.15,max(0,t-last));last=t
-   const splash=!snapshot,me=snapshot?.self,zone=splash?'harbor':me.zone,cave=['mine','caldera','astral','heart'].includes(zone)
+   if(!snapshot){
+     pickRay=null;gallery(look,t,dt,quality);frameCount++
+     return
+   }
+   const me=snapshot.self,zone=me.zone,cave=['mine','caldera','astral','heart'].includes(zone)
    const island=!!islands[zone],waterZone=island||zone==='field'||zone==='coast'
    const farm=me?.farm,weather=island&&farm?farmWeather(farm):'Sunny'
    const climate=[island&&farm?['Spring','Summer','Autumn','Winter'].indexOf(farmSeason(farm)):0,
      ['Sunny','Mist','Rain','Snow'].indexOf(weather),farm?.chapter>=10?1:0]
-   // Seasons 0–3 are reserved for the live world. Blue hour is used
-   // exclusively by the turntable scene and its water reflection.
-   if(splash)climate[0]=4
+   // Frost keeps its snow year-round. Elsewhere let the farm clock
+   // drive the terrain, tracks, precipitation and sky together.
+   if(zone==='frost')climate[0]=3
+   const frozen=climate[0]===3||weather==='Snow'
    if(snapshot?.town?.until)climate[2]=-1
    const keylight=island?morning:sun
    const sailing=island?min(1,max(0,snapshot?.sailing||0)):0
@@ -420,9 +397,10 @@ export function createRenderer(canvas){
    const switchZone=zone!==cachedZone
    if(switchZone){visual.clear();critters.clear();lockLift=0;follow=null}
    if(quality==='auto'&&frameCount>3&&dt){
-     if(dt>.075&&slow>=4){budget=.6;slow=0}
+     const floor=mobileBudget?.64:.72
+     if(dt>.075&&slow>=4){budget=floor;slow=0}
      slow=dt>.029?min(20,slow+2):max(-160,slow-(dt<.019?1:0))
-     if(slow>=20){budget=max(.60,budget-.14);slow=0}
+     if(slow>=20){budget=max(floor,budget-.14);slow=0}
      if(slow<=-160){budget=min(1,budget+.07);slow=0}
    }
    const high=quality==='ultra',low=quality==='eco'||budget<.78||mobileBudget&&!high
@@ -430,27 +408,18 @@ export function createRenderer(canvas){
    const factor=min(high?2:1.25,globalThis.devicePixelRatio||1,Math.sqrt(limit/(canvas.clientWidth*canvas.clientHeight)))*budget
    width=max(2,Math.round(canvas.clientWidth*factor));height=max(2,Math.round(canvas.clientHeight*factor))
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
-   const finish=high||(splash&&quality!=='eco'&&budget>=.78)||(!low&&budget>.91)
+   const finish=high||(!low&&budget>.91)
    if(scene&&(!finish||scene.w!==width||scene.h!==height)){scene.release();scene=null}
    if(finish&&!scene)scene=target(width,height,false,true)
-   const hero=me||{x:0,y:27.92},aspect=width/height
-   if(splash||zone!=='harbor'||sailing){gardenPhase=0;tending=false;bursts.clear()}
+   const hero=me,aspect=width/height
+   if(zone!=='harbor'||sailing){gardenPhase=0;tending=false;bursts.clear()}
    gardenPhase=min(1,max(0,gardenPhase+(tending?1:-1)*dt*3.2))
    const blendGarden=gardenPhase*gardenPhase*(3-2*gardenPhase),framed=blendGarden===1
    let shiftY=0
    const ground=(x,y)=>island?0:heightAt(x,y,zone)
    const hh=ground(hero.x,hero.y)
-   const compactStage=canvas.clientWidth<=760&&!(canvas.clientHeight<=510&&canvas.clientWidth>=560&&aspect>1)
-   let aim,fov=splash?.785:island?.855:.94
-   if(splash){
-     // Track across the jetty at daybreak. The projection leaves room
-     // for character selection without moving the horizon behind the UI.
-     const az=-.269+(reduceMotion?0:.081*sin(.19*t))
-     portrait=adjustZoom(portrait,look.close?1:0,dt)
-     const r=(compactStage?8.22:max(4.82,4.93/aspect))*(1-.47*portrait)
-     cam=[hero.x+sin(az)*r,1.33+.045*cos(.32*t),hero.y+cos(az)*r]
-     aim=[hero.x,1.087+.39*portrait,hero.y]
-   }else if(sailing){
+   let aim,fov=island?.855:.94
+   if(sailing){
      const az=.79+.66*sailing+bearing*.5,r=max(11.2,8.74/aspect)
      cam=[bx+r*sin(az),3.55+1.68*sin(PI*sailing),bz+r*cos(az)]
      aim=[bx+.52*sin(bearing),1.54,bz+.52*cos(bearing)]
@@ -482,17 +451,13 @@ export function createRenderer(canvas){
    const half=Math.tan(fov/2)
    const proj=matPerspective(fov,aspect,.09,195)
    const adjust=(old,to)=>Math.abs(old-to)<.001?to:to+(old-to)*Math.exp(-dt*16)
-   const docked=island&&!sailing&&!splash&&!tending
+   const docked=island&&!sailing&&!tending
    lensX=adjust(lensX,docked?dockX:0)
    lensY=adjust(lensY,docked?dockY:0)
    proj[8]=lensX
    proj[9]=shiftY+lensY
-   if(splash){
-     if(compactStage)proj[9]=-.505
-     else {proj[8]=max(.331,min(.503,465/canvas.clientWidth));proj[9]=.016+.08*portrait}
-   }
    view=mul(proj,matLook(cam,aim))
-   pickRay=splash||sailing?null:{forward,right,up,half,aspect,zone,keys:me.keys,pan:proj[8],shift:proj[9]}
+   pickRay=sailing?null:{forward,right,up,half,aspect,zone,keys:me.keys,pan:proj[8],shift:proj[9]}
    function visible(x,y,r,reach){
      const dx=x-cam[0],dz=y-cam[2],along=dx*forward[0]+dz*forward[2]
      return dx*dx+dz*dz<(reach+r)**2 && along> -r-3 &&
@@ -536,9 +501,6 @@ export function createRenderer(canvas){
        m:figure(p.palette,ride||skiff?'idle':p.state,phase,p,!local&&(low||hypot(p.x-hero.x,p.y-hero.y)>10||snapshot.players.length>5),island),a})
    }
    for(const id of visual.keys())if(!seen.has(id))visual.delete(id)
-   const stageLook=splash&&!look.kit?{...look,kit:[3,1,4,5][look.job]||3}:look
-   if(splash)poses.push({shadow:.92,m:figure(look.palette||0,look.pose||'idle',t*(look.pose?1.14:.31)%1,stageLook,false,true),
-     a:model(hero.x,.033,hero.y,(look.yaw||0)-.24+(reduceMotion?0:.09*sin(t*.58)),.91)})
    const fixed=[],moving=[]
    couriers.length=0
    if(island&&me&&!framed&&!sailing&&!blendGarden)postWalk(zone,now,t,figure,visible,poses,couriers,me)
@@ -566,7 +528,7 @@ export function createRenderer(canvas){
        })
        if(wake.size)moving.push({m:wake,a:unit})
      }
-     if(!splash&&!sailing)for(const {id,x,y,zone:place} of villagers){
+     if(!sailing)for(const {id,x,y,zone:place} of villagers){
        if(place!==zone||!visible(x,y,1.64,27))continue
        const yaw=hypot(hero.x-x,hero.y-y)<5?atan2(hero.x-x,hero.y-y):.105*sin(x+t*.45)
        poses.push({shadow:.63,m:figure(id,'idle',((t*.287+x)%1+1)%1,{},low||hypot(x-hero.x,y-hero.y)>10,true),a:model(x,.052,y,yaw,id==='pipkin'?.712:.803)})
@@ -595,7 +557,7 @@ export function createRenderer(canvas){
    for(const [signature,tile] of orchard)if(tile.used!==frameCount){
      releaseMesh(gl,tile);orchard.delete(signature)
    }
-   if(!splash)for(const {id,x,y,zone:place} of points){
+   for(const {id,x,y,zone:place} of points){
      if(zone!==place||!['orra','bounty','shop','craft','tide','scout','sage'].includes(id)||!visible(x,y,1.6,29))continue
      const yaw=id==='orra'?.33:x>0?-1.15:1.21
      poses.push({shadow:.8,m:figure(id,'idle',t*.32%1),a:model(x,ground(x,y)+.03,y,yaw,.867)})
@@ -613,35 +575,35 @@ export function createRenderer(canvas){
      poses.push({m,shadow:e.boss?1.98:.73,lock:e.id===lockedId?(e.boss?1.82:.96):0,a:model(q.x,ground(q.x,q.y)+.045,q.y,q.turn,e.boss?1.09:1.105)})
    }
    gl.enable(gl.DEPTH_TEST)
-   if(switchZone||hypot(hero.x-sx,hero.y-sz)>16){
+   const dormant=frozen?'orchard':'winter'
+   if(switchZone||cachedFrost!==frozen||hypot(hero.x-sx,hero.y-sz)>16){
+     cachedFrost=frozen
      sx=hero.x;sz=hero.y;cachedZone=zone
      light=mul(sunCam,translate(-sx,-hh,-sz))
      bind(sunlight);gl.useProgram(depth.p);mat(depth.vp,light)
-     for(const m of world)if(!['far','grass','pads','windmill'].includes(m.type)&&hypot(m.x-sx,m.z-sz)<55+m.radius)draw(m)
+     for(const m of world)if(m.type!==dormant&&!['far','grass','pads','windmill'].includes(m.type)&&hypot(m.x-sx,m.z-sz)<55+m.radius)draw(m)
    }
    for(const m of world)if(m.type==='windmill'&&!blocked({type:'roof',radius:3,x:m.x,z:m.z-2.687})&&visible(m.x,m.z,m.radius,67)){
      const a=translate(m.x,m.height,m.z),r=-t*.43
      a[0]=cos(r);a[1]=sin(r);a[4]=-a[1];a[5]=a[0]
      moving.push({m,a})
    }
-   if(!low||(splash&&quality!=='eco'&&budget>=.78)){
+   if(!low){
      bind(movingLight);gl.useProgram(depth.p)
      for(const {m,a} of [...poses,...fixed,...moving]){mat(depth.vp,mul(light,a));draw(m)}
    }
    function blocked(m){
-     if(!m.radius||splash||sailing||framed||!['world','roof'].includes(m.type))return false
+     if(!m.radius||sailing||framed||!['world','roof'].includes(m.type))return false
      const dx=cam[0]-hero.x,dz=cam[2]-hero.y
      const f=((m.x-hero.x)*dx+(m.z-hero.y)*dz)/(dx*dx+dz*dz)
      return f>0&&f<1.35&&hypot(hero.x+min(1,f)*dx-m.x,hero.y+min(1,f)*dz-m.z)<m.radius+.38
    }
-   const reflectWater=waterZone&&!framed&&(high||((splash||sailing)&&quality!=='eco'))&&
-     (!splash||budget>=.78)&&(island?(sailing||hero.y>=5||Math.abs(hero.x)>islands[zone].bounds[2]-17||hero.y<islands[zone].bounds[1]+17):hero.x<5)
-   const [[sourceA,hueA],[sourceB,hueB]]=splash?
-     [[[hero.x-1.28,1.38,hero.y+.7],[.52,.23,.07]],[[hero.x+1.1,1.8,hero.y-1.4],scale(C(CLASSES[look.job]?.color||'#a1eef6'),.44)]]:
-     fx.lightSources(zone,hero.x,hero.y,ground,now,me)
+   const reflectWater=waterZone&&!framed&&(high||(sailing&&quality!=='eco'))&&
+     (island?(sailing||hero.y>=5||Math.abs(hero.x)>islands[zone].bounds[2]-17||hero.y<islands[zone].bounds[1]+17):hero.x<5)
+   const [[sourceA,hueA],[sourceB,hueB]]=fx.lightSources(zone,hero.x,hero.y,ground,now,me)
    // When standing still on a tight GPU budget, reuse both the colors and
    // depth of the terrain. Creatures, effects, water and the HUD still animate.
-   const key=low&&!splash&&!sailing?[zone,width,height,follow.x.toFixed(3),follow.y.toFixed(3),angle,pitch,lockLift,distance,gardenPhase,proj[8],proj[9],fov,snapshot.bell,sourceA,sourceB,climate].join('/'):''
+   const key=low&&!sailing?[zone,width,height,follow.x.toFixed(3),follow.y.toFixed(3),angle,pitch,lockLift,distance,gardenPhase,proj[8],proj[9],fov,snapshot.bell,sourceA,sourceB,climate].join('/'):''
    still=key&&key===previous?still+1:0;previous=key
    const stationary=still>=2
    if(cache&&(!low||cache.w!==width||cache.h!==height)){cache.release();cache=null;cacheKey=''}
@@ -650,12 +612,12 @@ export function createRenderer(canvas){
    if(!stationary)cacheKey=''
    let visibleWorld
    if(!stationary||baking){
-     visibleWorld=world.filter(m=>m.type==='far'||(m.type!=='windmill'&&!blocked(m)&&visible(m.x,m.z,m.radius||6,
-       m.type==='grass'?(low?18:high?37:24):(splash?74:low?39:high?77:50))))
+     visibleWorld=world.filter(m=>m.type==='far'||(m.type!==dormant&&m.type!=='windmill'&&!blocked(m)&&visible(m.x,m.z,m.radius||6,
+       m.type==='grass'?(low?18:high?37:24):(low?39:high?77:50))))
      const depthKey=m=>m.type==='far'?1e6:(m.x-cam[0])**2+(m.z-cam[2])**2
      visibleWorld.sort((a,b)=>depthKey(a)-depthKey(b))
    }
-   const imprints=footsteps(poses,t,ground,cave||switchZone||sailing||framed||splash)
+   const imprints=footsteps(poses,t,ground,!frozen||cave||switchZone||sailing||framed)
    function pass(reflect){
      bind(reflect?lakeview:baking?cache:scene)
      // Fill only the uncovered sky pixels after opaque geometry.
@@ -668,11 +630,11 @@ export function createRenderer(canvas){
      }
      gl.enable(gl.DEPTH_TEST);gl.useProgram(lit.p)
      mat(lit.vp,reflect?mul(view,mirror):view);mat(lit.light,light)
-     val(lit.eye,reflect?[cam[0],-cam[1]-.36,cam[2]]:cam);val(lit.sun,keylight);val(lit.focus,splash||reflect||sailing||framed?[0,-100,0]:[hero.x,hh+1.01,hero.y]);gl.uniform1f(lit.time,t)
+     val(lit.eye,reflect?[cam[0],-cam[1]-.36,cam[2]]:cam);val(lit.sun,keylight);val(lit.focus,reflect||sailing||framed?[0,-100,0]:[hero.x,hh+1.01,hero.y]);gl.uniform1f(lit.time,t)
      val(lit.climate,climate);gl.uniform1f(lit.island,+island)
      val(lit.sourceA,sourceA);val(lit.sourceB,sourceB);val(lit.hueA,hueA);val(lit.hueB,hueB)
      val(lit.ambientTint,C(ZONES[zone]?.color||'#796fff'))
-     gl.uniform1f(lit.lit,snapshot?.bell?1:0);gl.uniform1f(lit.detail,low&&(!splash||quality==='eco')?0:high?1:.5);gl.uniform1f(lit.cave,+cave)
+     gl.uniform1f(lit.lit,snapshot?.bell?1:0);gl.uniform1f(lit.detail,low?0:high?1:.5);gl.uniform1f(lit.cave,+cave)
      texture(1,sunlight.tex);gl.uniform1i(lit.shade,1)
      texture(2,movingLight.tex);gl.uniform1i(lit.movingShade,2)
      function show(mesh,m=unit,material=0){mat(lit.model,m);gl.uniform1i(lit.mat,material);draw(mesh)}
@@ -692,14 +654,6 @@ export function createRenderer(canvas){
      if(waterZone){
        show(flock,translate((t*.93%47)-33,11+sin(t*.4),-17),4)
        if(snapshot?.bell&&zone==='field')show(aura,translate(-5,14.6,-6))
-     }
-     if(splash){
-       const time=reduceMotion?0:t
-       for(let k=0;k<(low?4:7);k++){
-         const d=1.05+.46*k,x=(k%2?-1:1)*(1.22+.17*k+.29*sin(1.07*k)+(k>2?.49:0))+.13*cos(.53*time+k)
-         const h=1.08+.41*k+.56*sin(1.87*k)+.18*cos(.83*time+k)
-         show(watchLight,model(hero.x+.96*x+.266*d,h,hero.y+.266*x-.96*d,.23*time+k,.62+.17*cos(k*3.24)),7)
-       }
      }
      if(reflect){backdrop();return}
      // Project each footfall onto the local tangent plane, including slopes.
@@ -728,7 +682,7 @@ export function createRenderer(canvas){
        show(destination,mark,7)
        show(beacon,model(x,h+.4+.065*sin(t*5.5),y,t*2.65),7)
      }
-     if(!cave&&!framed){
+     if(!cave&&!framed&&(weather==='Rain'||weather==='Snow'||zone==='frost')){
        gl.enable(gl.BLEND);gl.depthMask(false)
        const snow=weather!=='Rain'
        show(precipitation[+snow],translate(Math.round(hero.x/10)*10,hh,Math.round(hero.y/10)*10),snow?18:17)
@@ -740,7 +694,7 @@ export function createRenderer(canvas){
        show(inner,model(e.x,h+.15,e.y,0,e.range*k),7)
      }
      for(const {q,m,a,p} of poses){
-       show(m,a,p?.id===me?.id||splash?5:8)
+       show(m,a,p?.id===me?.id?5:8)
        if(!q||sailing)continue
        if(p.companion){
          const orb=model(q.x+.93*cos(t*1.6),a[13]+1.34+.19*sin(t*3.2),q.y+.91*sin(t*1.6),-t*1.6)
@@ -755,14 +709,6 @@ export function createRenderer(canvas){
            val(lit.tintFx,C(CLASSES[p.job]?.color||'#ffd670'))
            show(magic,model(x,ground(x,z)+1.21+.76*sin(f*PI),z,t,1-i*.19),9)
          }
-       }
-     }
-     if(splash&&portrait<.18){
-       const phase=reduceMotion?0:t*.18
-       show(stageDial,model(hero.x,.065,hero.y,phase,.94),7)
-       for(let i=0;i<(low?4:9);i++){
-         const u=i*2.4+phase,v=(sin(i*2+phase*3)+1)*.5,r=1.02+.21*cos(i+phase)
-         show(glitter,model(hero.x+r*cos(u),.18+v*1.41,hero.y+r*sin(u),u,.21+.13*v),7)
        }
      }
      if(me&&me.spellAt>now+4250)show(ripple,model(hero.x,hh+.2,hero.y,t,7*(1-(me.spellAt-now-4250)/750)),7)
@@ -792,15 +738,15 @@ export function createRenderer(canvas){
        if(mode){gl.enable(gl.BLEND);gl.depthMask(false);gl.blendFunc(gl.SRC_ALPHA,mode===1?gl.ONE_MINUS_SRC_ALPHA:gl.ONE)}
        else {gl.disable(gl.BLEND);gl.depthMask(true)}
      }
-     if(!splash&&!sailing&&!framed)fx.render({show,blend,tint:c=>val(lit.tintFx,c),ground,t,now,me,players:snapshot?.players||[],zone,low,visible,cam,goal,right,up})
+     if(!sailing&&!framed)fx.render({show,blend,tint:c=>val(lit.tintFx,c),ground,t,now,me,players:snapshot?.players||[],zone,low,visible,cam,goal,right,up})
    }
-   if(reflectWater&&(switchZone||sailing||frameCount%(splash?7:3)===0))pass(true)
+   if(reflectWater&&(switchZone||sailing||frameCount%3===0))pass(true)
    pass(false);frameCount++
    // Upload a single pose per idle frame. The preview can prime the same
    // appearance before entering the world, without delaying the first frame.
-   const skin=me||stageLook,signature=[skin.palette,skin.job,skin.skin,skin.hair,skin.hero,skin.build,skin.cut,skin.mark,skin.iris,skin.adorn,skin.kit,skin.cat,island].join('.')
+   const skin=me,signature=[skin.palette,skin.job,skin.skin,skin.hair,skin.hero,skin.build,skin.cut,skin.mark,skin.iris,skin.adorn,skin.kit,skin.cat,skin.race,skin.face,skin.pattern,island].join('.')
    if(warmed!==signature){warm=0;warmed=signature}
-   if((splash||me.state==='idle')&&warm<(island?17:25)&&frameCount%2===0){
+   if((me.state==='idle')&&warm<(island?17:25)&&frameCount%2===0){
      const pose=warm<5?'idle':warm<17?'walk':'attack'
      const phase=warm<5?warm/5:warm<17?(warm-5)/12:(warm-17)/8
      figure(skin.palette||0,pose,phase+.001,skin,false,island)
@@ -810,7 +756,7 @@ export function createRenderer(canvas){
      bind(null);gl.disable(gl.DEPTH_TEST)
      gl.useProgram(post.p);gl.bindVertexArray(null);texture(0,scene.tex)
      texture(3,scene.zbuf)
-     gl.uniform1i(post.distanceMap,3);gl.uniform1f(post.ambient,high||splash?1:0);gl.uniform1f(post.island,+island);gl.uniform1f(post.portrait,splash?hypot(...sub(cam,aim)):0)
+     gl.uniform1i(post.distanceMap,3);gl.uniform1f(post.ambient,high?1:0);gl.uniform1f(post.island,+island)
      gl.uniform1i(post.picture,0);gl.drawArrays(gl.TRIANGLES,0,3)
    }
  }

@@ -1,3 +1,6 @@
+import {lightAtlas} from './pigment.js'
+import {scenery} from '../landmarks.js'
+import {districtSolids} from '../districts.js'
 import {atelier} from '../frontier-houses.js'
 import {frontierInterior} from './frontier-interiors.js'
 import {capitalScene} from './districts.js'
@@ -9,12 +12,31 @@ import {coast} from './coast.js'
 import {village} from './village.js'
 import {battleground} from './battlelands.js'
 import {interior} from './interiors.js'
-import {zones,terrainMap} from '../map.js'
+import {zones,terrainMap,houses} from '../map.js'
 import {court,willowstead} from './commons.js'
 import {passage} from './passage.js'
 
 export function buildWorld(id,quality=1,landings){
-  const w=workspace(id)
+  const room=!Object.hasOwn(zones,id)
+  const atlas=id!=='sea'&&scenery[id]?lightAtlas(id,room,quality):null
+  if(atlas){
+    for(const [kind,x,z,width,depth] of scenery[id]){
+      // The pools keep the shadows of permanent fixtures at every device tier.
+      if(kind==='millrace')continue
+      const margin=room?.68:1.2
+      atlas.pool(x,z,width*.74+margin,depth*.74+margin,.72)
+      if(kind==='fire'||kind==='furnace')atlas.pool(x,z+.77,2.52,2.68,.87,1)
+      if(kind==='crystals'||kind==='ice')atlas.pool(x,z,2.56,2.67,.76,2)
+    }
+    if(id==='harbor')for(const {x,z,w,d} of [...houses,...districtSolids]){
+      atlas.pool(x,z,w*.78+1.4,d*.78+1.4,.79)
+    }
+    if(room){
+      atlas.pool(0,-4.46,4.8,3.95,.64,2)
+      for(const side of [-1,1])atlas.pool(side*5.8,-.22,1.8,7.95,.57)
+    }
+  }
+  const w=workspace(id,atlas)
   w.quality=quality
   w.b.simple=quality<.64
   if(atelier(id))frontierInterior(w,atelier(id))
@@ -29,6 +51,7 @@ export function buildWorld(id,quality=1,landings){
   }else interior(w)
   const root=w.finalize()
   root.userData.dispose=()=>{
+    atlas?.dispose()
     const geometries=new Set(),materials=new Set()
     root.traverse(o=>{
       if(!o.isMesh)return

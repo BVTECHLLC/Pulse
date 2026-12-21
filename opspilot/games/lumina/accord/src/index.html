@@ -1,20 +1,20 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><title>Lumina · Grand Voyage · The Lantern Coast · v4.0.0 | BVTech Arcade</title>
+<meta charset="utf-8"><title>Lumina · Grand Voyage · Starfall Harbor · v5.0.0 | BVTech Arcade</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1835">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath fill='%235ae8fa' stroke='%23eac580' d='M17 2L7 17l10 15 10-15Z'/%3E%3C/svg%3E">
 <!--STYLE-->
 </head>
-<body>
+<body class="arrival">
 <button type="button" id="releaseNotice" aria-live="polite" hidden></button>
 <canvas id="game" aria-label="Realm of Lumina 3D world"></canvas>
 <div id="labels"></div>
 <div id="hud" hidden>
  <div id="stats"></div>
  <button id="place" data-go="map"></button>
- <button id="radar" data-go="map" aria-label="Open map"><canvas width="300" height="300"></canvas><b>N</b><span class="version-label mapVersion">v4.0.0</span></button>
+ <button id="radar" data-go="map" aria-label="Open map"><canvas width="300" height="300"></canvas><b>N</b><span class="version-label mapVersion">v5.0.0</span></button>
  <div id="corner"></div>
  <div id="cast-guide" hidden></div>
  <div id="challenge" role="group" aria-label="Duel invitation" hidden></div>
@@ -28,20 +28,28 @@
 </div>
 <div id="crossing" role="status" class="passage"><div>
  <div class="voyager" aria-hidden="true"><i></i><i></i><i></i></div>
- <small>Grand Voyage · v4.0.0</small>The Lantern Coast<progress></progress>
+ <small>Grand Voyage · v5.0.0</small>Starfall Harbor<progress></progress>
 </div></div>
 <div id="title" hidden>
- <div class="glints"></div>
  <div id="heroTitle">
   <div id="crest"></div><div class="realm">Realm of</div><h1>Lumina</h1>
-  <div class="edition">The Lantern Coast · v4.0.0</div>
+  <div class="edition">Starfall Harbor · v5.0.0</div>
   <div class="launch">
    <label id="ageLine" hidden><input id="isAdult" type="checkbox"> I’m 18 or older</label>
    <button id="start" class="primary" data-go="start" disabled>Preparing world…</button>
    <button id="roles" class="secondary" data-go="role"></button>
+   <button type="button" id="meet" aria-expanded="false" aria-controls="racePreview"><svg width="24" height="22" viewBox="0 0 24 22" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="m12 1 9 5v10l-9 5-9-5V6zM3 6l9 5 9-5M12 11v10M8 3.5l9 5v4"/></svg>Meet the races</button>
    <div id="status"></div>
   </div>
  </div>
+ <section id="racePreview" hidden aria-label="3D race preview">
+  <button id="galleryBack" type="button"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m11 5-7 7 7 7M4 12h17"/></svg>Back to title</button>
+  <div aria-live="polite" id="raceNotes">
+   <div id="specialty"></div><h2 id="heritage"></h2><p id="chronicle"></p>
+  </div>
+  <div id="raceNames" aria-label="Races"></div>
+  <small>Choose any class when you create your traveler.</small>
+ </section>
  <div id="titleTools"></div>
  <div id="device"></div>
  <button id="travelers" hidden data-go="travelers"></button>

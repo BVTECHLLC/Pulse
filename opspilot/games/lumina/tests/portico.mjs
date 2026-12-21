@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {runInNewContext} from 'node:vm'
+import {kinNames} from '../vale/kin.js'
 
 const file=name=>readFileSync(process.env.LUMINA_TEST_VALE
     ?resolve(process.env.LUMINA_TEST_VALE,name):new URL('../vale/'+name,import.meta.url),'utf8')
@@ -48,7 +49,7 @@ function fake(...responses){
    el:id=>d[id],show:(id,on)=>d[id].hidden=!on,text:(id,s)=>d[id].textContent=s,
    document:{getElementById:id=>d[id],addEventListener(key,fn){events[key]=fn},body:{}},
    addEventListener(key,fn){events[key]=fn},
-   avatar:{job:0,hero:0},CLASSES:[{name:'Test'}],HEROES:[{name:'Traveler'}],ZONES:{},
+   kinNames,avatar:{job:0,hero:0,race:0},CLASSES:[{name:'Test'}],HEROES:[{name:'Traveler'}],ZONES:{},
    Date:{now:()=>now},window:{bvHuman:{ready:()=>true,token:async()=>"unit-test-token-"+(++proofCount)}},join(){events.joined=true},
    offline:false,joining:false,register:false,journal:{close(){}},dress(){},
    selection(){return {job:0,hero:0,skin:1,hair:0,palette:1}}
@@ -91,6 +92,8 @@ test('valid Portal session goes straight to the saved character',async()=>{
  await s.enterPortal()
  assert.equal(s.status(),'roster')
  assert.equal(s.d.resumeName.textContent,'Tern')
+ assert.match(s.d.rosterRole.textContent,/Human$/)
+ assert.equal(s.d.savedHp.textContent,'100 / 120')
  assert.equal(s.requests.length,1)
  s.check()
 })
@@ -107,6 +110,7 @@ test('inline MFA and password success retry a clean gateway request, including n
  s.d.bvCode.value='123456'
  await s.submit()
  assert.equal(s.status(),'auth')
+ assert.equal(s.d.authLook.textContent,'Human  ·  Test')
  assert.equal(s.d.age.required,true)
  assert.equal(s.d.password.disabled,true)
  assert.equal(s.d.bvCode.value,'')
@@ -380,6 +384,8 @@ test('returning email player can retry a wrong code without losing the challenge
  await verifyEmail(s)
  assert.equal(s.status(),'roster')
  assert.equal(s.d.resumeName.textContent,'Tern')
+ assert.match(s.d.rosterRole.textContent,/Human$/)
+ assert.equal(s.d.savedHp.textContent,'100 / 120')
  assert.equal(s.requests.length,3)
  assert.equal(s.requests[2].body.challenge,'opaque-id')
 })

@@ -132,6 +132,69 @@ function leviathan(g,r){
     last=p
   }
 }
+// The palace at the source of the two rivers. Its honey limestone, blue
+// spires and aqueduct echo the silhouette on the traveler's title screen.
+function starfall(g){
+ const reef='#285577',roof='#163767',stone='#fff1cb',wall='#d3d6c5',trim='#d59a50'
+ function turret(f,h,w,blueRoof=true){
+  const cap=blueRoof?roof:reef
+  f.spire(0,2.3,0,w*1.34,h-2.3,wall,w,8)
+  f.spire(0,h-.33,0,w*1.06,.29,trim,w*1.29,8)
+  f.spire(0,h-.04,0,w*1.27,.47,stone,w*1.26,8)
+  f.spire(0,h+.41,0,w*1.42,.61,cap,w*.71,8)
+  f.spire(0,h+1,0,w*.71,2.85*w,cap,.026,8)
+  f.jewel(0,h+1.11+2.85*w,0,.07,.84,gold,4)
+  for(let i=-1;i<=1;i++){
+   const t=f.rotate(i*.7854)
+   for(let k=0;k<2;k++){
+    if(h-1.56-k*1.9<4)continue
+    const y=h-1.56-k*1.9,z=w*(1.01+.07*k)
+    t.facing(0,y,z,w*.29,.86,.08,roof)
+    t.facing(0,y+.07,z+.075,w*.16,.59,.08,gold)
+    t.tri([-w*.145,y+.86,z+.03],[w*.145,y+.86,z+.03],[0,y+1.16,z+.03],reef)
+   }
+  }
+ }
+ for(let i=-4;i<=4;i++){
+  const y=2.9+1.6*cos(i*.46)+.38*sin(3.18*i),x=i*2.58
+  g.spire(x,-3,0,3.6,y+3,i%2?'#1e4c63':'#295682',2.09,7)
+  g.spire(x,y,0,2.15,1.37,'#518778',1.12,7)
+  if(i%3===0){
+   for(let j=-2;j<=2;j++){
+    const v=x+j*.28,h=y+.46+.26*sin(j)
+    g.quad([v,h,2.12],[v+.28,h,2.12],[v+.32,-2,2.92],[v,-2,2.92],j%2?'#97ceea':'#bbf6ff',[0,.1,1])
+   }
+  }
+ }
+ g.box(0,4.94,-.4,9.27,6.5,3.16,stone)
+ g.spire(0,11.37,0,2.97,2.7,roof,.58,8)
+ for(let i=-4;i<=4;i++){
+  g.facing(i,6.1,1.21,.44,2.85,.05,reef)
+  g.facing(i,6.14,1.25,.247,2.56,.06,gold)
+  g.tri([i-.22,8.95,1.26],[i,9.77,1.26],[i+.22,8.95,1.26],roof)
+ }
+ for(const side of [-1,1]){
+  const t=g.at(side*8.4,0)
+  t.box(0,3.26,-.83,8.1,3.74,1.55,wall)
+  for(let j=-3;j<=3;j++)t.facing(j,4.78,.02,.41,1.52,.04,gold)
+  t.box(0,6.95,-.86,8.36,.44,1.96,trim)
+  for(const [x,z,h,r] of [[2,-1.2,12.48,.75],[4.6,1.34,10.42,.89],[6.36,-.63,8.27,.6],[9.51,.46,8.87,.89],[11.73,-1.45,6.84,.58]])turret(g.at(side*x,z),h,r,side>0)
+  // A narrow arched causeway descends into the mountain mist.
+  for(let j=0;j<5;j++){
+   const span=g.at(side*(13.6+j*2.84),0)
+   span.box(0,4.84,0,2.86,.36,.92,stone)
+   span.box(-1.42,-3,0,.41,7.91,.74,wall)
+   for(let k=0;k<6;k++){
+    const p=(i,r)=>[cos(i*PI/6)*r,3.74+sin(i*PI/6)*r,.37]
+    span.quad(p(k,1.16),p(k,1.54),p(k+1,1.54),p(k+1,1.16),stone,[0,0,1])
+   }
+  }
+ }
+ turret(g.at(0,1.51),13.79,1.02)
+ g.tri([0,17.74,1.51],[0,17.04,1.51],[1.72,17.62,1.6],gold)
+ g.ring(0,8.38,2.91,1.08,.14,trim,16)
+ g.jewel(0,8.38,2.96,.59,1.53,ice)
+}
 export function horizon(zone,uniforms,deep){
   const b=builder(),rng=random(1601+zone.charCodeAt(0)+(deep?900:0))
   const [color,cap]=hues[zone]||hues.sea
@@ -147,6 +210,7 @@ export function horizon(zone,uniforms,deep){
     const a=tau*i/12+.113+rng()*.13
     const g=rim(a,64+rng()*9),h=7+rng()*9,r=3.3+rng()*3
     const big=i%3!==0
+    if((zone==='harbor'||zone==='settlement'||open)&&i===0&&!deep)continue
     if(!big){
       if(open||zone==='lagoon')leviathan(g,6+rng()*5)
       else if(zone==='caldera'||deep)monolith(g,13,h+2,zone==='ember'?lava:ice)
@@ -178,6 +242,9 @@ export function horizon(zone,uniforms,deep){
       for(const sign of [-1,1])crags(g.at(sign*5,0),h*.52,2.74,color,cap)
       g.ring(0,h*.31,0,6.9,1.96,color,16)
     }else hangingGarden(g,h,r,zone)
+  }
+  if(!deep&&(zone==='harbor'||zone==='settlement'||zone==='sea')){
+    starfall(frame(b,zone==='settlement'?19:-16,-69,.14))
   }
   const count=b.data.length/9,positions=new Float32Array(count*3)
   const tint=new Float32Array(count*3),normal=new Int8Array(count*3)

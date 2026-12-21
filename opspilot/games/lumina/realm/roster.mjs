@@ -14,9 +14,9 @@ export function closeRoster(store,realm,owner,replaceController) {
 const failure=(status,error)=>({status,data:{error}});
 function preview(p) {
   const {id,name,level,zone,region,hp,maxHp,keys,prime,job,hero,hair,skin,palette,
-    build=0,cut=0,iris=0,adorn=0,mark=0,kit=0,cat=false}=p;
+    build=0,cut=0,iris=0,adorn=0,mark=0,kit=0,cat=false,race=+cat,face=0,pattern=0}=p;
   return {id,name,level,coast:p.coast,zone,region,hp,maxHp,keys,prime,job,hero,hair,skin,palette,
-    build,cut,iris,adorn,mark,kit,cat:+cat};
+    build,cut,iris,adorn,mark,kit,cat:+cat,race,face,pattern};
 }
 
 // Called synchronously with the freshly verified session for this request.
@@ -56,6 +56,11 @@ export function roster(store,realm,current,body,characterLook,replaceController)
       closeRoster(store,realm,owner,replaceController);
       const old=preview(realm.me(id));
       for (const key of Object.keys(look)) if (!Object.hasOwn(fields,key)) look[key]=old[key];
+      // Legacy editors send only cat. A false flag from such a client must
+      // not silently turn a Vesperi or Hartkin back into a human.
+      if (!Object.hasOwn(fields,'race')&&Object.hasOwn(fields,'cat'))
+        look.race=fields.cat?1:old.race===1?0:old.race;
+      look.cat=+(look.race===1);
       store.atomic(()=>{
         store.styleCharacter(id,look);
         store.chooseCharacter(owner,id);
