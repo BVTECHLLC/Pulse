@@ -7346,7 +7346,7 @@ function valid(zone, x, z) {
   if (zone === "sea") return isOpenSea(x, z);
   if (Object.hasOwn(zones, zone)) {
     if (x < -23 || x > 23 || z < -22) return false;
-    if (z > 20) {
+    if (z > 20 + 1e-7) {
       const ferry = Math.abs(x) <= 1.44 && z <= 24.5;
       const village = zone === "harbor" && Math.abs(x + 6) <= 1 && z <= 23.3;
       const strand = zone === "settlement" && Math.abs(x - anglerPier.x) <= 1.47 && z <= anglerPier.z + 5;

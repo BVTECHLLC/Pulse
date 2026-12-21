@@ -263,7 +263,8 @@ class Game{
   if(activate&&q.action&&dist(p,q)<(q.action==='plot'?.7:q.range)){this.ui.interact(q);return}
   this.goal={...q,activate,area:p.zone};this.dx=this.dz=0;this.lastMove=0
   this.send({type:'walk',x:q.x,z:q.z,range:q.action==='plot'?.63:q.range||.35})
-  this.until=performance.now()+(p.zone==='sea'?45000:isDepth(p.zone)?33000:18000);this.walkStarted=performance.now()
+  this.walkStarted=this.world?this.world.time*1000:performance.now()
+  this.until=this.walkStarted+(p.zone==='sea'?45000:isDepth(p.zone)?33000:18000)
   this.hasMoved=true
  }
  reset(){
@@ -402,14 +403,15 @@ class Game{
   if(hypot(dx,dz)>.12){if(this.aiming)this.cancelAim();this.goal=null;this.hasMoved=true}
   if(this.goal){
    const end=this.goal
-   if(end.area!==p.zone||now>this.until){this.goal=null;return}
+   const travelClock=this.world?this.world.time*1000:now
+   if(end.area!==p.zone||travelClock>this.until){this.goal=null;return}
    if(end.action==='talk'){
     const q=points(this.state).find(q=>q.id===end.id)
     if(q){end.x=q.x;end.z=q.z}
    }
    
    const atEnd=dist(p,end)<(end.action==='plot'?.61:max(.36,(end.range||0)*.86))
-   if(atEnd||!p.moving&&now-this.walkStarted>600){
+   if(atEnd||!p.moving&&travelClock-this.walkStarted>600){
     this.goal=null
     this.send({type:'move',dx:0,dz:0})
     if(end.activate&&end.action){
@@ -435,7 +437,7 @@ class Game{
   this.controls(dt,now)
   if(this.world){
    const pause=this.ui.modal==='settings'||this.ui.modal==='help'||this.ui.modal==='credits'
-   if(!pause)this.debt+=dt*(this.view.freeze>0?.18:1)
+   if(!pause)this.debt+=min(elapsed,.15)*(this.view.freeze>0?.18:1)
    while(this.debt>=1/30){tick(this.world,1/30);this.debt-=1/30}
    this.state=snapshot(this.world,1);this.queue.push(...drain(this.world))
    if(now-this.lastSave>3500){this.checkpoint();this.lastSave=now}

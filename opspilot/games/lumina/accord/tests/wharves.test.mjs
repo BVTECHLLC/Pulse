@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {wharves,dock} from '../src/map.js'
 import {valid,path} from '../src/navigation.js'
-import {createWorld,join,points,snapshot,closest} from '../src/sim.js'
+import {createWorld,join,points,snapshot,closest,command,tick,dist} from '../src/sim.js'
 
 test('Both wharves can be reached from the ferry and each other via the shore',()=>{
  const w=createWorld(),p=join(w,1)
@@ -34,4 +34,16 @@ test('Wharf planks have bounded edges and do not open water or change other isla
  }
  assert.ok(valid('harbor',-6,23)&&valid('harbor',0,24.5))
  assert.ok(!valid('harbor',0,25)&&!valid('harbor',3.85,23.86))
+})
+
+test('Steering clears the exact shoreline when crossing between the piers and ferry',()=>{
+ for(const dt of [1/30,1/20,.016]){
+  const w=createWorld(),p=join(w,1)
+  for(const q of [wharves[0],wharves[1],dock,wharves[1],wharves[0],dock]){
+   command(w,p.id,{type:'walk',x:q.x,z:q.z,range:3.2})
+   for(let n=0;n<16/dt&&dist(p,q)>2.7;n++)tick(w,dt)
+   assert.ok(dist(p,q)<=2.7,'Cannot reach '+q.x+','+q.z+' from '+p.x+','+p.z)
+   command(w,p.id,{type:'move',dx:0,dz:0})
+  }
+ }
 })
