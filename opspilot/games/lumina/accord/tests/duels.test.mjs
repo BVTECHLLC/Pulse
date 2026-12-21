@@ -4,6 +4,7 @@ import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join as path} from 'node:path'
 import {command,createWorld,drain,join,leave,persist,snapshot,tick} from '../src/sim.js'
+import {settlementAct} from '../src/settlement.js'
 import {seedDuelBoard} from '../src/duels.js'
 import {openStore} from '../backend/store.mjs'
 import {intent} from '../backend/protocol.mjs'
@@ -111,6 +112,11 @@ test('A complete series sinks, respawns, returns both travelers and awards one w
 test('On-foot challenges work indoors, outdoors and on expedition, keeping bags and world HP separate',()=>{
  for(const zone of ['harbor','home','settlement','ember']){
    const {w,a,b,step,go}=setup(zone)
+   if(zone==='settlement'){
+    b.z=13
+    settlementAct(w,b,{id:'board',item:'visit:'+a.id})
+    b.x=0;b.z=2
+   }
    const gear={...a.inv}
    go('quick')
    command(w,a.id,{type:'act',action:'arena',item:'queue'})
@@ -163,18 +169,27 @@ test('Disconnecting during the final sinking animation cannot undo or duplicate 
  step(6)
  assert.equal(persist(a).duelStats.sea,1)
 })
-test('Armor and gunnery tiers come from earned unlocks, and an equal timeout awards no wins',()=>{
+test('Quick duels equalize fittings while series loaners protect new boats, and timeout awards no wins',()=>{
  const {w,a,b,go,step,act,view}=setup()
  a.skills.fishing=24
  a.bosses={admiral:1,briar:1,oracle:1}
  b.fleet={armor:3,cannon:3}
  go('quick')
- assert.equal(a.duel.maxHp,130)
+ assert.equal(a.duel.maxHp,100)
  assert.equal(b.duel.maxHp,100)
  act(a,'fire');step(.4)
- assert.equal(b.duel.hp,66)
+ assert.equal(b.duel.hp,75)
  act(a,'leave')
  assert.deepEqual(view(a).duelBoard,[])
+ act(b,'series',a.id)
+ act(a,'yes',view(a).challenge.token)
+ step(2.6)
+ assert.equal(a.duel.maxHp,130)
+ assert.equal(b.duel.maxHp,120)
+ assert.equal(b.duel.fit.cannon,2)
+ act(a,'fire');step(.4)
+ assert.equal(b.duel.hp,86)
+ act(a,'leave');step(13)
  act(b,'quick',a.id)
  act(a,'yes',view(a).challenge.token)
  step(92.6)

@@ -8,7 +8,8 @@ export const outerPorts=[
  ['shoal','Pearl Strand',16,8],
  ['mist','Moonpine Isle',-4,-14],
  ['sun','Sunspoke Cay',-40,-2],
- ['frost','Snowbell Reach',-10,-61]
+ ['frost','Snowbell Reach',-10,-61],
+ ['willow','Willowstead · Shared meadows',-31,45]
 ].map(([id,port,x,z])=>({id,port,x,z,range:3,action:'cross',name:'Dock · '+port}))
 export function points(s){
  return s.landings?[...localPoints(s),...s.landings]:localPoints(s)

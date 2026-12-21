@@ -24,11 +24,11 @@ _LINKS = {path: game[:2] for path, game in _GAMES.items()}
 # metadata. The wrapper and the game share one canonical, on the save origin.
 _COPY = {
     "/arcade/lumina/": (
-        "Realm of Lumina",
-        "Choose a traveler, sail between islands, tend your farm and battle monsters in this 3D browser RPG."),
+        "Realm of Lumina · The Lantern Coast · v4.0.0",
+        "Choose a traveler, sail between islands, tend your farm and battle monsters in this 3D browser RPG for adults aged 18 and older."),
     "/arcade/lumina/accord/": (
-        "Lumina · Grand Voyage",
-        "Set sail across Lumina, track quests and challenge island bosses in this 3D browser adventure."),
+        "Lumina · Grand Voyage · The Lantern Coast · v4.0.0",
+        "Set sail across Lumina, track quests and challenge island bosses in this 3D browser adventure for adults aged 18 and older."),
     "/arena/": (
         "Breach Protocol",
         "Defend the grid in a 3D survival game. Dodge the horde, level up and choose upgrades as your weapons fire automatically."),
@@ -94,7 +94,12 @@ _BRIDGE = b"""<script>
   const path = location.pathname;
   const current = games[path];
   if (!current) return;
-  const ready = () => parent.postMessage({type: 'bv:ready', path}, current[0]);
+  const ready = () => {
+    const msg = {type: 'bv:ready', path};
+    if (path.startsWith('/arcade/lumina/') && document.title) msg.title = document.title;
+    parent.postMessage(msg, current[0]);
+  };
+  if (path.startsWith('/arcade/lumina/')) addEventListener('DOMContentLoaded', ready, {once: true});
   ready();
   addEventListener('pageshow', e => { if (e.persisted) ready(); });
   document.addEventListener('click', e => {

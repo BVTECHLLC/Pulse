@@ -40,7 +40,7 @@ async function next(ws,timeout=4000) {
 }
 async function play(ws,name='Holly',job='Knight'){
   if(ws.readyState!==WebSocket.OPEN)await once(ws,'open',{signal:AbortSignal.timeout(3000)});
-  send(ws,{type:'join',name,job});
+  send(ws,{type:'join',name,job,age18:true});
   return next(ws);
 }
 function denied(ws) {
@@ -72,6 +72,11 @@ test('Loopback host and Origin checks, scoped static root, old controller replac
   await denied(socket(cookie,'https://other.invalid'));
   for(const path of ['server.mjs','backend/store.mjs','.lumina/accord.sqlite','%2e%2e%2fserver.mjs'])
     assert.equal((await fetch(base+path)).status,404);
+  const minor=socket(cookie);
+  await once(minor,'open');
+  const deniedAge=once(minor,'close');
+  send(minor,{type:'join',name:'Willow',job:'Knight',age18:false});
+  assert.equal((await deniedAge)[0],1008);
   const a=socket(cookie);
   await play(a,'Willow');
   const replaced=once(a,'close');
@@ -93,11 +98,13 @@ test('16 players share a simulation. A seventeenth connection cannot take anothe
   const initial=await Promise.all(all.slice(0,16).map((ws,i)=>play(ws,'Holly'+i)));
   await invitation;
   const full=once(all[16],'close');
-  send(all[16],{type:'join',name:'Full',job:'Mage'});
+  send(all[16],{type:'join',name:'Full',job:'Mage',age18:true});
   assert.equal((await full)[0],4016);
   assert.deepEqual(await (await fetch(base+'health')).json(),{ok:true,players:16,capacity:16});
   assert.ok(initial.every(v=>v.state&&Array.isArray(v.events)));
-  const snap=await next(all[0]);
+  // A queued snapshot can precede the final join on a slow CI host.
+  let snap=await next(all[0]);
+  for(let i=0;i<6&&snap.state.online<16;i++)snap=await next(all[0]);
   assert.equal(snap.state.players.length,15);
   assert.equal(snap.state.online,16);
   assert.equal(new Set([snap.state.self.id,...snap.state.players.map(p=>p.id)]).size,16);

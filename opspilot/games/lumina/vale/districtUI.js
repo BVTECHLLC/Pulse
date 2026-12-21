@@ -1,5 +1,5 @@
 import {districts,islands} from './archipelago.js'
-import {dist,parts,crops,arms,targets,risky} from './frontier.js'
+import {meadowWorks,dist,parts,crops,arms,targets,risky} from './frontier.js'
 export function districtUI(root,panel,send){
  const dispatch=(op,key,more={})=>send({type:'district',op,key,...more})
  const hot=document.createElement('div')
@@ -71,13 +71,31 @@ export function districtUI(root,panel,send){
      note('Face a free tile on the meadow. Place one piece per tile, optionally on a foundation. Build at least four steps north of the blue line, off the central road.')
      button('Raise cabin • 17 timber',()=>dispatch('cabin')).disabled=a.wood<17
      note('Stand in a clearing 18–52 m east or west of the main road. The south gate stays open.')
-     for(const [k,[price]] of Object.entries(parts))button(k+' · '+price,()=>dispatch('build',k)).disabled=a.wood<price
+     for(const [k,[price]] of Object.entries(parts)){
+       if(meadowWorks[k])continue
+       button(k+' · '+price,()=>dispatch('build',k)).disabled=a.wood<price
+     }
+     if(p.zone==='willow'){
+       add('strong','Glass moths · '+Object.keys(a.moths||{}).length+' / 4')
+       note('Use each workshop to find its moth. Find all four for 10 timber and 2 Prisms. Reclaim timber if you want to move.')
+       for(const [kind,plan] of Object.entries(meadowWorks)){
+         const made=a.moths?.[kind]
+         const hint=add('p',(made?'◆ ':'◇ ')+plan.moth+' · '+plan.cost+' → '+plan.yield)
+         if(made)hint.style.color=plan.hue
+         button('Build '+kind+' · '+plan.timber+' timber',()=>dispatch('build',kind)).disabled=a.wood<plan.timber
+       }
+     }
      const owned=m.items.filter(q=>q.owner===p.id)
      add('strong',owned.length+'/28 pieces • '+(a.harvest||0)+' harvests')
      note('Add planters for crops. Water once for faster growth and +2 scrap. Every fifth harvest earns a Prism. Approach your pieces to manage them.')
      for(const q of owned.filter(q=>dist(q,p)<=3.4)){
        add('b',q.kind+' • '+q.hp+'/'+q.max)
        const act=(text,op,extra)=>button(text,()=>dispatch(op,q.id,extra))
+       const plan=meadowWorks[q.kind]
+       if(plan){
+         const wait=Math.ceil(((a.craftAt?.[q.kind]||0)-w.serverTime)/1000)
+         act(wait>0?'Ready in '+wait+'s':plan.cost+' → '+plan.yield,'work').disabled=wait>0
+       }
        if(q.kind==='Planter'){
          if(!q.crop)for(const [seed,[sec]] of Object.entries(crops))act(seed+' '+sec+'s','plant',{seed})
          else if(w.serverTime>=q.at)act('Pick '+q.crop,'pick')

@@ -1,3 +1,6 @@
+import {atelier} from '../frontier-houses.js'
+import {frontierInterior} from './frontier-interiors.js'
+import {capitalScene} from './districts.js'
 import {frontierScene} from './frontiers.js'
 import {isDepth} from '../depth-plan.js'
 import {hall,mouth} from './depths.js'
@@ -14,13 +17,14 @@ export function buildWorld(id,quality=1,landings){
   const w=workspace(id)
   w.quality=quality
   w.b.simple=quality<.64
-  if(isDepth(id))hall(w)
+  if(atelier(id))frontierInterior(w,atelier(id))
+  else if(isDepth(id))hall(w)
   else if(id==='sea')passage(w,landings)
   else if(Object.hasOwn(zones,id)){
     coast({...w,id:terrainMap(id),zone:id})
     if(id==='arena')court(w)
     else if(id==='settlement')willowstead(w)
-    else if(id==='harbor')village(w)
+    else if(id==='harbor'){village(w);capitalScene(w)}
     else if(!frontierScene(w)){battleground(w);mouth(w)}
   }else interior(w)
   const root=w.finalize()

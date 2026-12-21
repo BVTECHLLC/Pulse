@@ -1,3 +1,4 @@
+import {capital} from '../districts.js'
 import * as T from 'three'
 import {reflection,reflectedSky} from './tidewater.js'
 import {assetURL} from '../asset-url.js'
@@ -29,9 +30,11 @@ const palette={
   ember:[0x678f8b,0x324c72],frost:[0x65d6e7,0x215499]
 }
 function ground({scene,id,zone,rng,quality,anim}){
-  const geom=new T.PlaneGeometry(49,44,46,40)
+  const extended=zone==='harbor'
+  const width=extended?capital.east*2+1:49,depth=extended?capital.south-capital.north+1:44
+  const geom=new T.PlaneGeometry(width,depth,extended?98:46,extended?52:40)
   geom.rotateX(-PI/2)
-  geom.translate(0,-.03,-1.7)
+  geom.translate(0,-.03,extended?20.3-depth/2:-1.7)
   const pos=geom.attributes.position
   const colors=[],tints=(terrain[zone]||terrain[id]).map(x=>new T.Color(x))
   for(let i=0;i<pos.count;i++){
@@ -57,7 +60,7 @@ function ground({scene,id,zone,rng,quality,anim}){
   geom.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   const tex=new T.TextureLoader().load(assetURL('terrain/'+id+'.jpg'))
   tex.wrapS=tex.wrapT=T.RepeatWrapping
-  tex.repeat.set(7,6.3)
+  tex.repeat.set(width/7,depth/7)
   tex.colorSpace=T.SRGBColorSpace
   const detail=suffix=>{
     const t=new T.TextureLoader().load(assetURL('terrain/'+id+suffix+'.jpg'))
@@ -119,7 +122,7 @@ function ocean({scene,id,zone,anim,quality}){
       diffuseColor.rgb+=smoothstep(.86,1.1,crest)*mix(vec3(.017,.57,.69),vec3(.34,.42,.47),day);
       diffuseColor.rgb+=.66*(1.-smoothstep(.02,.19,abs(edge-.56))); `)
   }
-  const sea=new T.Mesh(new T.PlaneGeometry(225,215,quality>.64?68:36,quality>.64?58:32).rotateX(-PI/2).translate(0,-.53,37),material)
+  const sea=new T.Mesh(new T.PlaneGeometry(zone==='harbor'?390:225,215,quality>.64?68:36,quality>.64?58:32).rotateX(-PI/2).translate(0,-.53,37),material)
   sea.name='Tidal shallows';scene.add(sea)
   anim.push(t=>tick.value=t)
 }

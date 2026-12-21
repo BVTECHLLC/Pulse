@@ -82,7 +82,7 @@ export function rideAct(p,msg,ctx,{stop,go,toast}){
    p.surge=p.startled=p.spinGrace=0
    currents.delete(p)
    go(destination.id,0,18.5)
-   p.mode=destination.id==='harbor'||outports[destination.id]?'farm':'fight'
+   p.mode=destination.id==='harbor'||destination.id==='settlement'||outports[destination.id]?'farm':'fight'
    progress(p,'sail',destination.id);event(p,ctx,'travel')
    return tell('Docked at '+destination.name)
   }

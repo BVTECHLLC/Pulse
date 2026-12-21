@@ -3,7 +3,7 @@ import {scenery} from '../landmarks.js'
 import {lantern,market,pavilion,windowLight,skiff,pot} from './honeybell/village.js'
 import {styles,cottage,mill,sails,beacon,fountain,fishmonger,oldWell,festoon,orchardFence,observatory,lodge,opening,shingle,awning} from './honeybell/harbor.js'
 import {wreath,garland,evergreen,snowman,canopy,star} from './honeybell/winter.js'
-import {crystals,cobble,rosette,ridge,shadow} from './detail.js'
+import {crystals,cobble,rosette,shadow} from './detail.js'
 import {lamp} from './coast.js'
 
 const {PI,sin,cos,hypot,abs}=Math, turn=PI*2
@@ -351,8 +351,7 @@ function millrace(w){
 }
 export function village(w){
   pavement(w)
-  ridge(w)
-  w.flush(w.b,'Fir ridge',false)
+  // The capital continues north and east beyond the original village.
   garden(w)
   millrace(w)
   facades(w)

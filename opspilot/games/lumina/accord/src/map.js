@@ -9,7 +9,7 @@ export const zones={
  frost:{name:'Frostpine Outpost',sub:'Snowbell Reach',rating:3,route:'C',description:'Shatter the ice and seek the winter guardian for holiday loot.'},
  gale:{name:'Galehaven',sub:'The clockwork city',rating:3,route:'I',description:'Buy explosives on the quay. Raid the Brass Admiral’s vaults and recover the Brass Sigil.'},
  lagoon:{name:'Starling Depths',sub:'The drowned choir',rating:4,route:'J',description:'Find the Star Sigil beyond the coral. Face the Sunken Oracle beneath the bells.'},
- sea:{name:'Nine Shores',sub:'The Tidebound Passage',rating:0,route:'D',description:'Pilot a skiff, fish the shoals and moor at twelve ports.'},
+ sea:{name:'Nine Shores',sub:'The Tidebound Passage',rating:0,route:'D',description:'Pilot a skiff, fish the shoals and moor at thirteen ports.'},
  arena:{name:'Sunspire Arena',sub:'The dueling circle',rating:1,route:'E',description:'Meet a sparring partner for an opt-in duel. Spectators stay safe.'},
  settlement:{name:'Willowstead',sub:'The founders’ strand',rating:0,route:'F',description:'Gather supplies, build a homestead and visit other settlements.'}
 }

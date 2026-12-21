@@ -16,3 +16,14 @@
 .estate-place input[type=range]{min-width:0;flex:1;cursor:pointer;accent-color:#8aead8;margin:0;padding:0}
 .estate-place nav{margin:0}
 .estate .row{margin-top:8px}
+.willow-home{display:flex;align-items:center;gap:12px;padding:9px 14px;background:linear-gradient(120deg,#29686666,#14335888);border:1px solid #85ead24d;border-radius:14px}
+.willow-home svg{width:30%;max-width:116px}
+.willow-home div{min-width:0;overflow-wrap:anywhere}
+.willow-home b{font-size:18px;color:#ffe5a8;display:block;margin:3px 0;line-height:1.2}
+.willow-home small:first-child{color:#99f5df;font-size:11px;letter-spacing:.15em}
+.willow .willow-badge{width:42px;height:42px;flex-shrink:0;display:flex;justify-content:center;align-items:center;border-radius:12px;color:#9defdf;background:linear-gradient(155deg,#30656b,#16334c);border:1px solid #ffffff33}
+.willow .willow-badge svg{color:inherit}
+.willow button.row{overflow-wrap:anywhere}
+.willow button.row:disabled{opacity:.79}
+.willow nav button:not(.row){min-height:45px}
+body[data-device="Tesla"] .willow nav button:not(.row){font-size:16px;min-height:52px}

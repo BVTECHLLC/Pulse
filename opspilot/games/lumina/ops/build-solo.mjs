@@ -5,7 +5,7 @@ import {Script} from 'node:vm'
 const file=name=>read(new URL('../vale/'+name,import.meta.url))
 const text=name=>file(name).toString('utf8')
 const media=(name,mime)=>'data:'+mime+';base64,'+file(name).toString('base64')
-const modules=['geometry','classes','archipelago','tides','frontier','districtArt','districtUI','trail','luminaConfig','hearth','fieldwork','atlas','points','navigation','interface','catalog','wardrobe','actors','interiors','beasts','land','village','winter','harbor','isles','realms','radiance','light','renderer','sfx','sound','journal','produce','weather','terrace','almanac','targeting','../realm/economy.mjs','../realm/settlements.mjs','../realm/crew.mjs','../realm/rules.mjs','../ops/solo-entry.js','game']
+const modules=['release','geometry','shoreBook','classes','archipelago','tides','frontier','districtArt','districtUI','trail','luminaConfig','hearth','fieldwork','atlas','points','navigation','interface','catalog','wardrobe','actors','interiors','beasts','land','village','winter','harbor','isles','realms','radiance','light','renderer','sfx','sound','journal','produce','weather','terrace','almanac','targeting','../realm/economy.mjs','../realm/settlements.mjs','../realm/crew.mjs','../realm/rules.mjs','../ops/solo-entry.js','game']
 const defined=new Set()
 const idOf=path=>path.split('/').at(-1).replace(/\.m?js$/,'').replaceAll('-','_')
 function bundle(path){
@@ -33,7 +33,7 @@ const checked=js.replaceAll("localStorage.getItem('lumina.autoStrike')","null")
  .replaceAll("localStorage.setItem('lumina.autoStrike',enabled?'on':'off')","undefined")
 if(/\b(fetch|WebSocket|XMLHttpRequest|localStorage|sessionStorage|indexedDB)\b/.test(checked))throw Error('Network or storage present in solo file')
 new Script(js)
-const styles=['style.css','journal.css','dawn.css','almanac.css','honeybell.css','terrace.css','solstice.css'].map(text).join('\n').replace(/url\(\.\/(fonts\/[\w.-]+\.ttf)\)/g,(_,s)=>'url('+media(s,'font/ttf')+')')
+const styles=['style.css','journal.css','dawn.css','almanac.css','honeybell.css','terrace.css','solstice.css','dawnstar.css','release.css'].map(text).join('\n').replace(/url\(\.\/(fonts\/[\w.-]+\.ttf)\)/g,(_,s)=>'url('+media(s,'font/ttf')+')')
 const csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
 const licenses=['jost','cormorant-garamond'].map(f=>text('fonts/'+f+'-LICENSE.txt')).join('\n')
 const page=text('index.html')

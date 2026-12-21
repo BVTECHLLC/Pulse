@@ -1,4 +1,5 @@
 import {WebSocketServer,WebSocket} from 'ws';
+import {estateAudience} from '../src/settlement.js';
 import {shareCatalog} from '../src/homestead.js';
 import {seedDuelBoard} from '../src/duels.js';
 import {advanceHarbor} from '../src/harbor-battle.js';
@@ -17,6 +18,10 @@ export function createHost(config,store) {
     perMessageDeflate:{zlibDeflateOptions:{level:1,memLevel:5},threshold:1024,
       serverNoContextTakeover:true,clientNoContextTakeover:true,concurrencyLimit:4}
   });
+  // Coalesce purchases and building/quest actions per hero. A multiplayer
+  // reward transaction supersedes individual dirty flags on the same tick.
+  const economic=new Set(['merch','settle','district','frontier','fleet','homestead','market','craft']);
+  const dirty=new Set();
   let stopping=false,failed=false;
   function suspend(error) {
     if(failed)return;
@@ -32,6 +37,7 @@ export function createHost(config,store) {
     // Fold late receipts into the live controller, not just a serialized copy.
     store.sync?.(p);
     store.save(p.id,persist(p));
+    dirty.delete(p);
   }
   function exit(peer,code=1000) {
     if(peer.closed)return;
@@ -90,7 +96,8 @@ export function createHost(config,store) {
         try {msg=JSON.parse(data.toString());}
         catch{return exit(peer,1007);}
         if(!peer.player) {
-          if(msg?.type!=='join')return exit(peer,1008);
+          // Mounted sessions already passed the adult check at the realm.
+          if(msg?.type!=='join'||(!config.bridge&&msg.age18!==true))return exit(peer,1008);
           const old=players.get(peer.owner);
           if(!old&&players.size>=CAP)return exit(peer,4016);
           const selected=config.bridge?.select(peer,msg);
@@ -130,7 +137,10 @@ export function createHost(config,store) {
         }
         const input=intent(msg);
         if(!input || (input.type==='act'&&++acts>24))return;
+        const prior=peer.player.actionAt;
         command(world,peer.player.id,input);
+        if(input.type==='act'&&economic.has(input.action)&&peer.player.actionAt!==prior)
+          dirty.add(peer.player);
       }));
     });
   }
@@ -142,7 +152,7 @@ export function createHost(config,store) {
       if(s.bufferedAmount>512*1024){exit(peer,1013);continue;}
       const state=snapshot(world,p.id);
       state.online+=config.away?.()||0;
-      const message={type:'state',state,events:events.filter(e=>inView(e,p))};
+      const message={type:'state',state,events:events.filter(e=>inView(e,p)&&estateAudience(world,p,e))};
       s.send(JSON.stringify(message,wireNumber));
     }
   }
@@ -162,6 +172,7 @@ export function createHost(config,store) {
     if(world.duelCheckpoint||world.rewardCheckpoint){
       checkpoint();delete world.duelCheckpoint;delete world.rewardCheckpoint;
     }
+    if(send&&dirty.size)store.atomic(()=>{for(const p of dirty)savePlayer(p);});
     if(send)broadcast();
   }
   function checkpoint() {

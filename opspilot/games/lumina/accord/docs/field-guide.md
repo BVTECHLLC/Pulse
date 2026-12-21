@@ -32,7 +32,7 @@ Take the ferry from the south dock. On the far shore, the glowing line marks the
 
 - Cycle your target to focus the camera. Auto-strike respects your selection even if a closer enemy moves into range. With no target selected, auto-strike engages the nearest enemy within weapon reach. It leaves explosive scenery alone.
 - To hit a keg directly, face it and strike with no target locked. Detonations spread between nearby kegs, walls and crystal pylons. Your own flask is safe to throw at your feet, but secondary explosions can injure you. Leave the blast area.
-- Every third hit finishes a combo. Close-range finishers sweep an arc in front of you. Mage and Ranger attacks can hit elevated sentries from the street.
+- Every third hit finishes a combo. Close-range finishers sweep an arc in front of you. All classes can fire Skyhook at elevated sentries from the street.
 - A red ring marks where an attack will land. The inner ring grows as impact approaches. Walk out or roll through it. Rolls follow movement direction, or facing when standing still. Their first 0.32 seconds are invulnerable.
 - Hold guard to reduce damage. Raise it within 0.22 seconds of an enemy strike to stagger the attacker and earn 25 charge. A missed parry needs 0.67 seconds to reset. Artillery from the environment can be blocked or dodged.
 - Your final ability costs 100 charge. Basic hits grant 12 and damaging abilities grant 16. Nearby allies who help fight or protect a wounded teammate can share loot. Keep contributing and stay within 18 metres when the enemy falls.
@@ -43,9 +43,22 @@ Take the ferry from the south dock. On the far shore, the glowing line marks the
 | --- | --- | --- | --- | --- |
 | Bastion | Front line, passive 20% damage reduction | Challenge draws enemies | Sunwall protects the group | Citadel strikes and shields |
 | Arcanist | Area damage, extra charge on groups | Starfall hits a cluster | Stillstorm interrupts attacks | Skybreak blasts every nearby enemy |
-| Lifebinder | Ranged healing, restores 4 HP per basic hit | Briar Spark strikes and heals | Bloom heals nearby allies | Springtide attacks and heals |
+| Lifebinder | Ranged healing, restores 2, 2 and 4 HP through a basic combo | Briar Spark strikes and heals | Bloom heals nearby allies | Springtide attacks and heals |
 | Firebrand | Heavy melee | Fault line breaks an attack | War cry interrupts nearby enemies | Sunhammer stuns and damages |
-| Nightblade and Shade | Single-target damage, longer combo window | Twin Cut builds a combo | Sever finishes wounded targets | Afterimage delivers a heavy hit |
+| Nightblade | Single-target damage, longer combo window | Twin Cut builds a combo | Sever finishes wounded targets | Afterimage delivers a heavy hit |
+| Shade | Midrange control | Hoarfang chills a target | Moonveil shocks enemies and wards allies | Nightfall shocks and interrupts nearby enemies |
+
+## Trophy lodge and rare crests
+
+Open **Journal → Guardian field guide** to check tactics, base XP, chest crystals and drop chances. First wins earn one permanent trophy. Visit the lodge on Willowstead to choose a centerpiece. A crest gilds its trophy and adds a supply bonus to later victories over that guardian. The guide covers twelve guardians in Grand Voyage and four more in Nine Shores when playing through the Portal. Travelers keep trophies for historical kills recorded in their save.
+
+A higher cave tier adds 8.5% of base guardian health and 9% of base attack power per step alongside the existing affixes. In return, the guardian gives another 18% of base XP and the crest chance rises by two percentage points each step. Every guardian has a final guaranteed crest attempt. The guide shows that limit. Rare relics and the five treasure rarities use their own rolls. XP and the crest result save at victory. Your chest retains its currency and supplies until you claim it.
+
+## Duels
+
+Quick naval matches give both captains 100 hull strength and 25 cannon damage. In a best of three, the harbor loans the lower-ranked captain enough equipment to bring each fitting within one tier of the opponent. Loaned equipment goes back after the match. Practice uses your full fitted ship.
+
+Sunspire matches use fixed combat profiles. Gear, meals and levels give no advantage. Guard drains stamina, a timed parry restores 18, and rolling costs 28. Sunspire wards last half as long as they do against monsters and reduce damage by 35%. Lifebinder healing spells restore 40% of their field amounts, rounded up. A basic hit restores one health. If auto-strike has started a swing, one queued ability can go next. Halo Court scales hits and healing with each recipient’s health pool to keep level growth from deciding the match. Tonics are disabled in the ring.
 
 ## Guardians of the Accord
 

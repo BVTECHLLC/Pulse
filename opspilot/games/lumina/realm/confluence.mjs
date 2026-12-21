@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createFarm} from '../vale/hearth.js';
+import {projectHunts} from '../vale/shoreBook.js';
 import {CLASSES} from '../vale/classes.js';
 
 const jobs=['Mage','Knight','Rogue','Ranger'];
@@ -61,6 +62,7 @@ function share(p,row){
   if(index(p.job)!==row.job)p.job=jobs[row.job];
   p.inv.crystal=row.gold;
   for(const k of core)p.inv[k]=row[k];
+  projectHunts(p,row);
   p.shores={quest:row.quest,kills:row.kills,keys:row.keys,prime:!!row.prime,zone:row.zone};
   const max=(p.job==='Knight'?140:100)+6*(p.level-1);
   p.hp=Math.max(1,Math.min(max,Math.round(max*row.hp/(CLASSES[row.job].hp+8*(row.level-1)))));
@@ -171,6 +173,23 @@ export async function confluence({dir,store,api,snapshot=true}) {
     existsSync(join(islands,'backup','vesper.sqlite'));
   if(snapshot&&!islandSnapshot)throw Error('Missing Outer Isles recovery point');
 
+  // Keep the post-Outer Isles roster, all slots, purchases and claims together.
+  // A failed or truncated archive must never be reported as a recovery point.
+  const coast=join(dir,'snapshot-before-lantern-coast-v1');
+  if(snapshot&&!existsSync(coast)){
+    const {folder}=checkpoint('.lantern-coast-');
+    renameSync(folder,coast);
+  }
+  const coastManifest=join(coast,'backup','snapshot.json');
+  const coastDB=join(coast,'backup','vesper.sqlite');
+  const hasArchive=existsSync(coastManifest)&&existsSync(coastDB);
+  let coastSnapshot=false;
+  if(hasArchive&&snapshot){
+    const m=JSON.parse(readFileSync(coastManifest,'utf8'));
+    coastSnapshot=m.format===1&&m.schema===5&&m.sha256===hash(coastDB);
+  }
+  if(snapshot&&!coastSnapshot)throw Error('Missing or damaged Lantern Coast recovery point');
+
   const visited=new Map();
   function get(id) {
     const row=store.player(id);
@@ -199,11 +218,12 @@ export async function confluence({dir,store,api,snapshot=true}) {
     const lifetime=q=>(q.level-1)*(100+20*(q.level-2))+q.xp;
     p.xp+=Math.max(0,lifetime(row)-lifetime(base));
     p.gear=Math.max(p.gear,row.gear);
+    projectHunts(p,row);
     p.shores={quest:row.quest,kills:row.kills,keys:row.keys,prime:!!row.prime,zone:row.zone};
     visited.set(row.id,observe(row));
   }
   return {
-    islandSnapshot,
+    islandSnapshot,coastSnapshot,
     enterNine(id){
       return store.atomic(()=>{
         const row=get(id);

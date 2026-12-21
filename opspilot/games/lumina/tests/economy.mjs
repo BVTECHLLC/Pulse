@@ -399,7 +399,7 @@ test('two live sockets receive the same order book and private settlement balanc
   const actors=[f.create('Ochre',{ore:4}),f.create('Indigo',{gold:27})];
   const cookies=actors.map(p=>{
     const token=randomBytes(32).toString('hex');
-    s.issue(createHash('sha256').update(token).digest('hex'),p.id,Date.now()+60000);
+    s.issue(createHash('sha256').update('lumina:18+:'+token).digest('hex'),p.id,Date.now()+60000);
     return 'vw_session='+token;
   });
   f.stop();

@@ -1,7 +1,7 @@
-@font-face{font-family:Cinzel;src:url(./assets/fonts/cinzel600.woff2);font-weight:600}
-@font-face{font-family:Cinzel;src:url(./assets/fonts/cinzel700.woff2);font-weight:700}
-@font-face{font-family:Nunito;src:url(./assets/fonts/nunito-sans600.woff2);font-weight:600}
-@font-face{font-family:Nunito;src:url(./assets/fonts/nunito-sans800.woff2);font-weight:800}
+@font-face{font-display:swap;font-family:Cinzel;src:url(./assets/fonts/cinzel600.woff2);font-weight:600}
+@font-face{font-display:swap;font-family:Cinzel;src:url(./assets/fonts/cinzel700.woff2);font-weight:700}
+@font-face{font-display:swap;font-family:Nunito;src:url(./assets/fonts/nunito-sans600.woff2);font-weight:600}
+@font-face{font-display:swap;font-family:Nunito;src:url(./assets/fonts/nunito-sans800.woff2);font-weight:800}
 :root{--north:max(18px,env(safe-area-inset-top));--south:max(20px,env(safe-area-inset-bottom));--west:max(20px,env(safe-area-inset-left));--east:max(20px,env(safe-area-inset-right));--sky:#85e7f5;--gold:#ffe0a4;--border:#edce913f;--deep:#08172c;--paper:#fffae9;--glass:linear-gradient(140deg,#0a1932ed,#0d2038eb);--shadow:0 6px 15px #03082030;--size:46px;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;overflow:hidden;overscroll-behavior:none;width:100%;height:100%;background:#071535;color:var(--paper);font:600 15px/1.4 Nunito,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
@@ -28,7 +28,7 @@ small{display:block;font-size:.83em;color:#c6d9ea;font-weight:600}
 #heroTitle{position:absolute;left:5%;width:40%;top:48%;transform:translateY(-50%);display:flex;align-items:center;flex-direction:column;filter:drop-shadow(0 3px 14px #040e28a1);text-align:center}
 #crest{color:#f5cf88;width:min(58%,270px);margin-bottom:1.2vh}
 #crest svg{width:100%;height:auto}
-.realm,h1,.edition,#place>span,h2,h3,#crossing{font-family:Cinzel,Georgia,serif}
+.realm,h1,.edition,#place>span,h2,h3,#crossing{font-family:Cinzel,Georgia,Nunito,system-ui,serif}
 .realm{letter-spacing:.34em;font-size:clamp(18px,2.18vw,39px);line-height:1.02;color:#fff3cd;padding-left:.34em;text-transform:uppercase}
 h1{font-size:clamp(68px,8.3vw,155px);font-weight:700;line-height:1.12;letter-spacing:-.052em;text-transform:uppercase;background:linear-gradient(#fffdf1 20%,#fff2d6 52%,#f0ca85 82%,#fef3d8);background-clip:text;-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #825325)}
 .edition{font-size:clamp(11px,1.15vw,18px);letter-spacing:.23em;text-transform:uppercase;color:#a7effb;display:flex;align-items:center;gap:16px;padding-left:.23em}
@@ -163,7 +163,7 @@ summary{padding:12px;cursor:pointer;display:flex;gap:10px;align-items:center;fon
 details[open]{background:#33567345}
 article{padding:4px 14px 14px;font-size:14px}
 article p{margin:8px 0}
-blockquote{margin:14px 0;padding:14px 14px 14px 17px;border-left:3px solid #ffc87a;font-family:Georgia,serif;font-size:18px;line-height:1.5;background:#ffdb9410}
+blockquote{margin:14px 0;padding:14px 14px 14px 17px;border-left:3px solid #ffc87a;font-family:Georgia,Nunito,system-ui,serif;font-size:18px;line-height:1.5;background:#ffdb9410}
 #chart{width:100%;border-radius:13px;border:1px solid #aadbfa38;margin-bottom:8px}
 .routes{position:relative;aspect-ratio:320/146;width:100%;border:1px solid #70cad646;background:radial-gradient(ellipse at 42% 47%,#294e67,#11243b);border-radius:12px;margin-bottom:15px}
 .routes>svg{width:100%;height:100%}

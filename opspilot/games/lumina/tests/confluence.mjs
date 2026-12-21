@@ -118,8 +118,8 @@ async function fixture(t) {
     await Promise.race([ready,once(deadline().signal,'abort').then(()=>assert.fail('No realm ready event. '+logs))]);
     const health=await fetch(url+'accord/health',deadline());
     assert.equal(health.status,200,logs);
-    assert.deepEqual(await health.json(),{ok:true,edition:'confluence-1',sharedProgress:true,
-      release:'grand-voyage',saveVersion:2,preLaunchSnapshot:true,expansion:'outer-isles-1',islandSnapshot:true});
+    assert.deepEqual(await health.json(),{ok:true,gameVersion:'4.0.0',edition:'confluence-1',sharedProgress:true,
+      release:'grand-voyage',saveVersion:2,preLaunchSnapshot:true,expansion:'lantern-coast-1',islandSnapshot:true,coastSnapshot:true});
   }
   function account(sub){
     let cookie='';
@@ -174,8 +174,8 @@ test('Both existing save sets merge once. Escrow, purchases, unlocks and slot bo
   });
   inspect(join(archive,'accord.sqlite'),db=>assert.equal(db.prepare('SELECT COUNT(*) AS n FROM heroes').get().n,2));
   const a=realm.account('seller'),b=realm.account('buyer');
-  assert.deepEqual((await a.request('api/portal',{})).characters.map(c=>c.id),[seller,alt]);
-  assert.deepEqual((await b.request('api/portal',{})).characters.map(c=>c.id),[buyer]);
+  assert.deepEqual((await a.request('api/portal',{age18:true})).characters.map(c=>c.id),[seller,alt]);
+  assert.deepEqual((await b.request('api/portal',{age18:true})).characters.map(c=>c.id),[buyer]);
   await b.request('api/portal',{roster:'select',id:alt},404);
   const binding=(await a.request('accord/api/me')).hero.binding;
   assert.equal(await (await b.connect('accord/ws',1,binding)).closed,4004);
@@ -253,7 +253,7 @@ test('Both existing save sets merge once. Escrow, purchases, unlocks and slot bo
   });
   await realm.start();
   assert.deepEqual(snapshot(),before);
-  const relogin=await a.request('api/portal',{});
+  const relogin=await a.request('api/portal',{age18:true});
   assert.deepEqual(relogin.characters.map(c=>[c.coast,c.level]),[['harbor',8],['nine',24]]);
   const resumed=await a.connect('accord/ws',1,binding);
   const p=await resumed.next();
@@ -461,4 +461,47 @@ test('Outer Isles copies the last Cannon Tides roster once and keeps personal pr
     assert.deepEqual(store.characterIds(seller),[seller,alt]);
     assert.equal(store.market()[0].id,listing);
   }finally{store.close();}
+});
+
+test('Lantern Coast captures the current roster after the old expansion and restores it without touching earlier recovery points',async t=>{
+ const tmp=mkdtempSync(join(tmpdir(),'lumina-lantern-'));
+ t.after(()=>rmSync(tmp,{recursive:true,force:true,maxRetries:3}));
+ const dir=join(tmp,'play'),api={convert,toHarbor,toShores};
+ const {seller,alt,listing}=seed(dir);
+ const store=openStore(dir);
+ const archive=join(dir,'snapshot-before-lantern-coast-v1','backup');
+ try{
+   const old=await confluence({dir,store,api,snapshot:false});
+   const p=enter(createWorld(),seller,old.hero(seller).saved);
+   p.inv.crystal=478;
+   p.settlement.lots[0]={kind:'cabin',level:2,age:1,batches:0,stock:0,crop:'',water:false};
+   p.bosses={...p.bosses,wyrm:7};
+   p.extension={futureField:'preserved'};
+   p.frontier.rime.open=true;
+   old.save(seller,persist(p));old.close();
+   const before=store.player(seller),sibling=store.player(alt);
+   const current=await confluence({dir,store,api});
+   assert.equal(current.coastSnapshot,true);
+   const digestAtRelease=digest(join(archive,'vesper.sqlite'));
+   const q=enter(createWorld(),seller,current.hero(seller).saved);
+   assert.equal(q.inv.crystal,478);
+   assert.equal(q.settlement.lots[0].level,2);
+   assert.equal(q.bosses.wyrm,7);
+   assert.equal(q.extension.futureField,'preserved');
+   q.inv.crystal=464;
+   current.save(seller,persist(q));current.close();
+   (await confluence({dir,store,api})).close();
+   assert.equal(digest(join(archive,'vesper.sqlite')),digestAtRelease);
+   const restored=join(tmp,'restored');
+   execFileSync(process.execPath,['ops/backup.mjs','restore',archive,restored],{cwd:new URL('../',import.meta.url),stdio:'pipe',timeout:10000});
+   const read=openStore(restored);
+   try{
+     assert.deepEqual(read.player(seller),before);
+     assert.deepEqual(read.player(alt),sibling);
+     assert.equal(read.market()[0].id,listing);
+   }finally{read.close();}
+   rmSync(join(archive,'vesper.sqlite'));
+   await assert.rejects(()=>confluence({dir,store,api}),/Lantern Coast recovery/);
+   assert.equal(store.player(seller).gold,464);
+ }finally{store.close();}
 });

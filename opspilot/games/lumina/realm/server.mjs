@@ -1,3 +1,4 @@
+import {version as gameVersion} from '../vale/release.js';
 import {confluence} from './confluence.mjs';
 import {roster, activeId, closeRoster} from './roster.mjs';
 import {enroll,verifyWinter} from './enroll.mjs'
@@ -70,8 +71,8 @@ function pendingSubject(token) {
   const entry=pendingMail.get(tokenHash(token));
   return entry && entry.until>Date.now() ? entry.subject : null;
 }
-function mailSession(token) {
-  return portal && token && store.session(tokenHash(token),mailMode);
+function mailSession(token,legacy=false) {
+  return portal && token && findSession(token,mailMode,legacy);
 }
 let verification,firstSignIn
 if(portal&&production&&origin==='https://portal.bvtech.org'&&!store.portalId(privateIssuer,privateName)){
@@ -80,9 +81,9 @@ if(portal&&production&&origin==='https://portal.bvtech.org'&&!store.portalId(pri
 const privateId=portal&&secure&&store.portalId(privateIssuer,privateName);
 const credential=privateId&&store.privateCredential(privateId);
 const enabled=credential&&credential.password_hash.some(byte=>byte!==0);
-const privateSession=token=>{
+const privateSession=(token,legacy=false)=>{
   if(!enabled||!token)return null;
-  const current=store.session(tokenHash(token),privateMode);
+  const current=findSession(token,privateMode,legacy);
   return current?.player_id===privateId?current:null;
 };
 let accord,unified;
@@ -103,7 +104,14 @@ function allow(req,category,limit,span=60000,globalLimit=false) {
   if (++r.count === limit+1) log('rate_limited',{category});
   return r.count <= limit;
 }
-const tokenHash = token => crypto.createHash('sha256').update(token).digest('hex');
+const oldHash = token => crypto.createHash('sha256').update(token).digest('hex');
+const tokenHash = token => oldHash('lumina:18+:'+token);
+function findSession(token,auth,legacy) {
+  const current=store.session(tokenHash(token),auth);
+  if(current||!legacy)return current;
+  const previous=store.session(oldHash(token),auth);
+  return previous&&{...previous,needsAge:true};
+}
 const cookie = req => {
   const matches = (req.headers.cookie || '').split(';').map(part=>part.trim())
     .filter(part=>part.startsWith(cookieName+'='));
@@ -111,13 +119,13 @@ const cookie = req => {
   const token = matches[0].slice(cookieName.length+1);
   if (/^[0-9a-f]{64}$/.test(token)) return token;
 };
-const session = req => {
+const session = (req,legacy=false) => {
   const token=cookie(req);
-  const player=privateSession(token) || mailSession(token);
+  const player=privateSession(token,legacy) || mailSession(token,legacy);
   if(player)return player;
   const subject = portal?.subject(req,store);
   if (portal && (!subject || subject.startsWith('mail:'))) return null;
-  const current = token && store.session(tokenHash(token),mode);
+  const current = token && findSession(token,mode,legacy);
   if (current && portal && store.portalId(portal.issuer,subject)!==current.player_id) return null;
   return current;
 };
@@ -185,7 +193,7 @@ const dummySalt = crypto.randomBytes(24);
 // fields, balances, portal subjects and entitlement claims never come from JSON.
 // Keep the schema's index limits even while testing new character assets.
 const lookMax={build:3,cut:5,iris:6,adorn:5,mark:5,kit:5,cat:1,palette:4,hero:Math.min(3,HEROES.length-1),hair:4,skin:3,job:Math.min(3,CLASSES.length-1)};
-const accepted=['username','age13',...Object.keys(lookMax)];
+const accepted=['username','age18',...Object.keys(lookMax)];
 function characterLook(body,local=false) {
   if (!Object.keys(body).every(k=>accepted.includes(k)||(local&&k==='password'))) return null;
   const choices={};
@@ -251,16 +259,18 @@ function enterPortal(req,res,body) {
   }
   if (finishing && id) return fail(res,401,'Verify your email again to sign in.');
   if (!id) {
-    if (!Object.keys(body).length) return json(res,200,{needsCharacter:true,...(finishing?{email:true}:{})});
+    if (!Object.keys(body).some(key=>key!=='age18')) return json(res,200,{needsCharacter:true,...(finishing?{email:true}:{})});
     const name = typeof body.username==='string' ? body.username.trim() : '';
     if (!/^[a-zA-Z0-9_]{3,16}$/.test(name) || !safeUsername(name))
       return fail(res,400,'Choose another name with 3–16 letters, digits or underscores.');
-    if (body.age13!==true) return fail(res,400,'Accounts are available to players 13 and older.');
+    if (body.age18!==true) return fail(res,400,'Lumina is for adults aged 18 and older.');
     if (!allow(req,'register',10,3600000)) return fail(res,429,'Too many attempts. Try again later.');
     // A portal character has no usable local password. The lookup is by subject only.
     id = store.linkPortal(issuer,subject,name,crypto.randomBytes(64),crypto.randomBytes(24),look.palette,Date.now(),look);
     if (!id) return fail(res,409,'That name is already taken.');
   }
+  // A mail assertion can only be minted after both gateway confirmations.
+  if (!verified && body.age18!==true) return fail(res,400,'Confirm that you are 18 or older.');
   const token = crypto.randomBytes(32).toString('hex');
   store.issue(tokenHash(token),id,Date.now()+lifetime*1000,'portal:'+issuer);
   if (previous) pendingMail.delete(tokenHash(previous));
@@ -291,6 +301,14 @@ async function authorize(req,res,route) {
     return fail(res,415,'Expected JSON.');
   const body = await readBody(req);
   if (!body) return fail(res,400,'Invalid request.');
+  if(route==='api/portal' && body.confirmSession===true){
+    if(body.age18!==true||Object.keys(body).length!==2)return fail(res,400,'Confirm that you are 18 or older.');
+    const current=session(req,true);
+    if(!current)return fail(res,401,'Sign in again to play.');
+    const token=cookie(req);
+    if(current.needsAge&&!store.confirmAdult(oldHash(token),tokenHash(token)))return fail(res,401,'Sign in again to play.');
+    return json(res,200,{ok:true});
+  }
   if(route==='api/portal' && Object.hasOwn(body,'roster')){
     const current=session(req);
     const result=roster(store,realm,current,body,characterLook,replaceController);
@@ -304,7 +322,7 @@ async function authorize(req,res,route) {
     if(!allow(req,'traveler',5,300000)||!allow(req,'private-total',25,300000,true)||hashing>=2)return fail(res,429,'Please try later.');
     const denied=()=>fail(res,401,'Check your game sign-in.');
     if(body.username!==privateName||typeof body.password!=='string'||body.password.length<12||
-       body.password.length>128||Object.keys(body).length!==2)return denied();
+       body.password.length>128||body.age18!==true||Object.keys(body).length!==3)return denied();
     hashing++;
     let check;
     try{check=await scrypt(body.password,credential.salt,64,cost)}finally{hashing--}
@@ -326,7 +344,7 @@ async function authorize(req,res,route) {
   }
   if (typeof pass !== 'string' || pass.length < 12 || pass.length > 128)
     return signup ? fail(res,400,'Use a password with 12–128 characters.') : invalid();
-  if (signup && body.age13 !== true) return fail(res,400,'Accounts are available to players 13 and older.');
+  if (body.age18 !== true) return fail(res,400,'Lumina is for adults aged 18 and older.');
   if (signup && !look) return fail(res,400,'Invalid character choices.');
   if (hashing >= 2) return fail(res,503,'The gate is busy. Try again shortly.');
   const account = signup ? null : store.account(name);
@@ -428,8 +446,8 @@ async function handler(req,res) {
   if(url.startsWith(accordBase)||url===accordBase.slice(0,-1)){
     if(!accord.healthy())return fail(res,503,'Lumina is restarting.');
     if(url===accordBase+'health' && req.method==='GET')return json(res,200,{
-      ok:true,edition:'confluence-1',sharedProgress:store.united(),release:'grand-voyage',
-      saveVersion:2,preLaunchSnapshot:store.voyageArchived(),expansion:'outer-isles-1',islandSnapshot:unified.islandSnapshot
+      ok:true,gameVersion,edition:'confluence-1',sharedProgress:store.united(),release:'grand-voyage',
+      saveVersion:2,preLaunchSnapshot:store.voyageArchived(),expansion:'lantern-coast-1',islandSnapshot:unified.islandSnapshot,coastSnapshot:unified.coastSnapshot
     });
     return accord.handle(req,res);
   }
@@ -437,11 +455,12 @@ async function handler(req,res) {
   if (req.method === 'POST' && route.startsWith('api/')) return authorize(req,res,route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res,405,'Method not allowed.');
   if(route==='api/winter-check' && verification)return json(res,200,verification);
-  if (route === 'health') return json(res,200,{ok:true});
+  if (route === 'health') return json(res,200,{ok:true,gameVersion});
   if (route === 'api/me') {
     if (!allow(req,'me',180)) return fail(res,429,'Please slow down.');
     if (pendingSubject(cookie(req))) return json(res,200,{player:null,portal:true,email:true,needsCharacter:true,...(enabled?{traveler:true}:{})});
-    const current = session(req);
+    const current = session(req,true);
+    if(current?.needsAge)return json(res,200,{player:null,needsAge:true,...(portal?{portal:true}:{})});
     return json(res,200,{player:current ? realm.me(activeId(current)) : null,...(current?{characters:gallery(current.player_id)}:{}),...(portal?{portal:true}:{}),...(enabled?{traveler:true}:{})});
   }
   const file = route || 'index.html';

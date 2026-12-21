@@ -1,6 +1,10 @@
+import {addDistrictPoints,districtAct,capital} from './districts.js'
+import {atelier,atelierAct,indoorPoints,districtsByPort} from './frontier-houses.js'
+import {sameEstate} from './estate.js'
 import {initFrontier,frontierPoints,frontierAct} from './frontier.js'
 import {outports,unlockedTier} from './outer-isles.js'
 import {tuning} from './voyage.js'
+import {merchandiseAct,fitAttire,shopSerial} from './merchandise.js'
 import {initFleet,fleetAct,fleetView} from './fleet.js'
 import {initDuels,duelPersist,duelView,duelLeave,duelAct,tickDuels} from './duels.js'
 import {publicLook} from './appearance.js'
@@ -19,13 +23,14 @@ import {valid,solids,path} from './navigation.js'
 import {crewAct,crewView,disband} from './crew.js'
 import {initSiege,siegeView,siegePoints,siegeAct,tickSiege} from './siege.js'
 import {surveyPoints,surveyAct} from './surveys.js'
+import {bountyXP,patrolXP} from './guardian-book.js'
 import {bossKinds,siegeBlast,initFighter, initCombat, combatAct, tickCombat, blockedByProp} from './combat.js'
 import {npcList, initTown, tickTown, townAct, progress} from './town.js'
 
 export const jobs=['Knight','Mage','Ranger','Barbarian','Rogue','Rogue_Hooded']
 export const labels=['Bastion','Arcanist','Lifebinder','Firebrand','Nightblade','Shade']
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
-export const indoors=id=>houses.some(h=>h.id===id)
+export const indoors=id=>!!atelier(id)||houses.some(h=>h.id===id)
 export const isSafe=p=>raiding(p)?false:p.zone==='arena'?arenaSafe(p):['sea','harbor','settlement'].includes(p.zone)||indoors(p.zone)||p.z>15
 export const xpGoal=p=>60+40*p.level
 export const voyage=3.6
@@ -46,9 +51,9 @@ function emit(w,p,type,extra={}){
 function notice(w,p,msg){if(msg)w.events.push({type:'notice',to:p.id,msg})}
 function context(w){
  return {...clock(w),boss:(p,m,stats)=>victory(w,p,m,stats),move:(p,dx,dz)=>move(w,p,dx,dz),emit:e=>w.events.push(e),
-  progress(p,type,item,n=1) {
+  progress(p,type,item,n=1,tier=1,elite=false) {
    const message=progress(p,type,item,n)
-   if(type==='kill') p.xp+=(bossKinds.includes(item)?95:22)+(p.inv.deepEye?5:0)
+   if(type==='kill') p.xp+=(bossKinds.includes(item)?bountyXP(item,tier):patrolXP(item,tier,elite))+(p.inv.deepEye?5:0)
    return message
   }}
 }
@@ -59,6 +64,8 @@ export function join(w,id,saved,opts={}){
  if(!jobs.includes(p.job))p.job='Knight'
  delete p.harborFight
  if(p.zone==='harbor')p.mode='farm'
+ // An older save can stand where the new lodge shelves are now.
+ if(p.zone==='settlement'&&Math.abs(p.x)<=5.85&&p.z>=-22&&p.z< -15&&!valid(p.zone,p.x,p.z))Object.assign(p,{x:0,z:-16})
  if(p.zone==='arena'||!Object.hasOwn(solids,p.zone)||!valid(p.zone,p.x,p.z)||!isSafe(p))Object.assign(p,{zone:'harbor',x:0,z:5,mode:'farm'})
  p.maxHp=(p.job==='Knight'?140:100)+(p.level-1)*6
  p.hp=Math.min(p.maxHp,p.hp>0?p.hp:p.maxHp)
@@ -67,6 +74,7 @@ export function join(w,id,saved,opts={}){
  if(collidesDecor(p,p.x,p.z))Object.assign(p,{x:0,z:5})
  initFrontier(p)
  p.caveTiers=Object.fromEntries(tuning.depth.ports.map(port=>[port,unlockedTier(p,port)]))
+ fitAttire(p)
  initFleet(p)
  recoverChests(p)
  notice(w,p,catchUpGarden(p,p.savedAt))
@@ -89,7 +97,7 @@ export function snapshot(w,id){
  if(!p)return null
  const here=a=>a.zone===p.zone
  const encounter=a=>here(a)&&(p.zone!=='harbor'||raiding(p))
- const players=p.zone==='arena'?arenaPeer(w,p):w.players.filter(q=>q!==p&&here(q)).map(({id,look,hit,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone,museumTitle})=>({museumTitle,id,look:publicLook(look),hit,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,outfit,gear,travel,mount,zone}))
+ const players=p.zone==='arena'?arenaPeer(w,p):w.players.filter(q=>q!==p&&here(q)&&(sameEstate(w,p,q)||p.duel?.rival===q.id)).map(({id,look,hit,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,attire,outfit,gear,travel,mount,zone,museumTitle})=>({museumTitle,id,look:publicLook(look),hit,x,z,yaw,name,job,hp,maxHp,mode,moving,attack,roll,block,level,shield,gesture,gestureUntil,attire,outfit,gear,travel,mount,zone}))
  if(p.zone==='sea')for(const remote of players){
   const source=w.players.find(r=>r.id===remote.id)
   if(source)remote.fleet=fleetView(source)
@@ -102,6 +110,7 @@ export function points(s){
  const p=s.self
  if(p.zone==='sea')return seaPoints(p)
  if(p.zone==='arena')return []
+ if(atelier(p.zone))return indoorPoints(atelier(p.zone))
  if(indoors(p.zone)){
   const [action,name]={home:['decorate','Decorate'],chalet:['rest','Warm by the fire'],manor:['rest','Rest'],library:['lore','Read the Accord'],inn:['rest','Have supper'],market:['market','Browse goods'],forge:['craft','Use forge']}[p.zone]
   return [{...exit,action:'exit',name:'Leave house',range:1.95,id:'out'},{x:0,z:-.8,action,name,id:'inside',range:3}]
@@ -111,8 +120,9 @@ export function points(s){
  const list=[...extras,{...dock,action:'ferry',name:'Board ferry',range:3.3,id:'dock'}]
  if(p.zone==='gale')list.push(...siegePoints(s))
  list.push(...surveyPoints(s))
- if(outports[p.zone])list.push(...frontierPoints(s))
+ if(outports[p.zone])list.push(...frontierPoints(s),...districtsByPort[p.zone].map(h=>h.door))
  if(p.zone==='settlement')list.push(...settlementPoints(s))
+ if(p.zone==='harbor'&&!raiding(p))addDistrictPoints(list,p)
  if(p.zone==='harbor'&&!raiding(p))list.push(museum,...wharves,...houses.map(h=>({...entrance(h),name:h.name,action:'enter',range:2.25,id:h.id})),
    ...sites.map(q=>({...q,range:2.4,action:q.id==='pond'?'fish':'gather'})),
    ...plots.map(q=>({...q,range:1.62,action:'plot',name:p.plots[q.id].ready?'Harvest':p.plots[q.id].crop?(p.plots[q.id].water?'Check crop':'Water'):'Plant seed'})),
@@ -142,11 +152,11 @@ export function command(w,id,msg){
  if(p.duel&&p.duel.state!=='fight'&&msg.type!=='act')return
  if(p.zone==='arena'&&msg.type!=='act'&&(p.arena?.state!=='fight'||p.stun>0))return
  if(msg.type==='walk'){
-  const limit=p.zone==='sea'?seaLimit:40
+  const limit=p.zone==='sea'?seaLimit:p.zone==='harbor'?capital.east:40
   if(!Number.isFinite(msg.x)||!Number.isFinite(msg.z)||Math.abs(msg.x)>limit||Math.abs(msg.z)>limit||w.time<(p.pathAt||0))return
   p.pathAt=w.time+.15
   const steps=path(p,{x:msg.x,z:msg.z,range:Math.min(2,Math.max(.3,Number(msg.range)||.3))},w.props.filter(q=>q.zone===p.zone))
-  if(steps.length)walks.set(p,{steps,until:w.time+(p.zone==='sea'?45:isDepth(p.zone)?32:17)})
+  if(steps.length)walks.set(p,{steps,until:w.time+(p.zone==='sea'?45:p.zone==='harbor'?76:isDepth(p.zone)?32:17)})
   return
  }
  if(msg.type==='move'){
@@ -171,7 +181,13 @@ export function command(w,id,msg){
  const toast=msg=>notice(w,p,msg)
  const ctx=context(w)
  const go=(zone,x,z)=>relocate(w,p,zone,x,z)
- if(a==='frontier')return toast(frontierAct(w,p,msg,ctx))
+ if(a==='frontier')return toast((atelier(p.zone)?atelierAct:frontierAct)(w,p,msg,ctx))
+ if(a==='merch'){
+  const before=shopSerial(p),result=merchandiseAct(p,msg,ctx)
+  if(shopSerial(p)!==before)w.rewardCheckpoint=true
+  return toast(result)
+ }
+ if(a==='district')return toast(districtAct(p,msg,go))
  if(a==='fleet')return toast(fleetAct(p,msg))
  if(a==='homestead')return toast(homesteadAct(p,msg,ctx))
  if(a==='depth'||a==='reward'){
@@ -217,9 +233,17 @@ export function command(w,id,msg){
  if(!q||dist(p,q)>q.range+.2)return toast('Move closer to interact.')
  if(a==='survey')return toast(surveyAct(w,p,msg,ctx))
  if(a==='enter'){
-  relocate(w,p,key,0,2.6);progress(p,'enter',key);emit(w,p,'door');return
+  relocate(w,p,key,0,atelier(key)?1.9:2.6);progress(p,'enter',key);emit(w,p,'door');return
  }
  if(a==='exit'){
+  const room=atelier(p.zone)
+  if(room){
+   relocate(w,p,room.port,room.door.x,room.door.z)
+   p.yaw=0
+   if(room.index>=4)p.invuln=Math.max(p.invuln||0,1.5)
+   emit(w,p,'door')
+   return
+  }
   const door=entrance(houses.find(h=>h.id===p.zone))
   relocate(w,p,'harbor',door.x,door.z+.7);p.yaw=0;emit(w,p,'door');return
  }
@@ -304,7 +328,7 @@ function advance(w,dt){
    if(!p.attack&&!p.block&&!p.target)p.yaw=Math.atan2(p.dx,p.dz)
   }
   if(p.zone!=='arena'&&isSafe(p)&&!(p.zone==='sea'&&p.startled>0))p.hp=Math.min(p.maxHp,p.hp+dt*5)
-  while(p.xp>=xpGoal(p)){
+  while(!p.arena&&p.xp>=xpGoal(p)){
    p.xp-=xpGoal(p);p.level++;p.maxHp+=6;p.hp=p.maxHp
    emit(w,p,'quest');notice(w,p,'Level '+p.level+' · +6 maximum health')
   }

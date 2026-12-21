@@ -9,9 +9,13 @@ const ring=p=>Number.isFinite(p.x+p.z)&&hypot(p.x,p.z+2)<=13
 const distance=(a,b)=>hypot(b.x-a.x,b.z-a.z)
 const facing=(a,b)=>atan2(b.x-a.x,b.z-a.z)
 const inside=p=>p.zone==='arena'&&ring(p)&&!p.travel
-const reach=p=>p.job==='Ranger'?6.7:p.job==='Mage'?5.6:2.83
+const reach=p=>p.job==='Ranger'?6.7:p.job==='Mage'?5.6:p.job==='Rogue_Hooded'?4.1:2.83
 const slots=['skill','support','ultimate']
-const powers={Knight:[19,0,33],Mage:[20,16,41],Barbarian:[25,18,38],Ranger:[18,0,29],Rogue:[19,17,49],Rogue_Hooded:[19,17,49]}
+// A short-lived PvP ward and reduced healing keep the duel clock
+// meaningful. Higher melee damage pays for closing the gap.
+const powers={Knight:[17,0,30],Mage:[24,18,40],Barbarian:[22,17,35],Ranger:[18,0,29],Rogue:[22,18,43],Rogue_Hooded:[21,17,37]}
+const weapon={Knight:[11,13,17],Mage:[11,14,18],Barbarian:[12,15,19],Ranger:[10,13,17],Rogue:[12,15,19],Rogue_Hooded:[11,14,18]}
+const cost=(p,n)=>{p.stamina=max(0,p.stamina-n);p.staminaDelay=.55}
 const protectedFields=['maxHp','auto','charge','companion','mount','buff','x','z','mode','yaw','zone']
 function data(w){
   if(!worlds.has(w))worlds.set(w,{waiting:[],matches:new Set(),pair:new Map()})
@@ -62,8 +66,8 @@ function say(w,p,msg){w.events.push({type:'notice',to:p.id,msg})}
 export function arenaPeer(w,p){
   const m=data(w).pair.get(p)
   if(!m)return []
-  const {id,name,job,x,z,yaw,hp,maxHp,mode,level,moving,roll,attack,block,shield,hit,gear,outfit,look}=other(m,p)
-  return [{id,name,job,x,z,yaw,hp,maxHp,mode,level,moving,roll,attack,block,shield,hit,gear,outfit,look:publicLook(look),zone:'arena'}]
+  const {id,name,job,x,z,yaw,hp,maxHp,mode,level,moving,roll,attack,block,shield,hit,gear,attire,outfit,look}=other(m,p)
+  return [{id,name,job,x,z,yaw,hp,maxHp,mode,level,moving,roll,attack,block,shield,hit,gear,attire,outfit,look:publicLook(look),zone:'arena'}]
 }
 function finish(m,winner,reason){
   const d=data(m.world)
@@ -92,14 +96,14 @@ export function arenaLeave(w,p,reason='Opponent disconnected'){
 function start(w,a,b){
   const training=!b
   b ||= {name:'Orra · Sparring guide',id:-1,job:'Knight',gear:0,level:1,outfit:'',maxHp:140}
-  const m={world:w,a,b,training,remaining:3,state:'countdown',pending:new Map(),think:.5,turn:0}
+  const m={world:w,a,b,training,remaining:3,state:'countdown',pending:new Map(),buffer:new Map(),think:.5,turn:0}
   const d=data(w)
   d.matches.add(m)
   members(m,p=>d.pair.set(p,m))
   for(const p of [a,b]){
     const rival=other(m,p)
     // Use fixed class profiles, independent of levels, food and equipment.
-    p.maxHp=p.job==='Knight'?140:116
+    p.maxHp=p.job==='Knight'?212:204
     lobby(p)
     p.z=p===a?1:-5
     p.yaw=p===a?Math.PI:0
@@ -151,26 +155,37 @@ function strike(m,p,action){
   if(action==='bomb'||action==='potion')return 'Duels use class abilities only. No consumables.'
   if(p.stun>0||p.roll>0||p.cd[action]>0)return
   if(action==='block'){
+    if(!p.block&&p.stamina<12)return 'Recover stamina to guard.'
     if(!p.block&&!p.parryCD){p.parry=.205;p.parryCD=.74}
     m.pending.delete(p)
+    m.buffer.delete(p)
     p.attack=0
     p.block=true
     return
   }
   if(action==='roll'){
+    if(p.stamina<28)return 'Recover stamina to dodge.'
+    cost(p,28)
     p.rollYaw=hypot(p.dx||0,p.dz||0)>.01?atan2(p.dx||0,p.dz||0):facing(q,p)
     p.roll=.4;p.invuln=.34;p.cd.roll=1.16;p.attack=0;p.block=false;p.parry=0
     m.pending.delete(p)
+    m.buffer.delete(p)
     event(m,p,'roll',{yaw:p.rollYaw})
     return
   }
   const slot=slots.indexOf(action)
   if(action!=='attack'&&slot<0)return
-  if(p.block||(slot<0&&p.cd.attack>0)||m.pending.has(p))return
+  if(p.block)return
   const spell=abilities(p.job)[slot]
   const range=spell?.range??reach(p)
   if(spell?.damage!==0&&distance(p,q)>range)return 'Opponent out of range.'
   if(action==='ultimate'&&p.charge<100)return 'Build 100 charge first.'
+  // Buffer one deliberate spell during a basic swing. Auto-strike must
+  // never steal a ready frame from a touch or keyboard skill.
+  if(p.cd.attack>0||m.pending.has(p)){
+    if(spell)m.buffer.set(p,action)
+    return
+  }
   p.yaw=facing(p,q)
   p.attack=.37
   p.cd.attack=spell?.62:.54
@@ -178,8 +193,8 @@ function strike(m,p,action){
     p.cd[action]=spell.cooldown
     if(action==='ultimate')p.charge=0
     event(m,p,'skill',{element:spell.element,r:spell.radius})
-    if(spell.shield)p.shield=spell.shield
-    if(spell.heal)heal(m,p,Math.ceil(spell.heal*.5))
+    if(spell.shield)p.shield=max(p.shield,spell.shield*.5)
+    if(spell.heal)heal(m,p,Math.ceil(spell.heal*.4))
     if(!spell.damage)return
   }else{
     const e={yaw:p.yaw,combo:p.combo%3+1}
@@ -190,27 +205,29 @@ function strike(m,p,action){
   // at impact so a dodge, parry or withdrawal can defeat an incoming blow.
   m.pending.set(p,{slot,range,t:spell?.31:.235,spell})
 }
-function resolve(m,p,s){
+function resolve(m,p,s,renew){
   const q=other(m,p)
   if(!inside(p)||!inside(q)||q.invuln>0||distance(p,q)>s.range+.18)return
   if(q.block&&q.parry>0){
     q.parry=0
     charge(q,25)
+    q.stamina=min(100,q.stamina+18)
     p.stun=.55;p.combo=0;p.attack=0;p.block=false
     event(m,q,'parry',{yaw:q.yaw})
     return
   }
   const spell=s.spell
   const combo=p.combo%3+1
-  let damage=spell?powers[p.job][s.slot]:[0,12,14,19][combo]+(p.job==='Barbarian'?2:0)
+  let damage=spell?powers[p.job][s.slot]:weapon[p.job][combo-1]
   if(spell?.finisher)damage+=4*p.combo+(q.hp/q.maxHp<.35?7:0)
   if(!spell){p.combo=combo;p.comboWindow=1.9}
   if(spell?.finisher)p.combo=0
   if(spell?.build){p.combo=min(3,p.combo+spell.build);p.comboWindow=4}
   if(s.slot!==2)charge(p,spell?16:12)
-  if(!spell&&p.job==='Ranger'&&p.hp>0)heal(m,p,2)
+  if(!spell&&p.job==='Ranger')renew.push(p)
   if(q.block)event(m,q,'block',{yaw:q.yaw})
-  const amount=min(q.hp,max(1,round(damage*(q.block?.32:1)*(q.shield>0?.5:1))))
+  const amount=min(q.hp,max(1,round(damage*(q.block?.32:1)*(q.shield>0?.65:1))))
+  if(q.block){cost(q,16);if(!q.stamina)q.block=false}
   q.hp-=amount
   q.hit=.17
   if(!q.block&&(!spell&&combo===3||s.slot===2)){
@@ -267,11 +284,21 @@ function advance(m,dt,ctx){
     for(const k in p.cd)p.cd[k]=max(0,p.cd[k]-dt)
     if(!p.comboWindow)p.combo=0
     if(p.stun>0)p.block=false
+    p.staminaDelay=max(0,p.staminaDelay-dt)
+    if(p.block){
+      cost(p,dt*8)
+      if(!p.stamina)p.block=false
+    }else if(!p.staminaDelay)p.stamina=min(100,p.stamina+20*dt)
     if(!p.roll)p.yaw=facing(p,other(m,p))
     const speed=p.roll?10.4:0
     if(speed||hypot(p.vx,p.vz)>.02){
       ctx.move(p,dt*(speed*sin(p.rollYaw)+p.vx),dt*(speed*cos(p.rollYaw)+p.vz))
       p.vx*=Math.exp(-dt*10);p.vz*=Math.exp(-dt*10)
+    }
+    if(m.buffer.has(p)&&!p.cd.attack&&!p.stun){
+      const action=m.buffer.get(p)
+      m.buffer.delete(p)
+      strike(m,p,action)
     }
     if(p.auto&&distance(p,other(m,p))<=reach(p))strike(m,p,'attack')
   }
@@ -287,7 +314,11 @@ function advance(m,dt,ctx){
     m.pending.delete(p)
     if(!p.stun)ready.push([p,s])
   }
-  for(const [p,s] of ready)resolve(m,p,s)
+  const renew=[]
+  for(const [p,s] of ready)resolve(m,p,s,renew)
+  // Regeneration follows both impacts, so simultaneous ranger shots cannot
+  // give the second processed player a free heal or revive a knockout.
+  for(const p of renew)if(p.hp>0)heal(m,p,1)
   if(!a.hp||!b.hp||m.remaining<1e-6){
     const difference=a.hp/a.maxHp-b.hp/b.maxHp
     finish(m,difference===0?null:difference>0?a:b)

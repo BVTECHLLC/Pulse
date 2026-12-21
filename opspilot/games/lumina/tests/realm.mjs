@@ -17,7 +17,7 @@ const cwd = new URL('../', import.meta.url);
 const route = '/arcade/lumina/';
 const host = '127.0.0.1';
 const identity = username => ({
-  username, password: randomBytes(18).toString('hex'), age13: true, palette: 2
+  username, password: randomBytes(18).toString('hex'), age18: true, palette: 2
 });
 
 async function until(check, label, timeout = 4000) {
@@ -185,7 +185,9 @@ test('account policy, login, authoritative input, socket replacement and logout'
     for (const [name, value] of Object.entries(appearance)) assert.equal(row[name], value, name);
   }
   assert.equal((await f.request('register', user, '', 'https://other.invalid')).status, 403);
-  assert.equal((await f.request('register', { ...user, age13: false })).status, 400);
+  assert.equal((await f.request('register', { ...user, age18: false })).status, 400);
+  assert.equal((await f.request('register', { ...user, age18: undefined, age13:true })).status, 400);
+  assert.equal((await f.request('login', { ...user, age18: undefined })).status, 400);
   for (const invalid of [{hero:4},{skin:-1},{hair:'2'},{hair:1.2},{keys:4},{gold:99999}]) {
     assert.equal((await f.request('register',{...user,...invalid})).status,400);
   }

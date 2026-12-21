@@ -1,19 +1,20 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><title>Lumina · Grand Voyage · The Outer Isles | BVTech Arcade</title>
+<meta charset="utf-8"><title>Lumina · Grand Voyage · The Lantern Coast · v4.0.0 | BVTech Arcade</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1835">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath fill='%235ae8fa' stroke='%23eac580' d='M17 2L7 17l10 15 10-15Z'/%3E%3C/svg%3E">
 <!--STYLE-->
 </head>
 <body>
+<button type="button" id="releaseNotice" aria-live="polite" hidden></button>
 <canvas id="game" aria-label="Realm of Lumina 3D world"></canvas>
 <div id="labels"></div>
 <div id="hud" hidden>
  <div id="stats"></div>
  <button id="place" data-go="map"></button>
- <button id="radar" data-go="map" aria-label="Open map"><canvas width="300" height="300"></canvas><b>N</b></button>
+ <button id="radar" data-go="map" aria-label="Open map"><canvas width="300" height="300"></canvas><b>N</b><span class="version-label mapVersion">v4.0.0</span></button>
  <div id="corner"></div>
  <div id="cast-guide" hidden></div>
  <div id="challenge" role="group" aria-label="Duel invitation" hidden></div>
@@ -25,13 +26,17 @@
  <button id="interact" data-go="interact" hidden></button>
  <div id="raidcard" role="status" hidden></div><div id="boss"></div><div id="tip"></div>
 </div>
-<div id="crossing" role="status" hidden></div>
+<div id="crossing" role="status" class="passage"><div>
+ <div class="voyager" aria-hidden="true"><i></i><i></i><i></i></div>
+ <small>Grand Voyage · v4.0.0</small>The Lantern Coast<progress></progress>
+</div></div>
 <div id="title" hidden>
  <div class="glints"></div>
  <div id="heroTitle">
   <div id="crest"></div><div class="realm">Realm of</div><h1>Lumina</h1>
-  <div class="edition">Grand Voyage · The Outer Isles</div>
+  <div class="edition">The Lantern Coast · v4.0.0</div>
   <div class="launch">
+   <label id="ageLine" hidden><input id="isAdult" type="checkbox"> I’m 18 or older</label>
    <button id="start" class="primary" data-go="start" disabled>Preparing world…</button>
    <button id="roles" class="secondary" data-go="role"></button>
    <div id="status"></div>

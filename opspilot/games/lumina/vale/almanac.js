@@ -1,3 +1,4 @@
+import {releaseTitle} from './release.js'
 // The almanac reflects authoritative farm snapshots. A visit sends only the
 // chosen intent. Incoming state never supplies markup, URLs or event handlers.
 import {worldMaps as islands,islandPoints,buildings,villagers,beds} from './archipelago.js'
@@ -364,6 +365,13 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
  }
  function harborRoute(){
    if(!passage)return
+   if(passage.freeSail){
+     const helm=button('',passage.freeSail,null,'am-card am-ferry')
+     helm.style.setProperty('--tone','#f5d99b')
+     helm.setAttribute('aria-label','Free Sail')
+     helm.append(medallion('ship'),copy('Free Sail','Take the helm on the open sea · No fare'),icon('arrow'))
+     body.append(helm)
+   }
    const sail=button('',passage.board,null,'am-card am-ferry')
    sail.style.setProperty('--tone','#7ce9dc')
    sail.setAttribute('aria-label','Sail to Lumina Harbor')
@@ -514,7 +522,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
    }
  }
  function help(){
-   body.append(group('First morning'))
+   body.append(group(releaseTitle),copy('At the pier','Use Free Sail to launch a skiff. In Lumina Harbor, open Journey to visit the new districts.'),group('First morning'))
    for(const [id,title,info] of [
      ['mira','Meet Mira','Ask for the spare key. Rest here to start a new day.'],
      ['bed0','Plant your first turnip','Tap an empty bed, pick a seed and tap Next day. Tap the ripe turnip to pick it.'],
@@ -563,8 +571,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
      b.setAttribute('aria-label','Set sail for '+island.name)
      if(id===destination)b.classList.add('am-story')
      b.append(medallion(id===destination?'pin':routes[id][0]),copy(island.name,id===destination?'Your pinned destination':routes[id][1]),icon('arrow'))
-     if(id===destination)body.prepend(b)
-     else body.append(b)
+     body.append(b)
    }
  }
  // Every purchase, sale or delivery sends exactly one option returned by the

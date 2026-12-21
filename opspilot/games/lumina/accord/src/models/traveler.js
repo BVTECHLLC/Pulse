@@ -2,6 +2,7 @@ import * as T from 'three'
 import {actor} from '../../../vale/actors.js'
 import {builder} from '../../../vale/geometry.js'
 import {travelerKey} from '../appearance.js'
+import {stitch} from './raiment.js'
 import {travelKit} from './traveler-kit.js'
 export {travelerKey}
 const buildSize=[[1,1,1],[.92,1.036,.965],[1.15,1.046,1.046],[.907,.889,.934]]
@@ -20,6 +21,7 @@ function bake(look,pose,phase,geometry,saddle=false){
   arms.push({start,prop,end,pivot:point(pivot),palm:point(palm)})
  }
  actor(b,look.palette,phase,pose,false,look.hero,look.skin,look.hair,look.job,true,look.weapon,look.gem,look.cat,look)
+ stitch(b,look,scale,phase,pose==='walk',saddle)
  const data=b.data,count=data.length/9
  if(geometry&&geometry.attributes.position.count!==count)return null
  const samples=new Int16Array(count*6)
@@ -72,6 +74,7 @@ function swing(mesh,a,b,t,pitch,yaw,grip){
  }
 }
 export function createTraveler(look,options={}){
+ if(options.attire)look={...look,attire:options.attire}
  const {remote,reduceMotion,mount,zone}=options
  const afloat=zone==='sea',seated=!!mount,aboard=afloat||seated
  const {geometry,samples:idle}=bake(look,'idle',0,null,seated)

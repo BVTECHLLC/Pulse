@@ -1,3 +1,4 @@
+import {traders} from './districts.js'
 import {navalEvent} from './models/fleet.js'
 import {HarborBattleLayer} from './models/harbor-battle.js'
 import {isDepth,depthPort} from './depth-plan.js'
@@ -7,6 +8,7 @@ import {HomesteadLayer} from './models/homestead.js'
 import {plotSeconds} from './homestead.js'
 import {Angling} from './models/angling.js'
 import * as T from 'three'
+import {outfitKey} from './merchandise.js'
 import {createTraveler,travelerKey} from './models/traveler.js'
 import {rider} from './models/riding.js'
 import {SettlementLayer} from './models/settlement.js'
@@ -84,7 +86,7 @@ export class View{
   if(id==='harbor')this.harbor=new HarborBattleLayer(this.world,this.profile.reduceMotion)
   if(id==='harbor')this.lots=new HomesteadLayer(this.fieldRoot)
   if(id==='gale')this.lots=new SiegeLayer(this.fieldRoot)
-  if(id==='settlement')this.lots=new SettlementLayer(this.fieldRoot)
+  if(id==='settlement')this.lots=new SettlementLayer(this.fieldRoot,this.profile.reduceMotion)
   audio.zone(this.inside?'interior':id)
   this.angle=0;this.tilt=0;this.zoom=1;this.first=true;this.shake=0;this.freeze=0
   this.orbit=0;this.intro=0;this.seenBoss=null;this.freeUntil=0;this.springPitch=0
@@ -107,7 +109,7 @@ export class View{
   // A mount or skiff owns its passenger and releases it when dismounted.
   const roster=!npc&&a.look
   const riding=!!a.mount||a.zone==='sea'
-  const variant=npc?'npc':[roster?'roster:'+travelerKey(a.look):'class',a.job,a.outfit,a.gear,a.mount,a.zone].join('|')
+  const variant=npc?'npc':[roster?'roster:'+travelerKey(a.look):'class',a.job,a.outfit,outfitKey(a),a.gear,a.mount,a.zone].join('|')
   const g=this.actor(a.id,variant,()=>{
     if(npc)return villager(a,npcIndex)
     const m=roster?createTraveler(a.look,{...a,remote:!local,reduceMotion:this.profile.reduceMotion}).group:dress(hero(a.job,1.86),a)
@@ -222,7 +224,7 @@ export class View{
     if(d>(mobile&&!main?tagDist*.73:tagDist))continue
     if(this.inside&&d<q.range)continue
     if(q.id==='return'&&q.action==='depth'&&d<3)continue
-    const y=q.id==='portal'?3.1:q.id==='altar'?2.6:person?2.06:door?2.5:bed?1:1.75
+    const y=q.action==='settle'&&q.id==='lodge'?4.8:q.id==='portal'?3.1:q.id==='altar'?2.6:person?2.06:door?2.5:bed?1:1.75
     // Anchor the ferry label on the planks, below the arriving traveler.
     const at=main&&d<6?this.project(q.x,.28,q.z+1.4):this.project(q.x,y,q.z)
     if(!at||at.y<78||mobile&&at.y<106||at.x>innerWidth-164&&at.y<202)continue
@@ -287,6 +289,15 @@ export class View{
    }
    if(dist(n,p)<14+this.profile.q*15)this.person(n,step,false,i)
   })
+  if(p.zone==='harbor'&&!s.harborBattle){
+   // Animate the nearby square only. The trade position never moves.
+   for(const m of traders){
+    const radius=10+this.profile.q*7
+    if(Math.abs(m.x-p.x)>radius||dist(m,p)>radius)continue
+    const yaw=m.yaw+sin(s.time*.75+m.index)*.26
+    this.person({...m,yaw},step,false,m.index+9)
+   }
+  }
   if(!p.mount&&p.zone!=='sea'&&p.companion&&!this.inside&&!p.travel){
    const pet=this.actor('pet',p.companion,()=>hero(p.companion,p.companion==='Deer'?1.35:.83))
    if(pet.newborn){pet.position.set(p.x-1,0,p.z+.6);pet.newborn=false}
@@ -324,7 +335,9 @@ export class View{
   }
   const surf=p.zone==='sea'&&(p.startled>0||whirlpools.some(a=>dist(a,p)<a.radius+1.5))
   const preset=this.orbit?'VictoryOrbit':this.intro&&boss?'BossIntro':surf?'Surf':p.zone==='sea'?'Sail':this.deep?'Dungeon':''
-  const [fov,tilt,length]=tuning.camera[preset]||[inside?44:54,inside?.77:fight?.35:.36,p.mount?16:inside?12.6:fight?(boss?14.5:target?12.1:11.4):14.5]
+  // Look over the near awning in the market squares. Keep manual orbit.
+  const market=p.zone==='harbor'&&(Math.abs(p.x)>23||p.z< -22)
+  const [fov,tilt,length]=tuning.camera[preset]||[inside?44:54,inside?.77:fight?.35:market?.74:.36,p.mount?16:inside?12.6:fight?(boss?14.5:target?12.1:11.4):14.5]
   const snap=this.first||cam.position.distanceToSquared(main.position)>1600
   const smoothing=snap?1:1-exp(-dt*7)
   const punch=this.orbit>2.1?11*(this.orbit-2.1)/.4:0

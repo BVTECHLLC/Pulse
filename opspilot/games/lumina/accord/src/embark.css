@@ -1,0 +1,149 @@
+/* The hull swings through a moving brass compass while the realm loads. */
+#crossing.passage{
+ isolation:isolate;
+ background:
+ radial-gradient(circle at 21px 45px,#f0faffaa .7px,transparent 1.4px) 0 0/153px 127px,
+ radial-gradient(circle at 81px 5px,#ffeab788 .9px,transparent 1.6px) 0 0/243px 181px,
+ radial-gradient(ellipse at 50% 36%,#135372ba,transparent 46%),
+ linear-gradient(#05102dec,#04264bc7 65%,#020f26ef),
+ url(./assets/harbor.webp) center/cover;
+ color:#fff1ce;font-size:clamp(24px,5.6vmin,62px)
+}
+#crossing.passage .voyager{
+ position:relative;display:grid;place-items:center;perspective:540px;transform-style:preserve-3d;
+ width:clamp(88px,28vmin,240px);aspect-ratio:1;margin:auto auto 5vmin;
+ background:radial-gradient(circle,#46eff439,transparent 60%)
+}
+#crossing.passage .voyager svg{
+ width:38%;height:38%;stroke-width:1.15;color:#fff4da;filter:drop-shadow(0 2px 8px #6ff9ff5c)
+}
+.voyager i{
+ position:absolute;inset:0;border-radius:50%;
+ border:1px solid #ffe5a4;box-shadow:0 0 13px #ffeecc24;
+ transform:rotateZ(var(--bearing)) rotateX(55deg) rotate(24deg)
+}
+.voyager i:first-child{--bearing:22deg}
+.voyager i:nth-child(2){--bearing:155deg;border-color:#b4feff}
+.voyager i:nth-child(3){--bearing:280deg}
+.voyager i:before,.voyager i:after{
+ position:absolute;content:'';width:5%;aspect-ratio:1;top:47.5%;left:-2.5%;
+ background:#fff0c1;box-shadow:0 0 10px #ffefa1;transform:rotate(45deg)
+}
+.voyager i:after{left:97.5%;background:#87fbfc;box-shadow:0 0 10px #87fbfc}
+#crossing.passage small{font:800 clamp(11px,1.8vmin,18px) Nunito,sans-serif;color:#a4f2ff;letter-spacing:.35em}
+#crossing.passage progress{width:min(240px,65vw);height:4px;display:block}
+@keyframes voyageOrbit{
+ from{transform:rotateZ(var(--bearing)) rotateX(55deg) rotate(0)}
+ to{transform:rotateZ(var(--bearing)) rotateX(55deg) rotate(360deg)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .voyager i{animation:voyageOrbit 10s linear infinite}
+ .voyager i:nth-child(2){animation-direction:reverse;animation-duration:16s}
+ .voyager i:nth-child(3){animation-delay:-4s}
+}
+#ageLine{
+ display:flex;gap:8px;align-items:center;justify-content:center;min-height:44px;
+ background:#071c36dd;color:#ffecd0;border-radius:10px;cursor:pointer;font-size:16px
+}
+#isAdult{accent-color:#73f0db;width:20px;height:20px}
+#heroTitle:has(#ageLine:not([hidden])) .launch{margin-top:2vh;gap:7px}
+@media(max-height:530px){
+ #heroTitle:has(#ageLine:not([hidden])) #crest{display:none}
+ #heroTitle:has(#ageLine:not([hidden])) .realm{font-size:12px}
+ #heroTitle:has(#ageLine:not([hidden])) h1{font-size:44px}
+ #heroTitle:has(#ageLine:not([hidden])) .launch button{min-height:44px;font-size:16px;padding:6px}
+ #heroTitle:has(#ageLine:not([hidden])) .launch{margin-top:6px;gap:5px}
+}
+
+/* The luminous armillary becomes the frame for the playable hero. */
+.observatory #crossing.passage{
+ background:linear-gradient(0deg,#030c22f9,#04132e8a 24%,transparent 46%,#05102c18 76%,#02091988);
+ align-items:flex-end;padding-bottom:max(4vh,env(safe-area-inset-bottom));
+ text-shadow:0 1px 6px #041127,0 2px 24px #093756;
+ font-size:clamp(24px,5.7vmin,64px)
+}
+.observatory #crossing.passage .voyager,.observatory #title .glints{display:none}
+.observatory #crossing.passage small{color:#cbf6fe;text-transform:uppercase;letter-spacing:.42em}
+.observatory #crossing.passage progress{margin:1.7vh auto 0;accent-color:#ffdf99}
+.observatory #title{
+ background:linear-gradient(90deg,#020d25ee,#061539cc 29%,#0e20475e 46%,transparent 64%);
+ cursor:grab
+}
+.observatory #title:active{cursor:grabbing}
+.observatory #title:after{background:linear-gradient(0deg,#020a21e6,transparent 26%,transparent 80%,#08072b56)}
+.observatory #title #heroTitle{width:46%;left:2%;top:45%;bottom:auto;transform:translateY(-50%)}
+.observatory #title #crest{width:min(44%,216px,27vh)}
+.observatory #title h1{font-size:min(9vw,14vh,155px)}
+.observatory #title .edition{font-size:clamp(10px,1.06vw,17px);gap:9px;letter-spacing:.18em}
+.observatory #title .edition:before,.observatory #title .edition:after{width:2.5vw}
+.observatory #title #heroTitle .launch{margin-top:min(3.4vh,36px)}
+.observatory #title #isAdult{margin:0;min-height:20px}
+.observatory #title #roles{background:linear-gradient(125deg,#071735ee,#132852db);border-color:#aedbec7d}
+.observatory #title #device{bottom:max(8px,env(safe-area-inset-bottom))}
+#turnStage{
+ display:flex;position:absolute;top:82%;left:72.4%;transform:translate(-50%,-5%);align-items:center;gap:10px;
+ background:linear-gradient(90deg,transparent,#071d3d8f,transparent)
+}
+#turnStage button{width:46px;height:46px;background:#051837d9;border:1px solid #ffdc9299;border-radius:50%;color:#ffebc1;box-shadow:0 4px 12px #0004}
+#turnStage button[data-pose=pose]{border-color:#b6f7fe88;color:#b6f7fe}
+#turnStage button:focus-visible{outline-offset:1px}
+@media(orientation:landscape) and (min-width:820px){
+ .observatory.panel-open:has([data-go="hero-0"]) #panel{right:auto;left:var(--west);width:min(48vw,490px)}
+ .observatory.panel-open:has([data-go="hero-0"]) #veil{background:linear-gradient(90deg,#021129fa,transparent 65%);backdrop-filter:none}
+ .observatory.panel-open:has([data-go="hero-0"]) #heroTitle{visibility:hidden}
+}
+@media(max-height:650px) and (orientation:landscape){
+ .observatory #title #crest{display:none}
+ .observatory #title #heroTitle .launch{margin-top:10px;gap:6px}
+ .observatory #title #heroTitle .launch button{padding:6px 10px;min-height:44px;font-size:16px}
+ .observatory #title #heroTitle .edition{letter-spacing:.08em;gap:6px}
+ .observatory #title #heroTitle h1{font-size:min(8vw,12vh)}
+ .observatory #title #heroTitle .realm{font-size:13px}
+ .observatory #title .studio,.observatory #title #travelers{right:var(--east);left:auto;top:auto;bottom:4px;font-size:9px}
+ .observatory #title #titleTools{top:6px;right:8px;gap:5px}
+ .observatory #title #titleTools button{width:44px;height:44px}
+ .observatory #title #device{bottom:4px}
+ .observatory #title #device label{padding:2px 8px}
+ .observatory #title #turnStage{top:auto;bottom:1vh;transform:translateX(-56%)}
+ .observatory #title #turnStage button{width:44px;height:44px}
+}
+@media(max-height:390px) and (orientation:landscape){
+ .observatory #title #heroTitle{top:41%}
+ .observatory #title #heroTitle #status{font-size:11px}
+ .observatory #title #heroTitle .launch{margin-top:7px;gap:5px}
+ .observatory #title #heroTitle .realm{display:none}
+ .observatory #title .studio{max-width:65px;letter-spacing:.06em}
+ .observatory #title #device select{min-height:32px}
+}
+@media(max-width:800px) and (orientation:portrait){
+ .observatory #title{background:linear-gradient(0deg,#041026 0%,#031332e6 33%,transparent 55%);cursor:default}
+ .observatory #title #heroTitle{top:auto;bottom:calc(69px + env(safe-area-inset-bottom));left:0;width:100%;transform:none}
+ .observatory #title #heroTitle .launch{margin-top:1.5vh;gap:7px;width:min(89%,345px)}
+ .observatory #title #heroTitle .launch button{min-height:46px;font-size:16px;padding:8px 17px}
+ .observatory #title #heroTitle h1{font-size:clamp(44px,min(8vh,16vw),96px)}
+ .observatory #title #heroTitle .realm{font-size:min(2vh,20px)}
+ .observatory #title #heroTitle .edition{font-size:clamp(10px,1.42vh,15px);letter-spacing:.11em}
+ .observatory #title #crest{display:none}
+ .observatory #title #device{left:50%;transform:translateX(-50%);white-space:nowrap}
+ .observatory #title #device label{padding:3px 8px}
+ .observatory #title #titleTools{right:10px;top:max(10px,env(safe-area-inset-top));gap:5px}
+ .observatory #title .studio{left:12px;top:max(10px,env(safe-area-inset-top));bottom:auto;right:auto;letter-spacing:.11em}
+ .observatory #title #turnStage{width:100%;top:30%;left:0;transform:translateY(-50%);justify-content:space-between;padding:0 12px;pointer-events:none;background:none}
+ .observatory #title #turnStage button{pointer-events:auto;width:44px;height:44px}
+ .observatory #title #turnStage button[data-pose=pose]{position:absolute;right:12px;top:54px}
+}
+@media(max-height:710px) and (orientation:portrait){
+ .observatory #title #heroTitle .realm{display:none}
+ .observatory #title #heroTitle .launch{margin-top:5px;gap:5px}
+ .observatory #title #heroTitle .launch button{min-height:44px}
+ .observatory #title #heroTitle h1{font-size:40px}
+ .observatory #title #heroTitle #status{font-size:11px}
+ .observatory #title #heroTitle #ageLine{min-height:40px;font-size:14px}
+ .observatory #title #turnStage{top:25%}
+}
+@media(prefers-reduced-motion:reduce){.glints,.glints:after{animation:none}}
+
+@media(orientation:portrait) and (max-width:800px){
+ body[data-device="Tesla"].observatory #title #device select{min-height:34px}
+ .observatory #title #titleTools button{width:44px;height:44px}
+}

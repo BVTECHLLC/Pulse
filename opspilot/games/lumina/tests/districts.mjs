@@ -198,3 +198,31 @@ test('six winter bells grant one saddle, no remote or repeat rewards',async()=>{
  assert.equal(p.tasks.tides.bag.Prism,9)
  assert.equal(p.tasks.tides['Moon elk'],true)
 })
+
+test('Willowstead workshops remember the moth collection, owner and cooldown across rebuilds',t=>{
+ const {a,b,act,enter,march,restart,tick}=setup(t)
+ enter('willow')
+ march([a,b],6,8)
+ for(const name of ['Apiary','Glasshouse','Kiln','Orrery']){
+  act(a,'build',name)
+  const part=a.snap().town.items.find(o=>o.kind===name)
+  assert.ok(part,name)
+  act(b,'work',part.id)
+  assert.ok(!b.data().tasks.camp?.moths)
+  act(a,'work',part.id)
+  assert.ok(a.data().tasks.camp.moths[name])
+  act(a,'remove',part.id)
+ }
+ const supplies=a.data().tasks.tides.bag
+ assert.equal(supplies.Prism,3)
+ assert.equal(supplies.Starbloom,2)
+ restart([a,b]);tick(20)
+ assert.equal(Object.keys(a.data().tasks.camp.moths).length,4)
+ act(a,'build','Apiary')
+ const q=a.snap().town.items.find(o=>o.kind==='Apiary')
+ act(a,'work',q.id)
+ assert.equal(a.data().tasks.camp.meals,1)
+ t.mock.timers.tick(91000);tick(2);act(a,'work',q.id)
+ assert.equal(a.data().tasks.camp.meals,3)
+ assert.equal(a.data().tasks.tides.bag.Prism,3)
+})

@@ -1,6 +1,6 @@
 # SIGNAL 199X v3 — SAFETY & BVTECH OPERATOR CHECKLIST
 
-**No online game can be guaranteed safe for all ages.** The current account gate is **13+ only**. Do not market it as children's software without a legal/privacy review, real moderation coverage, and features built for the intended ages and jurisdictions.
+**No online game can be guaranteed safe for all ages.** The current account gate is **18+ only**. Do not market it as children's software without a legal/privacy review, real moderation coverage, and features built for the intended ages and jurisdictions.
 
 ## Current controls
 
@@ -21,6 +21,6 @@
 5. Add Discord-like safety operations before public launch: moderator shifts, evidence retention policy, user appeals, response SLAs, ban evasion controls, DDoS / WAF protection.
 6. Carry out penetration testing, dependency scanning, load tests and tuning, load shedding and player caps. Node's built-in WebSocket handling is a minimal prototype; production should use an audited, maintained WebSocket implementation and robust error handling.
 7. Review copyright/trademark law and game publisher rights. This project intentionally avoids direct copies of any named inspiration; do not import third-party ripped game assets.
-8. Consider excluding free text entirely for the 13+ audience until proper review. A profanity filter does not by itself make communications safe.
+8. Consider excluding free text entirely for the 18+ audience until proper review. A profanity filter does not by itself make communications safe.
 
 **BVTech risk management:** place the game in a separate Linode/VM or container with a restricted service user, no access to your existing `portal.bvtech.org` data, scoped backups and monitoring. Do not share cookies or account databases across those sites.

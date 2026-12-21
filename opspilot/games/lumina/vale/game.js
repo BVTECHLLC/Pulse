@@ -1,3 +1,4 @@
+import {displayRelease} from './release.js'
 import {createInteriors} from './interiors.js'
 import {obstructed,risky,patrol} from './frontier.js'
 import {trailUI} from './trail.js'
@@ -23,6 +24,7 @@ const el=id=>document.getElementById(id)
 const show=(id,on)=>el(id).hidden=!on
 const text=(id,s)=>{if(el(id).textContent!==s)el(id).textContent=s}
 const screen=el('view')
+displayRelease(document,!offline,'./accord/health')
 /* @network */
 import {createPortico,refreshPortico,createMailGate} from './portico.js'
 const base=new URL('./',location.href)
@@ -33,7 +35,7 @@ if(!offline)wsURL.protocol=location.protocol==='https:'?'wss:':'ws:'
 let renderer, socket, world, joining=false, epoch=0, retry=0, received=0, register=true, voice=false, palette=0
 const active=new Set(), stick={x:0,y:0,id:null}, tags=new Map()
 let noticeTimer, moving=false, orbiting=null, lastCast=0, lost=false
-const avatar={build:1,cut:2,mark:1,adorn:2,iris:1,kit:3,cat:false,job:0,hero:0,skin:1,hair:0,palette:1,yaw:0}
+const avatar={build:1,cut:2,mark:1,adorn:2,iris:1,kit:0,cat:false,job:0,hero:0,skin:1,hair:0,palette:1,yaw:0}
 const selectClass=creator(avatar,i=>cue('choose',i))
 const updateClass=combatUI()
 const selection=()=>({build:avatar.build,cut:avatar.cut,mark:avatar.mark,adorn:avatar.adorn,iris:avatar.iris,kit:avatar.kit,cat:+!!avatar.cat,job:avatar.job,hero:avatar.hero,skin:avatar.skin,hair:avatar.hair,palette:avatar.palette})
@@ -49,7 +51,7 @@ function choices(id,values){
      b.setAttribute('aria-label',id+' '+(i+1));b.style.backgroundColor=v
    }
    b.onclick=()=>{
-     if(id==='heroes'){if(el('origin'))el('origin').value='';avatar.cat=false;avatar.hero=i;dress(avatar);avatar.yaw=0;text('blurb',v.detail)}
+     if(id==='heroes'){if(el('origin'))el('origin').value='';avatar.hero=i;dress(avatar);avatar.yaw=0;text('blurb',v.detail)}
      else avatar[id]=i
      for(const child of group.children)child.setAttribute('aria-pressed',String(child===b))
      cue('open')
@@ -58,7 +60,7 @@ function choices(id,values){
  })
  group.children[id==='heroes'?avatar.hero:avatar[id]].click()
 }
-el('styleTab').click()
+el('classTab').click()
 choices('heroes',HEROES)
 choices('skin',['#ffd6b1','#e79d76','#ad6549','#6f3c32'])
 choices('hair',['#ffc754','#492b41','#dfeaff','#da4169','#2dc1ae'])
@@ -83,7 +85,7 @@ origin.onchange=()=>{
  for(const [k,i] of Object.entries({heroes:h,skin:s,hair:c,palette:d}))el(k).children[i].click()
  avatar.cat=cat;presetLook(preset);selectClass(lockedClass??j);origin.value=String(preset);text('blurb',story);origin.blur()
 }
-el('looks').prepend(origin)
+el('looks').append(origin)
 let lockedClass=null
 const detailChoices={
  build:['Frame','Classic','Feminine','Broad','Petite'],
@@ -104,8 +106,15 @@ for(const [k,[title,...values]] of Object.entries(detailChoices)){
  }
  label.append(sel);el('details').append(label)
 }
+for(const [i,id] of ['humanKin','catKin'].entries()){
+ el(id).onclick=()=>{
+   avatar.cat=!!i;origin.value='';syncDetails()
+   cue(avatar.cat?'cat':'wardrobe')
+ }
+}
 function syncDetails(){
  for(const k of Object.keys(detailChoices))el('detail-'+k).value=String(+avatar[k]||0)
+ dress(avatar)
 }
 function presetLook(i){
  const [build,cut,iris,mark,adorn,kit]=[[1,2,2,2,2,5],[1,1,1,3,2,3],[2,5,3,1,1,4],[2,0,4,5,5,2],[1,4,5,0,4,3],[0,3,6,4,3,1],[3,3,4,2,1,5]][i]
@@ -227,7 +236,7 @@ function page(mode){
    for(const key of keys)key.hidden=true
  }
  if(!offline)text('modeLabel',mode==='roster'?'Your character':portal?'Lumina online':'Online realm')
- if(!live)el('intro').scrollTop=0
+ if(!live){el('intro').scrollTop=0;el('appearance').scrollTop=0}
  show('hud',live)
  if(!live)journal.close()
 }
@@ -243,7 +252,7 @@ const inbound=approachURL.searchParams.get('shore')==='nine'
 let landingPort=''
 function crossing(on){
  document.documentElement.classList.toggle('crossing',on)
- if(on)text('load','Under sail · '+(islands[landingPort]?.name||'Nine Shores'))
+ if(on)text('loadingText','Under sail · '+(islands[landingPort]?.name||'Nine Shores'))
  show('load',on)
 }
 function showSlots(p,characters){
@@ -282,7 +291,7 @@ function editSlot(create){
  for(const key of Object.keys(selection()))avatar[key]=selected[key]??0
  avatar.cat=!!selected.cat
  selectClass(selected.job);el('styleTab').click()
- if(create)el('rollHero').click()
+ if(create){el('rollHero').click();el('classTab').click()}
  else el('detailTab').click()
 }
 el('addSlot').onclick=()=>editSlot(true)
@@ -313,7 +322,7 @@ function auth(signup){
  }
  register=signup;page('auth');show('signup',signup)
  text('authTitle',signup?'Save your hero':'Welcome back')
- text('authLook',signup?HEROES[avatar.hero].name+'  ·  '+CLASSES[avatar.job].name:'Sign in to choose your saved hero.')
+ text('authLook',signup?(avatar.cat?'The Kittens':HEROES[avatar.hero].name)+'  ·  '+CLASSES[avatar.job].name:'Sign in to choose your saved hero.')
  el('age').required=signup
  el('password').autocomplete=signup?'new-password':'current-password'
  el('password').value=''
@@ -327,7 +336,7 @@ function emailSession(result,confirmed=false){
    mailPending=true
    text('beginLabel','Finish creating your traveler')
    show('signin',false)
-   el('age').checked=confirmed
+   if(confirmed)el('age').checked=true
    auth(true)
    text('modeLabel','Email verified')
    return
@@ -337,7 +346,6 @@ function emailSession(result,confirmed=false){
 function clearEmailSession(){
  if(!mailPending)return
  mailPending=false
- el('age').checked=false
  text('beginLabel','Sign in to Lumina')
  show('signin',privateAllowed)
 }
@@ -348,6 +356,7 @@ async function changeAccount(){
    await api('logout',{})
    clearEmailSession()
    page('landing');text('message','')
+   await requireAdult()
    el('begin').focus()
  }catch{text('message','Could not sign out. Reconnect and try again.')}
  finally{locking(false)}
@@ -367,7 +376,7 @@ async function enterPortal(rechecked=false){
  if(joining)return
  locking(true)
  try{
-   const result=await api('portal',{})
+   const result=await api('portal',{age18:el('age').checked})
    if(result.needsCharacter){locking(false);return result.email?emailSession(result):auth(true)}
    chooseSaved(result.player,result.characters)
  }catch(e){accessError(e,rechecked)}
@@ -449,10 +458,10 @@ el('gate').onsubmit=async ev=>{
  locking(true)
  text('message','Opening the gate…')
  try{
-   const input={username:el('username').value.trim()}
+   const input={username:el('username').value.trim(),age18:el('age').checked}
    if(!portal||!register)input.password=el('password').value
    if(register&&mailPending)input.email=true
-   if(register)Object.assign(input,{age13:el('age').checked,...selection()})
+   if(register)Object.assign(input,selection())
    const result=await api(portal?(register?'portal':'traveler'):register?'register':'login',input)
    el('password').value=''
    if(register){clearEmailSession();chooseSaved(result.player,result.characters)}
@@ -476,6 +485,7 @@ function leave(msg=''){
  selectClass(0)
  resetKeys();text('message',msg);show('connection',false)
  text('notice','');tags.clear();el('tags').replaceChildren()
+ requireAdult()
 }
 
 /* @end */
@@ -499,7 +509,7 @@ function join(coast=selected?.coast){
 }
 // Finish the old socket before the harbor leases the same traveler. Only the
 // authenticated session picks the traveler. No balances or IDs go in the URL.
-async function sailToHarbor(){
+async function sailToHarbor(mode){
  if(offline||voyage||joining)return
  if(world?.spar?.state==='fight')return notice('Finish your duel before boarding.')
  const ship=socket,atSea=!!world,serial=epoch,launch=!!world?.self?.skiff
@@ -525,7 +535,7 @@ async function sailToHarbor(){
    }
    if(ship.readyState!==1)return notice('Wait for your connection to return.')
    resetKeys();cue('boat')
-   text('sailTo','Lumina Harbor');show('crossing',true)
+   text('sailTo',mode==='helm'?'Open water':'Lumina Harbor');show('crossing',true)
    document.body.classList.add('sailing')
    const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:650
    voyage={start:performance.now(),duration:duration||1}
@@ -535,10 +545,10 @@ async function sailToHarbor(){
    const wait=ms=>new Promise(done=>setTimeout(done,ms))
    await Promise.all([wait(duration),Promise.race([closed,wait(1800)])])
    try{
-     if(launch)sessionStorage.setItem('lumina.cannonPass',String(Date.now()+45000))
+     if(launch&&mode!=='helm')sessionStorage.setItem('lumina.cannonPass',String(Date.now()+45000))
      else sessionStorage.removeItem('lumina.cannonPass')
    }catch{}
-   location.replace(new URL('./accord/?shore=harbor',base))
+   location.replace(new URL('./accord/?shore=harbor'+(mode==='helm'?'&helm=free':''),base))
  }catch{
    if(atSea&&socket===null)return leave('The ferry lost its connection. Reconnect to continue.')
    const reason='Unable to reach Lumina Harbor. Try again shortly.'
@@ -616,6 +626,7 @@ function tabSelect(reverse){
 let focus=null, pin=null, localRealm, seq=0, aim={dx:0,dy:0,sprint:false}, lastFrame=0, sentAt=0, lastDir='', qualityIndex=0
 const passage=offline?null:{
   board:sailToHarbor,
+  freeSail:()=>sailToHarbor('helm'),
   log(){
     const h=world?.self.harbor
     if(!h)return 'Crystal market, skiff docks and Sunspire Arena'
@@ -1448,7 +1459,7 @@ function drawLabels(){
 let perfStart=0,perfCount=0
 function frame(ms){
  if(lost)return
- if(!document.hidden && !document.documentElement.classList.contains('crossing') && !indoors.frame(world,ms)){
+ if(!document.hidden && !el('adultGate').open && !document.documentElement.classList.contains('crossing') && !indoors.frame(world,ms)){
    renderer.render(world?predict(ms):null,ms/1000,avatar,target,lockedId,journey?.goal)
    if(world){
      if(terrace.active())terrace.locate()
@@ -1466,37 +1477,64 @@ function frame(ms){
  requestAnimationFrame(frame)
 }
 screen.addEventListener('webglcontextlost',e=>{
- e.preventDefault();lost=true;resetKeys();text('load','Graphics interrupted. Restoring the scene…');show('load',true)
+ e.preventDefault();lost=true;resetKeys();text('loadingText','Graphics interrupted. Restoring the scene…');show('load',true)
 })
 screen.addEventListener('webglcontextrestored',()=>{
  try{
    renderer=createRenderer(screen)
    lost=false;show('load',false);qualityIndex=0;text('quality','Auto')
    requestAnimationFrame(frame)
- }catch{ text('load','Graphics recovery failed. Reload to restart the scene.') }
+ }catch{ text('loadingText','Graphics recovery failed. Reload to restart the scene.') }
 })
+// The modal remains blocking until a player explicitly confirms the age rule.
+// It never records a birth date and is skipped for already confirmed sessions.
+function requireAdult(){
+ const gate=el('adultGate')
+ if(!offline)el('age').checked=false
+ if(!gate.open)gate.showModal()
+ gate.oncancel=e=>e.preventDefault()
+ el('declineAdult').onclick=()=>{
+   if(offline){lost=true;gate.close();document.body.textContent='Lumina closed. You may close this tab.';return}
+   location.replace('/arcade/')
+ }
+ return new Promise(resolve=>{
+   el('acceptAdult').onclick=()=>{
+     if(!offline)el('age').checked=true
+     gate.close();resolve()
+   }
+ })
+}
 async function boot(){
  try{
    renderer=createRenderer(screen)
    if(offline||!inbound)renderer.render(null,0,avatar)
  }catch(err){
    console.error('Scene setup failed',err.message)
-   text('load','Unable to open the 3D scene. Enable WebGL 2 and hardware acceleration, then reload.')
+   text('loadingText','Unable to open the 3D scene. Enable WebGL 2 and hardware acceleration, then reload.')
    return
  }
  show('load',false);show('tools',true)
  page('landing');if(!offline)locking(true)
  requestAnimationFrame(frame)
+ if(offline)await requireAdult()
 /* @network */
  if(offline)return
  if(inbound){
    history.replaceState(history.state,'',base)
    const port=approachURL.searchParams.get('port')
-   if(['harbor','shoal','bloom','mist','sun','frost'].includes(port))landingPort=port
+   if(['harbor','shoal','bloom','mist','sun','frost','willow'].includes(port))landingPort=port
    crossing(true)
  }
  try{
-   const current=await api('me')
+   let current=await api('me')
+   if(!current.player){
+     await requireAdult()
+     if(current.needsAge){
+       try{await api('portal',{confirmSession:true,age18:true})}
+       catch(error){if(error.status!==401)throw error}
+       current=await api('me')
+     }
+   }
    if(current.portal){
      usePortal(!!current.traveler)
      if(current.traveler){text('signin','Private game sign-in');show('signin',true)}

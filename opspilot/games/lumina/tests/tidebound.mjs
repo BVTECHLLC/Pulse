@@ -38,7 +38,7 @@ test('Two Portal travelers pilot skiffs, lock onto the same guardian and keep se
   } finally {store.close();}
   await f.start();
   const party=await Promise.all(players.map(async ([sub,name])=>{
-    const {cookie}=await f.request('api/portal',sub,'',{});
+    const {cookie}=await f.request('api/portal',sub,'',{age18:true});
     const ws=await f.accord(sub,cookie,1);
     const start=await waitFor(ws,'Harbor',s=>s.online===2&&s.players.length===1);
     assert.equal(start.self.job,'Ranger');

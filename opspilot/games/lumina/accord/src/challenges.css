@@ -3,7 +3,7 @@
 .rivals{display:grid;gap:10px}
 .rivals .pennant{position:relative;display:flex;align-items:center;gap:16px;color:var(--gold);padding:17px;overflow:hidden;background:radial-gradient(circle at 11% 16%,#338594,#1d475d88 43%,transparent 80%),linear-gradient(115deg,#152645,#2d3158);border:1px solid #90ebf546;border-radius:16px}
 .pennant:after{content:'';position:absolute;right:-30px;top:-28px;width:130px;height:130px;border-radius:100%;border:1px dashed #f2dc9a44;box-shadow:0 0 0 10px #ffffff07,0 0 0 24px #ffffff08}
-.pennant strong{font:700 clamp(15px,4.8vw,20px)/1.42 Cinzel,serif}
+.pennant strong{font:700 clamp(15px,4.8vw,20px)/1.42 Cinzel,Nunito,serif}
 .pennant small,#phase small{letter-spacing:.17em;font-size:11px;color:#aafbf3}
 .rivals p{font-size:14px;line-height:1.5;margin:0}
 .rivals .quiet{border-left:2px solid #63d7cf;padding:4px 10px;background:#14365180}
@@ -32,11 +32,11 @@
 #match>div{flex:1;min-width:0;text-align:left;color:#8cf4e2;font-size:13px;--bar:#42dcb1}
 #match>div:last-child{color:#ffc3ba;--bar:#ff797b}
 #match span{display:flex;justify-content:space-between;gap:5px;white-space:nowrap;overflow:hidden}
-#match strong{font:700 21px/1.14 Cinzel,serif;color:var(--gold)}
+#match strong{font:700 21px/1.14 Cinzel,Nunito,serif;color:var(--gold)}
 #match small{font:800 11px Nunito,sans-serif;white-space:nowrap}
 #match i{display:block;margin-top:4px;border-radius:8px;height:7px;background:linear-gradient(90deg,var(--bar) var(--hp),#050e23 var(--hp))}
 #phase{top:25%;min-width:184px;flex-direction:column;gap:2px;border-color:#ffe4a99e;padding:13px 24px}
-#phase b{font:700 clamp(20px,4vw,29px) Cinzel,serif;color:#ffe5a4}
+#phase b{font:700 clamp(20px,4vw,29px) Cinzel,Nunito,serif;color:#ffe5a4}
 #phase small{text-transform:uppercase}
 .in-match :is(#tip,#place,#boss,#objective,#raidcard,#stats,#corner,#interact){display:none!important}
 .in-match #bar,.touch.in-match.fight #bar{display:flex;max-width:none}

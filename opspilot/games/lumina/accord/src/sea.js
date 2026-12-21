@@ -26,7 +26,8 @@ export const islands=/** @type {[string,string,number,number,number][]} */ ([
   ['cinder','Cinder Maw',104,-46,12],
   ['falls','Jade Falls',-73,59,15],
   ['solar','Sunken Court',76,65,14],
-  ['orbit','Starwatch',0,77,11]
+  ['orbit','Starwatch',0,77,11],
+  ['settlement','The Lantern Willow',-21,44,7]
 ]).map(([id,name,x,z,r])=>({id,name,x,z,r}))
 // Five survey marks face the shipping lanes. Steering to a mark counts as
 // a discovery. The raised beacons can be approached from every direction.
@@ -55,7 +56,7 @@ export const ports=/** @type {[string,string,number,number][]} */ ([
   ['ember','Emberblast Citadel',-33,-35],['gale','Galehaven',42,-6],['lagoon','Starling Depths',33,19],
   ['caldera','Shattered Caldera',30,-35],
   ...Object.entries(outports).map(([id,q])=>[id,q.name,q.x,q.z]),
-  ['frost','Frostpine Outpost',0,-57]
+  ['settlement','Willowstead · Home islands',-21,54],['frost','Frostpine Outpost',0,-57]
 ]).map(([id,name,x,z])=>({id,name,x,z,range:4}))
 export const hotspots=/** @type {[string,string,number,number][]} */ ([
   ['pearl','Pearl shallows',0,6],['kelp','Honeykelp beds',-24,-18],

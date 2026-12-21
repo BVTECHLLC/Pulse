@@ -96,7 +96,7 @@ test('two accounts keep separate six-slot rosters, previews and WebSocket contro
     assert.equal(res.status,status,JSON.stringify(data));
     return {...data,cookie:res.headers.get('set-cookie')?.split(';')[0]};
   }
-  const register=username=>call('',{username,password:makeToken(),age13:true,...look},'register');
+  const register=username=>call('',{username,password:makeToken(),age18:true,...look},'register');
   const a=await register('FrostFern'), b=await register('PineNeedle');
   await call('',{roster:'list'},'portal',401);
   const list=(await call(a.cookie,{roster:'list'}));

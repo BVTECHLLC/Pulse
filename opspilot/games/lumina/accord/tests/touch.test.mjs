@@ -65,6 +65,10 @@ test('Touch and car displays stay within GPU budgets across rotations and retain
    profile.select(name)
    assert.ok(profile.ratio**2*innerWidth*innerHeight<=limit+1)
   }
+  profile.hints.gpu='ANGLE (SwiftShader)'
+  profile.select('Tesla')
+  assert.ok(profile.ratio**2*innerWidth*innerHeight<=165001)
+  profile.hints.gpu='test'
   profile.select('Tesla')
   innerWidth=780;innerHeight=390
   profile.resize()

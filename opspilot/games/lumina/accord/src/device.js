@@ -37,10 +37,11 @@ export class Profile{
   this.name=this.id==='Auto'?this.detected:this.id
   this.touch=this.name!=='PC'
   const h=this.hints, low=h.cores<=3||h.memory&&h.memory<=3||/SwiftShader|llvmpipe|Mali-G5[012]|Adreno \(TM\) [345]/i.test(h.gpu)
+  this.software=/SwiftShader|llvmpipe|Software Rasterizer/i.test(h.gpu)
   this.max={PC:2,Tablet:1.65,iPhone:1.42,Android:1.5,Tesla:1}[this.name]
   this.cap=this.name==='PC'?1:this.name==='Tesla'?.55:.85
   if(low&&this.touch)this.cap=Math.min(this.cap,.54)
-  this.q=low?.4:this.name==='Tesla'?.48:this.cap
+  this.q=this.software?.16:low?.4:this.name==='Tesla'?.48:this.cap
   this.slow=0;this.fast=0;this.n=0;this.sum=0;this.since=0;this.changed=true
   document.body.dataset.device=this.name;document.body.classList.toggle('touch',this.touch)
   save('profile',this.id)
@@ -58,7 +59,7 @@ export class Profile{
  }
  get ratio(){
   const {name}=this
-  const limit={PC:4100000,Tesla:1160000,iPhone:1350000,Tablet:2200000,Android:1500000}[name]
+  const limit=this.software?165000:{PC:4100000,Tesla:1160000,iPhone:1350000,Tablet:2200000,Android:1500000}[name]
   const ceiling=Math.sqrt(limit/Math.max(1,innerWidth*innerHeight))
   return Math.min(ceiling,Math.max(.5,Math.min(devicePixelRatio||1,this.max,ceiling)*(.48+.52*this.q)))
  }

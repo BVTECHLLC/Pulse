@@ -115,20 +115,20 @@ test('gateway proof binds identity, time, nonce, audience, path and method',asyn
 test('separate accounts, signed profile, refreshed socket, replay refusal and logout',async t=>{
   const f=await fixture(t);
   const route='api/portal', profile='api/me';
-  const local={username:'CloverLocal',age13:true,palette:1,password:randomBytes(24).toString('hex')};
+  const local={username:'CloverLocal',age18:true,palette:1,password:randomBytes(24).toString('hex')};
   await f.start(true);
   const first=await f.request('api/register',local);
   assert.equal(first.status,200);
   await f.start();
   assert.equal((await f.request(profile,null,ticket(profile),first.cookie)).data.player,null);
   const look={hero:2,skin:3,hair:2,palette:3,job:3};
-  const character={username:'ReedSong',...look,age13:true};
+  const character={username:'ReedSong',...look,age18:true};
   for (const invalid of [{hero:4},{skin:-1},{hair:'2'},{hair:1.2},{keys:4},{gold:99999},
     {job:4},{job:'2'},{charge:100}]) {
     assert.equal((await f.request(route,{...character,...invalid},ticket(route))).status,400);
   }
   assert.equal((await f.request(route,{...character,username:local.username},ticket(route))).status,409);
-  assert.equal((await f.request(route,{...character,age13:false},ticket(route))).status,400);
+  assert.equal((await f.request(route,{...character,age18:false},ticket(route))).status,400);
   const created=await f.request(route,character,ticket(route));
   assert.equal(created.status,200);
   assert.equal(created.data.player.name,character.username);
@@ -152,7 +152,7 @@ test('separate accounts, signed profile, refreshed socket, replay refusal and lo
   const closing=once(ws,'close',{signal:AbortSignal.timeout(3000)});
   const handover=[];
   ws.addEventListener('message',e=>handover.push(JSON.parse(e.data).type));
-  const refreshed=await f.request(route,{hero:1,job:1},ticket(route));
+  const refreshed=await f.request(route,{hero:1,job:1,age18:true},ticket(route));
   assert.equal(refreshed.status,200);
   assert.deepEqual(refreshed.data.player,{...created.data.player,coast:'nine'});
   assert.equal((await closing)[0].code,4001);
@@ -169,7 +169,8 @@ test('separate accounts, signed profile, refreshed socket, replay refusal and lo
   assert.equal((await f.request('api/logout',{},'',refreshed.cookie)).status,200);
   assert.equal((await ended)[0].code,4003);
   assert.equal((await f.request(profile,null,ticket(profile),refreshed.cookie)).data.player,null);
-  const again=await f.request(route,{},ticket(route));
+  assert.equal((await f.request(route,{},ticket(route))).status,400);
+  const again=await f.request(route,{age18:true},ticket(route));
   const resumed=(await f.request(profile,null,ticket(profile),again.cookie)).data.player;
   assert.equal(resumed.id,me.player.id);
   for(const [field,value] of Object.entries(look))assert.equal(resumed[field],value);
@@ -184,7 +185,7 @@ test('only a single-use gateway mail proof can start email signup',async t=>{
   await f.start();
   const route='api/portal', sub='mail:'+randomBytes(24).toString('base64url');
   const mail=()=>ticket(route,sub,{scope:'lumina-mail'});
-  const character={email:true,username:'SnowLark',age13:true,hero:1};
+  const character={email:true,username:'SnowLark',age18:true,hero:1};
   for (const bad of [ticket(route,sub),ticket(route,'u37',{scope:'lumina-mail'}),
       ticket(route,'mail:bad',{scope:'lumina-mail'}),ticket(route,sub,{scope:'wrong'})]) {
     assert.equal((await f.request(route,{},bad)).status,401);
@@ -202,7 +203,7 @@ test('only a single-use gateway mail proof can start email signup',async t=>{
   assert.equal((await f.request(route,{roster:'list'},'',cookie)).status,401);
   assert.equal(await f.rejectUpgrade('',cookie),401);
   const request=body=>f.request(route,body,ticket(route),cookie);
-  assert.equal((await request({...character,age13:false})).status,400);
+  assert.equal((await request({...character,age18:false})).status,400);
   assert.equal((await request({...character,sub})).status,400);
   await f.request('api/logout',{},'',cookie);
   assert.equal((await request(character)).status,401);
@@ -219,7 +220,7 @@ test('mail saves are isolated from Portal, survive restart and use a revocable g
   await f.start();
   const route='api/portal', sub='mail:'+randomBytes(24).toString('base64url');
   const mail=()=>ticket(route,sub,{scope:'lumina-mail'});
-  const profile={username:'SnowLark',age13:true,hero:1};
+  const profile={username:'SnowLark',age18:true,hero:1};
   const signed=await f.request(route,profile,ticket(route));
   const pending=await f.request(route,{},mail(),signed.cookie);
   const create=body=>f.request(route,{...body,email:true},ticket(route),pending.cookie);
@@ -258,7 +259,7 @@ test('private player is provisioned offline, isolated, revocable and game only',
  const provision=action=>spawnSync(process.execPath,['ops/private-player.mjs',action],{
    cwd:new URL('../',import.meta.url),env:{...process.env,DATA_DIR:f.data},input:password
  })
- const login=(body={username,password})=>f.request('api/traveler',body)
+ const login=(body={username,password})=>f.request('api/traveler',{age18:true,...body})
  await f.start()
  assert.equal((await login()).status,403)
  await f.stop()
@@ -285,4 +286,35 @@ test('private player is provisioned offline, isolated, revocable and game only',
  await f.start()
  assert.equal((await login()).status,403)
  assert.equal(await f.rejectUpgrade('',b.cookie),401)
+})
+
+test('an existing session must confirm 18+ before either coast and keeps the selected traveler',async t=>{
+ const {createHash}=await import('node:crypto')
+ const {openStore}=await import('../realm/store.mjs')
+ const f=await fixture(t)
+ const token=randomBytes(32).toString('hex')
+ const cookie='vw_portal='+token
+ const historical=openStore(f.data)
+ let alt
+ try{
+   const owner=historical.linkPortal(issuer,'person-37','SpruceDock',randomBytes(64),randomBytes(24),0,Date.now(),{})
+   alt=historical.addCharacter(owner,'BayClover',{job:2,palette:1})
+   historical.issue(createHash('sha256').update(token).digest('hex'),owner,Date.now()+60000,'portal:'+issuer)
+   historical.chooseCharacter(owner,alt)
+ }finally{historical.close()}
+ await f.start()
+ const me=async()=> (await f.request('api/me',null,ticket('api/me'),cookie)).data
+ const harbor=async()=> (await f.request('accord/api/me',null,ticket('accord/api/me'),cookie)).data
+ const attest=(age18,sub)=>f.request('api/portal',{confirmSession:true,age18},ticket('api/portal',sub),cookie)
+ assert.deepEqual(await me(),{player:null,portal:true,needsAge:true})
+ assert.equal((await harbor()).signedIn,false)
+ assert.equal(await f.rejectUpgrade(ticket('ws'),cookie),401)
+ assert.equal((await attest(false)).status,400)
+ assert.equal((await attest('true')).status,400)
+ assert.equal((await attest(true,'another-account')).status,401)
+ assert.equal((await attest(true)).status,200)
+ assert.equal((await me()).player.id,alt)
+ assert.equal((await harbor()).slot,2)
+ await f.start()
+ assert.equal((await me()).player.id,alt)
 })

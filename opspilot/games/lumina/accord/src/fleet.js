@@ -1,3 +1,4 @@
+import {progressInTown} from './frontier-houses.js'
 import {outports} from './outer-isles.js'
 import quests from './data/lore/quests.json' with {type:'json'}
 import {prizes} from './voyage.js'
@@ -8,10 +9,11 @@ const number=n=>Number.isSafeInteger(n)&&n>0?n:0
 export function record(p){
  return {
   quests:quests.filter(q=>p.claims?.[q.id]===true).length+
-   Object.keys(outports).reduce((n,id)=>n+Number(p.frontier?.[id]?.open===true)+Number(p.frontier?.[id]?.helped===true),0),
+   Object.keys(outports).reduce((n,id)=>n+progressInTown(p,id)+Number(p.frontier?.[id]?.open===true)+Number(p.frontier?.[id]?.helped===true),0),
   bosses:guardians.filter(id=>number(p.bosses?.[id])).length,
   catches:number(p.skills?.fishing),
-  wins:number(p.duelStats?.sea)
+  wins:number(p.duelStats?.sea),
+  purchased:p.outfitter?.owned
  }
 }
 export const liveries=[
@@ -30,9 +32,10 @@ export const skinFor=id=>liveries.find(q=>q.id===id)||liveries[0]
 export const available=(skin,earned)=>!skin.key||earned[skin.key]>=skin.goal
 
 // Each tier has a solo route and a PvP route. A hull swap never consumes an unlock.
-export function equipment({quests,bosses,catches,wins}){
+export function equipment({quests,bosses,catches,wins,purchased}){
  const tier=(n,steps)=>steps.filter((limit,i)=>n>=limit||wins>=[1,3,6][i]).length
- return {cannon:Math.max(tier(quests,[1,4,8]),tier(bosses,[1,2,3])),armor:tier(catches,[3,10,24])}
+ const bought=rig=>[3,2,1].find(i=>purchased?.[rig+i]===true)||0
+ return {cannon:Math.max(bought('cannon'),tier(quests,[1,4,8]),tier(bosses,[1,2,3])),armor:Math.max(bought('armor'),tier(catches,[3,10,24]))}
 }
 export function fleetStats(p){
  const max=equipment(record(p)),f=p.fleet||{}
