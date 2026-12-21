@@ -30,6 +30,11 @@ def domain_holds(db):
     """No contact rotation within a previously reached organization."""
     from ..models import CrmActivity, CrmContact
     blocked = set(_read(db).get("domains", {}))
+    if secure_config.get_platform(db, "observer_exclusions"):
+        from .observer_board import blocked_domains
+        from .civic_observers import _organization_domain
+        for host in blocked_domains(db):
+            blocked.update((fingerprint(host), fingerprint(_organization_domain(host))))
     blocked.update(domain_key(row["email"]) for row in suppression.all_entries(db))
     blocked.update(domain_key(a) for a, dnc, status_, client_id, tags in db.query(
         CrmContact.email, CrmContact.do_not_contact, CrmContact.status,
@@ -87,6 +92,8 @@ def _readiness(state, mailbox, now):
     age = now - datetime.fromisoformat(state["checked"])
     if not timedelta() <= age <= FRESH:
         return "stale_history"
+    if state.get("catch_up"):
+        return "incomplete_history"
     return ""
 
 
@@ -133,7 +140,8 @@ def _notice_sender(sender):
 
 
 def automatic_reply(subject, preview):
-    return bool(re.match(r"^\s*(?:automatic reply|auto[- ]?response|out of (?:the )?office|"
+    return bool(re.match(r"^\s*(?:auto(?:matic)?[- ]?reply|auto[- ]?response|out of (?:the )?office|"
+                         r"vacation reply|auto[- ]?acknowledg(?:e)?ment|"
                          r"automated (?:reply|response)|undeliverable|away from (?:my )?office|"
                          r"we (?:have )?received your (?:message|email|request)|"
                          r"thank you for (?:your (?:email|enquiry|inquiry)|contacting))\b",
@@ -153,6 +161,24 @@ def wants_stop(subject, preview):
                           (subject or "") + " " + body, re.I)
                 or any(re.match(r"^\s*(?:re:\s*)?(?:please\s+)?stop\b", v, re.I)
                        for v in (subject or "", body)))
+
+
+def failure_targets(sender, preview, own):
+    """Only a failed recipient, never a list of addresses quoted in a notice."""
+    if not _notice_sender(sender):
+        return set()
+    explicit = re.findall(r"(?:final|original)-recipient:\s*rfc822;\s*<?("
+                          + _NDR_ADDRESS.pattern + r")", preview or "", re.I)
+    found = {s.lower() for s in (explicit or _NDR_ADDRESS.findall(preview or ""))}
+    found.difference_update({(sender or "").lower(), (own or "").lower()})
+    return found if len(found) == 1 else set()
+
+
+def _remember(found, key, kind):
+    # A later generic touch or delivery delay never erases a stronger hold.
+    rank = {"prior_contact": 0, "reserved": 1, "hold": 2, "bounce": 3, "stop": 4}
+    if key not in found or rank.get(kind, 0) > rank.get(found[key], 0):
+        found[key] = kind
 
 
 def _participants(rows, own):
@@ -177,9 +203,8 @@ def _participants(rows, own):
             disposition = delivery_issue(subject, preview)
             # A subject or quoted address alone is not proof of an invalid mailbox.
             if disposition != "sender" and _notice_sender(sender):
-                for address in _NDR_ADDRESS.findall(preview):
-                    if address.lower() != own and address.lower() != sender.lower():
-                        found[address.lower()] = disposition
+                for address in failure_targets(sender, preview, own):
+                    _remember(found, address, disposition)
         elif (sender and sender.lower() != own and not automatic_reply(subject, preview)
               and wants_stop(subject, preview)):
             found[sender.lower()] = "stop"
@@ -200,31 +225,59 @@ def _next(url, mailbox):
     return link.path[len("/v1.0"):] + "?" + link.query
 
 
+def validated_cursor(path, mailbox):
+    """Revalidate a stored relative Graph continuation before any request."""
+    if not path:
+        return ""
+    if (not isinstance(path, str) or not path.startswith("/users/") or
+            not path.isprintable() or len(path) > 16384):
+        raise ValueError("Invalid stored continuation")
+    return _next("https://graph.microsoft.com/v1.0" + path, mailbox)
+
+
+def retryable_page_error(error):
+    # GraphClient wraps HTTPError. Invalid/expired skip tokens require a new
+    # scan from the last checkpoint. Timeouts, 429s and 5xx can retry the page.
+    return not re.search(r"\bHTTP(?: Error)?\s+(?:400|404|410)\b|InvalidSkipToken|SyncStateNotFound",
+                         str(error), re.I)
+
+
 def refresh(db, graph, mailbox, now):
-    """Bound each heartbeat. Finish the initial scan before permitting outreach.
-    Next passes overlap the last successful start, never a partial checkpoint.
-    """
+    """Never authorize mail on a partial scan or a resumed scan's last page."""
     mailbox = suppression.normalize(mailbox)
     initial = _read(db)
     same = initial.get("mailbox") == mailbox and "domains" in initial
+    if not mailbox or mailbox != _mailbox(db):
+        return {**status(db, now), "ready": False, "reason": "mailbox_mismatch", "remaining": 0}
     if (same and not _readiness(initial, mailbox, now)
             and now - datetime.fromisoformat(initial["checked"]) < timedelta(minutes=3)):
         return status(db, now)
-    cursor = initial.get("cursor") if same else ""
-    start = initial["start"] if cursor else now.isoformat()
+    cursor = ""
+    resumed = False
+    start = now.isoformat()
     updates = {}
-    pause = initial.get("pause_until", "") if same else ""
+    pause = initial.get("pause_until", "") if initial.get("mailbox") == mailbox else ""
+    failed = False
     try:
-        if not mailbox or mailbox != _mailbox(db):
-            raise ValueError("Mailbox changed")
-        if not cursor:
-            cursor = ("/users/" + quote(mailbox, safe="") + "/messages?$top=200"
-                      "&$select=from,toRecipients,ccRecipients,bccRecipients,isDraft,subject,bodyPreview,receivedDateTime")
-            if same and initial.get("checked") and initial["prior"]:
-                since = datetime.fromisoformat(initial["checked"]) - timedelta(minutes=10)
-                cursor += "&$filter=lastModifiedDateTime%20ge%20" + since.strftime("%Y-%m-%dT%H:%M:%SZ")
+        cursor = validated_cursor(initial.get("cursor") if same else "", mailbox)
+        resumed = bool(cursor)
+        if resumed:
+            start = initial["start"]
+        path = cursor or ("/users/" + quote(mailbox, safe="") + "/messages?$top=200"
+                          "&$select=from,toRecipients,ccRecipients,bccRecipients,isDraft,subject,bodyPreview,receivedDateTime")
+        if not resumed and same and initial.get("checked") and initial["prior"]:
+            since = datetime.fromisoformat(initial["checked"]) - timedelta(minutes=10)
+            path += "&$filter=lastModifiedDateTime%20ge%20" + since.strftime("%Y-%m-%dT%H:%M:%SZ")
+        visited = set()
         for _ in range(PAGES):
-            page = graph._get(cursor)
+            visited.add(path)
+            try:
+                page = graph._get(path)
+            except Exception as exc:
+                failed = True
+                if not retryable_page_error(exc):
+                    cursor = ""
+                break
             if (not isinstance(page["value"], list) or "error" in page
                     or ("@odata.nextLink" in page and not page["@odata.nextLink"])):
                 raise ValueError("Partial mailbox")
@@ -237,51 +290,64 @@ def refresh(db, graph, mailbox, now):
                     if until > now:
                         pause = max(pause, until.isoformat())
             for addr, kind in _participants(page["value"], mailbox).items():
-                if addr not in updates or (kind != "prior_contact" and updates[addr] not in ("stop", "bounce")):
-                    updates[addr] = kind
+                _remember(updates, addr, kind)
             cursor = _next(page.get("@odata.nextLink"), mailbox)
             if not cursor:
                 break
-        if not (same and initial.get("checked")) and not updates and not cursor and not initial.get("cursor"):
-            raise ValueError("Empty initial history")
+            if cursor in visited:
+                raise ValueError("Repeated continuation")
+            path = cursor
+        if not (same and initial.get("checked")) and not updates and not cursor and not resumed:
+            failed = True
+    except Exception:
+        # Invalid continuation or malformed data must not advance the watermark.
+        failed, cursor = True, ""
+    try:
         for addr, kind in updates.items():
             if kind in ("stop", "bounce"):
-                suppression.suppress(db, addr, "m365_" + kind)
+                if suppression.suppress(db, addr, "m365_" + kind) is False:
+                    raise ValueError("Suppression unavailable")
         _lock(db)
         state = _read(db)
         if any(state.get(k) != initial.get(k) for k in ("cursor", "start", "mailbox", "checked")):
             db.rollback()
             return status(db, now)
+        domains = state.setdefault("domains", {})
         for addr, kind in updates.items():
-            state.setdefault("domains", {})[domain_key(addr)] = True
-            if state["prior"].get(fingerprint(addr)) not in ("bounce", "stop"):
-                state["prior"][fingerprint(addr)] = kind
-        state.setdefault("domains", {})
-        state.update(mailbox=mailbox, cursor=cursor, start=start, error=False, pause_until=pause,
-                     checked=(initial.get("checked") if same else None) if cursor else start)
+            domains[domain_key(addr)] = True
+            _remember(state["prior"], fingerprint(addr), kind)
+        # Only a full pass started in this tick can clear the catch-up gate.
+        checked = (initial.get("checked") if same else None) if cursor or failed else start
+        state.update(mailbox=mailbox, cursor=cursor, start=start, error=failed,
+                     pause_until=pause, checked=checked, catch_up=resumed and not cursor)
         _save(db, state)
     except Exception:
         db.rollback()
         _lock(db)
         state = _read(db)
-        state.update(error=True, cursor="")
+        state.update(error=True, pause_until=max(state.get("pause_until", ""), pause))
         _save(db, state)
     return status(db, now)
 
 
-def holds(db):
+def holds(db, now=None, *, allow_invited=False):
     """Normalize across duplicate CRM contacts, campaigns, vault and mailbox."""
     from ..models import CrmActivity, CrmContact
     blocked = set(_read(db)["prior"])
     domains = domain_holds(db)
     blocked.update(fingerprint(row["email"]) for row in suppression.all_entries(db))
     from .outbound_campaigns import FAITH_TAG_SET
-    for addr, dnc, status_, client_id, labels in db.query(
-            CrmContact.email, CrmContact.do_not_contact, CrmContact.status, CrmContact.client_id,
-            CrmContact.tags):
+    from . import business_intake
+    for c in db.query(CrmContact).yield_per(300):
+        addr, dnc, status_, client_id, labels = c.email, c.do_not_contact, c.status, c.client_id, c.tags
         tags = {str(t).strip().lower() for t in (labels or [])}
         approved = tags & {"outreach:approved", "email:opt_in"}
-        if (not approved or dnc or client_id or domain_key(addr) in domains or tags & FAITH_TAG_SET or "campaign:court_support" in tags
+        if business_intake.TAG in tags:
+            approved = allow_invited and business_intake.eligible(db, c, now)
+        host = suppression.normalize(addr).partition("@")[2]
+        parent = ".".join(host.split(".")[-2:]) if host.endswith((".org",".edu")) else host
+        if (not approved or dnc or client_id or domain_key(addr) in domains or fingerprint(parent) in domains
+                or tags & FAITH_TAG_SET or "campaign:court_support" in tags
                 or (status_ or "").lower() not in {"new", "lead", "prospect", "approved"}):
             blocked.add(fingerprint(addr))
     touches = (db.query(CrmContact.email).join(CrmActivity, CrmActivity.contact_id == CrmContact.id)
@@ -304,7 +370,7 @@ def check_optout(db, addresses):
             raise RuntimeError("Recipient suppressed")
 
 
-def reserve(db, email, now=None, sender=None):
+def reserve(db, email, now=None, sender=None, *, allow_invited=False):
     """Persist before transport. Even an uncertain delivery is never auto-retried."""
     now = now or _now()
     address = suppression.normalize(email)
@@ -321,7 +387,7 @@ def reserve(db, email, now=None, sender=None):
             raise RuntimeError("missing_approval")
         if sender and suppression.normalize(sender) != state["mailbox"]:
             raise RuntimeError("mailbox_mismatch")
-        if not _ADDRESS.fullmatch(address) or fingerprint(address) in holds(db) or address == state["mailbox"]:
+        if not _ADDRESS.fullmatch(address) or fingerprint(address) in holds(db, now, allow_invited=allow_invited) or address == state["mailbox"]:
             raise RuntimeError("prior_contact_or_suppressed")
         if domain_key(address) in domain_holds(db):
             raise RuntimeError("prior_contact_or_suppressed")

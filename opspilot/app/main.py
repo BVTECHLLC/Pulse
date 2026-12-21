@@ -25,7 +25,7 @@ from .api.routes import (
     remediation, inventory, autopost, setup, ai, branding, practice, status, users,
     library, academy, website, patching, copilot, psa, vcio, autonomy, incidents,
     content_autopilot, browser, public_tools, onboarding, answers, coop, kart, memorial,
-    email_filter, deals, automation_center, guest_portal, lumina_gateway,
+    email_filter, deals, automation_center, guest_portal, lumina_gateway, observe_public,
 )
 
 _s = get_settings()
@@ -292,6 +292,7 @@ def answers_question(qid: int):
     return _HTMLResp(_pa.page(initial_qid=qid))
 
 
+app.include_router(observe_public.router)
 app.include_router(ui.router)
 
 
@@ -312,6 +313,20 @@ def health(response: _HealthResponse = None):
         from .services import scheduler
         with SessionLocal() as db:
             out["autopilot"] = scheduler.telemetry(db)
+            # Expose only aggregate worker liveness. The owner dashboard holds
+            # private campaign names, result counts, mailbox and error details.
+            last = scheduler._last_auto(db)
+            receipt = scheduler._decode(last.summary) if last else {}
+            jobs = ("prospect_discovery", "observer_discovery", "observer_research",
+                    "observer_delivery", "outbound")
+            if all(isinstance(receipt.get(k), dict) for k in jobs):
+                out["autopilot"]["outreach_checked"] = all(
+                    receipt[k].get("reason") != "unavailable" for k in jobs)
+                out["autopilot"]["outreach_active"] = all(
+                    receipt[k].get("mode") != "test" and receipt[k].get("reason")
+                    not in {"off", "test", "disabled", "observer_paused", "directory_paused",
+                            "mailbox_mismatch", "no_transport", "unavailable", "not_configured"}
+                    for k in ("observer_delivery","outbound"))
     except Exception:
         pass
     try:

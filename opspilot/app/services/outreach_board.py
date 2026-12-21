@@ -4,11 +4,11 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from ..models import CrmActivity, CrmContact
-from . import civic_observers, outbound, outreach_guard as guard, prospecting, scheduler, secure_config, suppression
+from . import business_intake, civic_observers, outbound, outreach_guard as guard, prospecting, scheduler, secure_config, suppression
 from .outbound_campaigns import FAITH_TAG_SET
 
 CT = ZoneInfo("America/Chicago")
-KINDS = ("review", "approved", "opt_in", "sent", "reply", "bounce", "opt_out",
+KINDS = ("invited", "review", "approved", "opt_in", "sent", "reply", "bounce", "opt_out",
          "blocked", "unconfirmed", "prior", "other")
 
 
@@ -42,6 +42,7 @@ def _inventory(db, now):
     days = _days(now)
     from .observer_delivery import private_addresses
     people, by_id, private = {}, {}, private_addresses(db)
+    invited = {}
     for c in db.query(CrmContact.id, CrmContact.company, CrmContact.email,
                       CrmContact.do_not_contact, CrmContact.status, CrmContact.tags,
                       CrmContact.market, CrmContact.score, CrmContact.created_at,
@@ -63,10 +64,20 @@ def _inventory(db, now):
             flags.add("prior")
         if st in {"unsubscribed", "bounced", "replied", "review"}:
             flags.add({"unsubscribed":"opt_out", "bounced":"bounce", "replied":"reply", "review":"review"}[st])
+        if business_intake.TAG in tags and st == "prospect":
+            invited[c.id] = info
         if "email:opt_in" in tags:
             flags.add("opt_in")
         if "outreach:approved" in tags:
             flags.add("approved")
+    if invited:
+        held = guard.holds(db, now, allow_invited=True)
+        for contact in db.query(CrmContact).filter(CrmContact.id.in_(invited)):
+            if (guard.fingerprint(contact.email) not in held
+                    and business_intake.eligible(db, contact, now)):
+                invited[contact.id]["flags"].add("invited")
+            else:
+                invited[contact.id]["flags"].add("review")
     events = (db.query(CrmActivity.contact_id, CrmActivity.direction, CrmActivity.created_at,
                        CrmActivity.meta, CrmActivity.type)
               .filter(CrmActivity.type.in_(("email", "note"))).yield_per(500))
@@ -134,7 +145,7 @@ def _inventory(db, now):
         if flags & {"bounce","opt_out"}:
             flags.add("blocked")
         if flags & {"prior", "sent", "blocked", "unconfirmed", "reply"}:
-            flags.difference_update(("review","approved"))
+            flags.difference_update(("review","approved","invited"))
         if "blocked" in flags:
             flags.discard("opt_in")
         if prior is None:
@@ -162,8 +173,9 @@ def snapshot(db, now=None):
     health = scheduler.telemetry(db, now)
     overview = dict(now=now.isoformat(), health=health, mode=mode,
         configured=bool(config["sender"] and config["physical_address"]),
-        enabled=(mode == "live" or mode == "portal" and config["enabled"]),
-        in_window=outbound.during_business_hours(now), guard=gate,
+        enabled=not config.get("paused") and (mode == "live" or mode == "portal" and config["enabled"]),
+        in_window=outbound.during_business_hours(now, scheduled=True), guard=gate,
+        intake=business_intake.snapshot(db),
         counts={**{k: counts[k] for k in KINDS}, "total":len(people)},
         business=raw.get("last_result") or {}, retry=raw.get("retry_after"),
         observers=civic_observers.discovery_status(db), historical=dict(historical),

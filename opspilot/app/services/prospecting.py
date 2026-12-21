@@ -1,7 +1,8 @@
-"""Qualify public Texas small-business listings for staff review.
+"""Qualify public Texas small-business listings.
 
 Places and Overpass are discovery sources. Neither a listing nor a public
-contact link is permission to send. Unverified records stay outside the CRM.
+contact link is permission to send. Only scheduled intake can separately
+verify an explicit invitation on the business's own site.
 """
 from __future__ import annotations
 
@@ -279,7 +280,9 @@ class OverpassClient:
 _VENDOR_ROLES = ("procurement", "purchasing", "vendors", "vendor", "operations", "partnerships")
 _ROLES = _VENDOR_ROLES + ("office", "contact", "hello", "info", "inquiries", "enquiries")
 _CONTACT_LINK = re.compile(
-    r"/(?:vendors?|procurement|purchasing|partnerships?|contact(?:-?us)?|about(?:-?us)?)(?:\.html?)?/?", re.I)
+    r"/(?:(?:about|company|business)/)?(?:vendors?|suppliers?|procurement|purchasing|"
+    r"(?:vendor|supplier|bid|business)-opportunities|(?:technology|it)-vendors|trade-partners|"
+    r"do(?:ing)?-business-with-us|rfps?|rfqs?|partnerships?|contact(?:-?us)?|about(?:-?us)?)(?:\.html?)?/?", re.I)
 _EXCLUDED_HOSTS = {
     "gmail.com", "outlook.com", "yahoo.com", "hotmail.com", "icloud.com",
     "live.com", "proton.me", "protonmail.com", "aol.com", "mail.com", "example.com",
@@ -523,14 +526,14 @@ def _published_role(html_text, site_host):
     return _pick_email(page.roles, site_host)
 
 
-def _company_pages(origin, host, fetch):
+def _company_pages(origin, host, fetch, *, parser=_CompanyPage):
     """The home page plus at most two *linked* same-origin business pages."""
     paths = [origin]
     for url in paths:
         html = fetch(url)
         if not html:
             continue
-        page = _CompanyPage(host)
+        page = parser(host)
         page.feed(html)
         page.close()
         yield url, page, " ".join(" ".join(page.text).split())
@@ -646,7 +649,7 @@ def score_prospect(place: dict, details: dict, boost: int = 0) -> int:
                + min(12, 6 * len(details.get("workflows", {}))))
 
 
-def _review(place, details, market, query, fetch):
+def _review(place, details, market, query, fetch, *, intake=None):
     name = (place.get("name") or "").strip()
     address = details.get("formatted_address") or place.get("formatted_address") or ""
     city = re.escape(MARKETS[market]["name"])
@@ -682,7 +685,8 @@ def _review(place, details, market, query, fetch):
     key = _company_key(name)
     compact = key.replace(" ", "")
     try:
-        for url, page, text in _company_pages(origin, host, fetch):
+        pages = _company_pages(origin, host, fetch) if intake is None else intake.pages(origin, host, fetch)
+        for url, page, text in pages:
             if _LARGE.search(text):
                 return "size_or_chain"
             if _NO_SALES.search(text):
@@ -711,12 +715,14 @@ def _review(place, details, market, query, fetch):
         return "unverified_site"
     if not size:
         return "size_unverified"
-    email = _pick_email(contacts, host)
+    invitation = intake.result() if intake is not None else None
+    email = invitation["email"] if invitation else _pick_email(contacts, host)
     if not email:
         return "no_published_role"
-    return dict(email=email, mailbox_url=contacts[email], website=origin,
+    return dict(email=email, mailbox_url=invitation["url"] if invitation else contacts[email],
+                website=origin, invitation=invitation,
                 address=address if listed else site_city, workflows=workflows,
-                vendor_channel=email.partition("@")[0] in _VENDOR_ROLES,
+                vendor_channel=bool(invitation) or email.partition("@")[0] in _VENDOR_ROLES,
                 size_evidence=size, size_url=size_source, listed_role_confirmed=(email == listing_role))
 
 
@@ -751,13 +757,13 @@ def _history(db):
 
 
 def run(db: Session, client, market: str, industry_query: str, max_results: int = 20,
-        user_id: int | None = None, *, fetch=None) -> dict:
+        user_id: int | None = None, *, fetch=None, intake_at=None) -> dict:
     """Existing portal path. A public listing creates a review record only."""
     mk = MARKETS.get(market)
     meta = _INDUSTRY_BY_QUERY.get(industry_query)
     if not mk or not meta:
         raise ProspectingError("Choose a supported Texas market and business industry")
-    from .outreach_guard import fingerprint
+    from . import business_intake, outreach_guard
     deadline = time.monotonic() + 45
     pages = PublicPages(deadline=deadline)
     if fetch is None:
@@ -795,7 +801,8 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
         if keys & seen or keys & attempted:
             rejected["existing"] += 1
             continue
-        result = _review(place, details, market, query, fetch)
+        intake = business_intake.Invitation(intake_at) if intake_at else None
+        result = _review(place, details, market, query, fetch, intake=intake)
         if isinstance(result, str):
             rejected[result] += 1
             continue
@@ -803,7 +810,7 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
         score = score_prospect(place, {**details, **result}, sector["boost"])
         notes = {
             "listing_provider": "OpenStreetMap" if pid.startswith("osm/") else "Google Places",
-            "listing_id": pid, "reviewed_at": datetime.now(timezone.utc).isoformat(),
+            "listing_id": pid, "reviewed_at": (intake_at or datetime.now(timezone.utc)).isoformat(),
             "listing_url": ("https://www.openstreetmap.org/" + pid[4:] if pid.startswith("osm/")
                             else "https://www.google.com/maps/search/?api=1&query=" + parse.quote(name)
                             + "&query_place_id=" + pid),
@@ -812,21 +819,23 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
             "vendor_channel": result["vendor_channel"],
             "reasons": [f"{mk['name']}, TX address", f"{sector['industry']} site and name match",
                         "Vendor or operations mailbox" if result["vendor_channel"] else "General office mailbox",
-                        *result["workflows"], "Requires owner approval"],
+                        *result["workflows"], "Research only. No automatic outreach."],
         }
-        pending.append((score, keys, CrmContact(
+        pending.append((score, keys, result["invitation"], CrmContact(
             company=name, name=name, email=result["email"], website=result["website"],
             address=result["address"], phone=phone if re.fullmatch(r"[+\d(). -]{7,50}", phone) else None,
             source="scrape", status="review", score=score, market=market,
             tags=[sector["industry"]], notes=json.dumps(notes, ensure_ascii=False),
             owner_user_id=user_id)))
-    samples, created = [], 0
+    samples, created, services = [], 0, Counter()
     if pending:
         # Serialize only the final read/write. Other workers may have imported
         # the business or received an opt-out during our network requests.
         seen, held = _history(db)
-    for score, keys, contact in sorted(pending, key=lambda item: -item[0]):
-        if fingerprint(contact.email) in held:
+        domains = outreach_guard.domain_holds(db) if intake_at else set()
+    for score, keys, invitation, contact in sorted(pending, key=lambda item: -item[0]):
+        if (outreach_guard.fingerprint(contact.email) in held
+                or outreach_guard.domain_key(contact.email) in domains):
             rejected["prior_contact_or_suppressed"] += 1
             continue
         if seen & keys:
@@ -834,12 +843,18 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
             continue
         seen.update(keys)
         db.add(contact)
+        if invitation and sum(services.values()) < business_intake.MAX_DAILY:
+            db.flush()
+            business_intake.certify(contact, invitation)
+            services[invitation["service"]] += 1
         created += 1
         if len(samples) < 10:
             samples.append({"name": contact.company, "score": score, "phone": contact.phone})
     db.commit()
+    qualified = sum(services.values())
     return {"market": market, "industry": meta["industry"], "found": len(results),
-            "created": created, "emailable": 0, "review": created, "evaluated": count,
+            "created": created, "emailable": qualified, "review": created - qualified, "evaluated": count,
+            "qualified": qualified, "held": created - qualified, "services": dict(services),
             "pages": dict(pages.stats), "time_budget_reached": time.monotonic() >= deadline,
             "skipped_existing": rejected["existing"], "rejected": dict(rejected), "samples": samples}
 
@@ -900,7 +915,7 @@ def _rotation(cycle):
     return market, sectors, index // len(markets) // 6
 
 
-def discover_daily(db: Session, now: datetime) -> dict:
+def discover_daily(db: Session, now: datetime, *, automatic=False) -> dict:
     """One bounded public-directory review after 08:00 Central, independent of mail."""
     import os
     from zoneinfo import ZoneInfo
@@ -914,10 +929,18 @@ def discover_daily(db: Session, now: datetime) -> dict:
     if cycle is None:
         return {"ran": False, "reason": "already_reserved_or_disabled"}
     market, sectors, page = _rotation(cycle)
+    if automatic:
+        # Add two rotating sectors with local buildouts or vendor programs.
+        # Keep one Overpass request and the same global time and per-site limits.
+        focus = ("construction company", "property management company",
+                 "engineering firm", "manufacturing company", "architecture firm")
+        sectors = tuple(dict.fromkeys((*sectors, focus[cycle % len(focus)],
+                                       focus[(cycle + 1) % len(focus)])))
     client = OverpassClient()
     client.sectors, client.cycle = sectors, page
     try:
-        outcome = run(db, client, market, sectors[0], max_results=10)
+        outcome = run(db, client, market, sectors[0], max_results=20 if automatic else 10,
+                      intake_at=local if automatic else None)
         outcome.pop("samples", None)
         pages = outcome.get("pages") or {}
         reason = "sites_unavailable" if pages and not pages.get("read") else "review_complete"

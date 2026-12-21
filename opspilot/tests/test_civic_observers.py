@@ -61,7 +61,10 @@ class ObserverReview(unittest.TestCase):
         self.assertIn("take no part", civic.BODY)
         self.assertIn("do not contact jurors, parties, witnesses, the court", civic.BODY)
         self.assertIn("reply STOP", civic.BODY)
-        self.assertNotRegex(civic.BODY.lower(), r"[0-9{}@]|bvtech|http|charge|guilt|case|law firm|defendant")
+        self.assertIn("April 26, 2027", civic.SUBJECT)
+        self.assertIn("subject to confirmation", civic.BODY)
+        self.assertIn("Guadalupe County", civic.SUBJECT)
+        self.assertNotRegex(civic.BODY.lower(), r"[{}@]|bvtech|http|charge|guilt|case|law firm|defendant")
 
     def test_default_is_empty(self):
         self.assertEqual(civic.review_directory(self.db)["organizations"], [])

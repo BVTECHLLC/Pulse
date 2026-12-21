@@ -38,8 +38,9 @@ function source(parent, href) {
 
 export function business(root, data, load, post) {
   const {rows, more, offset, page_size: size} = data.business;
-  add(root, 'p', 'These businesses need owner review. A public mailbox alone does not grant permission to contact it.');
-  add(root, 'p', 'Verify each source and choose a basis below. This saves one CRM decision and changes Review to New. Only tagged records with New, Lead, Prospect or Approved status can pass the remaining mailbox checks.', 'muted');
+  add(root, 'h3', 'Other business listings');
+  add(root, 'p', 'Verified service requests proceed automatically. These other listings need a separate decision before outreach. A public mailbox alone does not grant permission.');
+  add(root, 'p', 'Check the official source and record your decision. An approval moves one listing from Review to New. Mailbox, history and opt-out checks still apply.', 'muted');
   const guard = data.guard;
   const status = guard.ready ? 'Mailbox history check passed.' : guardMessages[guard.reason] || 'Mailbox check unavailable.';
   add(root, 'p', status + (guard.checked_at ? ' Last checked ' + new Date(guard.checked_at).toLocaleString() + '.' : ''), 'muted');
@@ -126,7 +127,7 @@ export function business(root, data, load, post) {
 }
 
 export function observers(root, records, post, reload) {
-  add(root, 'p', 'Only independent organizations that requested public trial observation invitations belong here. This directory is separate from the business CRM.');
+  add(root, 'p', 'Use this private log for independent organizations that specifically requested observer invitations. Eligible opt-ins enter the invitation queue automatically. Public intake channels are tracked separately.');
   const draft = add(root, 'details', '', 'ac-ch');
   add(draft, 'summary', 'Preview the invitation draft').style.cursor = 'pointer';
   add(draft, 'p', records.subject);
@@ -138,7 +139,7 @@ export function observers(root, records, post, reload) {
   const editor = add(root, 'details');
   editor.style.marginTop = '16px';
   add(editor, 'summary', 'Record an existing opt-in').style.cursor = 'pointer';
-  add(editor, 'p', 'Use the organization’s public role inbox and a receipt ID. Leave out personal names, case details and correspondence.', 'muted');
+  add(editor, 'p', 'Use the organization’s public role inbox and a receipt ID. Leave out personal names, case details and correspondence. Recording permission can trigger one invitation when automation is on.', 'muted');
   const form = add(editor, 'form');
   form.autocomplete = 'off';
   const fields = add(form, 'div', '', 'grid2');
@@ -217,13 +218,13 @@ export function observers(root, records, post, reload) {
   }
   async function update(payload, deleting) {
     if (root.getAttribute('aria-busy') === 'true') return;
-    if (deleting && !confirm('Revoke observation permission for ' + payload.email + '?')) return;
+    if (deleting && !confirm('Revoke permission for ' + payload.email + '? This also stops future invitations to the organization.')) return;
     root.setAttribute('aria-busy', 'true');
     msg.textContent = 'Saving permission…';
     try {
       const response = await post(endpoint + '/observers' + (deleting ? '/revoke' : ''), payload);
       const data = await response.json();
-      if (!response.ok || !data.review_only) {
+      if (!response.ok || !Array.isArray(data.organizations)) {
         msg.textContent = typeof data.detail === 'string' ? data.detail : 'Check the permission details and try again.';
         return;
       }

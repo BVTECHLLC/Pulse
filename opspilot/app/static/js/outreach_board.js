@@ -1,8 +1,9 @@
 // This module is loaded only in the authenticated owner's Outreach section.
 const root='/api/campaigns/outbound/';
 const parts=new URL('outbound_review.js',import.meta.url);
-parts.search=new URL(import.meta.url).search;
-const names={total:'All addresses',review:'Needs review',approved:'Owner approved',opt_in:'Email opt-in',sent:'Emailed',reply:'Replied',bounce:'Bounced',opt_out:'Opted out',blocked:'Do not contact',prior:'Prior contact or hold',unconfirmed:'Unconfirmed',other:'Other'};
+const observers=new URL('observer_board.js',import.meta.url);
+observers.search=parts.search=new URL(import.meta.url).search;
+const names={total:'All addresses',invited:'Verified requests',review:'Needs review',approved:'Owner approved',opt_in:'Email opt-in',sent:'Emailed',reply:'Replied',bounce:'Bounced',opt_out:'Opted out',blocked:'Do not contact',prior:'Prior contact or hold',unconfirmed:'Unconfirmed',other:'Other'};
 const evidence={provider_accepted:'Provider accepted',submitted:'Submitted for crawling',repository_commit:'Repository commit',recorded:'Recorded',none:'No receipt'};
 const logos={linkedin:'in',bvtech:'BV',autumn:'AP',jp:'JP',bing:'B',gbp:'G',txplants:'TX'};
 const ct=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
@@ -114,7 +115,7 @@ function overview(p,d,open,select){
   const n=d.counts,h=d.health,g=d.guard;
   const ks=box(p,'ob-kpis');
   kpi(ks,n.total,'CRM addresses','Unique business records',()=>open());
-  kpi(ks,n.review,'Needs review','Inspect the source',()=>select('review'),'var(--ice)');
+  kpi(ks,n.invited,'Verified requests',fmt(d.intake?.pending)+' pending recheck',()=>open('invited'),'var(--ice)');
   kpi(ks,n.reply,'Replied','Review conversations',()=>open('reply'),'var(--mint)');
   kpi(ks,n.blocked,'Do not contact',n.opt_out+' opt-outs · '+n.bounce+' bounces',()=>open('blocked'),'var(--rose)');
   const a=box(p,'ob-split');
@@ -122,18 +123,27 @@ function overview(p,d,open,select){
   const funnel=box(p);
   const head=box(funnel,'ob-line');title(head,'Business outreach');chip(head,fmt(g.attempts_24h)+' / '+g.daily_limit+' attempts · rolling 24h');
   const flow=box(funnel,'ob-flow');
-  for(const k of ['review','approved','sent','reply']){
+  const basis=box(flow,'ob-node ob-col');
+  for(const k of ['invited','opt_in','approved']){
+    btn(basis,fmt(n[k])+' · '+names[k],()=>open(k));
+  }
+  const gate=btn(flow,'',()=>select('review'),'ob-node');
+  add(gate,'b',g.ready?'Passed':'Held');add(gate,'span','Mailbox checks');
+  for(const k of ['sent','reply']){
     const node=btn(flow,'',()=>open(k),'ob-node');
     add(node,'b',fmt(n[k]));add(node,'span',names[k]);
   }
-  sub(funnel,'Select a stage to inspect it. Opt-ins, prior contact and suppression can overlap with earlier activity.');
+  sub(funnel,'Select a contact group to view its records. A verified service request covers one inquiry. Email opt-ins and owner approvals are tracked separately.');
+  const research=box(funnel,'ob-line');
+  sub(research,fmt(d.intake?.pending)+' pending recheck · '+fmt(n.review)+' other listings for review');
+  btn(research,'Client discovery',()=>select('review'));
   const grids=box(p,'ob-split'),mb=box(grids),sc=box(grids);
   title(mb,'Microsoft 365');
-  const reason=!d.enabled?(d.mode==='test'?'Internal tests only':'Sending paused'):!d.configured?'Missing sender or postal address':!g.ready?phrase(g.reason):!d.in_window?'Outside weekday hours':'Ready for reviewed contacts';
+  const reason=!d.enabled?(d.mode==='test'?'Internal tests only':'Sending paused'):!d.configured?'Missing sender or postal address':!g.ready?phrase(g.reason):!d.in_window?'Outside sending hours':'Mailbox checks passed';
   const badges=box(mb,'ob-chips');
   chip(badges,reason,g.ready&&d.enabled&&d.in_window&&d.configured?'good':'warn');
   chip(badges,'Mailbox check · '+time(g.checked_at));
-  sub(mb,'Business hours are 9 a.m. to 6 p.m. Central, Monday through Friday. A 15-minute minimum gap applies across campaigns.');
+  sub(mb,'Verified requests and opt-ins can run daily from 9 a.m. to 6 p.m. Central. The shared mailbox waits at least 15 minutes between attempts.');
   link(mb,'Open the public opt-out page','https://bvtech.org/optout/');
   title(sc,'Automatic scheduler');
   const line=box(sc,'ob-chips');
@@ -151,7 +161,7 @@ function forms(p,d,post,open,initialKind,initialMarket){
     for(const [k,n] of items)c.add(new Option(n,k));
     c.value=v||'';return c;
   }
-  const kind=choose('Contact status',Object.entries(names).map(([k,v])=>[k==='total'?'':k,v+' · '+d.counts[k]]),initialKind);
+  const kind=choose('Contact status',Object.entries(names).map(([k,v])=>[k==='total'?'':k,v+' · '+fmt(d.counts[k])]),initialKind);
   const market=choose('Market',[['','All markets'],...d.markets.map(m=>[m.id,m.name])],initialMarket);
   add(f,'button','Search','ob-btn').type='submit';
   const status=sub(p,'Loading contacts…');status.setAttribute('role','status');
@@ -170,7 +180,7 @@ function forms(p,d,post,open,initialKind,initialMarket){
         const item=box(rows,'ob-entry'),who=box(item,'ob-copy');
         add(who,'b',row.company);sub(who,row.email);sub(who,[row.city,row.score==null?'':'Fit '+row.score].filter(Boolean).join(' · '));
         const tags=box(item,'ob-chips');
-        for(const k of row.flags)chip(tags,names[k],['blocked','bounce','opt_out','unconfirmed'].includes(k)?'warn':k==='reply'||k==='opt_in'?'good':'');
+        for(const k of row.flags)chip(tags,names[k],['blocked','bounce','opt_out','unconfirmed'].includes(k)?'warn':k==='reply'||k==='opt_in'||k==='invited'?'good':'');
         const recent=box(item,'ob-copy');sub(recent,fmt(row.touches)+' sent');sub(recent,time(row.last));
         const buttons=box(item,'ob-actions');
         if(row.id)btn(buttons,'CRM',()=>{window.tab('crm');window.crmOpen(row.id)});
@@ -216,15 +226,44 @@ function posts(p,d){
     const l=box(rec,'ob-release');sub(l,time(row.at));add(l,'div',row.name+' · '+(row.title||'Record'));chip(l,evidence[row.evidence]||phrase(row.evidence));
   }
 }
+function intakeStats(p,d,open){
+  const i=d.intake,c=box(p),head=box(c,'ob-line');
+  title(head,'Automatic client discovery');
+  if(!i){sub(c,'Discovery status unavailable. Refresh to check the latest search.');return}
+  chip(head,i.enabled?'Discovery enabled':'Discovery paused',i.enabled?'good ob-led':'warn ob-led');
+  sub(c,'Daily after 8 a.m. Central · Rotation across '+fmt(i.markets)+' markets and '+fmt(i.sectors)+' sectors.');
+  const stats=box(c,'ob-chips');
+  chip(stats,fmt(i.qualified)+' verified requests');
+  chip(stats,fmt(i.pending)+' pending recheck',i.pending?'good':'');
+  chip(stats,fmt(i.expired)+' expired');chip(stats,fmt(i.blocked)+' blocked',i.blocked?'warn':'');
+  const status=box(c,'ob-next ob-copy');
+  const waiting=!i.enabled?'Discovery paused':!d.enabled?'Sending paused':!d.configured?'Sender or mailing address missing':
+    !d.guard.ready?'Mailbox hold · '+phrase(d.guard.reason):!d.in_window?'Outside the sending window':
+    !i.pending?'No current requests awaiting recheck':'Ready for final checks';
+  add(status,'b',waiting);
+  sub(status,'A company must explicitly invite an inquiry about a matching service at its published procurement address. The request expires within '+fmt(i.valid_hours)+' hours and is checked again before one email can go out.');
+  const line=box(c,'ob-line');
+  sub(line,'Shared mailbox · '+fmt(d.guard.remaining)+' of '+fmt(d.guard.daily_limit)+' attempts remaining');
+  btn(line,'View verified requests',()=>open('invited'));
+  const services=Object.entries(i.services||{}).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
+  if(services.length){
+    const bars=box(c,'ob-bars');
+    for(const [service,n] of services){
+      const row=box(bars,'');add(row,'span',service);add(row,'b',fmt(n));
+      add(row,'i').style.setProperty('--w',Math.round(100*n/services[0][1])+'%');
+    }
+  }
+}
 function reviewStats(p,d){
-  const r=d.business;
+  const r=d.intake?.last_result||d.business||{};
   const a=box(p,'ob-split'),l=box(a),b=box(a);
-  title(l,'Business discovery');
-  sub(l,'Daily after 8 a.m. Central · '+time(r.started_at));
+  title(l,'Latest business search');
+  sub(l,time(r.started_at));
   if(r.reason){
     chip(l,phrase(r.reason),r.reason==='review_complete'?'good':'warn');
-    add(l,'b',[phrase(r.market),r.industry].join(' · '));
+    if(r.market||r.industry)add(l,'b',[r.market&&phrase(r.market),r.industry].filter(Boolean).join(' · '));
     sub(l,[fmt(r.found)+' found',fmt(r.evaluated)+' checked',fmt(r.created)+' added'].join(' · '));
+    if(Number.isFinite(r.qualified))sub(l,fmt(r.qualified)+' verified · '+fmt(r.held)+' held');
     if(d.retry)sub(l,'Retry scheduled · '+time(d.retry));
     if(r.time_budget_reached)sub(l,'The daily time limit was reached.');
   }else sub(l,'Waiting for the first recorded search.');
@@ -238,46 +277,67 @@ function reviewStats(p,d){
   }
   if(r.pages){const details=add(b,'details');add(details,'summary','Source checks');for(const [k,v] of Object.entries(r.pages))sub(details,phrase(k)+' · '+v)}
 }
-function programs(p,d,data,delivery,post,reload){
-  const info=d.observers;
-  const top=box(p,'ob-split'),a=box(top),b=box(top);
-  title(a,'Independent public observation');
-  sub(a,'Daily after 9 a.m. Central · '+time(info.checked_at));
-  const row=box(a,'ob-chips');
-  chip(row,phrase(info.status));chip(row,info.checked+' sources');chip(row,info.matched+' intake signals');chip(row,info.failed+' unavailable',info.failed?'warn':'');
-  if(info.retry_at)sub(a,'Next retry · '+time(info.retry_at));
-  for(const r of info.sources||[]){
-    const line=box(a,'ob-line');link(line,r.organization+'',r.source_url);
-    chip(line,phrase(r.status),r.status==='intake_review'?'good':'');
-  }
-  sub(a,'An intake signal needs verification. Discovery never schedules an invitation.');
-  title(b,'Invitation queue');
-  if(!delivery){sub(b,'Delivery status unavailable. Check your owner session.');return}
-  const badges=box(b,'ob-chips');
-  chip(badges,delivery.reason?phrase(delivery.reason):'Ready for review',delivery.reason?'warn':'good');
-  chip(badges,delivery.queued+' queued');chip(badges,delivery.accepted+' accepted');chip(badges,delivery.uncertain+' unconfirmed',delivery.uncertain?'warn':'');
-  sub(b,delivery.mailbox+' · One invitation per organization. At most one per day, included in the shared limit.');
-  const notice=sub(b,'');notice.setAttribute('aria-live','polite');
-  async function change(button,op,payload,question){
+function programs(p,board,observer,api,post,reload){
+  const settings=box(p),header=box(settings,'ob-line'),actions=box(header,'ob-actions');
+  const state=typeof board.active==='boolean';
+  const setting=!state?'Automation status unavailable':!board.active?'Automation paused':
+    board.event?.closed?'Invitation period closed':board.enabled?'Automation on':'Automation on · Sending paused';
+  chip(actions,setting,board.active&&board.enabled?'good ob-led':'warn ob-led');
+  const notice=sub(settings,'');notice.hidden=true;notice.setAttribute('role','status');
+  async function change(button,op,payload,question,resultBox){
     if(!confirm(question))return;
     button.disabled=true;
+    resultBox.hidden=false;resultBox.textContent='Saving…';
     try{
       const response=await post(root+'review/observers/'+op,payload);
       const result=await response.json();
-      if(!response.ok){notice.textContent=typeof result.detail==='string'?result.detail:'Refresh and check the invitation.';return}
-      reload();
-    }catch{notice.textContent='Change unconfirmed. Refresh before trying again.'}finally{button.disabled=false}
+      if(!response.ok||!result||result.ok===false||(op==='automation'&&(!result.ok||result.active!==payload.active))){
+        resultBox.textContent=typeof result?.detail==='string'?result.detail:'Change unconfirmed. Refresh before trying again.';
+        return;
+      }
+      await reload();
+    }catch{resultBox.textContent='Change unconfirmed. Refresh before trying again.'}
+    finally{button.disabled=false}
   }
-  for(const item of data.observers.organizations){
-    if(delivery.items.some(r=>r.email===item.email&&!['cancelled','held'].includes(r.status)))continue;
-    const line=box(b,'ob-next ob-copy');add(line,'b',item.organization);sub(line,item.email);
-    if(delivery.enabled)btn(line,'Schedule one invitation',e=>change(e.currentTarget,'schedule',{email:item.email,consent_ref:item.consent_ref,confirmed:true},'Schedule this invitation from '+delivery.mailbox+' to '+item.email+'?\n\n'+data.observers.subject+'\n\n'+data.observers.body+'\n\nA private unsubscribe link will be included.'));
-  }
-  for(const r of delivery.items){
-    const line=box(b,'ob-next ob-copy');add(line,'b',r.organization+' · '+phrase(r.status));sub(line,time(r.updated_at)+' · '+phrase(r.reason));
-    if(r.status==='queued')btn(line,'Cancel invitation',e=>change(e.currentTarget,'cancel',{id:r.id},'Cancel the invitation for '+r.organization+'?'));
-  }
-  if(d.historical.sent)sub(b,'Legacy campaign history · '+d.historical.sent+' sent. No automatic follow-ups.');
+  if(state&&!board.event?.closed)btn(actions,board.active?'Pause invitations':'Resume invitations',
+    e=>change(e.currentTarget,'automation',{active:!board.active},board.active?
+      'Pause new and queued observer invitations? Existing history stays available.':
+      'Resume automatic invitations for eligible organizations? A verified intake channel or recorded opt-in is required.',notice));
+  link(header,'Public observer information ↗','https://portal.bvtech.org/observe/');
+  sub(settings,'Research runs daily after 9 a.m. Central. Eligible organizations can receive one invitation automatically through a verified request channel or a recorded opt-in. No automatic follow-ups.');
+  const expanded=add(settings,'details',null,'ob-review');
+  add(expanded,'summary','Invitation queue, cancellations & permissions · '+fmt(board.counts.queued)+' queued');
+  const details=box(expanded,'ob-col');
+  let fetched=false;
+  expanded.ontoggle=async()=>{
+    if(!expanded.open||fetched)return;
+    fetched=true;details.replaceChildren();sub(details,'Loading invitations…');
+    const [delivery,review,mod]=await Promise.allSettled([
+      api(root+'review/observers/delivery'),api(root+'review?offset=0'),import(parts.href)
+    ]);
+    if(!p.isConnected)return;
+    details.replaceChildren();
+    const queue=delivery.value;
+    if(queue&&Array.isArray(queue.items)){
+      const badges=box(details,'ob-chips');
+      chip(badges,queue.queued+' queued');chip(badges,queue.accepted+' accepted');
+      chip(badges,queue.uncertain+' unconfirmed',queue.uncertain?'warn':'');
+      if(queue.reason)chip(badges,phrase(queue.reason),'warn');
+      for(const row of queue.items){
+        const item=box(details,'ob-next ob-copy');add(item,'b',row.organization+' · '+phrase(row.status));
+        sub(item,[row.email,time(row.updated_at),phrase(row.reason)].filter(Boolean).join(' · '));
+        if(row.status==='queued'){
+          const info=sub(item,'');info.setAttribute('role','status');
+          btn(item,'Cancel invitation',e=>change(e.currentTarget,'cancel',{id:row.id},
+            'Cancel the queued invitation for '+row.organization+'?',info));
+        }
+      }
+    }else{sub(details,'Queue unavailable. Close and reopen to retry.');fetched=false}
+    if(review.value?.observers&&mod.value?.observers){
+      mod.value.observers(box(details,'ob-review'),review.value.observers,post,reload);
+    }else{sub(details,'Permission directory unavailable. Close and reopen to retry.');fetched=false}
+  };
+  observer.render(p,board,post,reload);
 }
 export async function mount(panel,api,post){
   panel.replaceChildren();
@@ -286,7 +346,7 @@ export async function mount(panel,api,post){
   const stamp=sub(id,'Retrieving records…');
   const tools=box(bar,'ob-actions');
   const tabs=box(panel,'ob-tabs');tabs.setAttribute('role','navigation');tabs.setAttribute('aria-label','Outreach views');
-  const views={home:'Overview',crm:'Contact history',review:'Business review',civic:'Court observers',posts:'Publishing'};
+  const views={home:'Overview',crm:'Contact history',review:'Client discovery',civic:'Court observers',posts:'Publishing'};
   const buttons={};
   let data,active='home',seq=0,kind='',market='',offset=0;
   const param=new URLSearchParams(location.search);
@@ -294,9 +354,12 @@ export async function mount(panel,api,post){
   for(const [k,v] of Object.entries(views))buttons[k]=btn(tabs,v,()=>select(k),'ob-tab');
   const out=box(panel,'ob-col');out.setAttribute('aria-live','polite');
   const refresh=btn(tools,'Refresh',()=>load());
-  const open=(k='',m='')=>{kind=k;market=m;active='crm';load()};
-  function select(v){
-    kind=market='';offset=0;active=v;load();
+  const open=(k='',m='')=>select('crm',k,m);
+  function select(v,k='',m=''){
+    kind=k;market=m;offset=0;active=v;
+    // Keep dashboard links shareable without adding names or search text to the URL.
+    try{history.replaceState(history.state,'','?tab=outreach&view='+v)}catch{}
+    load();
   }
   async function load(){
     const run=++seq;refresh.disabled=true;
@@ -304,6 +367,14 @@ export async function mount(panel,api,post){
     out.replaceChildren();const p=box(out,'ob-col');sub(p,'Loading '+views[active].toLowerCase()+'…');
     const live=()=>run===seq&&panel.isConnected;
     try{
+      if(active==='civic'){
+        const [observer,board]=await Promise.all([import(observers.href),api(root+'review/observers/board')]);
+        if(!live())return;
+        if(!board?.counts||!Array.isArray(board.rows))throw Error();
+        p.replaceChildren();stamp.textContent='Observer records · '+time(board.now);
+        programs(p,board,observer,api,post,load);
+        return;
+      }
       if(active==='posts'){
         const feed=await api(root+'publications');
         if(!live())return;
@@ -317,17 +388,12 @@ export async function mount(panel,api,post){
       p.replaceChildren();stamp.textContent='Updated '+time(data.now);
       if(active==='home')overview(p,data,open,select);
       if(active==='crm')forms(p,data,post,open,kind,market);
-      if(['review','civic'].includes(active)){
-        const [mod,review,delivery]=await Promise.all([import(parts.href),api(root+'review?offset='+offset),active==='civic'?api(root+'review/observers/delivery'):Promise.resolve(null)]);
+      if(active==='review'){
+        intakeStats(p,data,open);reviewStats(p,data);
+        const [mod,review]=await Promise.all([import(parts.href),api(root+'review?offset='+offset)]);
         if(!live())return;
-        if(!review?.review_only)throw Error();
-        if(active==='review'){
-          reviewStats(p,data);
-          mod.business(box(p,'ob-review'),review,next=>{offset=next;load()},post);
-        }else{
-          programs(p,data,review,delivery,post,load);
-          mod.observers(box(p,'ob-review'),review.observers,post,load);
-        }
+        if(!review?.business){sub(p,'Manual review records unavailable. Refresh to retry.');return}
+        mod.business(box(p,'ob-review'),review,next=>{offset=next;load()},post);
       }
     }catch{
       if(!live())return;

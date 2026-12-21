@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.routes import automation
 from app.core.db import Base
 from app.models import SchedulerRun
-from app.services import civic_observers, content_autopilot, heartbeat, outbound, prospecting, scheduler
+from app.services import observer_research, observer_delivery, civic_observers, content_autopilot, heartbeat, outbound, prospecting, scheduler
 
 
 class SchedulerTests(unittest.TestCase):
@@ -25,6 +25,9 @@ class SchedulerTests(unittest.TestCase):
         self.addCleanup(engine.dispose)
         SchedulerRun.__table__.create(engine)
         self.db = self.enterContext(Session(engine, autoflush=False, expire_on_commit=False))
+        self.enterContext(patch.object(observer_delivery, "EVENT_DATE", datetime(2099, 4, 26).date()))
+        self.regional = self.enterContext(patch.object(observer_research, "discover_daily",
+            return_value={"ran": True, "matched": 2, "url": "private"}))
         self.clients = self.enterContext(patch.object(prospecting, "discover_daily",
             return_value={"ran": True, "reason": "review_complete", "found": 7, "samples": ["private"]}))
         self.civic = self.enterContext(patch.object(civic_observers, "discover_daily",
@@ -40,6 +43,8 @@ class SchedulerTests(unittest.TestCase):
             self.assertNotIn("private", self.db.query(SchedulerRun).one().summary)
             self.clients.assert_called_once()
             self.civic.assert_called_once()
+            self.regional.assert_called_once()
+            self.assertEqual(result["observer_research"]["matched"], 2)
             jobs.assert_called_once()
             self.assertTrue(jobs.call_args.kwargs["automatic"])
 
@@ -67,6 +72,7 @@ class SchedulerTests(unittest.TestCase):
             self.assertEqual(scheduler.status(self.db)["recent_runs"][0]["source"], "manual")
             self.clients.assert_not_called()
             self.civic.assert_not_called()
+            self.regional.assert_not_called()
             send.assert_not_called()
 
     def test_completion_freshness_across_many_newer_manual_checks_and_crashes(self):
@@ -90,6 +96,14 @@ class SchedulerTests(unittest.TestCase):
         stalled = scheduler.telemetry(self.db, now+timedelta(minutes=8))
         self.assertFalse(stalled["ticking"])
         self.assertEqual(stalled["state"], "overdue")
+
+    def test_event_cutoff_leaves_business_search_running(self):
+        result = scheduler._discover(self.db, datetime(2099,4,26,5,tzinfo=timezone.utc))
+        self.assertEqual(result["observer_research"]["reason"], "event_closed")
+        self.assertEqual(result["observer_discovery"]["reason"], "event_closed")
+        self.civic.assert_not_called()
+        self.regional.assert_not_called()
+        self.clients.assert_called_once()
 
     def test_busy_manual_and_auto_do_not_start_another_job(self):
         user = SimpleNamespace(id=1, email="owner@example.test", role=SimpleNamespace(value="owner"))

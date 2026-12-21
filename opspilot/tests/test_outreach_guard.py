@@ -40,9 +40,13 @@ class GuardTests(TestCase):
         class Results(list):
             def join(self, *_): return self
             def filter(self, *_): return self
+            def yield_per(self, *_): return self
             def first(self): return self[0] if self else None
 
         def query(*fields):
+            if fields == (fake["offline.models"].CrmContact,):
+                return Results(NS(email=e, do_not_contact=d, status=s, client_id=i, tags=t)
+                               for e, d, s, i, t in self.contacts)
             if fields == ("id",):
                 return Results([(1,)])
             if fields == ("email",):
@@ -64,6 +68,7 @@ class GuardTests(TestCase):
             all_entries=lambda db: [{"email": a} for a in self.suppressed],
             is_suppressed=lambda db, a: a in self.suppressed)
         fake["offline.services.outbound_campaigns"].FAITH_TAG_SET = {"faith"}
+        fake["offline.services"].business_intake = NS(TAG="outreach:invited", eligible=lambda *_: False)
         fake["offline.models"].CrmContact = NS(id="id", email="email", do_not_contact=1, status=2,
                                                client_id=3, tags=4)
         fake["offline.models"].CrmActivity = NS(contact_id=1, type="email")
@@ -127,6 +132,10 @@ class GuardTests(TestCase):
             "The sending email address was not recognized as a valid sender")
         self.assertEqual(result, "sender")
         self.assertTrue(self.g.automatic_reply("Automatic reply: our proposal", ""))
+        for subject in ("Auto-Reply", "Vacation reply", "Auto acknowledgement"):
+            self.assertTrue(self.g.automatic_reply(subject, "Unsubscribe"))
+            self.assertEqual(self.g._participants([row(subject=subject, bodyPreview="Unsubscribe")], BOX),
+                             {"customer@example.test": "prior_contact"})
         self.assertTrue(self.g.automatic_reply("We received your request", ""))
         self.assertFalse(self.g.automatic_reply("Re: question", "Please explain the cost."))
 
@@ -179,3 +188,60 @@ class GuardTests(TestCase):
         self.assertFalse(self.g.wants_stop("Re: IT", "Please send a quote. On Monday Jordan wrote: Reply STOP or unsubscribe"))
         self.assertTrue(self.g.wants_stop("Re: IT", "Thanks, please remove us from the list."))
         self.assertTrue(self.g.wants_stop("", "Please stop."))
+
+
+    def test_resume_after_timeout_holds_until_incremental_check(self):
+        paused = row("postmaster@example.org", subject="Undeliverable",
+                     bodyPreview="550 5.1.8 bad outbound sender", receivedDateTime=NOW.isoformat())
+        first = Graph({"value": [row("stop@example.org", subject="STOP"), paused],
+                       "@odata.nextLink": NEXT})
+        # Exhaustion simulates an interrupted second request.
+        self.assertFalse(self.g.refresh(self.db, first, BOX, NOW)["ready"])
+        self.assertIn("$skiptoken=opaque", self.g._read(self.db)["cursor"])
+        self.assertEqual(self.suppressed["stop@example.org"], "m365_stop")
+        graph = Graph({"value": [row()]}, {"value": [row("late@example.org", subject="STOP")]})
+        self.assertFalse(self.g.refresh(self.db, graph, BOX, NOW+timedelta(minutes=2))["ready"])
+        self.assertEqual(graph.paths[0], first.paths[-1])
+        result = self.g.refresh(self.db, graph, BOX, NOW+timedelta(minutes=4))
+        self.assertEqual(result["reason"], "mailbox_restricted")
+        self.assertIn("lastModifiedDateTime", graph.paths[1])
+        self.assertIn("2026-05-02T14:50:00Z", graph.paths[1])
+        self.assertEqual(self.suppressed["late@example.org"], "m365_stop")
+
+    def test_short_multi_tick_scan_cannot_send_before_catchup(self):
+        self.g.PAGES = 1
+        graph = Graph({"value":[row()], "@odata.nextLink": NEXT}, {"value":[]}, {"value":[]})
+        self.g.refresh(self.db, graph, BOX, NOW)
+        later = NOW+timedelta(minutes=2)
+        self.assertFalse(self.g.refresh(self.db, graph, BOX, later)["ready"])
+        with self.assertRaises(RuntimeError):
+            self.g.reserve(self.db, "new@another.org", later)
+        self.assertTrue(self.g.refresh(self.db, graph, BOX, later)["ready"])
+        self.assertIn("lastModifiedDateTime", graph.paths[2])
+
+    def test_stop_overrides_transient_and_hard_notices_in_either_order(self):
+        address = "former@example.org"
+        stop = row(address, subject="Please unsubscribe")
+        delay = row("postmaster@example.org", subject="Delivery failure",
+                    bodyPreview="421 4.1.2 " + address)
+        bounce = row("postmaster@example.org", subject="Delivery failure",
+                     bodyPreview="550 5.1.1 " + address)
+        for rows in ([stop, delay], [delay, stop], [stop, bounce], [bounce, stop]):
+            self.assertEqual(self.g._participants(rows, BOX)[address], "stop")
+        graph = Graph({"value":[bounce], "@odata.nextLink": NEXT}, {"value":[stop, delay]})
+        self.g.refresh(self.db, graph, BOX, NOW)
+        self.assertEqual(self.suppressed[address], "m365_stop")
+        self.assertEqual(self.g._read(self.db)["prior"][self.g.fingerprint(address)], "stop")
+
+    def test_expired_continuation_restarts_and_an_untrusted_saved_cursor_is_never_requested(self):
+        graph = MagicMock()
+        graph._get.side_effect = [{"value":[row()], "@odata.nextLink":NEXT},
+                                  RuntimeError("HTTP Error 410: Gone")]
+        self.assertFalse(self.g.refresh(self.db, graph, BOX, NOW)["ready"])
+        state = self.g._read(self.db)
+        self.assertFalse(state["cursor"])
+        state["cursor"] = "/users/other@example.org/messages?$skiptoken=wrong"
+        self.g._save(self.db, state)
+        graph.reset_mock()
+        self.assertFalse(self.g.refresh(self.db, graph, BOX, NOW)["ready"])
+        graph._get.assert_not_called()

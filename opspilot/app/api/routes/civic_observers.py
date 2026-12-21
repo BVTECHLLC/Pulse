@@ -89,3 +89,45 @@ def cancel(body: Cancellation, response: Response, db: Session = Depends(get_db)
            user: User = Depends(require_roles(Role.OWNER))):
     response.headers["Cache-Control"] = "private, no-store"
     return _edit(db, user, "cancel", lambda: delivery.cancel(db, id=body.id))
+
+
+class Block(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class Automation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    active: StrictBool
+
+
+@router.get("/board")
+def board(response: Response, db: Session = Depends(get_db),
+          user: User = Depends(require_roles(Role.OWNER))):
+    from ...services import observer_board
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return observer_board.snapshot(db)
+    except Exception:
+        raise HTTPException(503, detail="Observer history is temporarily unavailable.") from None
+
+
+@router.post("/hold")
+def hold(body: Block, response: Response, db: Session = Depends(get_db),
+         user: User = Depends(require_roles(Role.OWNER))):
+    from ...services import observer_board
+    response.headers["Cache-Control"] = "private, no-store"
+    return _edit(db, user, "hold", lambda: observer_board.block(db, body.id))
+
+
+@router.post("/automation")
+def automation(body: Automation, response: Response, db: Session = Depends(get_db),
+               user: User = Depends(require_roles(Role.OWNER))):
+    from ...services import outreach_guard, secure_config
+    response.headers["Cache-Control"] = "private, no-store"
+    def update():
+        outreach_guard._lock(db)
+        secure_config.upsert_platform(db, delivery.SETTINGS, "Observer scheduling", "System",
+                                      {"active":body.active})
+        return {"ok":True, "active":body.active}
+    return _edit(db, user, "automation", update)

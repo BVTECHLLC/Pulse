@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/crm", tags=["crm"])
 
 
 def _approval_tags(tags):
-    return {str(t).strip().lower() for t in (tags or [])} & {"outreach:approved", "email:opt_in"}
+    return {str(t).strip().lower() for t in (tags or [])} & {"outreach:approved", "email:opt_in", "outreach:invited"}
 
 
 def _ip(req: Request) -> str:

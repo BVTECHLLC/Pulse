@@ -172,9 +172,10 @@
 .gs-match{outline:2px solid #76d7ff!important;outline-offset:-2px;background:#68c4ff17!important}
 .gs-notice{padding:12px;border-radius:10px}
 </style>
-<script defer src="/static/js/workspaces.js?v={{ version }}"></script>
+<script defer src="/static/js/workspaces.js?v={{ version }}&amp;outreach=2"></script>
 <link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 <link rel="stylesheet" href="/static/css/outreach.css?v={{ version }}">
+<link rel="stylesheet" href="/static/css/observer_board.css?v={{ version }}">
 <style>
 #pref-head{margin-bottom:18px}
 #pref-nav,.pref-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
@@ -2093,7 +2094,7 @@
   <section id="outreach" class="hidden">
     <div class="card" style="margin-bottom:14px;border-left:3px solid #6c63ff">
       <h2 style="margin:0 0 4px">Business campaigns</h2>
-      <p class="muted" style="margin:0 0 8px">Business campaigns share one mailbox and one limit. Observer invitations use a separate permission list and require an individual scheduling decision.</p>
+      <p class="muted" style="margin:0 0 8px">Business and observer invitations share a mailbox limit. Manage the separate observer directory, automatic invitations and cancellations in <a href="/dashboard?tab=outreach&amp;view=civic" style="color:#9de3ff">Court observers</a>.</p>
       <div id="ob-campaigns" class="ac-grid" style="margin-top:4px"></div>
     </div>
     <div class="card" style="margin-bottom:16px">
@@ -2102,7 +2103,7 @@
       <div id="ob-status" class="muted" style="font-size:12px;margin-bottom:10px">—</div>
       <div class="grid2">
         <label>From address<input id="ob-sender" placeholder="help@bvtech.org"></label>
-        <label>Business email limit per day<input id="ob-target" type="number" min="0" max="5" placeholder="5"></label>
+        <label>Shared email limit per 24 hours<input id="ob-target" type="number" min="0" max="5" placeholder="5"></label>
       </div>
       <label style="display:block;margin-top:8px">Physical mailing address <span class="muted" style="font-weight:normal">(required — CAN-SPAM)</span><input id="ob-addr" placeholder="BVTech LLC, 1902 Kirby Rd, El Campo, TX 77437"></label>
       <label style="display:block;margin-top:8px">Email signature (HTML) <span class="muted" style="font-weight:normal">— your GIF footer, saved &amp; reloaded here</span><textarea id="ob-sig" rows="5" placeholder="Paste signature HTML…" style="width:100%;font-family:ui-monospace,monospace;font-size:11px"></textarea></label>
@@ -2116,7 +2117,7 @@
     </div>
     <div class="card" style="margin-bottom:16px">
       <h3>🔎 Prospecting <span class="pill" id="set-gp-pill">free source active</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Discovery checks company websites and local business listings. Use Outreach review to check sources and record individual CRM decisions.</p>
+      <p class="muted" style="margin:4px 0 10px">Daily searches check local listings and company websites. Verified IT requests can qualify for one automatic inquiry. Open <a href="/dashboard?tab=outreach&amp;view=review" style="color:#9de3ff">Client discovery</a> for search results, exclusions and other listings.</p>
       <div class="grid2"><label>Google API key <span class="muted" style="font-weight:normal">(optional — leave blank to use the free source)</span><input id="set-gp-key" type="password" placeholder="(unchanged)"></label></div>
       <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveProspecting()">Save</button>
         <span class="muted" id="set-gp-msg" style="font-size:12px"></span></div>
@@ -5382,10 +5383,10 @@ async function loadOutbound(){
   // Observer permissions are managed outside of the business campaign controls.
   window._obCampaigns = s.campaigns || [];
   const cc=document.getElementById('ob-campaigns');
-  if(cc){ cc.innerHTML=(s.campaigns||[]).map(c=>
+  if(cc){ cc.innerHTML=(s.campaigns||[]).filter(c=>c.key!=='court_support').map(c=>
     `<div class="ac-ch"><div class="flex" style="justify-content:space-between;align-items:center;gap:6px">
       <b style="font-size:13px">${esc(c.label)}</b>
-      ${c.review_only?'<span class="pill">Review only</span>':`<label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" ${c.enabled?'checked':''} onchange="toggleCampaign('${c.key}',this.checked)" style="width:auto"> enabled</label>`}</div>
+      ${c.review_only?'<span class="pill">Managed separately</span>':`<label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" ${c.enabled?'checked':''} onchange="toggleCampaign('${c.key}',this.checked)" style="width:auto"> enabled</label>`}</div>
       <div class="muted" style="font-size:11px;margin-top:4px;line-height:1.35">${esc(c.desc||'')}</div></div>`).join(''); }
 }
 async function toggleCampaign(key,on){
@@ -5817,7 +5818,7 @@ async function crmOpen(id){
       ${esc(c.email||'')} ${c.phone?'· '+esc(c.phone):''}</p>
     <div class="flex" style="margin:8px 0">
       <select id="crm-status" ${c.status==='review'?'disabled':''} onchange="crmStatus(${c.id},this.value)" style="background:#0c1430;border:1px solid var(--line);border-radius:10px;padding:8px;color:var(--ink)">${statusOpts}</select>
-      ${c.status==='review'&&prefUser==='owner'?`<button class="btn sm ghost" onclick="tab('outreach')">Verify in Outreach review</button>`:''}
+      ${c.status==='review'&&prefUser==='owner'?`<a class="btn sm ghost" href="/dashboard?tab=outreach&amp;view=review">Check in Client discovery</a>`:''}
       ${c.phone?`<button class="btn sm ghost" onclick="dialpadCallCrm('${esc(c.phone)}',${c.id})">📞 Call</button>`:''}
     </div>
     <hr style="border-color:var(--line)">

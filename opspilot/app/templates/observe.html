@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f8f6ef">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Neutral court observation · Seguin, Texas</title>
+  <meta name="description" content="An independent guide to observing public court proceedings quietly and respectfully in Seguin, Texas.">
+  <link rel="icon" href="data:,">
+  <link rel="canonical" href="https://portal.bvtech.org/observe/">
+  <link rel="stylesheet" href="/static/css/observe.css?v=1">
+  {% if active %}<script src="/static/js/observe.js?v=1" defer></script>{% endif %}
+</head>
+<body{% if active %} data-remaining-ms="{{ remaining_ms }}"{% endif %}>
+  <header>
+    <div class="mark">
+      <svg aria-hidden="true" viewBox="0 0 40 40" width="38" height="38" fill="none" stroke="currentColor" stroke-width="2.4">
+        <path d="M2 20Q20 -1 38 20Q20 41 2 20Z"/>
+        <circle cx="20" cy="20" r="6.5"/>
+        <path d="M20 2v4M20 34v4"/>
+      </svg>
+      Independent guide
+    </div>
+    {% if active %}
+    <button id="copy" hidden type="button">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M9 15l6-6M7 11l-2 2a4.25 4.25 0 006 6l2-2M17 13l2-2a4.25 4.25 0 00-6-6l-2 2"/>
+      </svg>
+      <span>Copy link</span>
+    </button>
+    {% endif %}
+  </header>
+  {% if active %}<p id="feedback" role="status"></p>{% endif %}
+  <main>
+    <article aria-labelledby="title">
+      <div class="hero">
+        <div class="headline">
+          <p class="eyebrow">Seguin, Texas</p>
+          <h1 id="title">Neutral court observation</h1>
+          {% if active %}
+          <p>We invite independent observers to listen quietly from the public gallery. Participation is voluntary. Please remain neutral throughout the proceedings.</p>
+          {% else %}
+          <p>This invitation is closed. General guidance and county resources remain available below.</p>
+          {% endif %}
+        </div>
+        <svg class="landscape" aria-hidden="true" viewBox="0 0 480 306" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="sun" x2="0" y2="1">
+              <stop stop-color="#ffe2aa"/><stop offset="1" stop-color="#eaa66b"/>
+            </linearGradient>
+            <pattern id="shade" width="5" height="4" patternUnits="userSpaceOnUse">
+              <path d="M0 4L5 0" stroke="#39746f" stroke-width=".85"/>
+            </pattern>
+            <g id="column" stroke="#f2dfb6" stroke-width="1.4">
+              <path d="M0 0h30v5H0ZM3 6h24v5H3ZM6 12h18l1 83H5ZM3 96h24v5H3ZM0 102h30v5H0Z" fill="#214c50"/>
+              <path d="M10 17L9 90M15 17v73M20 17l1 73"/>
+            </g>
+            <g id="tree">
+              <path d="M0 0C-28-5-9-99 0-123Q33-4 0 0" fill="#447c74"/>
+              <path d="M0-95V18M-7-36L0-19L9-52M-5-67L0-54L5-76" stroke="#183d41" stroke-width="2.5"/>
+            </g>
+          </defs>
+          <circle cx="266" cy="150" r="131" fill="url(#sun)"/>
+          <path d="M36 234Q72 198 156 200T310 177T480 149V306H0Z" fill="#2c6261"/>
+          <path d="M0 306Q90 203 200 240T389 214T480 198V306H0Z" fill="#18484a"/>
+          <path d="M0 306Q90 203 200 240T389 214T480 198V306H0Z" fill="url(#shade)"/>
+          <g stroke="#e8d5af" stroke-linecap="round" stroke-width="1.7">
+            <path d="M47 113H144M78 101h82M372 72h58M389 82h60"/>
+            <path d="M81 63q10-2 17 8q5-12 16-13M123 45q7-1 12 5q5-8 12-9"/>
+          </g>
+          <use href="#tree" transform="translate(96 265) scale(.87)"/>
+          <use href="#tree" transform="translate(419 257) scale(1.25)"/>
+          <use href="#tree" transform="translate(447 271) scale(.8)"/>
+          <g stroke="#f2dfb6" stroke-width="1.8" stroke-linejoin="round">
+            <path d="M138 141V266H392V141" fill="#0e3037"/>
+            <path d="M122 137L265 64L408 137ZM129 137H401V148H129Z" fill="#1a494a"/>
+            <path d="M149 130L265 73L381 130Z" fill="url(#shade)"/>
+            <circle cx="265" cy="106" r="11" fill="#12383c"/>
+            <path d="M237 264V187a28 28 0 0156 0V264M265 200V264M237 200H293"/>
+            <use href="#column" x="138" y="151"/><use href="#column" x="182" y="151"/>
+            <use href="#column" x="318" y="151"/><use href="#column" x="362" y="151"/>
+            <path d="M129 266v-8h272v8M120 274v-8h290v8M110 282v-8h310v8M63 282h399" fill="#173c41"/>
+          </g>
+        </svg>
+      </div>
+      {% if active %}
+      <div class="details">
+        <dl>
+          <div>
+            <dt>Proposed date</dt>
+            <dd><time datetime="{{ event_date.isoformat() }}">{{ event_date.strftime("%A, %B %d, %Y") }}</time></dd>
+          </div>
+          <div>
+            <dt>Location</dt>
+            <dd>25th Judicial District Court<span>Guadalupe County · Seguin, Texas</span></dd>
+          </div>
+        </dl>
+        <p>The county lists a jury week beginning on this date. Check the official calendar before traveling. Dates can change. No specific proceeding, start time, seat or courtroom access is guaranteed.</p>
+      </div>
+      {% endif %}
+    </article>
+
+    <div class="guide">
+      <section aria-labelledby="etiquette">
+        <h2 id="etiquette">In the courtroom</h2>
+        <ul>
+          <li>Follow court rules and staff directions about entry, seating and when to leave.</li>
+          <li>Keep devices off. Please avoid photographs, recordings, signs and gestures.</li>
+          <li>Do not approach jurors, parties or witnesses, or contact the court or its staff on anyone’s behalf.</li>
+        </ul>
+      </section>
+      <section aria-labelledby="resources">
+        <h2 id="resources">County resources</h2>
+        <a class="document" rel="noreferrer" href="https://www.guadalupetx.gov/page/open/7446/0/2027%20Judge%20Old%20Final%20Revised.pdf">2027 court calendar <small>PDF <svg aria-hidden="true" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13L13 3M4 3h9v9"/></svg></small></a>
+        <a class="document" rel="noreferrer" href="https://www.guadalupetx.gov/page/open/3337/0/2025%20Current%20Local%20Rules%20Guadalupe%20County.pdf">Local court rules <small>PDF <svg aria-hidden="true" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13L13 3M4 3h9v9"/></svg></small></a>
+      </section>
+    </div>
+
+    {% if active %}
+    <section class="intake" aria-labelledby="program">
+      <h2 id="program">Do you coordinate an observation program?</h2>
+      <p>If your organization accepts requests, please email its public intake link to <a href="mailto:help@bvtech.org?subject=Observation%20program%20intake">help@bvtech.org</a>. Please leave out personal details. This request does not subscribe you to a mailing list.</p>
+    </section>
+    {% endif %}
+  </main>
+  <footer>This independent guide is unaffiliated with the court and Guadalupe County.</footer>
+</body>
+</html>
