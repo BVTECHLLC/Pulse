@@ -1,5 +1,7 @@
 import {WebSocketServer,WebSocket} from 'ws';
 import {shareCatalog} from '../src/homestead.js';
+import {seedDuelBoard} from '../src/duels.js';
+import {advanceHarbor} from '../src/harbor-battle.js';
 import {advanceSiege} from '../src/siege.js';
 import {createWorld,join,leave,command,tick,snapshot,persist,drain} from '../src/sim.js';
 import {routes} from './web.mjs';
@@ -9,6 +11,7 @@ const STEP=1/30, CAP=16;
 const wireNumber=(_,v)=>typeof v==='number'&&!Number.isInteger(v)?Math.round(v*1000)/1000:v;
 export function createHost(config,store) {
   const world=createWorld(),players=new Map(),connections=new Set();
+  seedDuelBoard(world,store.duelBoard?.()||[]);
   const ws=new WebSocketServer({
     noServer:true,maxPayload:2048,
     perMessageDeflate:{zlibDeflateOptions:{level:1,memLevel:5},threshold:1024,
@@ -148,13 +151,15 @@ export function createHost(config,store) {
     const now=performance.now();
     debt+=Math.max(0,Math.min(.05,(now-last)/1000));
     last=now;
-    if(!players.size){advanceSiege(world,debt);debt=0;return;}
+    if(!players.size){advanceSiege(world,debt);advanceHarbor(world,debt);debt=0;return;}
     let send=false;
     while(debt>=STEP) {
       debt-=STEP;
       tick(world,STEP);
       if(++counter%2===0)send=true;
     }
+    // Save both participants in one transaction before the result is shown.
+    if(world.duelCheckpoint){checkpoint();delete world.duelCheckpoint;}
     if(send)broadcast();
   }
   function checkpoint() {

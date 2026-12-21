@@ -1,3 +1,4 @@
+import {rig} from './fleet.js'
 import * as T from 'three'
 import {hero} from './assets.js'
 import {sternWake,bowSpray} from './tidewater.js'
@@ -45,7 +46,7 @@ function part(name,build){
  return model
 }
 
-function skiff(actor){
+function skiff(actor,player){
  const root=new T.Group(),hull=new T.Group()
  root.add(hull)
  const boat=part('Honeybell skiff',({beam,quad,gem,box,oval})=>{
@@ -115,6 +116,10 @@ function skiff(actor){
    const color=i===0||i===13?teal:j===0?gold:i===1||i===12?mint:linen
    quad(color,at(a,c),at(b,c),at(b,d),at(a,d))
   }
+  beam(gold,[-1.18,1.11,0],[1.18,1.11,0],.034)
+ })
+ const compass=part('North star badge',({push,quad})=>{
+  const sheet=(x,v,d=0)=>[x,1.13+2.11*v,.39*sin(v*PI)*(.93-.39*x*x)+d]
   for(const k of [-1,1]){
    const point=(i,r,d=0)=>sheet(r*sin(i*PI/8),.37+r*.474*cos(i*PI/8),k*(.044+d))
    const center=point(0,0)
@@ -125,8 +130,8 @@ function skiff(actor){
     push(i%2?gold:mint,point(0,0,.044),point(i,.127,.044),point(i+1,.127,.044))
    }
   }
-  beam(gold,[-1.18,1.11,0],[1.18,1.11,0],.034)
  })
+ sail.add(compass)
  sail.position.z=1.21
  const pennant=part('Swallowtail',({push,quad})=>{
   quad(red,[0,0,0],[.68,.084,-.087],[.68,-.277,-.087],[0,-.28,0])
@@ -134,6 +139,7 @@ function skiff(actor){
   push(linen,[0,0,.009],[.5,-.089,-.05],[0,-.28,.009])
  })
  pennant.position.set(0,3.42,1.21)
+ const fitting=rig(part,hull,boat,sail,pennant,compass)
  const wake=sternWake()
  const spray=bowSpray(wake)
  hull.add(boat,sail,pennant,actor);root.add(wake,spray)
@@ -141,8 +147,8 @@ function skiff(actor){
  let t=0,speed=0,drive=false,prevX,prevZ
  root.userData={
   play(label,force){drive=label==='run'||label==='walk';actor.userData.play(drive?'idle':label,force)},
-  fight(){},dispose(){actor.userData.dispose();wake.material.dispose();spray.material.dispose()},
-  update(dt,worldTime){
+  fire:fitting.fire,fight(){},dispose(){fitting.dispose();actor.userData.dispose?.();wake.material.dispose();spray.material.dispose()},
+  update(dt,worldTime,a=player){
    const step=Math.min(dt,.05)
    t+=step
    const phase=worldTime??t,x=root.position.x,z=root.position.z
@@ -155,6 +161,7 @@ function skiff(actor){
    sail.rotation.y=.13*sin(2.3*t)-.077
    pennant.rotation.y=.32*sin(4*t)+.18*sin(11*t)+speed*.55
    pennant.rotation.z=.065*cos(5*t)
+   fitting.update(a,step,root.rotation.y)
    wake.userData.advance(phase,speed)
    spray.visible=speed>.1
    spray.position.y=hull.position.y
@@ -202,7 +209,7 @@ function saddle(actor,id){
  actor.scale.setScalar(.915)
  actor.position.set(0,.023,-.051)
  gear.add(leatherwork,actor);root.add(animal,gear,crest)
- const legs=['l','r'].map(s=>actor.getObjectByName('Knight__upperleg'+s))
+ const legs=['l','r'].map(s=>actor.getObjectByName('Knight__upperleg'+s)).filter(Boolean)
  const base=legs.map(b=>b.quaternion.clone())
  let moving=false
  function bolt(bone,target){
@@ -232,6 +239,6 @@ function saddle(actor,id){
 }
 
 export function rider(actor,p){
- if(p.zone==='sea')return skiff(actor)
+ if(p.zone==='sea')return skiff(actor,p)
  return ['stag','elk','wolf'].includes(p.mount)?saddle(actor,p.mount):actor
 }

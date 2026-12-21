@@ -1,7 +1,7 @@
 import {safeUsername} from './moderation.mjs';
 
 import {jobs} from '../src/sim.js';
-import {seaLimit} from '../src/sea.js';
+import {bounds} from '../src/sea.js';
 export function entrant(msg,id) {
   const name=typeof msg.name==='string'?msg.name.normalize('NFKC').trim().slice(0,18):'';
   return {
@@ -10,6 +10,7 @@ export function entrant(msg,id) {
   };
 }
 
+const onChart=m=>Number.isFinite(m.x)&&Number.isFinite(m.z)&&m.x>=bounds.left&&m.x<=bounds.right&&m.z>=bounds.top&&m.z<=bounds.bottom;
 const bound=(v,min,max)=>Math.min(max,Math.max(min,v));
 function key(v) {
   return typeof v==='string' && v.length>0 && v.length<=64 && !/[\x00-\x1f<>]/.test(v)
@@ -17,7 +18,7 @@ function key(v) {
 }
 export function intent(m) {
   if(!m || typeof m!=='object' || Array.isArray(m))return;
-  if(m.type==='walk'&&[m.x,m.z,m.range].every(Number.isFinite)&&Math.abs(m.x)<=seaLimit&&Math.abs(m.z)<=seaLimit)
+  if(m.type==='walk'&&Number.isFinite(m.range)&&onChart(m))
     return {type:'walk',x:m.x,z:m.z,range:bound(m.range,.3,2)}
   if(m.type==='move') {
     const {dx,dz,yaw=0}=m;
@@ -35,6 +36,10 @@ export function intent(m) {
     else if(m.item!=null){
       if(!key(m.item))return;
       clean.item=m.item;
+    }
+    if((m.action==='duel'||m.action==='fish')&&('x' in m||'z' in m)) {
+      if(!onChart(m))return;
+      clean.x=m.x;clean.z=m.z;
     }
     return clean;
   }

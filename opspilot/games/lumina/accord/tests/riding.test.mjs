@@ -74,9 +74,9 @@ test('Cast, steer away, reel timed catches and restore all six entries',()=>{
   run(3.5);act('fish','reel')
   assert.equal(p.fishing,null)
  }
- assert.equal(p.inv.fish,11);assert.equal(p.inv.shard,1);assert.equal(p.inv.pearl,6)
- assert.equal(p.counts['fish:fish'],11)
- assert.equal(p.skills.fishing,6);assert.deepEqual([...p.fishBook].sort(),[...catchList].sort())
+ assert.equal(p.inv.fish,23);assert.equal(p.inv.shard,2);assert.equal(p.inv.pearl,14)
+ assert.equal(p.counts['fish:fish'],23)
+ assert.equal(p.skills.fishing,12);assert.deepEqual([...p.fishBook].sort(),[...catchList].sort())
  assert.ok(p.moonElk)
  p.x=0;p.z=22;act('land','','harbor');act('mount','stag')
  assert.equal(p.mount,'elk')
@@ -97,7 +97,7 @@ test('Shared simulation carries remote mounts, steers all chart points and persi
  function steer(goal){
   run(4)
   command(w,p.id,{type:'walk',...goal})
-  for(let i=0;i<360;i++){
+  for(let i=0;i<900;i++){
    run(1)
    if(!p.moving&&i>3)break
   }

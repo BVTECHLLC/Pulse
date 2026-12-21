@@ -1,8 +1,8 @@
 // Reuses the original Tides catch book and travel pacing. Movement, casting,
 // catches and landing checks all run through the same host as town and combat.
-import {fish,tideAt,landFish} from './angling.js'
+import {fish,tideAt,landFish,castTarget,shoalAt,tackle} from './angling.js'
 import {dock} from './map.js'
-import {ports,hotspots,isOpenSea,lanterns,whirlpools} from './sea.js'
+import {ports,hotspots,isOpenSea,lanterns,whirlpools,surveyReef} from './sea.js'
 import {tuning} from './voyage.js'
 import {townAct,progress} from './town.js'
 
@@ -10,7 +10,7 @@ export const catchList=fish.slice(0,6).map(f=>f.name)
 export const mounts={stag:'Forest stag',wolf:'Timber wolf',elk:'Moon elk'}
 const speeds={stag:11,wolf:11,elk:14}
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
-const habitat={pearl:2,kelp:1,reef:4,lantern:3,ice:5}
+const habitat=Object.fromEntries(hotspots.map(h=>[h.id,fish.findIndex(f=>f.id===h.id)]))
 const places=[...ports.map(q=>({...q,action:'land',name:'Dock · '+q.name})),
   ...hotspots.map(q=>({...q,action:'fish',name:q.name+' · ×2'}))]
 export function seaPoints(){return places}
@@ -28,24 +28,22 @@ function cast(p,msg,ctx,stop){
  const active=p.fishing&&ctx.time<=p.fishing.end
  if(!active){
   if(msg.item==='reel')return 'That fish got away. Cast again.'
+  const aimed=Object.hasOwn(msg,'x')||Object.hasOwn(msg,'z')
+  const target=castTarget(p,aimed?msg:null)
+  if(!target)return 'Aim into clear water away from the shore.'
   stop(p)
   const response=townAct(p,{action:'fish',id:'pond',item:'cast'},ctx)
   if(!p.fishing)return response
-  const spot=hotspots.find(s=>dist(p,s)<=s.range)
-  let x=p.x,z=p.z
-  for(const a of [1.12,-1.12,0,Math.PI]){
-   const u=p.x+Math.sin(p.yaw+a)*3.35,v=p.z+Math.cos(p.yaw+a)*3.35
-   if(isOpenSea(u,v)){x=u;z=v;break}
-  }
-  const tide=tideAt(p)
-  Object.assign(p.fishing,{tide,fromX:p.x,fromZ:p.z,x,z,spot:spot?.id||''})
+  const {x,z}=target
+  const spot=shoalAt(target),tide=tideAt(aimed?target:p)
+  Object.assign(p.fishing,{tide,aimed,reach:tackle(p).range,fromX:p.x,fromZ:p.z,x,z,spot:spot?.id||''})
   event(p,ctx,'fish')
   return tide!==undefined?'Rare waters · Reel on gold for a chance at the '+fish[tide].name:response+(spot?' · '+spot.name:'')
  }
  const line=p.fishing
  if(Math.hypot(p.x-line.fromX,p.z-line.fromZ)>2){p.fishing=null;return 'Line slipped. Hold still for the bite.'}
  if(ctx.time<line.bite||msg.item==='cast')return 'Hold the line · '+Math.max(0,Math.ceil(line.bite-ctx.time))+'s'
- const rich=hotspots.find(s=>s.id===line.spot&&dist(p,s)<=s.range)
+ const rich=shoalAt(line)
  const kind=rich?habitat[rich.id]:0,species=catchList[kind]
  const before=p.inv.fish||0, pearls=p.inv.pearl||0
  const message=townAct(p,{action:'fish',id:'pond',item:'reel'},ctx)
@@ -59,14 +57,16 @@ function cast(p,msg,ctx,stop){
  const rare=(p.skills.fishing%(rich?6:30)===0)
  if(rare)p.inv.shard=(p.inv.shard||0)+1
  const result=landFish(p,line,ctx,kind)
- const fresh=result.kind===kind&&!p.fishBook.includes(species)
+ const fresh=kind<6&&result.kind===kind&&!p.fishBook.includes(species)
  if(fresh)p.fishBook.push(species)
  const unlock=!p.moonElk&&p.fishBook.length===catchList.length
  if(unlock)p.moonElk=true
  event(p,ctx,unlock?'quest':'fish')
  const change=(p.inv.pearl||0)-pearls
+ const rod=tackle(p)
+ const upgrade=rod.range>line.reach?' · '+rod.name+' unlocked · '+rod.range+' m casts':''
  return result.notice+' · +'+(p.inv.fish-before)+' fish'+(change?' · +'+change+' pearl':'')+(rare?' · +1 shard':'')+
-  (unlock?' · Moon elk unlocked!':fresh?' · Catch book '+p.fishBook.length+'/6':'')
+  (unlock?' · Moon elk unlocked!':fresh?' · Catch book '+p.fishBook.length+'/6':'')+upgrade
 }
 export function rideAct(p,msg,ctx,{stop,go,toast}){
  const {action,item}=msg, atSea=p.zone==='sea'
@@ -74,6 +74,7 @@ export function rideAct(p,msg,ctx,{stop,go,toast}){
  if(atSea){
   if(action==='emote'||action==='pet'||action==='auto')return false
   if(action==='land'){
+   if(p.fishing)return tell('Reel in before docking.')
    const destination=ports.find(s=>s.id===(msg.id||item))
    if(!destination||dist(p,destination)>destination.range)return tell('Sail closer to the landing.')
    p.mount=''
@@ -116,6 +117,7 @@ export function rideAct(p,msg,ctx,{stop,go,toast}){
 // function and uses an integrated ease-out, independent of frame rate.
 const currents=new WeakMap()
 function sail(p,dt,ctx){
+ surveyReef(p,ctx)
  const cfg=tuning.spinner
  let state=currents.get(p)
  if(!state){state={impulse:null,inside:null,lantern:null};currents.set(p,state)}

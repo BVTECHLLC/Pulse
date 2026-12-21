@@ -17,16 +17,16 @@ vec3 waves(vec2 p){
 
 // Read lighting from the active scene at draw time. This also works with
 // several independently clocked canvases and the offline renderer.
-export function reflectedSky(mat){
+export function reflectedSky(mat,extra={}){
   const u={
     horizonTint:{value:new T.Color(0x9adcec)},topTint:{value:new T.Color(0x1375ba)},
     highSun:{value:new T.Color(0xffffff)},sunDir:{value:new T.Vector3(-.4,.22,-1).normalize()},
-    storm:{value:0},day:{value:1}
+    storm:{value:0},day:{value:1},...extra
   }
   const keys=Object.keys(u)
   mat.onBeforeRender=(_renderer,scene)=>{
     const light=scene.userData.skyLight
-    if(light)for(const k of keys)u[k].value=light[k].value
+    if(light)for(const k of keys)if(light[k])u[k].value=light[k].value
   }
   return u
 }
@@ -47,24 +47,36 @@ export const reflection=`
 export function seaSurface({scene,anim,quality}){
   // Dense where the boat can sail, sparse towards the fog line. The chart's
   // coast distances are baked once, never evaluated per fragment.
-  const n=quality>.63?220:142, geom=new T.PlaneGeometry(1,1,n,Math.floor(n*.82))
+  const n=quality>.63?264:166, geom=new T.PlaneGeometry(1,1,n,Math.floor(n*.78))
   geom.rotateX(-Math.PI/2)
-  const pos=geom.attributes.position, shore=new Float32Array(pos.count)
+  const pos=geom.attributes.position, shore=new Float32Array(pos.count), backwash=new Float32Array(pos.count)
   const expand=(v,lo,hi)=>(lo+hi)*.5+v*(hi-lo+9)/.86+Math.sign(v)*Math.max(0,Math.abs(v)-.43)**2*30000
   for(let j=0;j<shore.length;j++){
     const x=expand(pos.getX(j),bounds.left,bounds.right),z=expand(pos.getZ(j),bounds.top,bounds.bottom)
     pos.setXYZ(j,x,-.21,z)
-    let d=34
-    for(const q of islands)d=Math.min(d,Math.hypot(x-q.x,z-q.z)-q.r)
-    shore[j]=d
+    let d=34, shade=0
+    for(const q of islands){
+      const dx=x-q.x,dz=z-q.z
+      if(Math.abs(dx)>34+q.r||Math.abs(dz)>34+q.r)continue
+      d=Math.min(d,Math.sqrt(dx*dx+dz*dz)-q.r)
+      // Bake contact shade into the shallows so the cliff still casts a
+      // silhouette on low-end devices without an additional shadow pass.
+      const h=Math.sqrt((dx-1.4)**2+(dz-1.9)**2)-q.r
+      shade=Math.max(shade,1-Math.max(0,h)*.25)
+    }
+    shore[j]=d;backwash[j]=shade
   }
   geom.setAttribute('coast',new T.BufferAttribute(shore,1))
+  geom.setAttribute('backwash',new T.BufferAttribute(backwash,1))
   const tide={value:0}
-  const mat=new T.MeshBasicMaterial(),lighting=reflectedSky(mat)
+  const mat=new T.MeshBasicMaterial()
+  // Reuse the sky's cloud tile. At low detail skip the extra texture samples.
+  const lighting=reflectedSky(mat,{tile:{value:null},aurora:{value:0},detail:{value:0}})
   mat.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,lighting,{tide})
     shader.vertexShader=swell+`
-      attribute float coast;
+      attribute float coast,backwash;
+      varying float cliff;
       varying vec3 location;
       varying vec3 wave;
       varying float shoal;
@@ -73,9 +85,11 @@ export function seaSurface({scene,anim,quality}){
       wave=waves(position.xz);
       transformed.y+=wave.x;
       location=transformed;
-      shoal=coast;`)
+      shoal=coast;cliff=backwash;`)
     shader.fragmentShader=reflection+`
-      uniform float tide;
+      uniform float tide,aurora,detail;
+      uniform sampler2D tile;
+      varying float cliff;
       varying vec3 location;
       varying vec3 wave;
       varying float shoal;
@@ -97,7 +111,35 @@ export function seaSurface({scene,anim,quality}){
       float caustics=(1.-smoothstep(.0,.13,streaming))*(1.-smoothstep(1.,7.,d));
       water*=.93+wave.x*.69;
       water+=vec3(.21,.38,.32)*caustics*fine;
+      vec3 reflected=reflect(-eye,normalWS);
+      float grazing=pow(1.-clamp(dot(eye,normalWS),.0,1.),2.);
+      // Tropical shelf, glacial shallows and warmer red basalt channels.
+      float north=smoothstep(36.,78.,-p.y);
+      float south=smoothstep(34.,79.,p.y);
+      water=mix(water,water.bgr*vec3(.11,1.31,.51)+vec3(.005,.14,.42),north*.47);
+      water=mix(water,water*vec3(.7,1.62,1.23),south*.57);
+      float plankton=0.;
+      if(detail>.51){
+        vec2 uv=p*.042+vec2(.008,-.013)*tide;
+        vec3 reefNoise=texture2D(tile,uv).rgb;
+        float veil=texture2D(tile,p*.011+vec2(-tide*.0021,tide*.00046)).r;
+        water*=.71+.36*veil+.21*reefNoise.r;
+        float halo=1.-smoothstep(.12,.56,abs(reefNoise.r-.59));
+        water+=vec3(.025,.19,.15)*halo*(1.-smoothstep(2.,9.,d));
+        plankton=smoothstep(.42,.9,reefNoise.b)*fine;
+        // Drift the reflected cloud sheet in step with the sky.
+        vec2 skyUV=reflected.xz*(.112/max(.06,reflected.y+.085))+vec2(tide*.00073,.38);
+        float cloud=smoothstep(.53,.81,texture2D(tile,skyUV).r);
+        water+=highSun*cloud*grazing*.3*day*(1.-storm);
+      }
       water=mirrorSea(water,eye,normalWS);
+      water*=1.-cliff*.52;
+      float glow=sin(reflected.x*8.+reflected.z*5.+tide*.22)+.39*sin(24.*reflected.x);
+      water+=vec3(.03,.49,.58)*exp(-14.*abs(reflected.y-.21-.063*glow))*aurora*grazing;
+      water+=vec3(.018,.86,1.)*plankton*(1.-day);
+      float glitter=smoothstep(.977,.999,dot(reflected,sunDir))*smoothstep(.46,1.,abs(ripple.y));
+      water+=highSun*glitter*(1.-.85*storm);
+
       float stars=smoothstep(1.76,1.97,ripple.x+ripple.y)*smoothstep(.012,.105,wave.x);
       water+=mix(vec3(.14,1.,.96),highSun*.48,day)*stars*fine;
       water+=vec3(.038,.45,.57)*caustics*(1.-day);

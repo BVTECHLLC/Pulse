@@ -1,3 +1,5 @@
+import {migrations} from './pelagic.js'
+import {outerIsles} from './archipelago.js'
 import {spinners} from './spinners.js'
 import {seaSurface} from './tidewater.js'
 import {bounds,islands,ports,hotspots} from '../sea.js'
@@ -10,7 +12,7 @@ import {pine,crystals} from './detail.js'
 const {sin,cos,PI}=Math,tau=2*PI
 const cream='#fff2ce',teal='#195977',wood='#955740',gold='#ffb04b',fire=[1.45,.36,.19]
 const light=[1.54,1.29,.61],foam=[.73,1.26,1.14],ice=[.34,1.36,1.65]
-const dyes=['#ffb54c','#8ce673','#fb7996','#c29eff','#8eeeff']
+const dyes=['#ffb54c','#8ce673','#fb7996','#c29eff','#8eeeff','#ffdda9','#79aaff','#ff745e','#56fbb5','#ffe294','#b692fa']
 
 // Identifiable port silhouettes are the same navigation landmarks that
 // travelers find on foot. Each static skyline compiles into one mesh.
@@ -180,7 +182,7 @@ function palm(f,h){
 function body(w,q,index){
   const {rng,part,put,anim}=w
   const {x,z,id,r}=q
-  const snow=['frost','seals','aurora'].includes(id),hot=id==='ember',rock=['caldera','spire'].includes(id)
+  const snow=['frost','seals','aurora','rime'].includes(id),hot=id==='ember'||id==='cinder',rock=['caldera','spire','orbit'].includes(id)
   const cap=id==='gale'?'#7f7882':id==='lagoon'||id==='scribe'?'#588eb5':id==='orchid'?'#2b956c':snow?'#e6f6ff':rock?'#634373':hot?'#744544':id==='bloom'?'#93ce71':'#92be57'
   const side=snow?'#7fcde0':rock?'#4a345c':hot?'#5a3943':'#d3936a'
   part(q.name,x,z,g=>{
@@ -234,6 +236,7 @@ function body(w,q,index){
       hut.rod([2.11,.64,1.16],[2.11,1.84,1.16],.056,wood)
     }
   })
+  if(r>10)return // The outer island skylines are built as a separate group.
   part(q.name+' skyline',x,z,g=>{
     if(id==='kestrel'){
       for(let j=0;j<7;j++){
@@ -325,6 +328,10 @@ function pier(w,p){
     }
     for(const s of [-1,1]){
       for(let i=0;i<4;i++)g.spire(s*1.396,-.481,-2.327-i*1.442,.106,1.446,wood,.093)
+    }
+  },1,1,1,0,harbor?PI:0)
+  const sign=w.part(p.name+' · pennants',p.x,p.z,g=>{
+    for(const s of [-1,1]){
       g.spire(s*1.396,.917,-2.327,.132,3.369,teal,.114)
       g.box(s*.873,2.327,-2.336,.777,1.686,.082,style)
       star(g,s*.873,3.062,-2.243,.35)
@@ -334,6 +341,19 @@ function pier(w,p){
     g.ring(0,4.372,-2.217,.617,.083,cream,16)
     star(g,0,4.394,-2.192,.488)
   },1,1,1,0,harbor?PI:0)
+  // Lower the pennants behind the camera-facing boat. At launch a fixed
+  // overhead arch would frame the mast and obscure the first aiming reticle.
+  const z=p.z+(harbor?2.33:-2.33)
+  w.anim.push((time,dt,boat,cam)=>{
+    if(!boat||!cam?.position)return
+    const x=p.x-boat.x,y=z-boat.z
+    const u=cam.position.x-boat.x,v=cam.position.z-boat.z
+    const d=Math.sqrt(u*u+v*v)||1
+    const ahead=(x*u+y*v)/d,offset=Math.abs(x*v-y*u)/d
+    const clearance=Math.min(1,Math.max(0,(offset-2)*.47,(ahead-d+2)*.5,(1.3-ahead)*.8))
+    sign.visible=clearance>0
+    sign.position.y=(clearance-1)*5.55
+  })
 }
 function fishSchool(w,q,index){
   const {part,anim,rng}=w
@@ -362,7 +382,9 @@ function fishSchool(w,q,index){
     g.jewel(0,2.246,0,.088,.192,light)
   })
   function cOrGold(i){return dyes[i]||gold}
-  anim.push(t=>{
+  anim.push((t,dt,p)=>{
+    school.visible=marker.visible=!p||Math.hypot(q.x-p.x,q.z-p.z)<48
+    if(!school.visible)return
     school.rotation.y=t*(.43+index*.044);school.position.y=-.078+.049*sin(2.41*t+index)
     marker.position.y=-.21+.086*cos(2.14*t+index);marker.rotation.z=.096*sin(t*2.78)
   })
@@ -370,6 +392,8 @@ function fishSchool(w,q,index){
 export function passage(w,landings=[]){
   seaSurface(w)
   seaLife(w)
+  migrations(w)
+  outerIsles(w)
   spinners(w)
   islands.forEach((q,i)=>body(w,q,i))
   ports.forEach(p=>pier(w,p))

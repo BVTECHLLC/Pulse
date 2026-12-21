@@ -4,6 +4,7 @@ import {assetURL} from '../asset-url.js'
 import {builder} from './honeybell/geometry.js'
 import {frame,lantern} from './honeybell/village.js'
 import {star} from './honeybell/winter.js'
+import {wharves,wharfSize} from '../map.js'
 import {scenery} from '../landmarks.js'
 const {PI,sin,cos}=Math, tau=PI*2
 const wood='#7e4843',gold='#efb756',brass='#bb702c',cream='#fff1c5',rail='#553743',teal='#0c5e65'
@@ -137,6 +138,55 @@ function planks(f,width,len,bridge=true){
     }
   }
 }
+// Both decks and their entry ramps are baked with the coast in one draw.
+// Keep all tall details on the rim so the inlaid circles remain playable.
+function wharf(f,q){
+  const {width,length,bridge,shore}=wharfSize
+  const half=length/2,run=q.z-half-shore,shipyard=q.action==='shipyard'
+  const dye=shipyard?'#0b727e':'#a72949',silk=shipyard?'#45e9d5':'#ff6d43'
+  planks(f.at(0,-half-run/2),bridge,run)
+  planks(f,width,length)
+  for(const side of [-1,1]){
+    f.box(side*(width/2-.52),.042,0,.17,.006,length,dye)
+    f.box(0,.042,side*(half-.34),width-.87,.006,.15,gold)
+    f.box(side*(bridge/2-.56),.042,-half-run/2,.18,.006,run,dye)
+    lamp(f.at(side*bridge/2,-half,side>0?PI:0),3.56)
+    // Twin beacons, spiral pennant tails and illuminated catenaries.
+    const x=side*width/2
+    for(const end of [-half,half]){
+      f.spire(x,-1.3,end,.4,5.6,wood,.16,8)
+      for(const y of [1,3.86,4.15])f.spire(x,y,end,.33,.12,gold,.33,8)
+      lantern(f,x,4.86,end,3)
+      f.spire(x,5.24,end,.62,.85,dye,.06,8)
+      f.jewel(x,6.1,end,.15,.47,gold)
+      f.rod([x,3.89,end],[x+side*1.64,3.89,end],.055,rail)
+      const edge=(i,v)=>[x+side*(.25+v*1.3),3.86-.29*i,end+.24*sin(.88*i+.8*v)]
+      for(let i=0;i<8;i++)f.quad(edge(i,0),edge(i,1),edge(i+1,1),edge(i+1,0),i===1||i===6?gold:dye)
+      f.tri(edge(8,0),edge(8,1),edge(10,.5),silk)
+      star(f,x+side*.86,2.76,end-.31,.41)
+    }
+    const wire=i=>[x,3.84-1.17*sin(PI*i/12),i-half]
+    for(let i=0;i<12;i++){
+      f.rod(wire(i),wire(i+1),.028,rail)
+      if(i%2)lantern(f,x,wire(i)[1]-.29,i-half,1.32)
+      else f.tri(wire(i),wire(i+1),[x-.22*side,wire(i+.5)[1]-.75,i+.55],i%4?cream:silk)
+    }
+  }
+  // Inlaid compass rose in the west, a many-rayed sun in the east.
+  const ray=(i,r,y=.054)=>[sin(tau*i/48)*r,y,cos(tau*i/48)*r]
+  for(let i=0;i<48;i++){
+    for(const [r,R,col] of [[.03,3.65,dye],[3.65,3.78,gold],[3.78,4.22,rail],[4.22,4.32,gold]]){
+      f.quad(ray(i,r),ray(i,R),ray(i+1,R),ray(i+1,r),col)
+    }
+    f.quad(ray(i,3.83,.06),ray(i,4.15,.06),ray(i+.26,4.15,.06),ray(i+.26,3.83,.06),i%4?cream:gold)
+  }
+  const step=shipyard?6:3
+  for(let i=0;i<48;i+=step){
+    const tip=ray(i,i%(step*2)?2.62:3.52,.061)
+    for(const s of [-1,1])f.tri(ray(0,0,.061),ray(i+s*step/2,shipyard?.88:1.6,.061),tip,s>0?cream:silk,[0,1,0])
+  }
+  for(let i=0;i<24;i++)f.tri(ray(0,0,.065),ray(i*2,shipyard?.41:1.23,.065),ray(i*2+2,shipyard?.41:1.23,.065),gold)
+}
 export function lamp(f,h=2.76){
   f.spire(0,.01,0,.24,.43,rail,.18,6)
   f.spire(0,.43,0,.133,h-.52,teal,.092,8)
@@ -207,7 +257,7 @@ export function coast(ctx){
     const x=j-23.5
     f.box(x,-1.9,20.06,.99,1.847,.45,stone)
     f.box(x,-.164,20.08,.977,.164,.56,frost?'#e4f9ff':'#c0a899')
-    if(j%4===0){
+    if(j%4===0&&!(ctx.zone==='harbor'&&wharves.some(q=>Math.abs(q.x-x)<wharfSize.bridge/2))){
       f.spire(x,-.81,20.2,.198,1.23,wood,.19)
       f.spire(x,.42,20.2,.23,.12,gold,.01)
     }
@@ -224,6 +274,7 @@ export function coast(ctx){
   ship.position.set(3.85,-.5,23.86)
   anim.push(t=>{ship.rotation.z=.042*sin(t*1.457);ship.rotation.x=.019*cos(t*1.18)})
   if(ctx.zone==='harbor'){
+    for(const q of wharves)wharf(f.at(q.x,q.z),q)
     planks(f.at(-6,21.4),2.59,4.42)
     put('Barrel',-7.49,19.63,.941)
     put('Crate_Wooden',-8.42,19.32,.732)
@@ -236,6 +287,7 @@ export function coast(ctx){
     if(Math.abs(x)<18)continue
     const R=1.6+rng()*7.53
     const cliff=frame(b,x,z,rng()*6)
+    if(ctx.zone==='harbor'&&wharves.some(q=>Math.abs(q.x-x)<wharfSize.width/2+R+2&&Math.abs(q.z-z)<wharfSize.length/2+R+2))continue
     cliff.spire(0,-2.06,0,R,R*.44+1.53,stone,R*.598,7)
     cliff.spire(0,R*.44-.53,0,R*.598,.45,frost?'#eafaef':peace?'#71955d':stone,.012,7)
   }

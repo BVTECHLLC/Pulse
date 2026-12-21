@@ -19,6 +19,11 @@ export const houses=[
 export const plots=Array.from({length:12},(_,id)=>({id,x:-11.5+2*(id%4),z:-4+2*Math.floor(id/4)}))
 export const sites=[['pond','Fisher’s pier',-6,19],['wild','Wild berries',-17,12],['fir','Silver firs',-20,-8],['ore','Lumen vein',18,14],['orchard','Apple grove',-10,10],['well','Garden well',-14,-2]].map(([id,name,x,z])=>({id,name,x,z}))
 export const npcHomes={mira:{x:-9,z:-6},pipkin:{x:-4,z:1},clove:{x:8,z:-2},flint:{x:17,z:7},lark:{x:-1,z:-9},finch:{x:3,z:16},rosie:{x:-14,z:7},pearl:{x:7,z:10},ivo:{x:17,z:-6}}
+export const wharves=[
+ {id:'shipyard',action:'shipyard',name:'Tideglass Shipyard',x:-13.5,z:31.5,range:3.2},
+ {id:'challenges',action:'challenges',name:'Sunflare Ring',x:13.5,z:31.5,range:3.2}
+]
+export const wharfSize={width:13,length:12,bridge:3.8,shore:19}
 export const dock={x:0,z:22}
 export const entrance=h=>({x:h.x,z:h.z+h.d/2+.8})
 export const exit={x:0,z:4}

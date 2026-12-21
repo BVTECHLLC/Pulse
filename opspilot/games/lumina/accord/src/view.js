@@ -1,3 +1,5 @@
+import {navalEvent} from './models/fleet.js'
+import {HarborBattleLayer} from './models/harbor-battle.js'
 import {isDepth,depthPort} from './depth-plan.js'
 import {tuning} from './voyage.js'
 import {whirlpools} from './sea.js'
@@ -40,7 +42,9 @@ const colors={sea:'#78eae9',arena:'#f8a577',settlement:'#ffdda0',harbor:'#ffe99b
 import {SiegeLayer} from './models/siege.js'
 export class View{
  constructor(canvas,profile){
-  window.addEventListener('pagehide',e=>{if(!e.persisted)this.traveler?.dispose()})
+  window.addEventListener('pagehide',e=>{
+   if(!e.persisted)for(const g of this.actors.values())g.userData.dispose?.()
+  })
   this.canvas=canvas;this.profile=profile;this.scene=new T.Scene()
   this.renderer=new T.WebGLRenderer({canvas,context:profile.gl,antialias:true,alpha:false})
   this.renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -54,9 +58,6 @@ export class View{
   this.blobs.frustumCulled=false;this.scene.add(this.blobs)
   this.marker=new T.Mesh(new T.RingGeometry(.38,.45,32).rotateX(-PI/2),new T.MeshBasicMaterial({color:0xffdf78,transparent:true,opacity:.9}))
   this.scene.add(this.marker)
-  this.float=new T.Mesh(new T.SphereGeometry(.12,8,6),new T.MeshBasicMaterial({color:0xf74928}))
-  this.line=new T.Line(new T.BufferGeometry().setFromPoints([vec(0,0,0),vec(0,0,0)]),new T.LineBasicMaterial({color:0xfff6d9}))
-  this.scene.add(this.float,this.line)
   this.angling=new Angling(this.scene)
   this.resize()
  }
@@ -71,6 +72,7 @@ export class View{
  }
  enter(id){
   if(this.world){
+   this.harbor?.dispose();this.harbor=null
    this.lots?.dispose();this.lots=null;this.world.userData.dispose?.();this.scene.remove(this.world,this.fieldRoot)
    for(const g of this.actors.values()){g.userData.dispose?.();this.scene.remove(g)}
    this.actors.clear();this.fx.clear();this.angling.clear();this.hits.length=0
@@ -79,6 +81,7 @@ export class View{
   this.sky.set(this.biome,this.deep)
   this.world=buildWorld(id,this.profile.q,this.state.landings)
   this.fieldRoot=new T.Group();this.field=new Field(this.fieldRoot);this.scene.add(this.world,this.fieldRoot)
+  if(id==='harbor')this.harbor=new HarborBattleLayer(this.world,this.profile.reduceMotion)
   if(id==='harbor')this.lots=new HomesteadLayer(this.fieldRoot)
   if(id==='gale')this.lots=new SiegeLayer(this.fieldRoot)
   if(id==='settlement')this.lots=new SettlementLayer(this.fieldRoot)
@@ -100,18 +103,15 @@ export class View{
  }
  person(a,dt,local=false,npcIndex=-1){
   const npc=npcIndex>=0
-  const localLook=local&&a.look&&a.mode==='farm'&&!a.mount&&!a.travel&&a.zone!=='sea'&&a.hp>0
-  const variant=localLook?'roster:'+travelerKey(a.look):npc?'npc':[a.job,a.outfit,a.gear,a.mount,a.zone].join('|')
+  // Stance, death and emotes are animation changes on the same body.
+  // A mount or skiff owns its passenger and releases it when dismounted.
+  const roster=!npc&&a.look
+  const riding=!!a.mount||a.zone==='sea'
+  const variant=npc?'npc':[roster?'roster:'+travelerKey(a.look):'class',a.job,a.outfit,a.gear,a.mount,a.zone].join('|')
   const g=this.actor(a.id,variant,()=>{
-    if(localLook){
-     if(this.traveler?.key!==travelerKey(a.look)){
-      this.traveler?.dispose()
-      this.traveler=createTraveler(a.look)
-     }
-     return this.traveler.group
-    }
     if(npc)return villager(a,npcIndex)
-    const m=hero(a.job,1.86);dress(m,a);return a.mount||a.zone==='sea'?rider(m,a):m
+    const m=roster?createTraveler(a.look,{...a,remote:!local,reduceMotion:this.profile.reduceMotion}).group:dress(hero(a.job,1.86),a)
+    return riding?rider(m,a):m
   })
   const gap=Math.hypot(g.position.x-a.x,g.position.z-a.z)
   const k=g.newborn||gap>3?1:1-exp(-dt*(local?28:17))
@@ -119,7 +119,7 @@ export class View{
   g.rotation.y+=wrap(a.yaw-g.rotation.y)*(g.newborn?1:1-exp(-dt*18))
   g.newborn=false;g.visible=!a.travel
   const u=g.userData
-  u.fight?.(a.mode==='fight')
+  u.fight?.(a.mode==='fight'||!!a.duel&&!a.duel.naval)
   if(a.hp<=0)u.play('death')
   else if(a.roll>0)u.play('roll')
   else if(a.hit>0)u.play('hit')
@@ -128,17 +128,19 @@ export class View{
   else if(a.moving)u.play(npc?'walk':'run')
   else u.play('idle')
   if(a.gestureUntil>this.state.time&&a.gesture==='Cheer')g.position.y+=.25*Math.abs(sin(this.state.time*8))
-  if(localLook)u.update(dt,gap*k,a.gestureUntil>this.state.time&&a.gesture==='Wave')
-  else if(a.zone==='sea')u.update(dt,this.state.time)
+  if(roster&&!riding)u.update(dt,gap*k,a.gestureUntil>this.state.time&&a.gesture==='Wave')
+  else if(a.zone==='sea')u.update(dt,this.state.time,a)
   else u.update(dt)
   if(g.visible&&a.zone!=='sea')this.shadow(g.position.x,g.position.z)
   return g
  }
  event(e){
+  if(e.battle&&!this.state?.harborBattle)return
   if(!Number.isFinite(e.x)||e.zone!==this.id)return
   const d=dist(e,this.state.self)
   if(d>30&&!e.boss)return
   if(e.type==='landed'){this.angling.land(e,this.state,this.profile);return}
+  if(e.zone==='sea'&&navalEvent(this,e,audio))return
   this.fx.event(e)
   if((d<17||e.boss)&&!(e.type==='death'&&e.boss))
    audio.play(e.type==='attack'&&e.heavy?'breaker':e.type==='phase'?'boss':e.type)
@@ -211,8 +213,8 @@ export class View{
   this.angling.update(this,s,dt)
   const landed=this.angling.entries.some(c=>c.e.who===p.id)
   if(!p.travel){
-   for(const q of points(s)){
-    if(landed&&(p.zone==='sea'||q.action==='fish'))continue
+   if(!p.duel)for(const q of points(s)){
+    if((landed||this.angling.aim||p.fishing)&&(p.zone==='sea'||q.action==='fish'))continue
     const d=dist(q,p)
     if(q.action==='plot'&&!p.plots[q.id].ready&&(!p.plots[q.id].crop||d>4.5))continue
     const person=q.action==='talk',door=q.action==='enter',bed=q.action==='plot'
@@ -231,9 +233,14 @@ export class View{
    for(const a of [p,...s.players]){
     if(a.travel)continue
     const active=a.gestureUntil>s.time
-    if(a.id!==p.id||active)this.tag(this.project(a.x,a.mount?3.25:a.zone==='sea'?2.75:2.3,a.z),active?a.gesture:a.name,active?'speech':p.zone==='arena'?'foe locked':s.mate?.id===a.id?'peer paired':'peer',a.museumTitle||'',p.zone==='arena'||s.mate?.id===a.id?a.hp/a.maxHp:null)
+    if(p.duel?.rival===a.id){
+     this.tag(this.project(a.x,p.duel.naval?3.45:2.45,a.z),a.name,'foe locked',a.duel?.guard>0?'Guarded':'',a.duel?a.duel.hp/a.duel.maxHp:null)
+     continue
+    }
+    if(p.duel)continue
+    if(a.id!==p.id||active)this.tag(this.project(a.x,a.mount?3.25:a.zone==='sea'?2.75:2.3,a.z),active?a.gesture:a.name,active?'speech':p.zone==='arena'?'foe locked':s.mate?.id===a.id?'peer paired':'peer',a.museumTitle||'',p.zone==='arena'||s.mate?.id===a.id?a.hp/a.maxHp:null,!p.arena&&!a.busy&&a.id!==p.id&&a.hp>0?{action:'challenge',id:a.id}:null)
    }
-   for(const m of s.enemies){
+   if(!p.duel)for(const m of s.enemies){
     if(m.hp<=0||dist(m,p)>16)continue
     const lock=m.id===p.target
     if(mobile&&!lock&&!m.boss&&dist(m,p)>(m.kind==='archer'?12:7))continue
@@ -270,7 +277,14 @@ export class View{
   this.blobs.count=0
   const main=this.person(p,step,true)
   for(const a of s.players)this.person(a,step)
-  if(p.zone==='harbor')npcList(s).forEach((n,i)=>{if(dist(n,p)<14+this.profile.q*15)this.person(n,step,false,i)})
+  if(p.zone==='harbor')npcList(s).forEach((n,i)=>{
+   if(s.harborBattle){
+    const m=s.enemies.find(m=>m.villager===n.id)
+    if(!m||(!m.hp&&m.death>.65))return
+    Object.assign(n,m,{moving:m.state==='chase'||m.state==='patrol',attack:m.state==='strike'?.25:0})
+   }
+   if(dist(n,p)<14+this.profile.q*15)this.person(n,step,false,i)
+  })
   if(!p.mount&&p.zone!=='sea'&&p.companion&&!this.inside&&!p.travel){
    const pet=this.actor('pet',p.companion,()=>hero(p.companion,p.companion==='Deer'?1.35:.83))
    if(pet.newborn){pet.position.set(p.x-1,0,p.z+.6);pet.newborn=false}
@@ -282,7 +296,7 @@ export class View{
    pet.userData.play(d>1.55?'run':'idle');pet.userData.update(step);this.shadow(pet.position.x,pet.position.z,.38)
   }
   for(const m of s.enemies){
-   if(!m.hp&&m.death>.65)continue
+   if(m.structure||m.villager||!m.hp&&m.death>.65)continue
    if(!m.boss&&dist(m,p)>14+this.profile.q*13)continue
    const g=this.actor(m.id,m.kind,()=>creature(m.kind,m.skin))
    g.userData.update(m,step)
@@ -293,18 +307,11 @@ export class View{
   this.field.update(s,s.time);this.lots?.update(s,step)
   this.marker.visible=!!goal
   if(goal){this.marker.position.set(goal.x,.095,goal.z);this.marker.scale.setScalar(1+sin(s.time*5)*.12)}
-  this.float.visible=this.line.visible=!!p.fishing
-  if(p.fishing){
-   const top=p.fishing.bite<s.time?-.39+sin(s.time*15)*.12:-.14+sin(s.time*4)*.04
-   const x=p.fishing.x??-6,z=p.fishing.z??25.36
-   this.float.position.set(x,top,z)
-   const a=this.line.geometry.attributes.position
-   a.setXYZ(0,p.x,p.zone==='sea'?1.95:1.4,p.z);a.setXYZ(1,x,top,z);a.needsUpdate=true;this.line.frustumCulled=false
-  }
-  const target=(p.zone==='arena'?s.players:s.enemies).find(m=>m.id===p.target&&m.hp>0)
+  const rival=p.duel&&s.players.find(a=>a.id===p.duel.rival)
+  const target=rival||(p.zone==='arena'?s.players:s.enemies).find(m=>m.id===p.target&&m.hp>0)
   const cam=this.camera,travel=p.travel
   const inside=this.inside,fight=p.mode==='fight'&&!inside
-  if(target&&performance.now()>(this.freeUntil||0)){
+  if(target&&(!rival||dist(p,rival)>2)&&performance.now()>(this.freeUntil||0)){
    this.angle+=wrap(atan2(p.x-target.x,p.z-target.z)-this.angle)*(1-exp(-dt*3.8))
   }
   const u=main.position,look=vec(u.x,p.mount?1.45:.9,u.z)
@@ -321,17 +328,24 @@ export class View{
   const punch=this.orbit>2.1?11*(this.orbit-2.1)/.4:0
   const next=ease(cam.fov,fov+punch,smoothing)
   if(Math.abs(next-cam.fov)>.002){cam.fov=next;cam.updateProjectionMatrix()}
-  this.springPitch=ease(this.springPitch,target&&!this.intro&&!this.orbit?Math.max(.45,tilt):tilt,smoothing)
-  const radius=length*(narrow?1.16:1)*this.zoom
+  // Keep both ends of the fishing line visible above a pier or a skiff.
+  const castView=p.zone==='sea'&&!p.duel&&(this.angling.aiming||p.fishing||this.angling.entries.some(c=>c.e.who===p.id))
+  this.springPitch=ease(this.springPitch,castView?.86:target&&!this.intro&&!this.orbit?Math.max(.45,tilt):tilt,smoothing)
+  const gap=rival&&!inside?Math.min(26,dist(p,rival)):0
+  const radius=(length+gap*.42)*(narrow?1.16:1)*this.zoom
   if(this.orbit&&performance.now()>this.freeUntil&&!p.moving)this.angle+=dt*.52*sin(this.orbit*PI/2.5)
   if(fight){look.y=target?.y>1?2.15:boss?1.66:1.08
    look.x+=cos(this.angle)*(narrow?.34:1.14)
    look.z-=sin(this.angle)*(narrow?.34:1.14)
   }
-  const pitch=T.MathUtils.clamp(this.springPitch+this.tilt,.19,1.22)
-  const lead=inside?0:p.zone==='sea'?2.1:fight?2.3:1.15
+  const pitch=T.MathUtils.clamp((p.duel?.naval?.65:this.springPitch)+this.tilt,.19,1.22)
+  const lead=inside?0:castView?.9:p.zone==='sea'?2.1:fight?2.3:1.15
   look.x-=sin(this.angle)*lead;look.z-=cos(this.angle)*lead
   if(inside){look.set(u.x*.44,.67,u.z*.44-.5)}
+  if(gap){
+   look.x=ease(look.x,(p.x+rival.x)*.5,.7)
+   look.z=ease(look.z,(p.z+rival.z)*.5,.7)
+  }
   const dest=vec(look.x+sin(this.angle)*radius*cos(pitch),look.y+radius*sin(pitch),look.z+cos(this.angle)*radius*cos(pitch))
   this.world.userData.update(s.time,step,p,cam,this.profile.q)
   const ship=this.world.userData.ferry
@@ -350,7 +364,7 @@ export class View{
   if(surf&&p.startled>0&&!this.profile.reduceMotion)cam.rotateZ(.052*sin(p.startled*13)*p.startled/tuning.spinner.wobble)
   cam.updateMatrixWorld(true)
   this.first=false
-  this.sky.update(s,s.time,this.profile.q,cam);this.fx.update(s,step,this.profile.q)
+  this.sky.update(s,s.time,this.profile.q,cam);this.harbor?.update(s,dt,this.sky);this.fx.update(s,step,this.profile.q)
   this.annotate(s,dt)
   if(p.zone!=='sea'&&p.moving&&s.time-this.lastStep>(p.mount?.22:.31)){audio.play('step');this.lastStep=s.time}
   this.post.draw(this.profile.q>.69&&!this.profile.reduceMotion,colors[this.biome])

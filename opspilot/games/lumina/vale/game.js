@@ -501,7 +501,8 @@ function join(coast=selected?.coast){
 // authenticated session picks the traveler. No balances or IDs go in the URL.
 async function sailToHarbor(){
  if(offline||voyage||joining)return
- const ship=socket,atSea=!!world,serial=epoch
+ if(world?.spar?.state==='fight')return notice('Finish your duel before boarding.')
+ const ship=socket,atSea=!!world,serial=epoch,launch=!!world?.self?.skiff
  journal.close();almanac.close();terrace.close()
  if(atSea){
    if(ship?.readyState!==1)return notice('Wait for your connection to return.')
@@ -533,6 +534,10 @@ async function sailToHarbor(){
    ship.close(1000)
    const wait=ms=>new Promise(done=>setTimeout(done,ms))
    await Promise.all([wait(duration),Promise.race([closed,wait(1800)])])
+   try{
+     if(launch)sessionStorage.setItem('lumina.cannonPass',String(Date.now()+45000))
+     else sessionStorage.removeItem('lumina.cannonPass')
+   }catch{}
    location.replace(new URL('./accord/?shore=harbor',base))
  }catch{
    if(atSea&&socket===null)return leave('The ferry lost its connection. Reconnect to continue.')
@@ -762,6 +767,9 @@ function accept(msg){
  }
  if(msg.town?.items)patrol(msg.town.items,msg.serverTime)
  audibleWorld(world,msg)
+ if(msg.spar?.state==='fight'&&world?.spar?.state!=='fight'){
+   resetKeys();lockedId=null;almanac.close();journal.close();terrace.close()
+ }
  received=performance.now();world=msg;trail(msg)
  if(applyCat&&p.zone==='harbor'&&p.farm){applyCat=false;if(!p.cat)queueMicrotask(()=>send({type:'district',op:'cat'}))}
  if(status!=='playing'){
@@ -803,6 +811,11 @@ function send(data){
 }
 function perform(action,chosen=lockedId){
  if(journal.active||almanac.active()||terrace.active()||voyage||!world)return
+ if(world.spar?.state==='fight'){
+   const op={attack:'strike',spell:'burst',heal:'ward'}[action]
+   if(op)sparAction(op)
+   return
+ }
  if(action==='interact'){
    const q=nearest(world.self)
    if(q?.kind){visit(q);return}
@@ -888,6 +901,10 @@ function steer(force=false){
    sentAt=now;lastDir=dir;send({type:'input',...aim,seq:++seq})
  }
  moving=!!(dx||dy)
+ if(world.spar?.state==='fight'){
+   if(active.has('KeyF')||holdStrike)perform('attack')
+   return
+ }
  if(world.town&&active.has('KeyF')){if(now-lastCast>205){trail.strike();lastCast=now}}
  else if((active.has('KeyF')||holdStrike)&&!world.self.safe&&!world.town)perform('attack')
  else if(autoStrike&&!journey&&!farming()&&!world.self.safe&&world.self.zone!=='arena'&&
@@ -949,6 +966,11 @@ addEventListener('keydown',e=>{
    if(e.code==='Escape'){e.preventDefault();almanac.close();terrace.close();return}
    if(moveKeys.includes(e.code)||pages[e.code]){almanac.close();terrace.close()}
    else return
+ }
+ if(e.code==='KeyV'&&world.self.zone!=='arena'&&!el('spar').hidden){
+   e.preventDefault()
+   if(!e.repeat&&!world.spar)el('spar-pick')?.click()
+   return
  }
  if(world.town&&e.code==='Tab'){e.preventDefault();trail.cycle();return}
  if(pages[e.code]&&!e.repeat){e.preventDefault();openPanel(pages[e.code]);return}
@@ -1090,8 +1112,77 @@ const near=(x,z)=>Math.hypot(world.self.x-x,world.self.y-z)
 const point=id=>points.find(q=>q.id===id)
 let target=null
 const bar=(id,ratio)=>{el(id).style.width=Math.max(0,Math.min(100,ratio*100))+'%'}
+let sparKey='',sparPicker=false,sparLast=0
+const sparAction=(op,id,token=world?.spar?.token)=>{
+ if(!world||offline)return
+ if(op==='strike'||op==='burst'){
+  if(performance.now()-sparLast<180)return
+  sparLast=performance.now()
+  cue('attack')
+ }
+ send({type:'spar',op,id,token})
+}
+function sparHUD(){
+ const {spar:m,players,self:p}=world,box=el('spar')
+ const available=!offline&&p.zone!=='arena'&&!p.skiff&&!p.ride&&!risky(p)&&!indoors.active()
+ const peers=available&&!m?players.filter(q=>q.id!==p.id&&!q.skiff&&!q.ride&&!risky(q)&&near(q.x,q.y)<=14):[]
+ el('hud').classList.toggle('sparring',m?.state==='fight')
+ box.hidden=!m&&!peers.length
+ if(box.hidden){sparKey='';sparPicker=false;return}
+ if(m)sparPicker=false
+ const key=m?m.token+'-'+m.state:sparPicker?'pick'+peers.map(q=>q.id).join(','):'invite'
+ if(sparKey!==key){
+  sparKey=key;box.replaceChildren()
+  box.classList.toggle('compact',key==='invite')
+  const label=(id,name)=>{
+   const b=document.createElement('strong')
+   b.id=id;b.textContent=name;box.append(b)
+  }
+  const btn=(txt,op,id)=>{
+   const b=document.createElement('button')
+   b.type='button';b.textContent=txt;b.id='spar-'+op+(id??'')
+   b.onclick=()=>{
+    if(op==='pick'){sparPicker=!sparPicker;sparHUD();return}
+    sparAction(op,id,m?.token)
+   }
+   box.append(b)
+  }
+  if(!m){
+   btn(sparPicker?'Close':'Duel · V','pick')
+   if(sparPicker)for(const q of peers)btn('Ask '+q.name,'invite',q.id)
+  }else if(m.state==='offer'){
+   label('sparName',m.name+' asks · Want to duel?')
+   btn('Yes','yes');btn('No','no')
+  }else if(m.state==='waiting'){
+   label('sparName','Asked '+m.name+' to duel')
+   btn('Cancel','cancel')
+  }else{
+   label('sparName','')
+   label('sparHealth','')
+   btn('F · Strike','strike');btn('1 · Burst','burst');btn('2 · Guard','ward');btn('Leave','cancel')
+  }
+ }
+ if(m?.state==='fight'){
+  const other=players.find(q=>q.id===m.id)
+  const d=other?Math.round(near(other.x,other.y)):0
+  text('sparName',m.name+' · '+d+' m · '+(m.wait?'Ready in '+m.wait:m.seconds+'s'))
+  text('sparHealth','You '+m.hp+(m.shield?' ◆':'')+'  /  Rival '+m.other+(m.guard?' ◆':''))
+  text('spar-burst',m.burst?'Burst '+m.burst+'s':'1 · Burst')
+  text('spar-ward',m.ward?'Guard '+m.ward+'s':'2 · Guard')
+  el('spar-burst').disabled=!!m.wait||!!m.burst
+  el('spar-ward').disabled=!!m.wait||!!m.ward
+  el('spar-strike').disabled=!!m.wait
+ }
+}
 function updateHUD(){
+ sparHUD()
  const p=world.self
+ const ferry=el('toHarbor'),caption=p.skiff?'Cannon battle':'Lumina Harbor'
+ if(ferry.querySelector('span').textContent!==caption){
+  ferry.querySelector('span').textContent=caption
+  ferry.title=p.skiff?'Sail to open water for cannon battles':'Sail to Lumina Harbor'
+  ferry.setAttribute('aria-label',ferry.title)
+ }
  updateClass(world,renderer.project,heightAt)
  text('name',p.name);text('level',p.level);text('life',p.hp+' / '+p.maxHp)
  bar('hp',p.hp/p.maxHp);bar('xp',p.xp/p.xpNeeded)

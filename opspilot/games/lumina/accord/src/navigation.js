@@ -1,7 +1,7 @@
 import {depthFree,depthWalkable,isDepth} from './depth-plan.js'
 import {collidesDecor} from './homestead.js'
 import {isOpenSea,seaPath} from './sea.js'
-import {houses,zones,settlementSites} from './map.js'
+import {houses,zones,settlementSites,wharves,wharfSize} from './map.js'
 import {obstacles} from './landmarks.js'
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const anglerPier=settlementSites.find(q=>q.kind==='dock')
@@ -11,11 +11,16 @@ export function valid(zone,x,z) {
   if(!Number.isFinite(x+z)||!Object.hasOwn(solids,zone))return false
   if(zone==='sea')return isOpenSea(x,z)
   if(Object.hasOwn(zones,zone)){
-    if(x < -23||x>23||z < -22||z>24.5)return false
-    if(z>20&&Math.abs(x)>1.44){
+    if(x < -23||x>23||z < -22)return false
+    if(z>20){
+      const ferry=Math.abs(x)<=1.44&&z<=24.5
       const village=zone==='harbor'&&Math.abs(x+6)<=1&&z<=23.3
       const strand=zone==='settlement'&&Math.abs(x-anglerPier.x)<=1.47&&z<=anglerPier.z+5
-      if(!village&&!strand)return false
+      const pier=zone==='harbor'&&wharves.some(q=>{
+        const dx=Math.abs(x-q.x)+.32,half=wharfSize.length/2
+        return z<=q.z+half-.32&&dx<=(z<q.z-half+.32?wharfSize.bridge:wharfSize.width)/2
+      })
+      if(!ferry&&!village&&!strand&&!pier)return false
     }
   }else if(Math.abs(x)>5||Math.abs(z)>4)return false
   return !solids[zone].some(o=>Math.abs(x-o.x)<o.w*.5+.26&&Math.abs(z-o.z)<o.d*.5+.26)

@@ -209,6 +209,13 @@ function initializeStore(db,lock) {
         query('INSERT INTO lumina_voyage_snapshot_v2 VALUES (?,?)').run(Date.now(),sha256);
       });
     },
+    // Read once on startup. Duel totals travel in the same atomic save as the hero.
+    duelBoard:()=>query(`SELECT id,username AS name,
+         json_extract(mission_state,'$.luminaAtlas.harbor.duelStats.sea') AS sea,
+         json_extract(mission_state,'$.luminaAtlas.harbor.duelStats.land') AS land,
+         json_extract(mission_state,'$.luminaAtlas.harbor.duelStats.sinks') AS sinks
+       FROM players WHERE sea>0 OR land>0 OR sinks>0
+       ORDER BY sea DESC,land DESC,sinks DESC,id LIMIT 10`).all(),
     travelers:()=>query('SELECT p.id,coalesce(c.owner_id,p.id) owner,p.updated_at updated FROM players p LEFT JOIN character_slots c ON p.id=c.character_id').all(),
     create,
     characterIds: owner=>[owner,...sql.slots.all(owner).map(row=>row.character_id)],

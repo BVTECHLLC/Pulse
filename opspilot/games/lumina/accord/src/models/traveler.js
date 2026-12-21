@@ -1,24 +1,29 @@
-// Bake the roster's own Nine Shores workwear, body and face at its island scale.
-// Only the local traveler needs these detailed poses. Pose buffers belong to
-// the view so switching armor or entering a house doesn't rebuild the wardrobe.
 import * as T from 'three'
 import {actor} from '../../../vale/actors.js'
 import {builder} from '../../../vale/geometry.js'
-
-const fields=['job','palette','hero','hair','skin','cat','build','cut','iris','adorn','mark','kit','weapon','gem']
-export const travelerKey=look=>fields.map(k=>look[k]).join('|')
+import {travelerKey} from '../appearance.js'
+import {travelKit} from './traveler-kit.js'
+export {travelerKey}
+const buildSize=[[1,1,1],[.92,1.036,.965],[1.15,1.046,1.046],[.907,.889,.934]]
 const linear=Float32Array.from({length:256},(_,i)=>T.ColorManagement.toWorkingColorSpace(new T.Color(i/255,0,0),T.SRGBColorSpace).r)
 const color=x=>x>1?x:linear[Math.round(255*x)]
 const tau=2*Math.PI
 
 // Six samples span a full two-step gait. Keep positions in 1/8192 m units
 // and unit normals as signed shorts. All poses share colors and topology.
-function bake(look,pose,phase,geometry){
- const b=builder()
+function bake(look,pose,phase,geometry,saddle=false){
+ const b=builder(),arms=[]
+ const scale=buildSize[look.build]||buildSize[0]
+ const point=v=>new T.Vector3(...v.map((q,i)=>q*scale[i]))
+ b.saddle=saddle
+ b.limb=(side,start,prop,end,pivot,palm)=>{
+  arms.push({start,prop,end,pivot:point(pivot),palm:point(palm)})
+ }
  actor(b,look.palette,phase,pose,false,look.hero,look.skin,look.hair,look.job,true,look.weapon,look.gem,look.cat,look)
  const data=b.data,count=data.length/9
  if(geometry&&geometry.attributes.position.count!==count)return null
  const samples=new Int16Array(count*6)
+ samples.arms=arms
  const rgb=geometry?null:new Uint8Array(count*3)
  for(let i=0,j=0,k=0;i<data.length;i+=9,j+=6,k+=3){
   const norm=32767/(Math.hypot(data[i+3],data[i+4],data[i+5])||1)
@@ -33,6 +38,11 @@ function bake(look,pose,phase,geometry){
   geometry.setAttribute('color',new T.BufferAttribute(rgb,3,true))
   for(const name of ['position','normal'])geometry.setAttribute(name,new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage))
   geometry.boundingSphere=new T.Sphere(new T.Vector3(0,1,0),2)
+  // Move the farm prop to the end of the index, without changing vertex
+  // positions or colors. Stowing the prop is a draw-range change only.
+  const {prop,end}=arms[0],index=new Uint16Array(count)
+  for(let i=0;i<count;i++)index[i]=i<prop?i:i<prop+count-end?i+end-prop:i-count+end
+  geometry.setIndex(new T.BufferAttribute(index,1))
   return {geometry,samples}
  }
  return samples
@@ -50,8 +60,21 @@ function blend(geometry,a,b,t){
  position.needsUpdate=true;normal.needsUpdate=true
 }
 
-export function createTraveler(look){
- const {geometry,samples:idle}=bake(look,'idle',0)
+const pivot=new T.Vector3(),scratch=new T.Vector3(),turn=new T.Quaternion(),angle=new T.Euler()
+function swing(mesh,a,b,t,pitch,yaw,grip){
+ const {position,normal}=mesh.geometry.attributes
+ pivot.lerpVectors(a.pivot,b.pivot,t)
+ turn.setFromEuler(angle.set(pitch,yaw,0,'YXZ'))
+ grip.position.lerpVectors(a.palm,b.palm,t).sub(pivot).applyQuaternion(turn).add(pivot)
+ for(let i=a.start;i<a.prop;i++){
+  scratch.fromBufferAttribute(position,i).sub(pivot).applyQuaternion(turn).add(pivot).toArray(position.array,i*3)
+  scratch.fromBufferAttribute(normal,i).applyQuaternion(turn).toArray(normal.array,i*3)
+ }
+}
+export function createTraveler(look,options={}){
+ const {remote,reduceMotion,mount,zone}=options
+ const afloat=zone==='sea',seated=!!mount,aboard=afloat||seated
+ const {geometry,samples:idle}=bake(look,'idle',0,null,seated)
  blend(geometry,idle,idle,0)
  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  // The supplied meshes have explicit normals, including on two-sided cloth.
@@ -59,10 +82,16 @@ export function createTraveler(look){
   shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal *= faceDirection;')
  }
  const group=new T.Group(),mesh=new T.Mesh(geometry,material)
+ group.name=look.cat?'Moon cat':'Traveler'
  mesh.castShadow=mesh.receiveShadow=true
  mesh.scale.setScalar(.836);group.add(mesh)
- const poses=[],order=[0,3,1,4,2,5,6,7]
- let disposed=false,scheduled,elapsed=0,stride=0,walking=false,gesture=0,wasMoving=false
+ const {tool,guard,armor,weapon}=travelKit(mesh,look,options)
+ const {prop,end}=idle.arms[0],count=geometry.index.count
+ if(armor)armor.scale.set(...(buildSize[look.build]||buildSize[0]))
+ const poses=[],order=aboard?[]:remote?[0,3,6,7]:[0,3,1,4,2,5,6,7]
+ let disposed=false,scheduled,elapsed=0,stride=0,gesture=0
+ let lastA=idle,lastB=idle,lastT=0,lastDraw=0,lastBrace=0,lastSwing=0
+ let stance=false,draw=0,label='idle',age=0,swingTime=0,roll=0,brace=0,recoil=0
  const warm=()=>{
   if(disposed||!order.length)return
   const index=order.shift()
@@ -72,38 +101,76 @@ export function createTraveler(look){
  }
  function schedule(){
   scheduled=globalThis.requestIdleCallback?
-   requestIdleCallback(warm,{timeout:150}):setTimeout(warm,35)
+   requestIdleCallback(warm,{timeout:remote?700:150}):setTimeout(warm,remote?100:35)
  }
- schedule()
- group.userData.play=(action,once)=>{
-  if(once){gesture=.43;return}
-  walking=action==='run'||action==='walk'
+ if(order.length)schedule()
+ const u=group.userData
+ u.fight=value=>{stance=!!value&&!aboard}
+ u.play=(action,once)=>{
+  if(once){
+   if(action==='cast')swingTime=.36
+   else gesture=.43
+   return
+  }
+  if(label===action)return
+  label=action;age=0
+  if(action==='attack')swingTime=.36
+  if(action==='roll')roll=.4
+  if(action==='hit')recoil=.2
  }
- group.userData.update=(dt,distance=0,wave=false)=>{
-  elapsed+=dt
+ u.update=(dt,distance=0,wave=false)=>{
+  elapsed+=dt;age+=dt
   gesture=Math.max(0,gesture-dt)
-  mesh.rotation.x=.29*Math.sin(gesture/.43*Math.PI)
-  mesh.scale.y=.836+(walking?0:.006*Math.sin(elapsed*2.5))
+  swingTime=Math.max(0,swingTime-dt);roll=Math.max(0,roll-dt);recoil=Math.max(0,recoil-dt)
+  const down=label==='death',walking=label==='run'||label==='walk'
+  draw=T.MathUtils.clamp(draw+(stance&&!down?1:-1)*dt*7,0,1)
+  brace=T.MathUtils.clamp(brace+(label==='block'?1:-1)*dt*9,0,1)
+  const rollPhase=roll&&!down?1-roll/.4:0,arc=reduceMotion?0:rollPhase*tau
+  const fallen=down?Math.min(1,age*3.5):0,hit=Math.sin(Math.PI*recoil/.2)
+  const strike=Math.sin(Math.PI*swingTime/.36)**2
+  const bend=draw*(.064+.15*strike+.11*brace)
+  mesh.rotation.set(arc+bend+.29*Math.sin(gesture/.43*Math.PI)-.216*hit-fallen*1.48,draw*(.116-.52*strike),roll&&reduceMotion?.14:0)
+  mesh.position.y=.92*(1-Math.cos(arc))+.1*Math.sin(arc*.5)+.37*fallen-(seated?.382:0)
+  mesh.scale.y=.836+(walking?0:.006*Math.sin(elapsed*2.5))-.046*brace
+  tool.visible=draw>0
+  guard.visible=draw>0&&(weapon===1||weapon===2||brace>0)
+  geometry.setDrawRange(0,aboard||draw>0?count-end+prop:count)
+  let a=idle,b=idle,t=0
   if(walking){
    stride=(stride+Math.min(.65,distance)*.44*6)%6
    const n=Math.floor(stride)
-   // The two opposing key frames are ready first on slow devices.
-   if(!poses[5]){
-    if(poses[3])blend(geometry,poses[0],poses[3],(1-Math.cos(stride*tau/6))*.5)
-   }else blend(geometry,poses[n],poses[(n+1)%6],stride-n)
-  }else if(wave&&poses[7])blend(geometry,poses[6],poses[7],.5+.5*Math.sin(elapsed*10))
-  else if(wasMoving)blend(geometry,idle,idle,0)
-  wasMoving=walking||wave
- }
- return {
-  key:travelerKey(look),group,
-  dispose(){
-   if(disposed)return
-   disposed=true
-   if(globalThis.cancelIdleCallback)cancelIdleCallback(scheduled)
-   else clearTimeout(scheduled)
-   group.removeFromParent()
-   geometry.dispose();material.dispose();poses.length=0
+   if(poses[5]){a=poses[n];b=poses[(n+1)%6];t=stride-n}
+   else if(poses[3]){a=poses[0];b=poses[3];t=.5-.5*Math.cos(stride*tau/6)}
+  }else if(wave&&poses[7]){
+   a=poses[6];b=poses[7];t=.5+.5*Math.sin(elapsed*10)
+  }
+  // Body motion above can continue while a still fighter keeps the exact
+  // same arm pose. Avoid resubmitting both vertex buffers every frame.
+  if(a===lastA&&b===lastB&&t===lastT&&draw===lastDraw&&brace===lastBrace&&swingTime===lastSwing)return
+  lastA=a;lastB=b;lastT=t;lastDraw=draw;lastBrace=brace;lastSwing=swingTime
+  blend(geometry,a,b,t)
+  if(draw>0){
+   const ranged=weapon===5||weapon===3
+   const windup=Math.sin(tau*swingTime/.36)
+   swing(mesh,a.arms[0],b.arms[0],t,-draw*(.49+.56*strike+.23*brace),draw*(.12+.63*strike),tool)
+   tool.rotation.set((ranged?.15:.28)+strike*(ranged?.21:1.01)-.57*(1-draw),ranged?-.2:.94*windup,.16*strike)
+   tool.scale.setScalar(draw)
+   if(guard.visible){
+    swing(mesh,a.arms[1],b.arms[1],t,-draw*(.56+.72*brace),-brace*.69,guard)
+    guard.position.z+=.12
+    guard.rotation.y=.51*(1-brace)
+    guard.scale.setScalar(draw*(weapon===1||weapon===2?1+.24*brace:brace))
+   }
   }
  }
+ function dispose(){
+  if(disposed)return
+  disposed=true
+  if(globalThis.cancelIdleCallback)cancelIdleCallback(scheduled)
+  else clearTimeout(scheduled)
+  group.removeFromParent()
+  geometry.dispose();material.dispose();poses.length=0
+ }
+ u.dispose=dispose
+ return {key:travelerKey(look),group,dispose}
 }

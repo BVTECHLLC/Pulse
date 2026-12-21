@@ -232,6 +232,7 @@ export async function confluence({dir,store,api,snapshot=true}) {
     },
     sync(p){catchUp(get(p.id),p);},
     release(id){visited.delete(id);},
+    duelBoard:store.duelBoard,
     atomic:store.atomic,
     reap(){},
     close(){visited.clear();}

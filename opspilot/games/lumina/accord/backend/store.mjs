@@ -74,6 +74,12 @@ export function openStore(directory=process.env.LUMINA_DATA_DIR || join(root,'.l
     }
     return {
       atomic,
+      duelBoard:()=>sql(`SELECT id, json_extract(saved,'$.name') AS name,
+           json_extract(saved,'$.duelStats.sea') AS sea,
+           json_extract(saved,'$.duelStats.land') AS land,
+           json_extract(saved,'$.duelStats.sinks') AS sinks
+         FROM heroes WHERE sea>0 OR land>0 OR sinks>0
+         ORDER BY sea DESC,land DESC,sinks DESC,id LIMIT 10`).all(),
       session(token,kind) {
         return token && qs.session.get(digest(token),kind,Date.now());
       },
