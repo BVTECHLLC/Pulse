@@ -1,8 +1,15 @@
 import * as T from 'three'
 import {Firmament} from './firmament.js'
+import {depthTier} from './depth-plan.js'
+import {caveLight} from './models/caverns.js'
 import {indoors} from './sim.js'
 const smoke=new T.Color(0x978c92),blueHour=new T.Color(0x99afff)
 const scenes={
+ rime:[0x8fbbdf,0xeeefff,0xe8fff8,0x989bd1,.028],
+ cinder:[0xb87065,0xffc070,0xffdaae,0xa84054,.033],
+ falls:[0x75c5be,0xffedad,0xe3ffff,0x638c60,.029],
+ solar:[0x55a6b9,0xffdb7e,0xfffbe1,0x487794,.031],
+ orbit:[0x453d80,0xf8ccff,0xf3e7ff,0x9b69c8,.024],
  sea:[0x9adcec,0xffefca,0xdff6ff,0x9abade,.016],
  orchid:[0xb7dcbe,0xffdfab,0xfff3df,0x839178,.033],
  gale:[0xa1c9d8,0xffdfba,0xffefe2,0x94778a,.028],
@@ -39,6 +46,7 @@ export class Sky{
   this.dust.frustumCulled=false;scene.add(this.dust)
  }
  set(zone,deep=false){
+  this.deep=deep
   this.inside=indoors(zone);this.zone=zone;this.ash=0;this.lastAsh=undefined
   const [fog,key,sky,ground,thickness]=scenes[this.inside?'interior':zone]
   this.scene.fog=new T.FogExp2(fog,thickness)
@@ -46,6 +54,7 @@ export class Sky{
   this.vault.set(this.inside?null:zone,deep)
   this.hemi.color.setHex(sky);this.hemi.groundColor.setHex(ground)
   this.sun.color.setHex(key)
+  this.ambient.color.setHex(0xffb454)
   this.ambient.position.set(-1,3,0)
   this.ambient.intensity=this.inside?9:0
   this.dust.visible=!this.inside
@@ -58,7 +67,7 @@ export class Sky{
   this.sun.castShadow=q>.56
   this.sun.position.set(p.x-14,25,p.z+11);this.sun.target.position.set(p.x,0,p.z)
   if(this.inside)return
-  const snow=zone==='frost'||zone==='harbor'&&s.weather==='Snow',ember=zone==='caldera'||zone==='ember',rain=(s.weather==='Rain'||s.weather==='Squall')&&!ember&&!snow
+  const snow=zone==='frost'||zone==='rime'||zone==='harbor'&&s.weather==='Snow',ember=zone==='caldera'||zone==='cinder'||zone==='ember',rain=(s.weather==='Rain'||s.weather==='Squall')&&!ember&&!snow
   const u=this.dust.material.uniforms
   u.col.value.setHex(snow?0xfeffff:ember?0xff993d:rain?0x91c8ff:0xffe58f)
   u.speed.value=ember?-.95:snow?1.8:rain?10:-.29;u.t.value=t;u.radius.value=snow?4.1:2.9
@@ -87,6 +96,30 @@ export class Sky{
   const [fog,key,sky,,density]=scenes[zone]
   this.vault.update(s,t,q,cam,daylight,fog,key,this.ash)
   const light=this.vault.u
+  if(this.deep){
+   // A moving lantern fills the player's silhouette even in a dark hall.
+   // Reuse the interior light, never add a light or shadow pass per rune.
+   const tier=depthTier(p.zone),[mist,glint]=caveLight[zone]
+   const pulse=Math.sin(t*1.58+tier*.76)
+   this.scene.fog.color.setHex(mist)
+   this.scene.fog.density=.032+.0013*tier
+   light.horizonTint.value.setHex(mist)
+   light.topTint.value.setHex(mist).multiplyScalar(.3)
+   light.highSun.value.setHex(glint)
+   light.storm.value=light.rays.value=0
+   this.sun.color.setHex(glint).lerp(blueHour,.3)
+   this.sun.intensity=1.92
+   this.hemi.intensity=1.54
+   this.ambient.position.set(p.x+1,2.6,p.z+1.6)
+   this.ambient.color.setHex(glint)
+   this.ambient.intensity=9+tier*.58+.77*pulse
+   u.col.value.setHex(glint)
+   u.radius.value=3.86+.35*pulse
+   u.speed.value=snow?.73:ember?-1.15:-.34
+   this.dust.position.set(Math.round(p.x/12)*12,0,Math.round(p.z/12)*12)
+   this.dust.geometry.setDrawRange(0,Math.floor((190+tier*30)*q))
+   return
+  }
   this.scene.fog.density=density*(.82+.5*light.storm.value+(s.weather==='Mist'?.5:0))
   this.sun.color.copy(light.highSun.value)
   this.hemi.color.setHex(sky).lerp(blueHour,.79*(1-light.day.value)).lerp(smoke,.36*this.ash)

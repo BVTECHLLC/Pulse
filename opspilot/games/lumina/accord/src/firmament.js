@@ -3,6 +3,7 @@ import {random} from './models/honeybell/geometry.js'
 import {horizon} from './models/horizon.js'
 
 const zenith={
+  rime:0x3053ad,cinder:0x5d2048,falls:0x226c88,solar:0x2a5783,orbit:0x100e45,
   sea:0x1375ba,harbor:0x317ed4,settlement:0x2893bc,orchid:0x319f94,
   frost:0x435da9,gale:0x20758f,arena:0x9b5a87,ember:0x642f5f,caldera:0x33175f,lagoon:0x08395e
 }
@@ -157,7 +158,7 @@ export class Firmament{
     const dawn=Math.max(0,1-Math.abs((hour%12)-6)/2.6)
     const cycle=(hour-12)*PI/12
     const duskLight=zone==='lagoon'?0:dawn
-    const light=day*(deep?.65:1)
+    const light=day*(deep?.65:zone==='orbit'?.61:1)
     const a=sin(cycle)*(2*day-1)*.63,height=-.1+.314*Math.pow(Math.abs(cos(cycle)),.35)
     u.sunDir.value.set(a,height,-1).normalize()
     u.highSun.value.setHex(baseSun).lerp(sunset,duskLight).lerp(moonlight,1-light)
@@ -167,7 +168,7 @@ export class Firmament{
     u.topTint.value.lerp(stormSky,.76*storm)
     u.day.value=light;u.storm.value=storm;u.bloom.value=duskLight
     u.clockTime.value=t;u.detail.value=q
-    u.aurora.value=(zone==='frost'||zone==='caldera'?1-.48*light:zone==='sea'?.58*(1-light):0)*(1-storm)
+    u.aurora.value=(zone==='rime'||zone==='orbit'||zone==='frost'||zone==='caldera'?1-.48*light:zone==='sea'?.58*(1-light):0)*(1-storm)
     const pitch=cam?Math.abs(cam.getWorldDirection(view).dot(up)):0
     u.rays.value=(1-T.MathUtils.smoothstep(pitch,.21,.71))*(zone==='lagoon'?1.7:.42+.58*day)
     const at=cam?.position||s.self

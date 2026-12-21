@@ -361,7 +361,7 @@ export function createRenderer(canvas){
    return m
  }
  const draw=m=>{gl.bindVertexArray(m.vao);gl.drawArrays(gl.TRIANGLES,0,m.size)}
- const mobileBudget=/iPhone|iPod|iPad/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||navigator.deviceMemory<=4
+ const mobileBudget=/iPhone|iPod|iPad|Android|Tesla|QtCarBrowser|automotive/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||navigator.deviceMemory<=4
  const sunSize=mobileBudget?1024:2048
  const sunlight=target(sunSize,sunSize,true), movingLight=target(1024,1024,true)
  const lakeview=target(480,272)

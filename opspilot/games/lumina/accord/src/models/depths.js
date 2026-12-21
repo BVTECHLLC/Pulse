@@ -1,10 +1,12 @@
+import {outerStone,landmark,keystone,vault,deepPalette,reflectedLight,seal} from './caverns.js'
 import * as T from 'three'
-import {depthPlan,depthWalkable} from '../depth-plan.js'
+import {depthPlan,depthWalkable,trapPosition} from '../depth-plan.js'
 import {tuning} from '../voyage.js'
 import {crystals,pine,rosette} from './detail.js'
 const {PI,sin,cos}=Math,tau=PI*2
 const bronze='#b57446',gold='#efbc67',metal='#463954',aqua=[.4,1.2,1.46],warning=[1.68,.32,.25]
 const palettes={
+ ...outerStone,
  orchid:['#24484e','#4d8174','#8cbea1',[1.6,.46,.81]],
  ember:['#472a36','#925450','#c48a5f',[1.72,.58,.24]],
  caldera:['#30204c','#624990','#997cd1',[1.28,.47,1.79]],
@@ -32,7 +34,7 @@ function arch(f,rim,light,width,lintel=true){
 }
 export function mouth(w){
  const {id,f,part,anim}=w
- if(!Object.hasOwn(palettes,id))return
+ if(!Object.hasOwn(palettes,id)||Object.hasOwn(outerStone,id))return
  const [base,rim,stone,light]=palettes[id],{x,z}=tuning.depth.gate
  const h=f.at(x,z)
  rosette(h,1.57,[base,stone,gold],0,.072)
@@ -98,9 +100,9 @@ function streets(w,plan,base,rim,stone,light){
     if(rng()>.33)edge.jewel(0,-1.92,.29,.2,1.45,warning)
     continue
    }
-   edge.box(0,.013,-.071,1,.124,.18,base)
-   edge.box(0,.143,-.071,.95,.039,.11,light)
-   if((i+j)%4===0&&!(j===20&&Math.abs(x)<1.2)){
+   edge.quad([-.5,.019,-.21],[.5,.019,-.21],[.5,.159,0],[-.5,.159,0],base,up)
+   edge.quad([-.461,.152,-.072],[.461,.152,-.072],[.461,.17,0],[-.461,.17,0],light,up)
+   if((i+j)%6===0&&!(j===20&&Math.abs(x)<1.2)){
     edge.spire(0,-.3,0,.31,.79,base,.23,5)
     edge.spire(0,.49,0,.238,.12,gold,.23,5)
     edge.jewel(0,.83,0,.163,.58,light)
@@ -108,49 +110,49 @@ function streets(w,plan,base,rim,stone,light){
   }
  }
  for(const q of plan.rooms){
+  if(q.r<3)continue
   const r=q.r*.79
   f.spire(q.x,-8.4,q.z,r*.63,4.48,base,r*.95,7)
   f.spire(q.x,-4.2,q.z,r,1.1,stone,r*1.24,7)
   f.spire(q.x,-4.2,q.z,r,.17,light,r*1.04,7)
  }
- // These walls sit in the holes between switchbacks, out of the walk mask.
- for(const [x,z] of [[plan.a*.52,5.55],[plan.b*.49,-6]]){
-  const g=f.at(x,z), span=Math.abs(x)*.46
-  g.box(0,-5,0,span*2,9,1.25,base)
-  for(const s of [-1,1]){
-   for(let k=0;k<4;k++)g.box(0,k+.3,s*.68,span*2,.18,.2,rim)
-   g.spire(s*span,-6,0,1.17,10.3,base,.73,6)
-   g.jewel(s*span,4.74,0,.64,2.3,light)
-  }
-  g.box(0,4,0,span*2+.18,.3,1.62,stone)
-  for(const s of [0,PI]){
-   const front=g.rotate(s)
-   front.box(0,.77,.81,2.17,3.31,.09,base)
-   front.ring(0,2.54,.924,.81,.115,gold,12)
-   front.jewel(0,2.54,.93,.34,1.08,light)
-   for(const j of [-1,1]){
-    front.box(j,.77,.88,.079,3.3,.11,bronze)
-    front.box(j*1.94,1.16,.78,.22,1.97,.14,light)
-   }
-  }
+ // Solid walls only in the gaps between maze branches. Never occlude a
+ // traversable tile. Close-up silhouettes are cut by the shared sight shader.
+ for(let i=-20;i<20;i++)for(let j=9;j<20;j++){
+  const x=i+.5,z=j+.5
+  if(depthWalkable(id,x,z))continue
+  const t=f.at(x,z)
+  const h=.91+.55*rng()
+  t.spire(0,-5,0,.74,h+5,base,.48,5)
+  t.spire(0,h,0,.51,.31,rim,.07,5)
+  if(rng()<.18)t.jewel(0,h+.3,0,.15,.72,light,4)
  }
  for(let k=0;k<12;k++){
   const marker=f.at(0,-29,tau*k/12)
   marker.quad([-.07,.049,6.97],[0,.049,6.49],[.07,.049,6.97],[0,.049,7.29],light,up)
  }
- for(const [i,p] of plan.rooms.entries()){
-  if(!i)continue
-  const prev=plan.rooms[i-1],dx=p.x-prev.x,dz=p.z-prev.z,d=Math.hypot(dx,dz)
-  const g=f.at(prev.x,prev.z,Math.atan2(dx,dz))
-  for(let u=3;u<d-2;u+=2.65)for(const s of [-1,1]){
-   const v=i===7?1.96*s:0
-   g.quad([v+s*.46,.047,u],[v,.047,u+.36],[v,.047,u+.52],[v+s*.46,.047,u+.16],[1.53,1.02,.43],up)
+ // The first floor is a real maze. A row of inlaid diamonds shows
+ // corridors without suggesting the wrong direction to a branch rune.
+ for(const {x,z,to} of plan.links){
+  const dx=to.x-x,dz=to.z-z,d=Math.hypot(dx,dz),g=f.at(x,z,Math.atan2(dx,dz))
+  const maze=z>=11&&to.z>=11
+  const span=to===plan.crossing
+  for(let u=maze?1.5:2.7;u<d-1;u+=maze?1.47:2.49){
+   if(maze){
+    g.quad([0,.044,u-.16],[-.1,.044,u],[0,.044,u+.16],[.1,.044,u],gold,up)
+    continue
+   }
+   for(const s of [-1,1]){
+    const v=span?1.96*s:0
+    g.quad([v+s*.46,.047,u],[v,.047,u+.36],[v,.047,u+.52],[v+s*.46,.047,u+.16],[1.53,1.02,.43],up)
+   }
   }
  }
 }
 // Each shore has a different skyline motif. All geometry is baked into the
 // same cullable world cells as the walkways, with a separate moving crown.
-function monument(g,port,h,rim,stone,light){
+function monument(g,plan,h,rim,stone,light){
+ const port=plan.port
  g.spire(0,-8,0,2.3,8+h,metal,1.34,7)
  for(const y of [-1,h*.45,h*.87]){
   g.spire(0,y,0,1.76,.25,rim,1.77,7)
@@ -163,6 +165,7 @@ function monument(g,port,h,rim,stone,light){
  }
  g.spire(0,h-.2,0,1.6,.39,rim,1.68,7)
  g.spire(0,h+.19,0,1.69,.11,gold,1.64,7)
+ if(Object.hasOwn(outerStone,port))return landmark(g,plan,h,rim,stone,light)
  switch(port){
   case 'frost':
    g.spire(0,h+.3,0,1.67,1.5,stone,.54,8)
@@ -211,6 +214,52 @@ function monument(g,port,h,rim,stone,light){
 }
 function sigils(w,plan,base,rim,stone,light){
  const {part,anim,f}=w
+ for(const [i,q] of plan.runes.entries()){
+  const g=f.at(q.x,q.z)
+  g.spire(0,0,0,.77,.13,base,.85,6)
+  g.spire(0,.13,0,.85,.11,gold,.69,6)
+  g.spire(0,.24,0,.69,.09,stone,0,6)
+  let sleeping=0,waiting=0
+  const token=part(q.name,q.x,q.z,(o,mesh)=>{
+   o.jewel(0,0,0,.33,1.15,light,5)
+   o.ring(0,0,0,.8,.08,gold,6)
+   seal(o,plan,stone,light)
+   for(let j=0;j<=i;j++)o.jewel((j-i/2)*.28,.95,0,.091,.23,light,4)
+   // Reveal the marker and the timed arc in one draw as the server confirms
+   // the hold. Inactive shrines show only the smaller local sculpture.
+   sleeping=mesh.data.length/9
+   o.spire(0,1.24,0,0,.54,[1.39,.91,.34],.296,5)
+   o.spire(0,1.78,0,.296,.14,gold,0,5)
+   waiting=mesh.data.length/9
+   if(q.hold)for(let j=0;j<24;j++){
+    const a=tau*j/24,d=a+tau*.89/24
+    const point=(a,r)=>[sin(a)*r,cos(a)*r,.02]
+    o.quad(point(a,.88),point(d,.88),point(d,1.05),point(a,1.05),[1.54,1.06,.35])
+   }
+  })
+  anim.push((t,dt,p)=>{
+   const collected=p?.depth?.runes||0,ready=collected===i
+   token.visible=i>=collected&&!p?.depth?.stage
+   token.scale.setScalar(ready?1:.52)
+   token.position.y=ready?1.45+.14*sin(t*2):.77
+   const charge=ready&&q.hold?Math.min(1,(p?.depth?.hold||0)/q.hold):0
+   token.geometry.setDrawRange(0,ready?waiting+6*Math.floor(charge*24):sleeping)
+   token.rotation.y=charge?0:ready?t*1.3:0
+  })
+ }
+ if(plan.spring){
+  const q=plan.spring,h=f.at(q.x,q.z)
+  h.spire(0,0,0,1.08,.49,rim,.89,9)
+  h.spire(0,.49,0,.96,.136,gold,.93,9)
+  h.spire(0,.63,0,.882,.02,base,0,9)
+  const sprite=part('Tidewell',q.x,q.z,o=>{
+   o.spire(0,.64,0,.84,.04,aqua,0,9)
+   for(let j=0;j<8;j++)o.rotate(j*PI/4).jewel(0,.94+.27*sin(j*2.1),.53,.05,.25,aqua,4)
+   o.box(0,1.51,0,.9,.24,.17,aqua)
+   o.box(0,1.16,0,.24,.94,.17,aqua)
+  })
+  anim.push((t,dt,p)=>{sprite.visible=!p?.depth?.drank;sprite.rotation.y=.65*sin(t*1.54);sprite.scale.y=1+.039*sin(t*3)})
+ }
  const pl=plan.plate
  rosette(f.at(pl.x,pl.z),1.35,[gold,rim,light])
  const rune=part('Pressure rune',pl.x,pl.z,g=>{
@@ -218,7 +267,7 @@ function sigils(w,plan,base,rim,stone,light){
   g.spire(0,.14,0,.52,.02,gold,0,8)
   g.jewel(0,.76,0,.25,.71,light)
  })
- anim.push((t,dt,p)=>{rune.rotation.y=t;rune.visible=!p?.depth?.stage})
+ anim.push((t,dt,p)=>{rune.rotation.y=t;rune.visible=!p?.depth?.stage&&(p?.depth?.runes||0)>=plan.runes.length})
  for(const [i,q] of plan.gates.entries()){
   arch(f.at(q.x,q.z),rim,light,2.91,false)
   const bars=part('Rune gate '+(i+1),q.x,q.z,g=>{
@@ -236,13 +285,18 @@ function sigils(w,plan,base,rim,stone,light){
  }
  for(const [i,q] of plan.traps.entries()){
   const dial=part('Pulse stone '+(i+1),q.x,q.z,g=>{
-   rosette(g,1.1,[base,stone,warning],0,.054)
+   const spokes=3+q.style
+   for(let j=0;j<spokes;j++){
+    const k=g.rotate(j*tau/spokes)
+    k.tri([-.31,.067,.77],[.31,.067,.77],[0,.067,1.18],warning,[0,1,0])
+    k.tri([-.24,.067,.65],[.24,.067,.65],[0,.067,.12],stone,[0,1,0])
+   }
   })
   anim.push((t,dt,p)=>{
    dial.visible=p?.depth?.stage!==4
    dial.rotation.y=t*1.75
-   dial.position.x=q.x+(i===2?sin(t*1.75):0)
-   dial.position.z=q.z+(i===2||i===3?0:sin(t*1.75))
+   const {x,z}=trapPosition(q,t)
+   dial.position.set(x,0,z)
   })
  }
  rosette(f,2,[rim,stone,gold])
@@ -265,18 +319,20 @@ function sigils(w,plan,base,rim,stone,light){
 }
 export function hall(w){
  const plan=depthPlan(w.id)
- const [base,rim,stone,light]=palettes[plan.port]
+ const [base,rim,stone,light]=deepPalette(plan,palettes[plan.port])
  const {f,part,anim,rng,b}=w
  abyss(w,base,rim,light)
+ vault(w,plan,base,rim,stone,light)
  streets(w,plan,base,rim,stone,light)
  sigils(w,plan,base,rim,stone,light)
+ rosette(f.at(0,18),1.27,[stone,rim,light])
  arch(f.at(0,20.67),rim,aqua,2.57,false)
  for(const s of [-1,1]){
-  for(const [x,z,h] of [[11,-33,6],[11,-24,3],[6.4,-40,7],[24,4,4],[24,-13,5]]){
-   monument(f.at(s*x,z),plan.port,h,rim,stone,light)
+  for(const [x,z,h] of [[12,-33,6],[6.4,-41,7],[25,8,4],[25,-13,5]]){
+   monument(f.at(s*x,z,-s*.49),plan,h,rim,stone,light)
   }
-  for(let i=0;i<(b.simple?14:31);i++){
-   const x=s*(23+rng()*9),z=22-rng()*64,y=rng()*12
+  for(let i=0;i<(b.simple?8:18);i++){
+   const x=s*(27+rng()*6),z=22-rng()*64,y=rng()*12
    f.spire(x,-9,z,2+rng()*3,9+y,base,.46,5)
    f.jewel(x,y,z,.61,3.6,i%4?rim:light)
   }
@@ -294,11 +350,13 @@ export function hall(w){
   }
   g.ring(0,0,0,2.51,.064,light,32)
  })
+ reflectedLight(w,dial.material,plan)
  dial.position.y=5.18
  dial.scale.setScalar(.83)
  const core=part('Keystone',0,-39.2,g=>{
   const port=plan.port
-  if(port==='orchid'){
+  if(Object.hasOwn(outerStone,port))keystone(g,port,light)
+  else if(port==='orchid'){
    for(let j=0;j<8;j++){
     const a=tau*j/8
     g.ring(1.09*sin(a),1.09*cos(a),0,.78,.42,light,12)
@@ -335,29 +393,46 @@ export function hall(w){
 
 export function depthMap(c,s,large=false){
  const p=s.self,plan=depthPlan(p.zone),stage=p.depth.stage
- const [base,rim]=palettes[plan.port]
+ const [base,rim,stone]=deepPalette(plan,palettes[plan.port])
  const area=(q,color)=>{c.fillStyle=color;c.fillRect(q.x-q.w/2,q.z-q.d/2,q.w,q.d)}
  const dot=(q,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(q.x,q.z,r,0,tau);c.fill()}
- const label=(q,name,color)=>{
+ const label=(q,name,color,offset=-1.91)=>{
   if(!large)return
   c.textAlign='center';c.font='bold 2.12px sans-serif';c.lineWidth=.66;c.strokeStyle='#111d31';c.fillStyle=color
-  c.strokeText(name,q.x,q.z-1.91);c.fillText(name,q.x,q.z-1.91)
+  c.strokeText(name,q.x,q.z+offset);c.fillText(name,q.x,q.z+offset)
  }
  c.save()
+ for(const q of plan.areas)area({...q,w:q.w+.46,d:q.d+.46},stone)
  for(const q of plan.areas)area(q,rim)
  area(plan.breach,'#16334b')
  for(const q of plan.rooms)dot(q,.78,base)
- if(stage!==4)for(const q of plan.traps)dot(q,.62,'#ff7755')
+ if(stage!==4)for(const q of plan.traps)dot(trapPosition(q,s.time||0),.62,'#ff7755')
  for(const [i,q] of plan.gates.entries()){
   c.fillStyle=stage>i?'#97ebad':'#ff735d'
   c.fillRect(q.x-3,q.z-.34,6,.68)
  }
  for(const q of p.depth.trail)dot(q,.32,'#fff8bd')
+ for(const [i,q] of plan.runes.entries()){
+  if(stage||i<(p.depth.runes||0))continue
+  const ready=i===(p.depth.runes||0)
+  dot(q,1.18,base);dot(q,.88,ready?'#fff982':'#b3c6ec')
+  if(large){
+   c.fillStyle='#152750';c.textAlign='center';c.font='bold 1.72px sans-serif'
+   c.fillText(String(i+1),q.x,q.z+.56)
+   if(ready)label(q,q.name,'#fff982',q.z>=17?3.27:-1.91)
+  }
+ }
+ if(plan.spring){
+  const q=plan.spring
+  dot(q,1.17,base);dot(q,.86,p.depth.drank?'#658aa8':'#60fada')
+  label(q,p.depth.drank?'Drained':q.name,'#98ffef')
+ }
  for(const [q,name,color] of [
   [plan.rooms[0],'Landing','#c5ecff'],[plan.plate,'Rune',stage?'#84ffbf':'#ffe499'],
   [plan.shrine,'Shrine',p.depth.lit?'#84ffbf':'#f6bf6b'],[plan.warden,'Warden',stage>=2?'#84ffbf':'#ff9470'],
   [plan.crossing,'Span','#adf9ee'],[plan.boss,'Sanctum','#fff7af']
  ]){
+  if(q===plan.plate&&!stage&&(p.depth.runes||0)<plan.runes.length)continue
   dot(q,1.05,base);dot(q,.71,color)
   label(q,name,color)
  }

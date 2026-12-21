@@ -1,3 +1,4 @@
+import {outports} from './outer-isles.js'
 import {tuning} from './voyage.js'
 
 // Shared chart. Port coordinates are navigable approaches on the seaward
@@ -30,7 +31,7 @@ export const islands=/** @type {[string,string,number,number,number][]} */ ([
 // Five survey marks face the shipping lanes. Steering to a mark counts as
 // a discovery. The raised beacons can be approached from every direction.
 export const seaSurveys=islands.filter(i=>['rime','cinder','falls','solar','orbit'].includes(i.id)).map(i=>{
- const a=Math.atan2(-i.x,-i.z)+.87
+ const a=Math.atan2(-i.x,-i.z)+(i.id==='cinder'?.48:.87)
  return {name:i.name,id:i.id,x:Math.round(i.x+(i.r+5)*Math.sin(a)),z:Math.round(i.z+(i.r+5)*Math.cos(a)),range:3.5}
 })
 export function surveyReef(p,ctx){
@@ -52,7 +53,9 @@ export function surveyReef(p,ctx){
 export const ports=/** @type {[string,string,number,number][]} */ ([
   ['harbor','Lumina Harbor',0,22],['orchid','Orchid Wilds',-41,19],
   ['ember','Emberblast Citadel',-33,-35],['gale','Galehaven',42,-6],['lagoon','Starling Depths',33,19],
-  ['caldera','Shattered Caldera',30,-35],['frost','Frostpine Outpost',0,-57]
+  ['caldera','Shattered Caldera',30,-35],
+  ...Object.entries(outports).map(([id,q])=>[id,q.name,q.x,q.z]),
+  ['frost','Frostpine Outpost',0,-57]
 ]).map(([id,name,x,z])=>({id,name,x,z,range:4}))
 export const hotspots=/** @type {[string,string,number,number][]} */ ([
   ['pearl','Pearl shallows',0,6],['kelp','Honeykelp beds',-24,-18],

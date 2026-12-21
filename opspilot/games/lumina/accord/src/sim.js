@@ -1,3 +1,6 @@
+import {initFrontier,frontierPoints,frontierAct} from './frontier.js'
+import {outports,unlockedTier} from './outer-isles.js'
+import {tuning} from './voyage.js'
 import {initFleet,fleetAct,fleetView} from './fleet.js'
 import {initDuels,duelPersist,duelView,duelLeave,duelAct,tickDuels} from './duels.js'
 import {publicLook} from './appearance.js'
@@ -62,6 +65,8 @@ export function join(w,id,saved,opts={}){
  initDuels(w,p)
  initFighter(p);initTown(p);initRide(p);initSettlement(p)
  if(collidesDecor(p,p.x,p.z))Object.assign(p,{x:0,z:5})
+ initFrontier(p)
+ p.caveTiers=Object.fromEntries(tuning.depth.ports.map(port=>[port,unlockedTier(p,port)]))
  initFleet(p)
  recoverChests(p)
  notice(w,p,catchUpGarden(p,p.savedAt))
@@ -106,6 +111,7 @@ export function points(s){
  const list=[...extras,{...dock,action:'ferry',name:'Board ferry',range:3.3,id:'dock'}]
  if(p.zone==='gale')list.push(...siegePoints(s))
  list.push(...surveyPoints(s))
+ if(outports[p.zone])list.push(...frontierPoints(s))
  if(p.zone==='settlement')list.push(...settlementPoints(s))
  if(p.zone==='harbor'&&!raiding(p))list.push(museum,...wharves,...houses.map(h=>({...entrance(h),name:h.name,action:'enter',range:2.25,id:h.id})),
    ...sites.map(q=>({...q,range:2.4,action:q.id==='pond'?'fish':'gather'})),
@@ -165,6 +171,7 @@ export function command(w,id,msg){
  const toast=msg=>notice(w,p,msg)
  const ctx=context(w)
  const go=(zone,x,z)=>relocate(w,p,zone,x,z)
+ if(a==='frontier')return toast(frontierAct(w,p,msg,ctx))
  if(a==='fleet')return toast(fleetAct(p,msg))
  if(a==='homestead')return toast(homesteadAct(p,msg,ctx))
  if(a==='depth'||a==='reward'){
@@ -260,9 +267,9 @@ function advance(w,dt){
   if(p.travel){
    if((p.travel.t+=dt)>=voyage){
     const {to}=p.travel
-    relocate(w,p,to,0,18.5);p.mode=zones[to].rating?'fight':'farm'
+    relocate(w,p,to,0,18.5);p.mode=zones[to].rating&&!outports[to]?'fight':'farm'
     progress(p,'sail',to);emit(w,p,'travel')
-    notice(w,p,to==='harbor'?'Welcome home.':to==='settlement'?'Welcome to Willowstead.':'Safe landing · Cross the glowing line to fight.')
+    notice(w,p,to==='harbor'?'Welcome home.':to==='settlement'?'Welcome to Willowstead.':outports[to]?'Open Quests to meet the local guide. Switch to Fight beyond the line.':'Safe landing · Cross the glowing line to fight.')
    }
    continue
   }

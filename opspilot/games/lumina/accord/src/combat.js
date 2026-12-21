@@ -1,3 +1,4 @@
+import {guardians,islandPatrols,islandProps,guardianCast} from './guardians.js'
 // The only combat simulation, shared by the offline runner and the server.
 // Positions are in metres, time in seconds. No scene graph or wall clock here.
 import {templates, elements, itemRules} from './data/lore/templates.js'
@@ -26,7 +27,8 @@ const types={
   ray:basis('Moonveil ray',false,3.7,.83,4.35,1.14,1.35),
   briar:basis('Briar Matriarch',true,2.38,1.13,5.1,1.42,1.58,8),
   admiral:basis('The Brass Admiral',true,2.6,1.3,6.15,1.25,1.34,8),
-  oracle:basis('The Sunken Oracle',true,2.84,1.45,6.42,1.29,1.3,8)
+  oracle:basis('The Sunken Oracle',true,2.84,1.45,6.42,1.29,1.3,8),
+  ...guardians
 }
 export const bossKinds=Object.keys(types).filter(id=>types[id].boss)
 export const towerRange=12
@@ -45,7 +47,8 @@ const encounters={
     ['brawler',0,-7,0,null,'Admiral’s guard'],['admiral',0,-15,0,'admiral']],
   lagoon:[['ray',-2,9,0,'ray'],['wolf',4,6,0,'Snake','Reef viper'],['ray',5,0,0,'ray','Abyssal ray'],
     ['wisp',-4,-2,0,'Skeleton_Mage','Drowned cantor'],['brawler',-1,-6,0,'Skeleton_Warrior','Coral revenant'],
-    ['oracle',0,-15,0,'oracle']]
+    ['oracle',0,-15,0,'oracle']],
+  ...islandPatrols
 }
 const props={
   ember:[['barrel',-2.5,10],['keg',-5,8],['barrel',-5,5],['wall',-4,2],['barrel',2.5,6],['pylon',5,4],
@@ -56,13 +59,14 @@ const props={
   orchid:[['pylon',-5,7],['pylon',4,3],['pylon',-4,-8],['pylon',4,-13]],
   gale:[['barrel',-5,9],['keg',-5,6],['barrel',5,5],['keg',5,1],['barrel',5,-3],
     ['keg',-5,-3],['barrel',-5,-7],['barrel',5,-11],['keg',5,-14],['keg',-5,-15]],
-  lagoon:[['ice',-5,11],['pylon',-3,7],['ice',3,3],['pylon',4,-4],['pylon',-4,-11],['ice',5,-12]]
+  lagoon:[['ice',-5,11],['pylon',-3,7],['ice',3,3],['pylon',4,-4],['pylon',-4,-11],['ice',5,-12]],
+  ...islandProps
 }
 // A raid should survive long enough to show each move, even with a geared
 // party. Lock the group multiplier on first contact so late spectators cannot
 // refill a wounded guardian. Fresh spawns recalculate from the original HP.
 const toughness={colossus:2.16,wyvern:2.8,breaker:3.1,yule:2.38,brawler:1,archer:1.1,wolf:1.2,wisp:1.27,sapper:1.1}
-const frontier={ray:{hp:82,damage:13},briar:{hp:560,damage:14},admiral:{hp:960,damage:21},oracle:{hp:1180,damage:23}}
+const frontier={...guardians,ray:{hp:82,damage:13},briar:{hp:560,damage:14},admiral:{hp:960,damage:21},oracle:{hp:1180,damage:23}}
 const health=kind=>frontier[kind]?.hp??round(templates[kind].hp*toughness[kind])
 const baseHP=m=>health(m.kind)*(m.elite?2:1)
 // Keep contribution records out of public snapshots. Time starts on first
@@ -728,7 +732,8 @@ function plan(w,m,target,ctx){
       ring(kind,{x:q.x+cos(m.yaw)*offset,z:q.z-sin(m.yaw)*offset},r,arc,t+.08*i,n)
     }
   }
-  switch(m.kind){
+  if(Object.hasOwn(guardians,m.kind))guardianCast(w,m,target,k,t,n,warn)
+  else switch(m.kind){
     case 'brawler': ring('slam',target,1.52); break
     case 'archer': ring('arrow',target,1.25,1.6); break
     case 'sapper': ring('powder',target,2.28,2.6); break
@@ -954,7 +959,13 @@ export function tickCombat(w,dt,ctx){
     }
     if(p.auto&&!p.block&&!p.roll&&!p.cd.attack&&p.mode==='fight'&&battle(p))basic(w,p,ctx,true)
   }
-  for(const m of w.enemies)actor(w,m,dt,ctx)
+  // Pristine patrols on empty outer islands remain asleep. Damaged
+  // enemies and ongoing strikes still expire even when everyone leaves.
+  const occupied=new Set(w.players.map(p=>p.zone))
+  for(const m of w.enemies){
+    if(!occupied.has(m.zone)&&m.state==='idle'&&m.hp===m.maxHp&&!m.party&&Object.hasOwn(islandPatrols,m.zone))continue
+    actor(w,m,dt,ctx)
+  }
   weather(w,dt,ctx)
   hazardsTick(w,dt,ctx)
   propsTick(w,dt,ctx)

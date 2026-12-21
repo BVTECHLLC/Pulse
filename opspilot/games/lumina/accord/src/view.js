@@ -217,13 +217,14 @@ export class View{
     if((landed||this.angling.aim||p.fishing)&&(p.zone==='sea'||q.action==='fish'))continue
     const d=dist(q,p)
     if(q.action==='plot'&&!p.plots[q.id].ready&&(!p.plots[q.id].crop||d>4.5))continue
-    const person=q.action==='talk',door=q.action==='enter',bed=q.action==='plot'
-    const main=q.action==='ferry', tagDist=q.action==='reward'?21:q.action==='depth'?17:main?25:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
+    const person=q.action==='talk'||q.npc,door=q.action==='enter',bed=q.action==='plot'
+    const main=q.action==='ferry', tagDist=q.action==='reward'?21:q.action==='depth'?17:main?25:q.action==='frontier'?12:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
     if(d>(mobile&&!main?tagDist*.73:tagDist))continue
     if(this.inside&&d<q.range)continue
     if(q.id==='return'&&q.action==='depth'&&d<3)continue
     const y=q.id==='portal'?3.1:q.id==='altar'?2.6:person?2.06:door?2.5:bed?1:1.75
-    const at=this.project(q.x,y,q.z)
+    // Anchor the ferry label on the planks, below the arriving traveler.
+    const at=main&&d<6?this.project(q.x,.28,q.z+1.4):this.project(q.x,y,q.z)
     if(!at||at.y<78||mobile&&at.y<106||at.x>innerWidth-164&&at.y<202)continue
     if(q.action==='reward'&&q.id!=='chest'&&at.x<320&&at.y<204)at.y=213
     const crop=bed?p.plots[q.id]:null
@@ -243,6 +244,7 @@ export class View{
    if(!p.duel)for(const m of s.enemies){
     if(m.hp<=0||dist(m,p)>16)continue
     const lock=m.id===p.target
+    if(!lock&&p.mode==='farm'&&p.z>15&&dist(m,p)>8)continue
     if(mobile&&!lock&&!m.boss&&dist(m,p)>(m.kind==='archer'?12:7))continue
     const height=this.actors.get(m.id)?.userData.height||2
     const at=this.project(m.x,(m.y||0)+height+.23,m.z)

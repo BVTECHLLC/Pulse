@@ -95,6 +95,8 @@ export function landFish(p,line,ctx,base,random=Math.random){
  if(best)log.best[kind]=cm
  if(reward)p.inv.crystal=(p.inv.crystal||0)+reward
  ctx.emit?.({type:'landed',who:p.id,zone:p.zone,x:line.x??-6,z:line.z??25.36,kind,cm,perfect,best})
+ const pearl=perfect&&p.zone==='sea'&&!!p.inv.jadeWing
+ if(pearl)p.inv.pearl=(p.inv.pearl||0)+1
  const notice=(kind===base?'':'Rare · ')+name+' · '+cm+' cm'+(best?' ★':'')+(reward?' · Perfect +'+reward+' crystals':'')
- return {kind,notice}
+ return {kind,notice:notice+(pearl?' · Rainwing +1 pearl':'')}
 }

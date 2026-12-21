@@ -1,6 +1,7 @@
 // Reuses the original Tides catch book and travel pacing. Movement, casting,
 // catches and landing checks all run through the same host as town and combat.
 import {fish,tideAt,landFish,castTarget,shoalAt,tackle} from './angling.js'
+import {outports} from './outer-isles.js'
 import {dock} from './map.js'
 import {ports,hotspots,isOpenSea,lanterns,whirlpools,surveyReef} from './sea.js'
 import {tuning} from './voyage.js'
@@ -81,7 +82,7 @@ export function rideAct(p,msg,ctx,{stop,go,toast}){
    p.surge=p.startled=p.spinGrace=0
    currents.delete(p)
    go(destination.id,0,18.5)
-   p.mode=destination.id==='harbor'?'farm':'fight'
+   p.mode=destination.id==='harbor'||outports[destination.id]?'farm':'fight'
    progress(p,'sail',destination.id);event(p,ctx,'travel')
    return tell('Docked at '+destination.name)
   }

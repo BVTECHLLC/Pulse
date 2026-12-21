@@ -119,7 +119,7 @@ async function fixture(t) {
     const health=await fetch(url+'accord/health',deadline());
     assert.equal(health.status,200,logs);
     assert.deepEqual(await health.json(),{ok:true,edition:'confluence-1',sharedProgress:true,
-      release:'grand-voyage',saveVersion:2,preLaunchSnapshot:true});
+      release:'grand-voyage',saveVersion:2,preLaunchSnapshot:true,expansion:'outer-isles-1',islandSnapshot:true});
   }
   function account(sub){
     let cookie='';
@@ -381,5 +381,84 @@ test('Late assist rewards combine with local XP once. A single restored database
     const h=ledger.hero(seller).saved;
     assert.deepEqual([h.level,h.inv.crystal,h.bosses.yule,h.claims.moon,h.settlement.lots[0].stock],[9,157,1,true,7]);
     ledger.close();
+  }finally{store.close();}
+});
+
+test('Outer Isles copies the last Cannon Tides roster once and keeps personal progress across crossings', async t=>{
+  const tmp=mkdtempSync(join(tmpdir(),'lumina-isles-'));
+  t.after(()=>rmSync(tmp,{recursive:true,force:true,maxRetries:3}));
+  const dir=join(tmp,'play'),api={convert,toHarbor,toShores};
+  const {seller,alt,listing}=seed(dir);
+  let store=openStore(dir),prior,siblingGold;
+  const archive=join(dir,'snapshot-before-outer-isles-v1','backup');
+  try{
+    const old=await confluence({dir,store,api,snapshot:false});
+    const p=enter(createWorld(),seller,old.hero(seller).saved);
+    Object.assign(p,{
+      duelStats:{sea:6,land:2,sinks:12,losses:1},fleet:{skin:'regal',dye:'jade',armor:2,cannon:3},
+      furniture:[{x:-13,z:3,kind:'banner',angle:90}],chestSerial:3,
+      parcels:[{kind:'yule',ordinal:1,id:'3',tier:4,stats:{hits:1,time:59},opened:false}],
+      extension:{legacy:'kept'}
+    });
+    p.catalog['relic:rime']=true;
+    p.inv.crystal=719;
+    p.skills.fishing=27;
+    const data=persist(p);
+    delete data.frontier;delete data.caveTiers;
+    old.save(seller,data);
+    old.close();
+    const row=store.player(seller);
+    row.tasks.vivian=true;
+    store.save(row);
+    prior=store.player(seller);
+    siblingGold=store.player(alt).gold;
+  }finally{store.close();}
+  store=openStore(dir);
+  let original;
+  try{
+    const islands=await confluence({dir,store,api});
+    assert.ok(islands.islandSnapshot);
+    original=digest(join(archive,'vesper.sqlite'));
+    const p=enter(createWorld(),seller,islands.hero(seller).saved);
+    assert.equal(p.look.cat,true);
+    assert.equal(p.inv.crystal,719);
+    assert.equal(p.fleet.skin,'regal');
+    assert.equal(p.catalog['relic:rime'],true);
+    assert.equal(p.reward.id,'3');
+    assert.deepEqual(Object.values(p.caveTiers),Array(11).fill(1));
+    Object.assign(p.frontier.rime,{taken:true,open:true,solved:true,step:3,marks:[1,1,1],helped:true});
+    p.caveTiers.rime=4;
+    p.inv.ivoryChime=1;
+    islands.save(seller,persist(p));
+    islands.enterNine(seller);
+    islands.close();
+  }finally{store.close();}
+  store=openStore(dir);
+  try{
+    const islands=await confluence({dir,store,api});
+    const p=enter(createWorld(),seller,islands.hero(seller).saved);
+    assert.equal(digest(join(archive,'vesper.sqlite')),original);
+    for(const k of ['duelStats','fleet','furniture','parcels','fishBook','extension'])
+      assert.deepEqual(p[k],prior.atlas.harbor[k],k);
+    assert.equal(p.inv.crystal,719);
+    assert.equal(p.frontier.rime.open,true);
+    assert.equal(p.frontier.rime.helped,true);
+    assert.equal(p.caveTiers.rime,4);
+    assert.equal(p.inv.ivoryChime,1);
+    assert.equal(p.claims.moon,true);
+    assert.equal(p.look.cat,true);
+    const sibling=enter(createWorld(),alt,islands.hero(alt).saved);
+    assert.equal(sibling.frontier.rime.open,false);
+    assert.equal(sibling.inv.crystal,siblingGold);
+    islands.close();
+  }finally{store.close();}
+  const restored=join(tmp,'recovery');
+  execFileSync(process.execPath,['ops/backup.mjs','restore',archive,restored],
+    {cwd:new URL('../',import.meta.url),stdio:'pipe',timeout:10000});
+  store=openStore(restored);
+  try {
+    assert.deepEqual(store.player(seller),prior);
+    assert.deepEqual(store.characterIds(seller),[seller,alt]);
+    assert.equal(store.market()[0].id,listing);
   }finally{store.close();}
 });

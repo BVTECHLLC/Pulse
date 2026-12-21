@@ -1,3 +1,4 @@
+import {outports} from './outer-isles.js'
 // Shared units are metres, seconds and integer item counts.
 /** @typedef {'Common'|'Uncommon'|'Rare'|'Epic'|'Mythic'} Rarity
  * @typedef {{kind:string,rarity:Rarity,item:string,count:number}} Loot
@@ -18,13 +19,14 @@ export const tuning={
  combat:{cap:100,dodge:28,iframes:.32,delay:.55,regen:21,parry:.22,heavy:24,phases:[.65,.30],affixes:['swift','armored','volatile','regenerating']},
  loot:{weights:[45,30,16,7.5,1.5],dry:10,pity:1.5,fast:14,bonus:.45,cap:5},
  farm:{min:30,max:180,offline:43200,mastery:5,sprinkler:5},
- depth:{ports:['orchid','ember','caldera','frost','gale','lagoon'],gate:{x:4,z:18},tiers:5},
+ depth:{ports:['orchid','ember','caldera','frost','gale','lagoon',...Object.keys(outports)],gate:{x:4,z:18},tiers:5},
  decor:{grid:1,types:['sprinkler','brazier','arch','banner','dock','trophy']},
  catalog:['fish','creature','enemy','trap','relic','loot'],
  camera:{Sail:[56,.255,16],Surf:[60,.37,17],Dungeon:[53,.36,12],BossIntro:[59,.29,13],VictoryOrbit:[50,.28,10]}
 }
 export const rarities=['Common','Uncommon','Rare','Epic','Mythic']
 export const prizes={
+ ...Object.fromEntries(Object.values(outports).map(d=>[d.boss,d.prizes])),
  briar:['Thornwood','Roseglass','Moth silk','Orchid diadem','Heart of Spring'],
  admiral:['Brass ring','Fuse coil','Admiral’s seal','Storm chronometer','Crown of Thunder'],
  oracle:['Salt tablet','Reef bell','Choir coral','Abyssal lens','Voice of the Deep'],

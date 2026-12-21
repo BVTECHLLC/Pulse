@@ -1,3 +1,4 @@
+import {frontierScene} from './frontiers.js'
 import {isDepth} from '../depth-plan.js'
 import {hall,mouth} from './depths.js'
 import {workspace} from './compiler.js'
@@ -20,7 +21,7 @@ export function buildWorld(id,quality=1,landings){
     if(id==='arena')court(w)
     else if(id==='settlement')willowstead(w)
     else if(id==='harbor')village(w)
-    else {battleground(w);mouth(w)}
+    else if(!frontierScene(w)){battleground(w);mouth(w)}
   }else interior(w)
   const root=w.finalize()
   root.userData.dispose=()=>{

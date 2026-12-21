@@ -1,7 +1,8 @@
 // Only the host creates a hall or changes a gate. The collision mask, mesh and
 // map all read the same stage. Personal shrines and trails never carry to a replay.
 import {tuning} from './voyage.js'
-import {isDepth,depthPlan} from './depth-plan.js'
+import {caveOpen,outer} from './frontier.js'
+import {isDepth,depthPlan,trapPosition} from './depth-plan.js'
 import {spawnDepth,warn} from './combat.js'
 export {depthPort,depthTier,depthPlan,isDepth,depthFree} from './depth-plan.js'
 
@@ -16,11 +17,14 @@ export function depthPoints({self:p}){
  const plan=depthPlan(p.zone)
  if(!plan){
   const entrance=depthPlan('deep-'+p.zone+'-1')
-  return entrance?[point('entry',threshold,'Descend · '+entrance.name,2.25)]:[]
+  if(!entrance||outer[p.zone]&&!caveOpen(p,p.zone))return []
+  return [point('entry',outer[p.zone]?.cave||threshold,'Descend · '+entrance.name,2.25)]
  }
  const {stage,lit}=p.depth
  const points=[point('return',escape,'Return to landing',1.75)]
- if(!stage)points.push(point('plate',plan.plate,'Press rune plate'))
+ const rune=plan.runes[p.depth.runes||0]
+ if(!stage)points.push(rune?point(rune.id,rune,rune.name,1.8):point('plate',plan.plate,'Press rune plate'))
+ if(stage>=2&&!p.depth.drank)points.push(point('spring',plan.spring,'Drink from Tidewell',2.1))
  if(stage>=1&&!lit)points.push(point('shrine',plan.shrine,'Light wayshrine',2.1))
  if(stage===1)points.push(point('gate',plan.warden,'Challenge the warden',2.75))
  if(stage===2)points.push(point('crossing',plan.crossing,'Awaken the guardian',2.2))
@@ -30,7 +34,9 @@ export function depthHint(p){
  const plan=depthPlan(p.zone)
  if(!plan||!p.depth)return ''
  const {stage,lit}=p.depth
- if(!stage)return 'Take the '+(plan.a>0?'right':'left')+' turn to the rune plate'
+ const rune=plan.runes[p.depth.runes||0]
+ if(!stage&&rune)return rune.name+' / '+plan.runes.length+' · '+(plan.port==='rime'?'Stand on the ice':plan.port==='cinder'?'Dodge the flare':plan.port==='solar'?'Hold in the light':'Follow the marked branch')
+ if(!stage)return 'Find the '+(plan.a>0?'east':'west')+' rune plate · Step on it'
  if(stage===1)return lit?'Slay the warden beyond the shrine':'Cross the gate and light the central shrine'
  if(stage===2)return 'Cross the split span · awaken the guardian'
  if(stage===3)return 'Enter the sanctum · defeat the guardian'
@@ -58,6 +64,7 @@ function clean(w){
  }
 }
 export function enterDepth(w,p,port,tier,ctx,go){
+ if(outer[port]&&!caveOpen(p,port))return 'Discover the hidden passage on this island first.'
  if(!tuning.depth.ports.includes(port)||!Number.isInteger(tier)||tier<1||tier>tuning.depth.tiers)return 'Unknown expedition.'
  w.halls??=new Map()
  clean(w)
@@ -68,13 +75,13 @@ export function enterDepth(w,p,port,tier,ctx,go){
  if(!run){
   let zone=base,i=1
   while(w.halls.has(zone))zone=base+'-'+i++
-  run={zone,plan,gates:{stage:0},clocks:plan.traps.map((_,i)=>1.2+i*.62)}
+  run={zone,plan,gates:{stage:0,runes:0},clocks:plan.traps.map((_,i)=>1.2+i*.62)}
   w.halls.set(zone,run)
   spawn(w,run,[],plan.props)
  }
  go(run.zone,0,18)
  p.mode='fight'
- p.depth={stage:run.gates.stage,lit:false,trail:[]}
+ p.depth={stage:run.gates.stage,runes:run.gates.runes,lit:false,drank:false,trail:[]}
  cue(ctx,p,'travel')
  clean(w)
  return plan.name+' · Tier '+tier+' · '+depthHint(p)
@@ -82,7 +89,33 @@ export function enterDepth(w,p,port,tier,ctx,go){
 function touch(w,run,p,id,ctx){
  const {plan}=run
  const {a,b,ambusher,lieutenant,guardian}=plan
- if(id==='plate'&&!run.gates.stage){
+ const rune=plan.runes[run.gates.runes]
+ if(rune&&id===rune.id&&!run.gates.stage){
+  if((rune.hold||0)>(p.depth.hold||0))return 'Stay on the rune to charge it.'
+  run.gates.runes++
+  for(const hero of w.players)if(hero.zone===run.zone&&hero.depth){
+   hero.depth.runes=run.gates.runes
+   hero.depth.hold=0
+  }
+  // Different branch risks. Furnace vents erupt, waterfalls suppress traps,
+  // stars refill stamina, and a solar lens calls down a line of fire.
+  const origin={zone:p.zone,x:rune.x,z:rune.z,depth:run.gates}
+  if(plan.port==='cinder')warn(w,origin,plan.burst,rune.x,rune.z,2.55,1.35,12+plan.tier*2)
+  if(plan.port==='solar')warn(w,origin,plan.burst,rune.x,rune.z,3,1.5,12+plan.tier*2,0,
+   {shape:'lane',yaw:Math.PI/2,halfWidth:1.24,halfLength:3})
+  if(plan.port==='falls')run.floodUntil=w.time+8
+  if(plan.port==='orbit')p.stamina=tuning.combat.cap
+  cue(ctx,p,'door')
+  return 'Seal '+run.gates.runes+' / '+plan.runes.length+' · '+depthHint(p)
+ }
+ if(id==='spring'&&run.gates.stage>=2&&!p.depth.drank){
+  p.depth.drank=true
+  p.hp=p.maxHp
+  p.stamina=tuning.combat.cap
+  cue(ctx,p,'heal')
+  return 'Tidewell · Health and stamina restored'
+ }
+ if(id==='plate'&&!rune&&!run.gates.stage){
   p.catalog['trap:plate']=true
   advance(w,run,1)
   spawn(w,run,[[ambusher,a,7.6],[ambusher,a-1.4*Math.sign(a),1.5],
@@ -109,10 +142,16 @@ export function depthAct(w,p,msg,ctx,go){
  const q=depthPoints({self:p}).find(d=>d.id===msg.id)
  if(!q)return
  if(distance(p,q)>q.range+.12)return 'Move closer to the rune.'
- if(q.id==='entry')return enterDepth(w,p,p.zone,1,ctx,go)
+ if(q.id==='entry'){
+  const requested=msg.item??'1'
+  if(typeof requested!=='string'||!(/^[1-9]$/).test(requested)||
+     Number(requested)>Math.max(1,p.caveTiers?.[p.zone]||1))return 'Unlock this tier by defeating the previous guardian.'
+  return enterDepth(w,p,p.zone,Number(requested),ctx,go)
+ }
  if(q.id==='return'){
   const {port}=depthPlan(p.zone)
-  go(port,0,18.5)
+  const cave=outer[port]?.cave
+  go(port,cave?.x??0,cave?.z??18.5)
   delete p.depth
   p.mode='fight'
   cue(ctx,p,'travel')
@@ -146,19 +185,28 @@ export function tickDepths(w,dt,ctx){
     if(trail.length===36)trail.shift()
     trail.push({x:Math.round(p.x*4)/4,z:Math.round(p.z*4)/4})
    }
+   const rune=plan.runes[gates.runes]
+   if(!gates.stage&&rune){
+    p.depth.hold=distance(p,rune)<=1.8?(p.depth.hold||0)+dt:0
+    if(p.depth.hold>=(rune.hold||.01))notify(ctx,p,touch(w,run,p,rune.id,ctx))
+    continue
+   }
    const id=!gates.stage&&distance(p,plan.plate)<1.2?'plate':
     gates.stage&&!p.depth.lit&&distance(p,plan.shrine)<2?'shrine':
     gates.stage===2&&distance(p,plan.crossing)<2?'crossing':''
    if(id)notify(ctx,p,touch(w,run,p,id,ctx))
   }
-  if(gates.stage===4)continue
+  if(gates.stage===4||w.time<run.floodUntil)continue
   for(const [i,q] of plan.traps.entries()){
    const nearby=players.filter(p=>distance(p,q)<7.5)
    if(!nearby.length||((clocks[i]-=dt)>0))continue
-   const t=w.time
-   const x=q.x+(i===2?Math.sin(t*1.75):0),z=q.z+(i===2||i===3?0:Math.sin(t*1.75))
-   warn(w,{x,z,zone},plan.burst,x,z,1.64,1.25,9+plan.tier*2)
-   clocks[i]=4.6-.3*plan.tier
+   const {x,z}=trapPosition(q,w.time)
+   const yaw=q.axis==='x'?0:Math.PI/2
+   const shape=q.style===1?{shape:'lane',yaw,halfWidth:.85,halfLength:2.75}:
+    q.style===2?{shape:'cone',yaw:Math.atan2(nearby[0].x-x,nearby[0].z-z),halfAngle:1}:undefined
+   const radius=[1.64,2.75,3.15,2.15][q.style]
+   warn(w,{x,z,zone},plan.burst,x,z,radius,q.style===3?1.65:1.25,9+plan.tier*2,0,shape)
+   clocks[i]=4.6-.3*plan.tier+q.phase*.13
    for(const p of nearby)p.catalog['trap:rune']=true
   }
  }

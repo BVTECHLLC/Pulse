@@ -429,7 +429,7 @@ async function handler(req,res) {
     if(!accord.healthy())return fail(res,503,'Lumina is restarting.');
     if(url===accordBase+'health' && req.method==='GET')return json(res,200,{
       ok:true,edition:'confluence-1',sharedProgress:store.united(),release:'grand-voyage',
-      saveVersion:2,preLaunchSnapshot:store.voyageArchived()
+      saveVersion:2,preLaunchSnapshot:store.voyageArchived(),expansion:'outer-isles-1',islandSnapshot:unified.islandSnapshot
     });
     return accord.handle(req,res);
   }

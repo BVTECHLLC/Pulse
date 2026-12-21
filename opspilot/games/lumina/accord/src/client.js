@@ -1,3 +1,4 @@
+import {stickVector,capture,CameraGesture} from './pointer.js'
 import {castTarget} from './angling.js'
 import {updateAim} from './challenges.js'
 import {loadOffline,saveOffline} from './save.js'
@@ -15,7 +16,7 @@ class Game{
  constructor(){
   this.offline=!!globalThis.__luminaAssets
   this.portal=!this.offline&&/\/arcade\/lumina\/accord(?:\/|$)/.test(location.pathname)
-  this.keys=new Set();this.stick=[0,0];this.pad=[];this.queue=[]
+  this.cameraGesture=new CameraGesture();this.keys=new Set();this.stick=[0,0];this.pad=[];this.queue=[]
   this.profile=new Profile($('game'))
   this.ui=new UI(this)
   if(this.portal)this.ui.crossing('Lumina Harbor')
@@ -148,7 +149,8 @@ class Game{
    clearTimeout(wait)
    this.state=packet.state
    if(this.portal&&this.state.self.zone==='sea')this.state.landings=outerPorts
-   this.queue.push(...packet.events);this.retries=0
+   if(!document.hidden&&!this.contextLost)this.queue.push(...packet.events)
+   this.retries=0
    if(!this.running)this.begin()
   }
   socket.onclose=e=>{
@@ -269,8 +271,12 @@ class Game{
  }
  reset(){
   this.cancelAim()
-  this.stick=[0,0];this.keys.clear();this.goal=null;this.holding=false;this.drag=null
+  this.cameraGesture.clear()
+  this.stickID=this.guardID=null
+  this.stick=[0,0];this.keys.clear();this.goal=null;this.holding=false
+  this.guardRetry=0;this.pad=[]
   $('stick').firstElementChild.style.transform=''
+  $('stick').classList.remove('sprinting')
   if(this.state){
    this.dx=this.dz=0;this.send({type:'move',dx:0,dz:0})
    if(this.guarding||this.state.self.block)this.act('unblock')
@@ -279,24 +285,53 @@ class Game{
  }
  events(){
   const world=$('game'),stick=$('stick')
-  window.addEventListener('resize',()=>this.view.resize())
-  window.addEventListener('pagehide',()=>this.checkpoint())
+  // Mobile browser chrome and the software keyboard change independently.
+  // Keep world projection and touch picking in the same layout viewport.
+  let resized=false,previousWidth=innerWidth,previousHeight=innerHeight,previousRatio=devicePixelRatio
+  const viewport=()=>{
+   if(resized)return
+   resized=true
+   requestAnimationFrame(()=>{
+    resized=false
+    const v=window.visualViewport
+    const keyboard=v&&document.activeElement?.matches('input,textarea')?Math.max(0,innerHeight-v.height-v.offsetTop):0
+    document.body.style.setProperty('--keyboard',keyboard+'px')
+    if(previousWidth===innerWidth&&previousHeight===innerHeight&&previousRatio===devicePixelRatio)return
+    if(previousWidth!==innerWidth&&(this.cameraGesture.active||this.stickID!=null||this.guarding))this.reset()
+    previousWidth=innerWidth;previousHeight=innerHeight;previousRatio=devicePixelRatio
+    this.profile.resize()
+    if(!this.running&&!this.contextLost)this.view.resize()
+   })
+  }
+  window.addEventListener('resize',viewport)
+  window.visualViewport?.addEventListener('resize',viewport)
+  window.visualViewport?.addEventListener('scroll',viewport)
+  for(const event of ['focusin','focusout'])document.addEventListener(event,e=>{if(e.target.matches?.('input,textarea'))viewport()})
+  const suspend=()=>{this.reset();this.checkpoint()}
+  window.addEventListener('pagehide',suspend)
   window.addEventListener('pageshow',e=>{if(e.persisted&&this.portal)location.reload()})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden){this.reset();this.checkpoint()}})
+  document.addEventListener('visibilitychange',()=>{
+   if(document.hidden)suspend()
+   else{this.last=performance.now();this.queue.length=0;viewport()}
+  })
   window.addEventListener('blur',()=>this.reset())
-  world.addEventListener('webglcontextlost',e=>{e.preventDefault();this.checkpoint();toast('Graphics paused. Restoring the world…')})
+  world.addEventListener('webglcontextlost',e=>{
+   e.preventDefault();this.contextLost=true;suspend()
+   toast('Graphics paused. Restoring the world…')
+  })
   world.addEventListener('webglcontextrestored',()=>location.reload())
   const unlock=()=>audio.unlock()
-  window.addEventListener('keydown',unlock,true);window.addEventListener('pointerdown',unlock,true)
+  // On iOS the release of a finger can be the first activation for Web Audio.
+  for(const name of ['keydown','pointerdown','touchend'])window.addEventListener(name,unlock,{capture:true,passive:true})
   window.addEventListener('keydown',e=>{
-   if(this.departing||this.opening)return
+   if(this.departing||this.opening||e.isComposing||this.contextLost)return
    if(e.code==='Escape'){
     if(this.aiming)return this.cancelAim()
     if(this.ui.modal)this.ui.close()
     else if(this.state)this.ui.open('settings')
     return
    }
-   if(this.ui.modal||e.target.matches('input,select,textarea'))return
+   if(this.ui.modal||e.target.closest?.('input,select,textarea,[contenteditable]'))return
    if(!this.state){if(e.code==='Enter'&&!e.target.matches('button')&&!$('start').disabled)$('start').click();return}
    if(e.altKey||e.ctrlKey||e.metaKey)return
    if(e.code==='Space'||e.code==='Tab'||e.code.startsWith('Arrow'))e.preventDefault()
@@ -306,16 +341,39 @@ class Game{
    if(action)this.ui.go(action==='cycle'&&e.shiftKey?'reverse':action)
   })
   window.addEventListener('keyup',e=>this.keys.delete(e.code))
-  document.addEventListener('contextmenu',e=>e.preventDefault())
-  document.addEventListener('pointerdown',e=>{
-   if(e.target.closest('[data-go="block"]')){this.guarding=true;this.guardID=e.pointerId;this.act('block')}
+  document.addEventListener('contextmenu',e=>{if(e.target.closest?.('#game,#hud,#labels'))e.preventDefault()})
+  const canPlay=()=>this.state&&!this.departing&&!this.contextLost&&!this.ui.modal&&!this.state.self.travel&&this.state.self.hp>0
+  const guard=(node,e)=>{
+   if(this.guardID!=null||!canPlay())return
+   this.guarding=true;this.guardID=e.pointerId;capture(node,e.pointerId);this.act('block')
+  }
+  // Capture on the stable bar. Charge or cooldown changes can replace its buttons.
+  const bar=$('bar')
+  const combatKeys=new Set(['attack','roll','heavy','skill','support','ultimate','bomb','potion','cycle'])
+  let touchAction='',touchAt=0
+  bar.addEventListener('pointerdown',e=>{
+   const button=e.target.closest('[data-go]')
+   if(!button||button.disabled)return
+   const action=button.dataset.go
+   if(action==='block')return guard(bar,e)
+   // A moving thumb can suppress the browser's synthetic click for finger two.
+   // Fire combat skills on contact. Mouse and keyboard retain normal clicks.
+   if(e.pointerType!=='touch'||!combatKeys.has(action)||!canPlay())return
+   touchAction=action;touchAt=performance.now()
+   capture(bar,e.pointerId);e.preventDefault()
+   this.ui.go(action)
+  })
+  bar.addEventListener('click',e=>{
+   const action=e.target.closest('[data-go]')?.dataset.go
+   if(e.detail&&action===touchAction&&performance.now()-touchAt<450&&e.pointerType!=='mouse')e.stopPropagation()
   })
   const release=e=>{
    if(e.pointerId===this.guardID){this.guardID=null;this.guarding=false;this.act('unblock')}
-   if(e.pointerId===this.stickID){this.stickID=null;this.stick=[0,0];stick.firstElementChild.style.transform=''}
-   if(e.pointerId===this.drag?.id){
-    const drag=this.drag;this.drag=null
-    if(e.type==='pointerup'&&!drag.moved&&this.state){
+   if(e.pointerId===this.stickID){
+    this.stickID=null;this.stick=[0,0];stick.firstElementChild.style.transform=''
+    stick.classList.remove('sprinting')
+   }
+   if(this.cameraGesture.end(e)&&canPlay()){
      const me=this.state.self
      if(me.duel){
       const hit=this.view.pick(e.clientX,e.clientY)
@@ -333,7 +391,7 @@ class Game{
       else this.act('lock',foe.id)
       return
      }
-     if(e.pointerType!=='touch'&&this.state.self.mode==='fight')this.act('attack')
+     if(e.pointerType!=='touch'&&!this.profile.touch&&this.state.self.mode==='fight')this.act('attack')
      else{
       const hit=this.view.pick(e.clientX,e.clientY)
       if(hit){
@@ -341,45 +399,43 @@ class Game{
        this.go(target||{x:hit.x,z:hit.z,range:.35},!!target)
       }
      }
-    }
    }
   }
-  window.addEventListener('pointerup',release);window.addEventListener('pointercancel',release)
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(name,release,true)
   world.addEventListener('pointerdown',e=>{
-   if(!this.state||this.departing)return
+   if(!canPlay())return
    if(e.button===2){
     if(this.aiming)return this.cancelAim()
     if(this.state.self.duel)return this.ui.go('roll')
-    if(this.state.self.mode==='fight'){this.guarding=true;this.guardID=e.pointerId;this.act('block')}
+    if(this.state.self.mode==='fight')guard(world,e)
     else this.ui.interact()
     return
    }
-   this.drag={id:e.pointerId,x:e.clientX,y:e.clientY};world.setPointerCapture(e.pointerId)
+   if(e.button===0&&this.cameraGesture.down(e,this.view.zoom))capture(world,e.pointerId)
   })
   world.addEventListener('pointermove',e=>{
-   if(this.aiming&&!this.drag)updateAim(this,e.clientX,e.clientY)
-   const d=this.drag
-   if(!d||d.id!==e.pointerId)return
-   const dx=e.clientX-d.x,dy=e.clientY-d.y
-   if(d.moved||hypot(dx,dy)>4){
-    this.view.rotate(dx,dy);d.x=e.clientX;d.y=e.clientY;d.moved=true
-   }
+   if(this.aiming&&!this.cameraGesture.active)updateAim(this,e.clientX,e.clientY)
+   this.cameraGesture.move(e,this.view)
   })
   world.addEventListener('wheel',e=>{e.preventDefault();this.view.zoom=max(.65,min(1.5,this.view.zoom+e.deltaY*.001))},{passive:false})
   const joystick=e=>{
    const r=stick.getBoundingClientRect()
-   const x=(e.clientX-r.left-r.width/2)/(r.width*.37),y=(e.clientY-r.top-r.height/2)/(r.width*.37),n=max(1,hypot(x,y))
-   this.stick=[x/n,y/n]
-   stick.firstElementChild.style.transform='translate('+x/n*r.width*.32+'px,'+y/n*r.height*.32+'px)'
+   const [x,y]=this.stick=stickVector(r,e.clientX,e.clientY)
+   stick.classList.toggle('sprinting',hypot(x,y)>.94)
+   stick.firstElementChild.style.transform='translate('+x*r.width*.32+'px,'+y*r.height*.32+'px)'
   }
-  stick.onpointerdown=e=>{this.stickID=e.pointerId;stick.setPointerCapture(e.pointerId);joystick(e)}
+  stick.onpointerdown=e=>{
+   if(this.stickID!=null||!canPlay())return
+   this.stickID=e.pointerId;capture(stick,e.pointerId);joystick(e)
+  }
   stick.onpointermove=e=>{if(e.pointerId===this.stickID)joystick(e)}
  }
  controls(dt,now){
   if(this.departing)return
   const p=this.state.self,keys=this.keys
   if(this.aiming&&(p.zone!=='sea'||p.travel||p.fishing||p.duel||p.hp<=0))this.cancelAim()
-  const pad=navigator.getGamepads?.()?.[0]
+  let pad
+  try{pad=navigator.getGamepads?.()?.[0]}catch{}
   const axis=i=>Math.abs(pad?.axes[i]||0)>.19?pad.axes[i]:0
   if(pad){
    const pressed=pad.buttons.map(b=>b.pressed)
@@ -422,7 +478,7 @@ class Game{
    }
    return
   }
-  const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')
+  const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||hypot(...this.stick)>.94
   const changed=Math.abs((this.dx||0)-dx)+Math.abs((this.dz||0)-dz)>.008||this.sprint!==sprint
   if(changed||now-this.lastMove>180){
    this.dx=dx;this.dz=dz;this.sprint=sprint;this.lastMove=now
@@ -431,7 +487,11 @@ class Game{
   if(this.guarding&&!p.block&&p.mode==='fight'&&now>(this.guardRetry||0)){this.act('block');this.guardRetry=now+210}
  }
  frame(now){
-  if(!this.running)return
+  if(!this.running||this.contextLost)return
+  if(document.hidden){
+   this.last=now;this.queue.length=0
+   this.frameToken=requestAnimationFrame(t=>this.frame(t));return
+  }
   const elapsed=max(0,(now-this.last)/1000),dt=min(.05,elapsed);this.last=now
   this.profile.frame(elapsed)
   this.controls(dt,now)

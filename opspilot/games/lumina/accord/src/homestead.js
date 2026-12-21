@@ -3,7 +3,8 @@
 import {plots} from './map.js'
 import {fish} from './angling.js'
 import {tuning,prizes,rarities} from './voyage.js'
-import {expeditions} from './relics.js'
+import {outports} from './outer-isles.js'
+import {guardianRelics as expeditions} from './relics.js'
 import crops from './data/lore/crops.json' with {type:'json'}
 
 const {farm,decor}=tuning
@@ -65,7 +66,8 @@ const creatureNames={ray:'Moonveil ray',dolphin:'Reef dolphin',turtle:'Sea turtl
 const foes={brawler:'Brass knuckle',archer:'Roofbow',sapper:'Ash sapper',wolf:'Rimefang',wisp:'Gloam wisp',
  ray:'Moonveil ray',colossus:'Vaultheart',wyvern:'Cinderwing',breaker:'Riftbreaker',yule:'Briarhart',
  ...Object.fromEntries(Object.values(expeditions).map(e=>[e.boss,e.name]))}
-const relics={...Object.fromEntries(Object.values(expeditions).map(e=>[e.relic,e.title])),
+const relics={...Object.fromEntries(Object.entries(outports).map(([id,q])=>[id,q.name+' beacon'])),
+ ...Object.fromEntries(Object.values(expeditions).map(e=>[e.relic,e.title])),
  kestrel:'Kestrel lantern',scribe:'Scribe lantern',aurora:'Aurora lantern',
  ironSeal:'Marshal’s seal',feather:'Prism feather',crownstone:'Riftstone',gift:'Snowbell parcel',
  petal:'Petal Sigil',star:'Star Sigil',brass:'Brass Sigil'}
@@ -101,6 +103,7 @@ export function shareCatalog(p,peers=[]){
   const source={...peer,catalog:{...peer.catalog}}
   learnFinds(source)
   for(const key in exhibits){
+   if(key.startsWith('relic:')&&Object.hasOwn(outports,key.slice(6)))continue // Personal chart rewards
    if(source.catalog[key]===true)p.catalog[key]=true
    if(source.catalog[key]===true&&source.donated?.[key]===true)p.donated[key]=true
   }

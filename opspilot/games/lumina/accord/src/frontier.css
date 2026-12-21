@@ -1,0 +1,18 @@
+.isle-book{display:flex;flex-direction:column;gap:7px}
+.isle-book .row{margin:0}
+.isle-book .isle-banner{display:flex;align-items:center;gap:14px;min-height:80px;border-radius:16px;padding:14px 16px;background:radial-gradient(circle at 2% 95%,var(--isle),#203b5a 65%);border:1px solid #d6fffb36}
+.isle-banner svg,.isle-badge svg{color:#ffe3a5;flex:none}
+.isle-banner strong{display:block;font:700 clamp(16px,4.5vw,20px)/1.32 Cinzel,serif;color:#ffebb9}
+.isle-banner small{letter-spacing:.11em;text-transform:uppercase;font-size:11px;color:#dcfbff;margin-bottom:4px}
+.isle-book blockquote{margin:0 0 5px;padding:13px 17px;background:#051c349c;border-left:3px solid var(--isle);border-radius:0 12px 12px 0;color:#e1fafb;line-height:1.5}
+.isle-book p{margin:0 0 5px;font-size:14px;line-height:1.5}
+.isle-book .isle-badge,.isle-lights span{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:8px 4px;color:#bad0e3;border:1px solid #deecff1a;background:#0d2138;border-radius:10px;font-size:13px}
+.isle-book .isle-badge,.isle-lights .lit{background:#21595985;color:#bcffeb;border-color:#5ce3c473}
+.isle-lights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:7px 0 0}
+.isle-book [data-go^="opt-"]:enabled{background:linear-gradient(90deg,#23727599,#18405c88);border-color:#89dfdc65}
+
+.ferry-lines{aspect-ratio:360/240}
+.ferry-lines button{width:clamp(42px,18%,55px);min-height:42px;justify-content:center;padding:3px}
+@media(orientation:landscape) and (max-height:535px){
+ #panel #chart{display:block;width:min(100%,max(220px,calc(120dvh - 146px)));margin-inline:auto}
+}

@@ -1,3 +1,4 @@
+import {outports} from '../outer-isles.js'
 import {migrations} from './pelagic.js'
 import {outerIsles} from './archipelago.js'
 import {spinners} from './spinners.js'
@@ -320,7 +321,7 @@ function body(w,q,index){
   }
 }
 function pier(w,p){
-  const harbor=p.id==='harbor',style=p.id==='orchid'?'#ce2c74':p.id==='lagoon'?'#1fa4af':p.id==='gale'?'#b84739':harbor?teal:p.id==='frost'?'#64bddb':p.id==='ember'?'#a92837':'#7a4fb6'
+  const harbor=p.id==='harbor',style=outports[p.id]?.hue||(p.id==='orchid'?'#ce2c74':p.id==='lagoon'?'#1fa4af':p.id==='gale'?'#b84739':harbor?teal:p.id==='frost'?'#64bddb':p.id==='ember'?'#a92837':'#7a4fb6')
   w.part(p.name+' landing',p.x,p.z,g=>{
     for(let i=0;i<13;i++){
       const d=-2.313-i*.371

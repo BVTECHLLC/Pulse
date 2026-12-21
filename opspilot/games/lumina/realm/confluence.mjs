@@ -146,16 +146,30 @@ export async function confluence({dir,store,api,snapshot=true}) {
   // The old union archive predates later wallet, roster and progression changes.
   // Hold the realm writer lock until the entire current DB has a verified copy.
   // A crash before the marker commits will take another copy on the next boot.
-  if(snapshot&&!store.voyageArchived()){
-    const folder=mkdtempSync(join(dir,'snapshot-before-voyage-v2-'));
+  function checkpoint(prefix){
+    const folder=mkdtempSync(join(dir,prefix));
     const dest=join(folder,'backup');
     execFileSync(process.execPath,[fileURLToPath(new URL('../ops/backup.mjs',import.meta.url)),
       'backup',dir,dest],{stdio:'pipe',timeout:90000});
     const manifest=JSON.parse(readFileSync(join(dest,'snapshot.json'),'utf8'));
     if(manifest.format!==1||manifest.schema!==5||manifest.sha256!==hash(join(dest,'vesper.sqlite')))
-      throw Error('Grand Voyage backup mismatch');
+      throw Error('Lumina backup mismatch');
+    return {folder,manifest};
+  }
+  if(snapshot&&!store.voyageArchived()){
+    const {manifest}=checkpoint('snapshot-before-voyage-v2-');
     store.markVoyageArchived(manifest.sha256);
   }
+  // On an existing realm the Voyage backup predates the shipyard, fishing and
+  // duels. Publish this new recovery point only after verifying the whole copy.
+  const islands=join(dir,'snapshot-before-outer-isles-v1');
+  if(snapshot&&!existsSync(islands)){
+    const {folder}=checkpoint('.outer-isles-');
+    renameSync(folder,islands);
+  }
+  const islandSnapshot=existsSync(join(islands,'backup','snapshot.json'))&&
+    existsSync(join(islands,'backup','vesper.sqlite'));
+  if(snapshot&&!islandSnapshot)throw Error('Missing Outer Isles recovery point');
 
   const visited=new Map();
   function get(id) {
@@ -189,6 +203,7 @@ export async function confluence({dir,store,api,snapshot=true}) {
     visited.set(row.id,observe(row));
   }
   return {
+    islandSnapshot,
     enterNine(id){
       return store.atomic(()=>{
         const row=get(id);
