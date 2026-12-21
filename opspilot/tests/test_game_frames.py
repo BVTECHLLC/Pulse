@@ -66,6 +66,11 @@ class GameFrameTests(unittest.TestCase):
                 self.assertNotIn("untrusted.example", r.text)
                 canonical = "https://portal.bvtech.org" + path
                 self.assertEqual(r.text.count("<title>"), 1)
+                if host == "lumina":
+                    source = (GAMES / PAGES[path][1] / "index.html").read_text(encoding="utf-8")
+                    game_title = re.search(r"<title>(.*?)</title>", source).group(1)
+                    self.assertIn(f"<title>{game_title}</title>", r.text)
+                    self.assertIn(f'<meta property="og:title" content="{game_title}">', r.text)
                 self.assertEqual(r.text.count('<meta name="description"'), 1)
                 self.assertEqual(r.text.count('rel="canonical"'), 1)
                 self.assertIn(f'<link rel="canonical" href="{canonical}">', r.text)
