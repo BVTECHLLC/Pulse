@@ -1367,6 +1367,10 @@ body.fight #hud #stance{--cove:linear-gradient(145deg,#165856,#0b3140);color:#c5
  #hud #place{top:calc(var(--north) + 77px);background:#072637e0;border-radius:5px 10px}
  #hud #objective{top:calc(var(--north) + 108px);max-width:calc(100% - var(--west) - var(--east) - 105px)}
  #hud #objective small{font-size:11px}
+ /* A long sailing message must leave the speaker visible in the third row. */
+ body:not(.panel-open) #toast,body:not(.panel-open).fight #toast{
+  left:var(--west);transform:none;text-align:left;max-width:calc(100% - var(--west) - var(--east) - 105px)
+ }
  #hud #boss{top:calc(var(--north) + 182px)}
  body.touch #hud #bar .slot{gap:2px}
  body.touch #bar .slot span{font-size:10px}

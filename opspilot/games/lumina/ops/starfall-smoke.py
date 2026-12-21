@@ -9,7 +9,12 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
 def check(browser, base):
-    page = browser.new_page(viewport={'width': 1160, 'height': 700}, reduced_motion='reduce')
+    mobile = os.environ.get('STARFALL_TOUCH') == '1'
+    profile = dict(viewport={'width': 1160, 'height': 700})
+    if mobile:
+        profile = dict(is_mobile=True, has_touch=True, viewport={'width': 390, 'height': 844},
+                       user_agent='Mozilla/5.0 (Linux Android 14 Mobile) Chrome/135 Mobile')
+    page = browser.new_page(**profile, reduced_motion='reduce')
     expect.set_options(timeout=65000)
     page.set_default_timeout(65000)
     errors = []
@@ -29,7 +34,11 @@ def check(browser, base):
         if os.environ.get('STARFALL_CAPTURES'):
             page.screenshot(path=Path(os.environ['STARFALL_CAPTURES']) / (name+'.png'))
     def click(selector):
-        page.locator(selector).click()
+        target = page.locator(selector)
+        if mobile:
+            target.tap()
+        else:
+            target.click()
     page.goto(base+'accord/')
     expect(page.locator('#titleTools [data-go=sound]')).to_have_text('Sound on')
     photo('arrival')
@@ -80,6 +89,13 @@ def check(browser, base):
     expect(page.locator('#bar [data-go=boat]')).to_be_visible()
     click('#bar [data-go=boat]')
     expect(page.locator('#bar [data-go=quickLand]')).to_be_visible()
+    if mobile:
+        expect(page.locator('#toast')).to_be_visible()
+        assert page.evaluate('''() => {
+          const message = document.querySelector('#toast').getBoundingClientRect()
+          const sound = document.querySelector('#corner [data-go=sound]').getBoundingClientRect()
+          return message.right <= sound.left || message.top >= sound.bottom || message.bottom <= sound.top
+        }'''), 'The launch message overlaps the speaker'
     photo('free-sail')
     page.reload()
     expect(page.locator('#stats')).to_contain_text('Larkspur')
