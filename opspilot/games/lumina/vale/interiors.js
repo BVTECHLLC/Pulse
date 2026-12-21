@@ -269,10 +269,23 @@ function cutaway(canvas){
  out vec4 outColor;
  void main(){
    vec3 n=normalize(normal);
-   float flicker=.88+.08*sin(clock*7.)+.04*sin(clock*13.);
+   float flicker=.88+.05*sin(clock*5.)+.035*sin(clock*11.);
    vec3 f=vec3(0.,1.25,-3.17)-point;
    vec3 t=vec3(4.72,2.,3.76)-point;
-   vec3 c=color*(vec3(.57,.57,.67)+max(dot(n,vec3(-.3,.68,.66)),0.)*vec3(.55,.48,.38));
+   vec3 cool=mix(vec3(.46,.366,.432),vec3(.482,.586,.754),.5+.5*n.y);
+   vec3 c=color*(cool+max(dot(n,vec3(-.3,.68,.66)),0.)*vec3(.565,.456,.351));
+   // Light from the high windows pools on the back wall and parquet.
+   float glass=abs(abs(point.x+.382*point.z)-3.26);
+   float panes=1.-smoothstep(.45,1.07,glass);
+   panes*=.49+.51*smoothstep(.01,.086,glass);
+   float light=panes*(1.-smoothstep(-4.,2.6,point.z));
+   c+=vec3(.241,.332,.389)*(.23+color)*light*(.35+.65*max(0.,n.y));
+   // Only texture surfaces at rest. Character markings move with the mesh.
+   if(point.y<.049||abs(point.x)>6.34||point.z< -4.85){
+     vec2 uv=point.xz+vec2(.38,1.43)*point.y;
+     float grain=sin(34.*uv.y+1.6*sin(uv.x*2.1)+2.16*cos(uv.y*11.76+uv.x*.84));
+     c+=vec3(.031,.024,.019)*grain;
+   }
    c+=vec3(1.,.46,.155)*flicker*(color+.17)*(.5+max(0.,dot(n,normalize(f))))/(.62+.17*dot(f,f));
    c+=vec3(1.,.81,.4)*(.4+lit*1.04)*(.6+max(0.,dot(n,normalize(t))))/(1.+dot(t,t));
    c+=vec3(.14,.22,.33)*smoothstep(1.2,2.7,point.y)*(1.-smoothstep(-5.5,-3.,point.z));
@@ -282,7 +295,8 @@ function cutaway(canvas){
      c*=.74+.26*smoothstep(0.,1.6,min(6.75-abs(point.x),point.z+5.1));
    }
    if(max(max(color.x,color.y),color.z)>1.3)c=max(c,color);
-   outColor=vec4(c,1.);
+   vec3 excess=max(c-.734,vec3(0.));
+   outColor=vec4(min(c,vec3(.734))+excess/(1.+2.71*excess),1.);
  }`)
  gl.linkProgram(prog)
  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog))

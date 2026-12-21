@@ -135,15 +135,76 @@ function dale(f,i){
  specimen(f,'Plant_1_Big',-.53,-.41,.78,i)
  specimen(f,'Pebble_Round_2',1.016,.65,.21,i)
 }
+// An orchard lamp replaces each snow sculpture after thaw. The same
+// anchor and footprint keep all of the walkways and ferry points clear.
+function blossomLamp(f){
+ f.spire(0,.011,0,.41,.242,'#314c58',.34,8)
+ f.spire(0,.253,0,.36,.048,gold,.36,8)
+ f.spire(0,.301,0,.237,.641,'#145967',.132,8)
+ f.spire(0,.942,0,.274,.054,gold,.365,8)
+ f.spire(0,.996,0,.32,.24,honey,.365,8)
+ f.spire(0,1.236,0,.365,.34,'#ffe4ae',.251,8)
+ f.spire(0,1.576,0,.431,.214,'#1c6874',.103,8)
+ f.jewel(0,1.819,0,.092,.267,gold)
+ for(let i=0;i<6;i++){
+   const b=f.rotate(i*turn/6)
+   b.rod([0,.97,.27],[0,1.58,.26],.023,'#844d2c')
+   b.jewel(0,.508,.266,.157,.456,'#367969')
+   b.jewel(0,.61,.344,.072,.103,i%2?'#ffc4bb':'#e4797b')
+ }
+}
+// Overlapping crowns of clustered flowers. Rings share their profiles,
+// so only the silhouette, crown order and blossom colors vary by tree.
+function blossomTree(f,h){
+ const r=random(Math.round(h*1000)),bark='#633949'
+ const fork=[h*.032,h*.34,-h*.044],top=[0,h*.62,-h*.015]
+ f.rod([0,-.078,0],fork,.053*h,bark,.034*h,6)
+ f.rod(fork,top,.034*h,bark,.019*h,5)
+ for(let j=0;j<12;j++){
+   const a=j*2.39996,scale=j===11?0:.154+.059*r()
+   const x=h*scale*cos(a),z=h*scale*sin(a),y=h*(.573+j*.034+r()*.057)
+   const u=h*(.132+r()*.051),high=j>6
+   const tint=high?['#dc7891','#ffa6aa','#ffc5bd','#ffd7b5']:['#9f5066','#da7b8d','#f29aa6','#ffb29c']
+   const branch=[x*.82,y-u*.78,z*.82]
+   f.rod(j>4?top:fork,branch,.019*h,bark,.012*h,5)
+   f.rod(branch,[x,y,z],.012*h,bark,.006*h)
+   const crown=[[0,-.63],[.91,-.36],[1.,.006],[.75,.415],[.18,.585]]
+   for(let k=0;k<crown.length-1;k++){
+     const [base,low]=crown[k],[end,up]=crown[k+1]
+     f.spire(x,y+u*low,z,u*base,(up-low)*u,tint[k],u*end,7)
+   }
+   f.spire(x,y+u*.585,z,u*.18,.014,tint[3],0,7)
+   for(let i=0;i<12;i++){
+     const b=r()*turn,w=u*(.081+r()*.193)
+     f.jewel(x+.944*u*cos(b),y+(.35-r()*.55)*u,z+.944*u*sin(b),w,w*1.36,i%2?tint[2]:tint[3],5)
+   }
+   if(j<5){
+     f.rod([x,y,z],[x,y-u,z],.012,gold)
+     f.jewel(x,y-u,z,h*.029,h*.096,honey)
+   }
+ }
+ for(let j=0;j<45;j++){
+   const a=r()*turn,s=h*r()*.351,x=s*cos(a),z=s*sin(a),d=.026+r()*.042
+   f.quad([x-d,.032,z],[x,.033,z-d],[x+d,.037,z],[x,.034,z+d],j%2?'#ffb4ad':'#e1828f',[0,1,0])
+ }
+}
 export function winterBatches(add,zone){
- const put=(x,z,fn,r=2,a=0)=>add(b=>fn(frame(b,x,z,a,heightAt(x,z,zone))),x,z,r,'chunk')
+ const put=(x,z,fn,r=2,a=0,type='chunk')=>add(b=>fn(frame(b,x,z,a,heightAt(x,z,zone))),x,z,r,type)
  if(worldMaps[zone]){
    const [L,T,R]=worldMaps[zone].bounds
+   const tree=(x,z,h,r)=>{
+     put(x,z,f=>evergreen(f,h),r,0,'winter')
+     if(zone!=='frost')put(x,z,f=>blossomTree(f,h),r,0,'orchard')
+   }
+   const light=(x,z,a=0)=>{
+     put(x,z,snowman,2,a,'winter')
+     if(zone!=='frost')put(x,z,blossomLamp,2,a,'orchard')
+   }
    // The ferry lane and approach remain open across all nine harbors.
    put(0,20.088,f=>canopy(f,2.092),4)
-   put(-4.58,19.36,f=>evergreen(f,5.092),3)
-   put(4.07,19.681,snowman,2,-.54)
-   put(4.962,19.621,f=>present(f,0,0,.612,scarlet,gold))
+   tree(-4.58,19.36,5.092,3)
+   light(4.07,19.681,-.54)
+   put(4.962,19.621,f=>present(f,0,0,.612,scarlet,gold),2,0,'winter')
    const rng=random(T*117)
    for(let i=0;i<6;i++){
      const x=(i%2?R-1.52:L+1.52),z=T+(.079+.347*Math.floor(i/2))*(21-T)+rng()*3
@@ -152,16 +213,16 @@ export function winterBatches(add,zone){
    if(districts[zone]){
      // Seasonal boundary lights are on the safe side of the raid marker.
      put(0,13.37,f=>canopy(f,3.91),5)
-     put(8.457,14.93,f=>evergreen(f,5.069),3)
+     tree(8.457,14.93,5.069,3)
      put(-8.503,15.52,f=>dale(f,4),4)
    }
    if(zone==='harbor'){
-     put(3.634,7.238,f=>evergreen(f,6.19),4)
-     put(-2.884,6.45,snowman,2,.589)
-     put(-8.42,-8.231,f=>evergreen(f,3.627),3)
+     tree(3.634,7.238,6.19,4)
+     light(-2.884,6.45,.589)
+     tree(-8.42,-8.231,3.627,3)
      put(-8.3,-12.43,f=>dale(f,3),3)
      put(6.53,-9.98,f=>dale(f,6),3)
-     put(8.58,-7.55,snowman)
+     light(8.58,-7.55)
      put(0,9.673,f=>canopy(f,3.83),5)
    }
  }else if(zone==='field'||zone==='coast'){

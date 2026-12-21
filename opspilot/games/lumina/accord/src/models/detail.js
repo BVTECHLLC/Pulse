@@ -1,10 +1,12 @@
 import {frame} from './honeybell/village.js'
+import {random} from './honeybell/geometry.js'
 const {sin,cos,PI}=Math, tau=2*PI
 export function crystals(f,r,h,palette=0){
   const [a,b,c]=[
     ['#3866bc','#43b6c0',[.32,1.56,1.68]],['#643b83','#c14e7d',[1.62,.26,.42]],
     ['#327db3','#56c7ed',[.47,1.45,1.75]],['#5632a2','#a261e1',[1.34,.51,1.61]]
   ][palette]
+  f.halo(0,h*.87,r*.12,Math.min(1.71,r),c.map(v=>v*.37))
   for(let j=0;j<8;j++){
     const g=f.rotate(j*.8975)
     const X=j===0?0:r*(.38+.3*sin(j*1.97)),Y=j===0?h:h*(.37+.28*cos(j*3.44)),R=j===0?r*.26:r*.177
@@ -49,7 +51,10 @@ export function pine(f,h,snow=false){
   f.spire(0,-.2,0,.054*h,h*.66,'#704443',.023*h)
   for(let i=0;i<4;i++){
     const r=h*(.273-.046*i),y=(.164+i*.163)*h
-    const pt=(j,u=1)=>[sin(j*tau/14+i)*r*u*(j%2?.84:1),y+(1-u)*.39*h+(j%2?.054:0)*u*h,cos(j*tau/14+i)*r*u*(j%2?.84:1)]
+    const pt=(j,u=1)=>{
+      const a=j*tau/14+i,boughs=r*u*(j%2?.74:1.08)*(.93+.13*cos(j*5.386+h))
+      return [sin(a)*boughs+.043*h*(1-u),y+(1-u)*.39*h+((j%2?.064:0)+.037*sin(a*3-h))*u*h,cos(a)*boughs]
+    }
     for(let j=0;j<14;j++){
       const A=pt(j),B=pt(j+1),C=pt(j,.781-.075*sin(j)),D=pt(j+1,.781-.075*sin(j+1))
       f.quad(A,B,D,C,['#1c585a','#236760','#347d68','#478c72'][i])
@@ -59,7 +64,8 @@ export function pine(f,h,snow=false){
 }
 export function ridge({id,rng,b,f}){
   const winter=id==='frost',green=id==='harbor',ash=id==='ember'
-  const faces=green?['#558c84','#74a484','#5b9782']:winter?['#7591ae','#7985b1','#8eabcd']:ash?['#684855','#7a464d','#57404d']:['#422744','#4e3259','#643546']
+  const faces=green?['#375273','#537088','#375f78']:winter?['#7591ae','#7985b1','#8eabcd']:ash?['#684855','#7a464d','#57404d']:['#422744','#4e3259','#643546']
+  const strata=random(4002)
   for(let j=0;j<86;j++){
     const a=(j/86-.5)*PI*1.5
     const far=j%2===1, R=far?42+rng()*11:32+rng()*4
@@ -67,15 +73,38 @@ export function ridge({id,rng,b,f}){
     const r=4.3+rng()*5,h=(far?9:4)+rng()*(winter||!green?14:9)
     if(Math.abs(x)<24+r&&z>-23-r)continue
     const g=frame(b,x,z,rng()*6)
-    g.spire(0,-2,0,r,h*.72+2,faces[j%3],r*.39,6)
-    g.spire(0,.72*h,0,r*.39,h*.28,winter||green?'#e2eff3':faces[(j+1)%3],r*(j%3?.072:.017),6)
-    if(!winter&&!green)g.spire(0,h-.16,0,.39,.46,[1.52,.32,.11],0,5)
+    // Uneven cirques with a branching snow line. A valley on the north
+    // face keeps the palace and the stream that feeds the mill visible.
+    const u=green?Math.abs(x+z*.28):100
+    const H=h*(green?.63+.22*cos(3*a):1)*(1-.57*Math.max(0,1-u/16))
+    const top=[(strata()-.5)*r,H,(strata()-.5)*r],foot=[],ledges=[],screes=[]
+    for(let i=0;i<11;i++){
+      const phase=tau*i/11,radius=r*(.85+strata()*.46)
+      const x=sin(phase)*radius,z=cos(phase)*radius
+      const p=(v,q)=>[v*top[0]+x*q,H*v,v*top[2]+z*q]
+      foot.push([x,-3,z])
+      ledges.push(p(.16+strata()*.2,(i%2?.49:.82)+.09*strata()))
+      const line=.53+.4*strata()
+      screes.push(p(line,(1-line)*(.46+strata()*.42)))
+    }
+    for(let i=0;i<11;i++){
+      const k=(i+1)%11
+      const stone=faces[(i+j)%3]
+      g.quad(foot[i],foot[k],ledges[k],ledges[i],green?'#3b7068':faces[j%3])
+      g.tri(ledges[i],ledges[k],screes[i],stone)
+      g.tri(ledges[k],screes[k],screes[i],faces[(i+j+1)%3])
+      g.tri(screes[i],screes[k],top,winter||green?(i%2?'#b0cee4':'#eff7fa'):stone)
+    }
+    if(!winter&&!green)g.spire(...top,.39,.46,[1.52,.32,.11],0,5)
   }
   for(let j=0;j<64;j++){
     const t=j%3,z=t?19.5-Math.floor(j/3)*2.05:-25.39-rng()*.71,x=t?(t>1?-1:1)*(25.32+rng()*.94):-24+j*.753
     const g=f.at(x,z,rng()*6)
     g.spire(0,-1.3,0,2.34,1.43+rng()*.81,winter?'#b8d6eb':faces[j%3],1.18,5)
-    if(green||winter)pine(g,3.61+rng()*4.12,winter||j%5===1)
+    if(green||winter){
+      pine(g,2.91+rng()*4.12,winter||j%5===1)
+      if(green&&!b.simple&&j%3)pine(g.at(.78+.4*sin(j),1.25),1.41+2.03*strata())
+    }
     else g.spire(0,.02,0,1.79,1.31+5*rng(),faces[(j+1)%3],.69,6)
   }
 }

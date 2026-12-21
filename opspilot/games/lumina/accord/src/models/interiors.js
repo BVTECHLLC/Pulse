@@ -30,6 +30,23 @@ function windowPane(f,x,z,night=false){
   g.box(0,1.28,.124,1.51,.141,.183,'#deedff')
   g.box(0,1.121,.142,1.866,.159,.46,honey)
   g.box(0,3.48,.122,1.791,.142,.278,gold)
+  g.halo(0,2.73,.256,1.7,night?[.12,.33,.92]:[.53,.68,.76])
+  // Gathered drapes. Fold centres flare at the sill, then pinch at a
+  // braided gold cord. The silk picks up the fire colour at each ridge.
+  for(const s of [-1,1]){
+    const cloth=(i,y,r)=>[s*(.81-r*i/8),y,.241+.039*cos(PI*i)]
+    for(let i=0;i<8;i++){
+      const c=night?i%2?'#af3348':'#822744':i%2?'#4c8394':'#275b75'
+      const pleat=(a,b,r,R)=>g.quad(cloth(i,a,r),cloth(i+1,a,r),cloth(i+1,b,R),cloth(i,b,R),c)
+      pleat(1.39,2.06,.394,.158)
+      pleat(2.06,2.91,.158,.344)
+      pleat(2.91,3.485,.344,.619)
+      g.tri(cloth(i,1.39,.394),cloth(i+1,1.39,.394),cloth(i+.5,1.33,.394),gold)
+    }
+    g.rod([s*.84,2.06,.285],[s*.63,2.019,.291],.041,gold)
+    g.rod([s*.63,2.019,.291],[s*.596,1.884,.303],.014,honey)
+    g.jewel(s*.596,1.837,.306,.046,.148,gold)
+  }
 }
 function inlay(f,id,r){
   // Trade insignia are woven into the floor, readable from a steep camera.
@@ -139,6 +156,7 @@ function shell(w){
     windowPane(f,2.861,-4.361,true)
   }else if(id==='library'){
     const g=f.at(0,-4.183)
+    g.halo(0,3.13,.048,2.61,[.31,.18,.92])
     g.ring(0,3.13,0,1.822,1.933,'#182243',36)
     for(let j=0;j<42;j++)g.jewel(sin(j*3.456)*(j%17)*.09,3.13+cos(j*3.456)*(j%17)*.09,.021,.036,.082,ice,5)
     for(let j=0;j<12;j++)star(g,1.531*sin(j*PI/6),3.13+1.531*cos(j*PI/6),.044,.144)
@@ -166,6 +184,12 @@ function shell(w){
     const a=[0,.092,.201,.536,.581][i]
     f.box(0,.018+i*.0045,.188,2*r+.721-a,.0041,5.47-a,col)
   }
+  if(!tower)for(const s of [-1,1]){
+    for(let j=-11;j<=11;j++){
+      const x=(r+.274)*j/11,z=.188+s*2.693
+      f.quad([x-.051,.026,z],[x+.051,.026,z],[x+.042,.026,z+s*.19],[x-.042,.026,z+s*.19],j%3?paper:gold,[0,1,0])
+    }
+  }
   inlay(f,id,r)
   for(let j=-2;j<=2;j++)f.box(.286*j,.033,4.062,.283,.032,.574,honey)
   for(const s of [-1,1]){
@@ -186,11 +210,16 @@ function hearth(w,x,z,forge=false){
     g.rod([j*.239,.232,.39],[j*.266,.288,.931],.166,oak)
   }
   g.box(0,2.087,.438,2.997,.23,1.041,mantle)
+  g.halo(0,.83,.929,1.71,[1,.32,.071])
   const flames=part('Yule fire',x,z+.676,k=>{
     for(let j=-4;j<=4;j++){
-      const a=j*.165,h=1.167+sin(j*2.541)*.32
-      k.rod([a,0,0],[a+.066,h,.091],.198,warm,.006,6)
-      k.rod([a,0,.181],[a-.042,h*.671,.198],.137,light,.017,5)
+      const a=j*.165,h=.96+sin(j*2.541)*.32-.025*j*j
+      const flame=(x,y,z)=>[a+x,h*y,z]
+      const bend=.173*sin(j*3.826+1)
+      k.rod(flame(0,0,0),flame(bend,.43,.046),.212,warm,.146,6)
+      k.rod(flame(bend,.43,.046),flame(-bend,1,.056),.146,warm,.003,6)
+      k.rod(flame(0,0,.166),flame(bend,.57,.207),.153,light,.012,5)
+      if(j%2)k.jewel(a-bend,h+.073,.06,.023,.114,warm,4)
     }
   },1,1,1,.363)
   anim.push(t=>{flames.scale.y=.92+.126*sin(t*6)+.08*cos(t*11);flames.rotation.z=.083*cos(t*3.8)})

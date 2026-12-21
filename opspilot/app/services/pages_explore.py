@@ -406,10 +406,10 @@ def body() -> str:
     <span class="lm-rune">🗡️</span>
   </div>
   <div class="txt">
-    <span class="season">18+ · Online co-op · Up to 16 players</span>
+    <span class="season">v5.0.0 · 18+ · Online co-op · Up to 16 players</span>
     <span class="kick">🗡️ Featured Game</span>
-    <h2>Realm of Lumina · The Lantern Coast</h2>
-    <p>Sail your own skiff, follow a trail of clues through five island towns or build a home in Willowstead. Team up against guardians and display your trophies. Sign in with email or a BVTech Portal account to keep your travelers.</p>
+    <h2>Realm of Lumina · Starfall Harbor</h2>
+    <p>Try a Vesperi hare or a Hartkin deer, or give your Kitten or Human a new look. Sail from Willowstead, search five island towns for hidden loot and bring guardian trophies home. Sign in with email or a BVTech Portal account to keep your travelers.</p>
     <span class="play">▶ Enter the realm →</span>
   </div>
 </a>

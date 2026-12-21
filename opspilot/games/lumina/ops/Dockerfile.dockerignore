@@ -10,6 +10,8 @@
 !vale/*.svg
 !vale/*.html
 !vale/*.css
+!vale/art/
+!vale/art/*.webp
 !vale/fonts/
 !vale/fonts/*.ttf
 !vale/fonts/*.txt

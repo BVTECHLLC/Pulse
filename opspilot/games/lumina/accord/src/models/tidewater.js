@@ -32,14 +32,30 @@ export function reflectedSky(mat,extra={}){
 }
 export const reflection=`
   uniform vec3 horizonTint,topTint,highSun,sunDir;
-  uniform float day,storm;
+  uniform float day,storm,detail;
+  uniform sampler2D tile;
+
+  // Three independent swells share a filtered tile with the sky. Advect the
+  // short wavelets along the slower surface, then suppress subpixel detail.
+  vec3 wavelets(vec2 p,float time,float nearWeight){
+    vec2 flow=p*vec2(.046,.092)+vec2(.007,-.018)*time;
+    vec2 turn=vec2(dot(p,vec2(.034,.071)),dot(p,vec2(-.081,.13)));
+    vec2 n=vec2(texture2D(tile,flow).r,texture2D(tile,turn+.014*time).r)-.5;
+    vec2 drift=flow*2.68+.115*n.yx+vec2(-.035,.023)*time;
+    float pulse=texture2D(tile,drift).r-.5;
+    if(detail>.46){
+      vec2 shortWave=vec2(dot(p,vec2(.092,-.21)),dot(p,vec2(.14,.235)));
+      pulse+=.56*(texture2D(tile,shortWave+n*.09-time*.024).r-.5);
+    }
+    return vec3(n*vec2(.21,.31)+vec2(-.101,.16)*nearWeight*pulse,pulse);
+  }
   vec3 mirrorSea(vec3 water,vec3 eye,vec3 normalWS){
     float fresnel=pow(1.-clamp(dot(eye,normalWS),0.,1.),3.);
     vec3 ref=reflect(-eye,normalWS);
     vec3 sky=mix(horizonTint,topTint,smoothstep(.0,.71,ref.y));
     float sun=clamp(dot(ref,sunDir),.0,1.);
-    float sparkle=(pow(sun,82.)*.23+pow(sun,390.)*1.92)*(1.-storm*.74);
-    vec3 result=mix(water*(.17+.83*day),sky,.047+.74*fresnel);
+    float sparkle=(pow(sun,65.)*.17+pow(sun,340.)*1.62)*(1.-storm*.74);
+    vec3 result=mix(water*(.15+.85*day),sky,.025+.69*fresnel);
     return result+highSun*sparkle;
   }
 `
@@ -87,8 +103,7 @@ export function seaSurface({scene,anim,quality}){
       location=transformed;
       shoal=coast;cliff=backwash;`)
     shader.fragmentShader=reflection+`
-      uniform float tide,aurora,detail;
-      uniform sampler2D tile;
+      uniform float tide,aurora;
       varying float cliff;
       varying vec3 location;
       varying vec3 wave;
@@ -101,16 +116,17 @@ export function seaSurface({scene,anim,quality}){
       vec2 drift=vec2(dot(p,vec2(.71,.63)),dot(p,vec2(-.51,.92)));
       vec2 ripple=sin(drift*vec2(3.3,4.8)+tide*vec2(-2.1,1.53)+1.34*sin(p.yx*2.1-tide));
       float fine=1.-smoothstep(18.,54.,range);
-      vec2 wind=wave.yz+(ripple*.064+.027*sin(7.71*p.yx-tide*2.))*fine;
+      vec3 curl=wavelets(p,tide,fine);
+      vec2 wind=wave.yz+(curl.xy+.018*ripple)*(.22+.78*fine);
       wind*=1.+.44*storm;
       vec3 normalWS=normalize(vec3(-wind.x,1.,-wind.y));
-      float d=shoal+wave.x*2.1+.12*(ripple.x+ripple.y);
-      vec3 reef=mix(vec3(.19,.88,.67),vec3(.007,.52,.53),smoothstep(-1.,5.,d));
-      vec3 water=mix(reef,vec3(.008,.071,.236),smoothstep(2.,12.,d));
+      float d=shoal+wave.x*2.1+.13*(ripple.x+ripple.y)+curl.z*.62;
+      vec3 reef=mix(vec3(.17,.79,.59),vec3(.004,.4,.43),smoothstep(-1.,5.,d));
+      vec3 water=mix(reef,vec3(.006,.059,.21),smoothstep(2.,12.,d));
       float streaming=abs(ripple.x+ripple.y+.4*sin(2.*p.x+2.*p.y+tide));
       float caustics=(1.-smoothstep(.0,.13,streaming))*(1.-smoothstep(1.,7.,d));
-      water*=.93+wave.x*.69;
-      water+=vec3(.21,.38,.32)*caustics*fine;
+      water*=.88+wave.x*.58+curl.z*.37;
+      water+=vec3(.12,.28,.24)*caustics*fine*(.5+curl.z);
       vec3 reflected=reflect(-eye,normalWS);
       float grazing=pow(1.-clamp(dot(eye,normalWS),.0,1.),2.);
       // Tropical shelf, glacial shallows and warmer red basalt channels.
@@ -125,7 +141,7 @@ export function seaSurface({scene,anim,quality}){
         float veil=texture2D(tile,p*.011+vec2(-tide*.0021,tide*.00046)).r;
         water*=.71+.36*veil+.21*reefNoise.r;
         float halo=1.-smoothstep(.12,.56,abs(reefNoise.r-.59));
-        water+=vec3(.025,.19,.15)*halo*(1.-smoothstep(2.,9.,d));
+        water+=vec3(.025,.14,.115)*halo*(1.-smoothstep(2.,9.,d));
         plankton=smoothstep(.42,.9,reefNoise.b)*fine;
         // Drift the reflected cloud sheet in step with the sky.
         vec2 skyUV=reflected.xz*(.112/max(.06,reflected.y+.085))+vec2(tide*.00073,.38);
@@ -140,7 +156,7 @@ export function seaSurface({scene,anim,quality}){
       float glitter=smoothstep(.977,.999,dot(reflected,sunDir))*smoothstep(.46,1.,abs(ripple.y));
       water+=highSun*glitter*(1.-.85*storm);
 
-      float stars=smoothstep(1.76,1.97,ripple.x+ripple.y)*smoothstep(.012,.105,wave.x);
+      float stars=smoothstep(.35,.49,curl.z)*smoothstep(.012,.133,wave.x);
       water+=mix(vec3(.14,1.,.96),highSun*.48,day)*stars*fine;
       water+=vec3(.038,.45,.57)*caustics*(1.-day);
       // Two lace-edged breakers travel shoreward. Thin whitecaps break on
@@ -148,7 +164,8 @@ export function seaSurface({scene,anim,quality}){
       float foam=1.-smoothstep(.06,.39,abs(d-.47));
       float breakers=smoothstep(.83,.995,cos(d*4.3+tide*2.1+ripple.x*.35));
       foam+=breakers*(1.-smoothstep(1.,3.,d))*(.55+ripple.y*.31);
-      foam+=smoothstep(.103,.15,wave.x)*smoothstep(.43,1.,ripple.x)*.43*fine;
+      foam+=smoothstep(.103,.15,wave.x)*smoothstep(.1,.4,curl.z)*.54*fine;
+      foam*=clamp(.82+curl.z,0.,1.);
       diffuseColor.rgb=mix(water,mix(vec3(.06,.85,1.),vec3(.86,1.,.99),day),clamp(foam,0.,1.));`)
   }
   const mesh=new T.Mesh(geom,mat)

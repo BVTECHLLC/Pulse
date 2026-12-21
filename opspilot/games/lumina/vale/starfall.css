@@ -1,0 +1,375 @@
+/* Moonstone & brass — shared visual language for the harbor's two entrances. */
+:root {
+ --foam:#b1f4e6;
+ --bright:#fff4d6;
+ --brass:#e5bd7a;
+ --inkblue:#09192b;
+ --gilt-edge:1px solid #dbbe8799;
+ --enameled:linear-gradient(115deg,#123849f5,#091830f2);
+ --action:linear-gradient(171deg,#fff4cd,#ffd891 58%,#eeb771);
+ --rim-shadow:0 9px 25px #020c1e4d,inset 0 1px #ffedcc21,inset 0 -1px #0003;
+}
+#firstLight::before {
+ content:"";position:absolute;inset:0;z-index:1;
+ background:url(./art/starfall.webp) 65% 36%/cover no-repeat;
+}
+#firstLight::after {
+ z-index:2;
+ background:linear-gradient(90deg,#031330ab,transparent 54%),
+ radial-gradient(ellipse 30% 55% at 23% 53%,#05152da8,transparent),
+ linear-gradient(#040f2480,transparent 15% 79%,#03122991);
+}
+#firstLight .starDrift{position:absolute;inset:0;z-index:3;overflow:hidden}
+.starDrift i{
+ display:block;position:absolute;top:80%;left:7%;width:3px;height:3px;
+ border-radius:50%;background:#fff9c8;box-shadow:0 0 7px #ffc471,0 0 13px #f05111;
+}
+.starDrift i:nth-child(2){left:86%;top:67%;animation-delay:-1s}
+.starDrift i:nth-child(3){left:49%;top:26%;animation-delay:-6s}
+.starDrift i:nth-child(4){left:41%;top:69%;animation-delay:-3s}
+.starDrift i:nth-child(5){left:12%;top:40%;animation-delay:-9s}
+.starDrift i:nth-child(6){left:37%;top:100%;animation-delay:-4s}
+.starDrift i:nth-child(7){left:61%;top:43%;animation-delay:-2s}
+.starDrift i:nth-child(8){left:74%;top:61%;animation-delay:-8s}
+#adultGate[open],#load,.crossing #load {
+ --lockup:min(42vw,86vh,870px);
+ inset:0 auto 0 0;margin:0 0 0 2.6vw;width:var(--lockup);
+ padding-inline:12px;justify-content:safe center;
+}
+#load > *,#adultGate > *{flex-shrink:0}
+#adultGate h2,#load strong {
+ font-size:min(8.6vw,16.4vh,171px);
+ margin:.05em auto .14em;padding:0;
+ filter:drop-shadow(0 2px 0 #8f571b) drop-shadow(0 0 15px #ffc57538) drop-shadow(0 7px 13px #031430);
+}
+#adultGate small,#load small{
+ font:700 clamp(14px,1.65vw,30px)/1 Cormorant,Georgia,serif;color:#fff4cf;letter-spacing:.38em;
+ text-shadow:0 3px 8px #091732;
+}
+#adultGate small:before,#adultGate small:after,#load small:before,#load small:after {
+ width:min(5.6vw,15vh);background:linear-gradient(90deg,transparent,#ffde9e);
+}
+#adultGate small:after,#load small:after{transform:rotate(180deg)}
+#load .coastEdition,#adultGate .coastEdition{
+ font-size:clamp(11px,1.05vw,18px);color:#d0f9f7;letter-spacing:.23em;
+ display:block;margin:0 0 clamp(19px,5.8vh,73px)
+}
+#gateLabel,#loadingText{
+ font-size:clamp(15px,1.2vw,21px);line-height:1.4;
+ color:#f0f9ff;margin:0 0 clamp(13px,2.3vh,28px);
+}
+#gateLabel{font-weight:400}
+#adultGate #acceptAdult,#intro :is(#begin,#resume,.primary){
+ background:var(--action);border:1px solid #ffedc2;border-radius:6px;color:#15263b;text-shadow:0 1px #fff4;
+ box-shadow:inset 0 0 0 2px #ffe5b355,inset 0 0 0 3px #b7793b7a,0 2px 0 #8c582f,0 4px 25px #030c234d;
+}
+#adultGate #acceptAdult{
+ width:min(94%,clamp(292px,25vw,417px));min-height:clamp(50px,4.1vw,66px);
+ gap:1em;font-size:clamp(16px,1.17vw,21px);
+}
+#acceptAdult svg{width:1.25em}
+#adultGate #acceptAdult:focus-visible{outline-color:#ffdfa9;outline-offset:4px}
+#adultGate #declineAdult{margin:9px auto 0;border:0;background:none;color:#daebfa;text-shadow:0 2px 6px #010819;font-weight:400;width:auto;padding-inline:30px}
+#adultGate #declineAdult:is(:hover,:focus-visible){color:var(--bright);text-decoration:underline}
+#adultProblem{color:#ffe7ba}
+#loadingText:before{
+ width:min(23vw,300px);height:2px;overflow:hidden;
+ background:linear-gradient(90deg,transparent,#f9cd8080,#fff8d9,#f9cd8080,transparent) 0 0/50% 100% no-repeat,
+   linear-gradient(90deg,transparent,#8bebfb88,transparent);
+}
+.meridian{
+ --dial-height:clamp(73px,12.8vh,153px);height:var(--dial-height);position:relative;display:grid;place-items:center;
+ aspect-ratio:3.125;max-width:100%;margin:0 auto 2vh;perspective:360px;
+ background:radial-gradient(ellipse 26% 60%,#25ccec73,transparent);
+}
+.meridian svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 1px 4px #031429)}
+/* The eight facets make a rotating octahedron. All dimensions scale from its height. */
+.moonstone{position:absolute;top:28%;left:calc(50% - .1254 * var(--dial-height));height:44%;aspect-ratio:.57;transform-style:preserve-3d;transform:rotateY(30deg)}
+.moonstone i{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateY(var(--turn,0deg))}
+.moonstone i::before,.moonstone i::after{
+ position:absolute;content:"";width:100%;height:57.55%;left:0;top:-7.55%;backface-visibility:hidden;
+ transform-origin:50% 100%;transform:translateZ(calc(.1254 * var(--dial-height))) rotateX(29.68deg);
+ clip-path:polygon(50% 0,100% 100%,0 100%);background:linear-gradient(#fff,var(--facet,#6ef3e3));
+}
+.moonstone i::after{
+ transform:translateZ(calc(.1254 * var(--dial-height))) scaleY(-1) rotateX(29.68deg);background:linear-gradient(#235e92,var(--facet,#6ef3e3))
+}
+.moonstone i:nth-child(2){--turn:90deg;--facet:#15b4d4}
+.moonstone i:nth-child(3){--turn:180deg;--facet:#9affef}
+.moonstone i:nth-child(4){--turn:270deg;--facet:#3eecf0}
+@keyframes glimmer{0%{background-position:-100% 0,0 0}100%{background-position:200% 0,0 0}}
+@keyframes turnStone{to{transform:rotateY(390deg)}}
+@keyframes liftStar{0%,100%{opacity:0}25%,78%{opacity:1}to{transform:translate3d(4vw,-32vh,0)}}
+@media(prefers-reduced-motion:no-preference){
+ .moonstone{animation:turnStone 13s linear infinite}
+ #loadingText:before{animation:glimmer 2.3s ease-in-out infinite}
+ .starDrift i{animation:liftStar 10s linear infinite}
+}
+@media(max-height:465px){
+ .meridian{--dial-height:16vh;margin-bottom:1.5vh}
+ #adultGate h2,#load strong{font-size:min(9vw,15vh)}
+ #adultGate .coastEdition,#load .coastEdition{margin-bottom:4vh;font-size:10px}
+ #gateLabel{font-size:14px;margin-bottom:3vh}
+ #adultGate #declineAdult{margin:2px auto}
+ #adultGate #acceptAdult{min-height:44px;font-size:14px}
+}
+@media(max-aspect-ratio:117/100){
+ #firstLight::before{background-position:94% 0;background-size:auto max(71%,68vw)}
+ #firstLight::after{
+  background:linear-gradient(transparent 12%,#00133120 30%,#031738ed 63%,#071128 77%,#071125),
+    radial-gradient(ellipse 54% 51% at 50% 73%,#050e28cf,transparent)
+ }
+ #adultGate[open],#load,.crossing #load{
+  inset:0;width:100%;margin:0;justify-content:end;justify-content:safe end;
+  padding-bottom:max(env(safe-area-inset-bottom),4vh)
+ }
+ #adultGate h2,#load strong{font-size:min(18.4vw,12vh)}
+ #adultGate small,#load small{font-size:clamp(14px,3.1vw,20px)}
+ #adultGate small:before,#adultGate small:after,#load small:before,#load small:after{width:12vw}
+ .meridian{--dial-height:clamp(48px,9vh,90px);margin-bottom:1vh}
+ #adultGate .coastEdition,#load .coastEdition{font-size:clamp(10px,2.6vw,14px);margin-bottom:3.2vh}
+ #gateLabel{margin-bottom:1.5vh}
+ #adultGate #declineAdult{margin-top:4px}
+ #loadingText:before{width:60vw}
+}
+@media(max-height:355px){.meridian{display:none}}
+
+/* The character is drawn against the lagoon with a separate WebGL camera.
+   Keep the painted scene independent of the renderer’s pixel budget. */
+body:not(.playing) #view{
+ background:radial-gradient(ellipse 21% 39% at 29.3% 48%,#7acfff40,transparent),
+   url(./art/lagoon.webp) center center/cover no-repeat,#09182d;
+}
+body:not(.playing) #scrim{
+ background:linear-gradient(90deg,#040f2160,transparent 22% 41%,#04132b50 71%),
+ linear-gradient(#050e277a,transparent 19% 75%,#021027c9);
+}
+#landing{--pad-center:29.3%;--edge-gap:max(3.7vw,env(safe-area-inset-right))}
+#wordmark h1{color:#ffedbd;letter-spacing:.092em}
+#wordmark small{color:#f7e4b9}
+#wordmark .coastEdition{color:#d1f8ff}
+#tools button,#turntable button,#stageTools button{
+ background:linear-gradient(165deg,#1d4157e0,#061832eb);border:1px solid #f5d19788;
+ color:#fff2d4;box-shadow:0 4px 12px #020e2380,inset 0 1px #ffffff15;
+}
+#tools button{font-size:14px}
+#landing #turntable{
+ left:var(--pad-center);padding:4px;gap:16px;background:linear-gradient(90deg,transparent,#031527e6 20% 80%,transparent);
+ border:0;border-radius:0;box-shadow:none;
+}
+#landing #turntable #chosen{color:var(--bright);font-weight:bold}
+#landing #chosenRole{color:#c6faf3}
+#landing #stageTools{gap:6px;left:var(--pad-center)}
+#stageTools button{min-width:75px;border-radius:9px}
+#stageTools button:hover,#turntable button:hover,#tools button:hover{background:#17455f;border-color:#ffe5a6}
+#landing #intro {
+ background:radial-gradient(ellipse 65% 33% at 90% 0%,#40849246,transparent),
+ linear-gradient(143deg,#0b2a40eb,#081d34f7 49%,#081526f5);
+ border:var(--gilt-edge);border-radius:15px;
+ box-shadow:0 17px 65px #010a2080,0 0 0 3px #030b1a77,inset 0 0 0 4px #0a1b2ab3,inset 0 0 0 5px #efc89427;
+ scrollbar-color:#bbebe788 transparent;
+}
+#landing #intro .eyebrow{letter-spacing:.19em;font-size:11px;color:var(--foam)}
+#landing #intro .eyebrow svg{color:#ffdf9b}
+#intro .eyebrow i{background:linear-gradient(90deg,#b7ebe991,#ffdfa54a)}
+#intro h2{color:var(--bright);text-wrap:balance;letter-spacing:-.014em}
+#intro .arrival{color:#d5e7f1;font-size:15px}
+#intro #welcome,#landing #editor{background:transparent}
+#intro #customize{gap:0;border-color:#cfb2804f}
+#intro #customize button{font-weight:500;color:#bdcfde;padding-bottom:3px}
+#intro #customize button[aria-pressed=true]{
+ color:#fff2c9;background:linear-gradient(transparent 16%,#f3c26411)
+}
+#intro #customize button[aria-pressed=true]:after{
+ background:linear-gradient(90deg,transparent 0%,#c69755 15%,#ffecb6 50%,#c69755 85%,transparent);
+ box-shadow:0 4px 14px #ffdb763d;
+}
+#intro #customize button[aria-pressed=true] svg{color:#ffdb93}
+#intro #jobs button,#intro #heroes button,#intro #kinChoice button,#intro #slots button{
+ background:linear-gradient(140deg,#17395091,#071529c4);
+ border-radius:9px;border-color:#91d9d83b;
+}
+#intro #jobs button{gap:clamp(6px,1vw,14px)}
+#intro #jobs button div:first-child {
+ background:radial-gradient(ellipse at 53% 23%,color-mix(in srgb,var(--tone) 16%,#081121),#081425);
+ border-color:color-mix(in srgb,var(--tone) 52%,#081a2f);
+ border-radius:50%;box-shadow:inset 0 0 0 2px #041322a6;
+}
+#intro #jobs button[aria-pressed=true]{
+ background:radial-gradient(ellipse at 40% 16%,color-mix(in srgb,var(--tone) 21%,#101e3c),#0b2541 99%);
+ border-color:var(--tone);box-shadow:inset 0 0 0 3px #0e203e66,inset 0 0 0 4px color-mix(in srgb,var(--tone) 16%,transparent)
+}
+#intro #jobs button[aria-pressed=true] div:first-child{border-color:var(--tone)}
+#intro #heroes button[aria-pressed=true],#intro #kinChoice button[aria-pressed=true],#intro #slots button[aria-pressed=true]{
+ background:linear-gradient(125deg,#275968aa,#203e52c9);
+ border-color:var(--brass);color:#fff3d1;box-shadow:inset 0 1px #ffe5ba29,0 0 12px #68e3e51f;
+}
+#intro #kinChoice button svg{color:var(--foam)}
+#intro #kinChoice button[aria-pressed=true] svg{color:#ffdb9f}
+#intro #classGuide{border-color:#e4c993;color:#f9eaca;font-size:15px}
+#intro #skillInfo{font-size:15px;line-height:1.31;color:#cce3ea}
+#intro #signature button{background:#092135;border:1px solid #a2dfdd45;white-space:normal}
+#intro #signature button.selected{border-color:var(--accent)}
+#intro #signature button svg{filter:none}
+#landing #intro :is(#origin,#details select,input:not([type=checkbox])){
+ background:#061626;border:1px solid #c0e2e14d;border-radius:6px;color:#fffaeb
+}
+#intro #details label{color:#a7ddd9;font-size:14px}
+#intro #details:has(#detail-pattern:disabled) label:last-of-type,
+#intro #details:has([hidden] #detail-pattern) label:last-of-type{grid-column:auto}
+#intro .text{color:#c3f1f5}
+#landing #intro :is(#signin,#cancelSlot){min-height:42px;background:#18375280;border:1px solid #9ed7e124}
+#intro #roster .savedHero{border:1px solid #ecd3a22e;background:#06172899}
+#intro #roster .slotActions button{background:linear-gradient(140deg,#24616170,#19406280);color:#dbfff5;min-height:44px}
+#landing #intro #slots button span{font-size:14px}
+#landing #intro :is(button,select,input):focus-visible{outline:2px solid #ffdf9b;outline-offset:-2px}
+@media(min-width:761px){
+ #landing #intro{right:var(--edge-gap);width:clamp(360px,44.5%,520px)}
+ #landing #intro:has(#appearance:not([hidden])){max-height:calc(100dvh - 100px)}
+ #landing #stageTools{bottom:calc(3% + 65px)}
+ #landing #turntable{bottom:2.5%}
+ #intro #appearance h2{margin-block:6px 8px}
+}
+@media(min-width:761px) and (max-width:1000px){
+ #landing{--pad-center:25.7%}
+ #landing #intro{right:2%;width:47%;padding-inline:15px}
+ #intro #signature button{font-size:12px;gap:3px}
+ #intro #jobs button{padding-inline:6px}
+}
+@media(max-width:760px){
+ #landing{--pad-center:50%}
+ #landing #intro{border-radius:14px}
+ #landing #intro #skillInfo,#intro #classGuide{font-size:13px}
+ #wordmark{gap:6px}
+ #wordmark small{font-size:9px}
+ #wordmark h1{font-size:clamp(22px,6vw,33px)}
+ #wordmark img{width:41px}
+ body:not(.playing) #view{background-position:45% 0;background-size:auto 73%}
+ body:not(.playing) #scrim{background:linear-gradient(#041427a8,transparent 18% 36%,#09182d 68%)}
+}
+@media(max-width:760px) and (min-height:511px){
+ #landing #intro{bottom:max(6px,env(safe-area-inset-bottom));max-height:51%}
+ #landing #stageTools{bottom:calc(51% + max(12px,env(safe-area-inset-bottom)))}
+ #intro #appearance h2{font-size:clamp(24px,6vw,30px)}
+ #wordmark .coastEdition{max-width:36vw}
+ #intro #customize button{min-height:42px}
+ #landing #intro #signature button{font-size:12px}
+ #intro .kinTip{font-size:13px}
+ #intro #appearance{padding-right:2px}
+ #intro #jobs button{gap:6px}
+}
+@media(max-width:415px){
+ #intro #jobs button{padding-inline:5px}
+ #intro #signature button{font-size:12px;gap:4px}
+ #intro #jobs button strong{font-size:17px}
+ #intro #jobs button span{font-size:11px}
+ #intro #signature button svg{width:16px;height:16px}
+ #intro #signature{margin-top:8px}
+ #wordmark .coastEdition{font-size:8px;max-width:42vw}
+ #tools{right:8px;gap:4px}
+}
+@media(max-height:510px) and (orientation:landscape) and (min-width:560px){
+ #landing{--pad-center:23.8%}
+ #landing #turntable{bottom:4px;left:var(--pad-center);gap:4px}
+ #landing #intro{width:50%;right:max(8px,env(safe-area-inset-right));bottom:5px}
+ #landing #intro:has(#appearance:not([hidden])){max-height:calc(100dvh - 63px)!important}
+ #wordmark{left:2.5%;top:max(7px,env(safe-area-inset-top))}
+ #wordmark img{width:33px}
+ #wordmark h1{font-size:22px}
+ #wordmark small{font-size:8px}
+ #wordmark .coastEdition{font-size:8px;line-height:1.05}
+ #intro :is(#classGuide,#skillInfo){font-size:13px}
+ #intro .kinTip{font-size:12px}
+}
+#intro #details input,#intro #details select{font-size:16px}
+@media(hover:hover){
+ #intro :is(#customize,#signature,#kinChoice,#slots,#heroes,#jobs) button:hover{filter:brightness(1.14);border-color:#c1f7efbb}
+}
+
+/* The panel is a scroll region with fixed creation controls below it. */
+#intro #appearance{
+ scrollbar-color:#cea870bb transparent;scrollbar-width:thin;
+ scroll-padding-block:14px;padding-bottom:10px;
+ -webkit-mask-image:linear-gradient(black calc(100% - 10px),transparent);
+ mask-image:linear-gradient(black calc(100% - 10px),transparent)
+}
+#intro #appearance::-webkit-scrollbar{width:5px}
+#intro #appearance::-webkit-scrollbar-thumb{border-radius:12px;background:#e8c886aa}
+#intro #soloControls,#intro #editor{border-top:1px solid #efce8f2e;padding-top:6px}
+@media(max-width:760px){
+ body.identity #landing #intro{max-height:calc(100dvh - 64px)}
+}
+
+/* The map bezel sits outside the circle so the version, key and compass
+   stay visible on small screens. Only the canvas is clipped to a disk. */
+#mapArea #map{
+ overflow:visible;border:1px solid #ffe9a3;
+ box-shadow:0 0 0 2px #9d6a37,0 0 0 5px #0b2336,0 0 0 6px #efca8fbd,0 4px 20px #041527ad;
+}
+#map canvas{border-radius:50%}
+#map .mapVersion{bottom:-10px;border-radius:6px;background:#071828;color:#ffe6aa}
+#mapArea #online{margin-top:14px;background:#071c31e8;color:#c9efe9}
+#map #mapKey{border:1px solid #edc79385;color:#ffdd9b}
+#hud #character,#hud #task,#hud #place,#hud #boss,#hud #hint:not(:empty),
+#hud #notice:not(:empty):not(.hit),.island #hud #cozyStats,.island #islandBar,#seedTray{
+ background:var(--enameled);box-shadow:var(--rim-shadow);border:var(--gilt-edge);
+}
+#hud #task,.island #hud #task{border-left:3px solid var(--brass)}
+#hud #task svg,#hud #task #objective,#hud #calendar{color:#d3f9ee}
+#hud #task strong,.island #cozyStats strong,#hud #place strong{color:#ffefc1}
+.island #hud #cozyStats,#hud #task,.island #islandBar,#seedTray{border-radius:13px}
+.island #hud #farmTravel #walkTo{
+ background:linear-gradient(120deg,#126759f5,#17505bfc);color:#fffbdc;
+ border-color:#a6dcc6;box-shadow:var(--rim-shadow);border-radius:12px
+}
+#hud #tags span{border-color:#b6ece45c;background:#081e32dc}
+#hud #tags span.target{background:#211933e0;color:#ffedb9;border-color:#edc48c99}
+.playing.island #tools button,.playing.island #tools button:first-child{background:var(--enameled);border:var(--gilt-edge)}
+#islandBar button{border-radius:8px}
+#islandBar button+button{background:linear-gradient(177deg,#8ddad018,#0c1b301a);border-color:#abd0d016}
+#islandBar button:first-child,.am :is(.am-pages,.am-tabs,.am-filter) button[aria-pressed=true],#growGarden{
+ background:var(--action);box-shadow:inset 0 0 0 2px #ffe3a2, inset 0 0 0 3px #9852294d,0 2px 6px #04122544;
+ color:#222c3c;border-color:#fff2c4;
+}
+#hotbar button:not(.hot):not(#power){background:var(--enameled);border-color:#eac78391}
+#hotbar button.hot{background:linear-gradient(140deg,#246c6c,#143956);border-color:var(--foam);box-shadow:0 2px 12px #89ffee33}
+#hotbar button:not(#power) svg{color:#c6ffed}
+#hotbar button kbd{color:var(--bright)}
+.am,dialog.jr{
+ --ice:#99f0eb;--cyan:#8edcd9;--rule:#c2dfda38;--brass:#ffe2a9;
+ --am-ink:#fff5e4;--am-mint:var(--foam);--am-gold:#ffdf9b;--am-dim:#ccdfec;
+ border:1px solid #dcb776c9;border-radius:14px;
+ background:radial-gradient(ellipse at 80% 0,#13747954,transparent 55%),linear-gradient(155deg,#123948fc,#0c2338fc 57%,#081932fc);
+ box-shadow:0 17px 50px #04122569,0 0 0 3px #061323af,inset 0 1px #fff2db55;
+}
+.am .am-head,.jr .jr-head{color:var(--bright);border-bottom-color:#ffe2ab40}
+.am .am-head{background:linear-gradient(125deg,#51ccb218,#bbe0ff05)}
+.am :is(.am-pages,.am-tabs){background:#0817297a}
+.am .am-pages button{border-radius:6px}
+.am :is(.am-card,.am-market):not(.am-story){
+ background:linear-gradient(116deg,#82cabc18,#9aedee08);
+ box-shadow:0 2px 6px #040e201c;border-color:#a5d7d63f;border-radius:9px;
+}
+.am .am-market,.am .am-card{scroll-margin-block:8px}
+.am .am-art,.am .am-medal{
+ border:1px solid #efc584b3;box-shadow:0 2px 6px #0613234a,inset 0 0 0 2px #2b100820;
+}
+.am .am-art{background:radial-gradient(circle at 40% 28%,#fff7d9,#fcdd9b 72%,#e3a75a)}
+.am .am-art svg{filter:drop-shadow(0 2px 1px #5a24152b)}
+.am .am-section:after{background:linear-gradient(90deg,#cca76966,transparent)}
+.am .am-price,.am button.am-go{background:linear-gradient(115deg,#225e60,#123e4c);border-color:#8addc796}
+.jr .jr-rail{background:linear-gradient(166deg,#102d42,#081627 75%,#0f2941)}
+.jr .jr-book{background:linear-gradient(120deg,#27567433,#04152711 60%,#1b487433)}
+.jr .jr-tab[aria-current=true]{background:linear-gradient(90deg,#adf3eb26,#348d9308);border-color:#6bc0bf72}
+.jr .jr-tab[aria-current=true] svg{color:#ffe4a4;filter:drop-shadow(0 0 6px #f8cc774f)}
+.jr .jr-tab[aria-current=true]::after{background:#f9d389;box-shadow:0 0 10px #ffdf9a4f}
+.jr .jr-purse{border-color:#96d6ce91;color:#cff9f0}
+@media(hover:hover){
+ #islandBar button:hover,.am .am-card:hover:enabled{border-color:#ffe2acbb;filter:brightness(1.12)}
+}
+@media(orientation:landscape) and (min-width:560px) and (max-height:510px){
+ body:not(.identity):not(.auth) #landing #stageTools{
+  display:flex;flex-direction:column;left:calc(48% - 40px);bottom:50%;transform:translate(-50%,50%);
+ }
+ #landing #stageTools button{font-size:13px;min-width:68px;padding-inline:7px}
+}

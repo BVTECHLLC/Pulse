@@ -8,6 +8,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createFarm} from '../vale/hearth.js';
 import {projectHunts} from '../vale/shoreBook.js';
+import {wornLook} from '../vale/kin.js';
 import {CLASSES} from '../vale/classes.js';
 
 const jobs=['Mage','Knight','Rogue','Ranger'];
@@ -54,8 +55,8 @@ async function archive(dir,legacy) {
 
 function share(p,row){
   p.name=row.name;
-  p.look={...row.style,hero:row.hero,palette:row.palette,skin:row.skin,hair:row.hair,
-    job:row.job,cat:!!row.tasks.vivian,weapon:row.tasks.tides?.weapon,gem:row.tasks.tides?.gem};
+  p.look={...wornLook(row),hero:row.hero,palette:row.palette,skin:row.skin,hair:row.hair,
+    job:row.job,weapon:row.tasks.tides?.weapon,gem:row.tasks.tides?.gem};
   p.level=row.level;
   p.xp=row.xp;
   p.gear=row.gear;
@@ -175,20 +176,25 @@ export async function confluence({dir,store,api,snapshot=true}) {
 
   // Keep the post-Outer Isles roster, all slots, purchases and claims together.
   // A failed or truncated archive must never be reported as a recovery point.
-  const coast=join(dir,'snapshot-before-lantern-coast-v1');
-  if(snapshot&&!existsSync(coast)){
-    const {folder}=checkpoint('.lantern-coast-');
-    renameSync(folder,coast);
+  function releaseSnapshot(key,label){
+    if(!snapshot)return false;
+    const path=join(dir,'snapshot-before-'+key+'-v1');
+    if(!existsSync(path)){
+      const {folder}=checkpoint('.'+key+'-');
+      renameSync(folder,path);
+    }
+    const manifest=join(path,'backup','snapshot.json');
+    const db=join(path,'backup','vesper.sqlite');
+    if(existsSync(manifest)&&existsSync(db)){
+      const m=JSON.parse(readFileSync(manifest,'utf8'));
+      if(m.format===1&&m.schema===5&&m.sha256===hash(db))return true;
+    }
+    throw Error('Missing or damaged '+label+' recovery point');
   }
-  const coastManifest=join(coast,'backup','snapshot.json');
-  const coastDB=join(coast,'backup','vesper.sqlite');
-  const hasArchive=existsSync(coastManifest)&&existsSync(coastDB);
-  let coastSnapshot=false;
-  if(hasArchive&&snapshot){
-    const m=JSON.parse(readFileSync(coastManifest,'utf8'));
-    coastSnapshot=m.format===1&&m.schema===5&&m.sha256===hash(coastDB);
-  }
-  if(snapshot&&!coastSnapshot)throw Error('Missing or damaged Lantern Coast recovery point');
+  const coastSnapshot=releaseSnapshot('lantern-coast','Lantern Coast');
+  // Starfall adds appearance fields to existing slots. Keep an independent,
+  // verified copy of every pre-remaster account before accepting players.
+  const starfallSnapshot=releaseSnapshot('starfall-harbor','Starfall Harbor');
 
   const visited=new Map();
   function get(id) {
@@ -223,7 +229,7 @@ export async function confluence({dir,store,api,snapshot=true}) {
     visited.set(row.id,observe(row));
   }
   return {
-    islandSnapshot,coastSnapshot,
+    islandSnapshot,coastSnapshot,starfallSnapshot,
     enterNine(id){
       return store.atomic(()=>{
         const row=get(id);

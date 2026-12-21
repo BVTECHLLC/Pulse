@@ -10,9 +10,13 @@ In Lumina Harbor, open **Journey** to sail to **Nine Shores** or take the skiff 
 
 Ride a stag or wolf in Explore mode. The ferry reaches Willowstead and the battle ports. Press P in the harbor for an opt-in arena duel. The [field guide](docs/field-guide.md) covers combat. See [Willowstead](docs/willowstead.md) for the eight homestead lots. Your original district still has its own building positions, structures and vaults.
 
-## v4.0.0 · The Lantern Coast
+## v5.0.0 · Starfall Harbor
 
-Look for **v4.0.0** on the loading screen and the lower rim of the minimap. In Grand Voyage, open **Settings → What’s new** for the release notes. On Nine Shores, open the Guide. Your game version is independent of the save format.
+Look for **v5.0.0** on the loading screen and the lower rim of the minimap. In Grand Voyage, open **Settings → What’s new** for the release notes. On Nine Shores, open the Guide. Your game version is independent of the save format.
+
+**Choosing a traveler**. Select **Meet the races** on the signed-out Grand Voyage title to see all four 3D models. Drag to rotate or use the arrow buttons and switch stances with the crossed swords. This preview never changes a slot. On the roster, use a new slot or edit an existing look to select a Human, Kitten, Vesperi or Hartkin. Race and face options are cosmetic.
+
+**Sound**. The first interaction enables sound on a new device. Use the speaker on the title, age screen or in play to mute it. The two coasts share this setting when browser storage is available.
 
 **Leaving Willowstead**. Tap **Free Sail** on the island toolbar or choose **Ferry → Free Sail**. Your skiff launches next to the island. Open the chart and choose Lumina Harbor to plot your return. If you prefer a direct crossing, choose **Return to Lumina Harbor** at the ferry or in Journey.
 
@@ -38,7 +42,7 @@ The parent Node realm mounts `mount.mjs` and `dist/` at `/arcade/lumina/accord/`
 
 Read the [save and recovery notes](docs/multiplayer.md) before deployment. The unified database is `DATA_DIR/vesper.sqlite`. Retain the old Harbor database and the checked pre-merge snapshot on the persistent volume. Never run the split and unified versions as simultaneous writers.
 
-Production verifies a recovery copy at `DATA_DIR/snapshot-before-lantern-coast-v1/backup` before opening the realm. Check `/arcade/lumina/accord/health` for `expansion=lantern-coast-1`, `sharedProgress=true` and `coastSnapshot=true`. A missing or damaged copy inside an existing snapshot folder stops startup. Preserve both the active database and the backup before investigating any failure. Restore only into a separate directory and verify character slots and listings before switching writers.
+Production preserves the Lantern Coast archive and verifies a new recovery copy at `DATA_DIR/snapshot-before-starfall-harbor-v1/backup` before opening the realm. Check `/arcade/lumina/accord/health` for `gameVersion=5.0.0`, `sharedProgress=true` and `starfallSnapshot=true`. A missing or damaged copy inside an existing snapshot folder stops startup. Preserve both the active database and the backup before investigating any failure. Restore only into a separate directory and verify character slots and listings before switching writers.
 
 ## Rebuild
 

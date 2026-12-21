@@ -30,6 +30,133 @@ function detail(key,build){
  return mesh
 }
 
+// A blue-steel fuller down both faces of the blade, twisted brass
+// quillons, a leather-wrapped grip and an inset in the player's colors.
+function sabre(b,glow){
+ const point=(h,w=0,d=0)=>[-.398*h+.917*w,.917*h+.398*w,d+.075*h]
+ const metal='#c48c45',sun='#ffe1a1',edge='#effdff',ink='#16263e'
+ const strip=(x,y,r,s,base)=>{
+  for(let i=0;i<10;i++){
+   const p=(h,r,j)=>point(h,r*Math.cos(Math.PI*j/5),r*Math.sin(Math.PI*j/5))
+   b.quad(p(x,r,i),p(y,s,i),p(y,s,i+1),p(x,r,i+1),base)
+  }
+ }
+ strip(-.169,.153,.034,.036,'#784027')
+ for(let j=0;j<5;j++)strip(.052*j-.139,.052*j-.126,.037,.037,metal)
+ strip(-.199,-.148,.025,.046,metal)
+ b.sphere(...point(-.187),.05,sun,4,8)
+ b.sphere(...point(-.187,0,.026),.038,glow,4,8)
+ for(const k of [-1,1]){
+  const p=(h,w,d)=>point(h,w*k,d)
+  const shape=[[.087,0],[.132,.123],[.108,.211],[.152,.193],[.204,.126],[.211,.05]]
+  for(const side of [-1,1]){
+   const hub=p(.15,.069,.047*side)
+   for(let i=0;i<shape.length;i++){
+    const a=shape[i],c=shape[(i+1)%shape.length]
+    b.tri(p(...a,0),p(...c,0),hub,i%2?metal:sun)
+   }
+   b.tri(p(.203,0,.034*side),p(.204,.054,0),p(.963,0,0),k===side?'#7dabc2':'#c7f6ff')
+   b.tri(p(.203,.054,0),p(.205,.071,0),p(.963,0,0),edge)
+   b.tri(p(.195,0,.04*side),p(.206,.024,.024*side),p(.693,0,.014*side),ink)
+   b.tri(p(.198,0,.044*side),p(.213,.009,.038*side),p(.636,0,.02*side),glow)
+  }
+ }
+ b.sphere(...point(.154),.072,metal,5,12)
+ b.sphere(...point(.154,0,.044),.052,glow,5,12)
+ b.sphere(...point(.166,-.009,.084),.014,sun,4,6)
+}
+
+// Compass rose mounted on a domed navy buckler.
+function mariner(b,rank){
+ const rim=(i,r,h)=>[Math.cos(i*Math.PI/16)*r,Math.sin(i*Math.PI/16)*r,h]
+ const sky=metal[rank],bronze='#945534',gold='#ecb760',ivory='#fff0b2'
+ const bands=[[.262,-.05],[.282,-.018,bronze],[.28,.02,gold],[.263,.044,ivory],[.238,.042,bronze],
+  [.224,.061,gold],[.174,.084,'#15516a'],[.162,.09,sky],[.149,.093,'#153953'],[0,.118,'#172944']]
+ for(let i=0;i<32;i++){
+  for(let j=1;j<bands.length;j++){
+   const [r,h,c]=bands[j],[s,v]=bands[j-1]
+   if(r)b.quad(rim(i,s,v),rim(i+1,s,v),rim(i+1,r,h),rim(i,r,h),c)
+   else b.tri(rim(i,s,v),rim(i+1,s,v),[0,0,h],c)
+  }
+  b.tri([0,0,-.048],rim(i,.262,-.05),rim(i+1,.262,-.05),'#182137')
+  if(i%4===2)b.sphere(...rim(i,.249,.047),.014,ivory,4,6)
+  if(i%4===0){
+   const tip=rim(i,i%8===0?.236:.155,i%8===0?.067:.113)
+   for(const k of [-1,1])b.tri([0,0,.16],rim(i+2*k,.078,.121),tip,k>0?gold:ivory)
+  }
+ }
+ b.sphere(0,0,.143,.06,bronze,5,10)
+ b.sphere(0,0,.162,.049,jewels[rank],5,10)
+ b.sphere(-.012,.019,.201,.011,ivory,4,6)
+}
+
+// The staff's two tapered arcs enclose a suspended, double-terminated
+// crystal. Its highlight changes from silver to aquamarine as it turns.
+function oracle(b,glow){
+ const p=(x,y,z=0)=>[x-.098*y,y,z]
+ const top=.819
+ const brass='#db9c55',light='#fff1ba',blue='#1f3c59'
+ const shaft=(y1,y2,r,R,c)=>{
+  const ring=(y,width,i)=>p(width*Math.cos(i*Math.PI/5),y,width*Math.sin(i*Math.PI/5))
+  for(let j=0;j<10;j++)b.quad(ring(y1,r,j),ring(y2,R,j),ring(y2,R,j+1),ring(y1,r,j+1),c)
+ }
+ shaft(-.814,.566,.021,.035,blue)
+ shaft(-.837,-.686,.005,.037,brass)
+ shaft(-.721,-.699,.038,.038,light)
+ shaft(.47,.62,.032,.073,brass)
+ shaft(.513,.538,.06,.06,light)
+ shaft(.55,.624,.064,.072,blue)
+ shaft(.618,.633,.078,.095,light)
+ b.sphere(...p(0,.614,.064),.04,glow,5,9)
+ for(const k of [-1,1]){
+  const arc=(j,w,d=0)=>{
+   const a=j*.26-.02,r=.191+w*(.086-.0068*j)
+   return p(k*r*Math.sin(a),top-r*Math.cos(a),d)
+  }
+  // Two bands of beaten metal meet along a raised, polished spine.
+  for(let i=0;i<11;i++){
+   for(const d of [-1,1]){
+    const ridge=j=>arc(j,.57,d*(.037-.003*j))
+    b.quad(arc(i,0),arc(i+1,0),ridge(i+1),ridge(i),light)
+    b.quad(arc(i,1),arc(i+1,1),ridge(i+1),ridge(i),brass)
+   }
+   if(i===5||i===8)b.sphere(...arc(i,.54,.024),.022,glow,4,7)
+  }
+  b.sphere(...arc(11,.5),.021,light,4,7)
+  const pendant=arc(6,1)
+  for(let j=1;j<=4;j++)b.sphere(pendant[0]+.026*k,pendant[1]-.038*j,0,j===4?.029:.009,j===4?glow:brass,4,6)
+ }
+ const crown=p(0,top+.166),bottom=p(0,top-.163)
+ const point=j=>p(.098*Math.cos(j*Math.PI/4),top,.098*Math.sin(j*Math.PI/4))
+ for(let j=0;j<8;j++){
+  b.tri(point(j),point(j+1),crown,j%4===1?'#d2faff':glow)
+  b.tri(point(j),point(j+1),bottom,j%2?glow:'#397ab4')
+ }
+ b.sphere(...p(-.031,top+.042,.063),.015,'#eaffff',4,6)
+}
+
+function bow(b,glow){
+ const p=(a,z=0,q=0)=>[-Math.sin(2.08*Math.abs(a))*.129+.231*a*a+q,.805*a,z]
+ const brass='#edb665',wood='#6f3b2d',enamel='#186362'
+ for(const k of [-1,1]){
+  const point=(i,j)=>{
+   const a=i/13
+   const r=.056-.039*a+.019*Math.sin(a*9)
+   return p(a*k,r*Math.sin(j*Math.PI/4),r*Math.cos(j*Math.PI/4))
+  }
+  for(let i=0;i<13;i++)for(let j=0;j<8;j++){
+   b.quad(point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1),i%4===2?brass:i<5?wood:enamel)
+  }
+  b.sphere(...p(k),.039,brass,4,8)
+  b.sphere(...p(k*.335,.067),.042,brass,4,8)
+  b.sphere(...p(k*.335,.094),.029,glow,4,8)
+  const root=p(.338*k),wing=p(.611*k,0,-.164)
+  b.tri(root,p(.481*k),wing,brass)
+  b.tri(root,p(.496*k,.036,-.084),wing,'#f7e5a9')
+ }
+ b.quad(p(-1),p(1),p(1,0,.008),p(-1,0,.008),'#ffeac8')
+}
+
 export function travelKit(body,look,{job,gear,outfit,attire}){
  const rank=T.MathUtils.clamp(gear|0,0,3),festive=outfit==='winter'
  const weapon=armaments[job]||[3,1,4,5][look.job]||1
@@ -37,20 +164,23 @@ export function travelKit(body,look,{job,gear,outfit,attire}){
  const crest=wears({attire},'arms')
  const glow=crest?.trim||(Object.hasOwn(colors,look.gem)?colors[look.gem]:jewels[rank])
  const tool=detail('Draw · '+weapon+' · '+glow,b=>{
-  carry(b,weapon,[0,0,0],0,false)
-  b.sphere(-.065,.06,.044,crest?.065:.044,glow)
+  if(weapon===1)sabre(b,glow)
+  else if(weapon===3)oracle(b,glow)
+  else if(weapon===5)bow(b,glow)
+  else if(weapon===4||weapon===6){
+   const start=b.data.length
+   sabre(b,glow)
+   for(let i=start;i<b.data.length;i+=9){
+    if(weapon===4){b.data[i]*=.83;b.data[i+1]*=.59}
+    else{b.data[i]*=1.18;b.data[i+1]*=1.17}
+   }
+  }else{
+   carry(b,weapon,[0,0,0],0,false)
+   b.sphere(-.065,.06,.044,crest?.065:.044,glow)
+  }
   if(crest)for(let n=0;n<crest.line;n++)b.cone(0,.075*n,0,.083,.026,crest.trim,7,.082)
  })
- const guard=detail('Guard · '+rank,b=>{
-  const rim=(i,r,h)=>[Math.cos(i*Math.PI/6)*r,Math.sin(i*Math.PI/6)*r,h]
-  for(let i=0;i<12;i++){
-   b.tri([0,0,.15],rim(i,.335,.023),rim(i+1,.335,.023),i%2?'#154664':'#22718b')
-   b.quad(rim(i,.335,.023),rim(i+1,.335,.023),rim(i+1,.36,0),rim(i,.36,0),metal[rank])
-   const r=i%3===0?.307:.104
-   b.tri([0,0,.16],rim(i,r,.16),rim(i+1,(i+1)%3===0?.307:.104,.16),metal[rank])
-  }
-  b.sphere(0,0,.176,.065,jewels[rank])
- })
+ const guard=detail('Guard · '+rank,b=>mariner(b,rank))
  body.add(tool,guard)
  tool.visible=guard.visible=false
  let armor

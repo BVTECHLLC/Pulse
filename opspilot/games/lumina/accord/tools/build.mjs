@@ -29,7 +29,7 @@ fs.writeFileSync('dist/game.js',js)
 fs.writeFileSync('dist/game.css',css)
 fs.writeFileSync('dist/index.html',template.replace('<!--STYLE-->','<link rel="stylesheet" href="./game.css">').replace('<!--CODE-->','<script defer src="./game.js"></script>'))
 const inlineCSS=css.replace(/\.\/assets\/([a-zA-Z0-9._/-]+)/g,(_,k)=>{const data=assets[k];if(!data)throw Error(k);return data})
-delete assets['harbor.webp']; for(const k in assets)if(k.startsWith('fonts/'))delete assets[k];
+for(const key of ['harbor.webp','starfall.webp','lagoon.webp'])delete assets[key]; for(const k in assets)if(k.startsWith('fonts/'))delete assets[k];
 const script='globalThis.__luminaAssets='+JSON.stringify(assets)+';\n'+js
 const solo=template.replace('<!--STYLE-->',()=>'<style>'+inlineCSS+'</style>').replace('<!--CODE-->',()=>'<script>'+script.replace(/<\/script/gi,'<\\/script')+'</script>')
 fs.writeFileSync(dev?'../qa.html':'../Lumina_Tidebound.html',solo)

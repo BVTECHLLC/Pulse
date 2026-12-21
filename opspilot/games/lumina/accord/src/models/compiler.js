@@ -1,3 +1,4 @@
+import {surfacePaint,glowGlass} from './pigment.js'
 import * as T from 'three'
 import {builder,random} from './honeybell/geometry.js'
 import {frame} from './honeybell/village.js'
@@ -34,7 +35,7 @@ function buffer(b){
 // Cut a feathered sightline through an obscuring roof, tower or foliage
 // without globally hiding the landmark for other players.
 function finish(material,u,procedural=false){
-  material.customProgramCacheKey=()=>procedural?'honey-1':'prop-1'
+  material.customProgramCacheKey=()=>(procedural?'honey-':'prop-')+(u.lowLight?'paint':'base')
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,u)
     const color=procedural?'attribute float glow; varying float lampGlow;':''
@@ -53,25 +54,40 @@ function finish(material,u,procedural=false){
       float along=dot(toPoint,viewRay)/max(0.1,dot(viewRay,viewRay));
       if(along>.018 && pointWS.y>.22){
         vec3 offRay=toPoint-viewRay*along;
-        float fade=smoothstep(.58,2.52,dot(offRay,offRay));
+        float fade=smoothstep(.48,1.32,dot(offRay,offRay));
         float dither=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
         if(fade<dither) discard;
       }`)
     if(procedural)shader.fragmentShader=shader.fragmentShader
       .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal *= faceDirection;')
-      .replace('#include <opaque_fragment>',`outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.67, lampGlow);
+    if(u.lowLight)surfacePaint(shader,procedural)
+    else if(procedural)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.67, lampGlow);
         #include <opaque_fragment>`)
   }
   return material
 }
-export function workspace(id){
+export function workspace(id,atlas){
   const scene=new T.Group(), rng=random(761+id.length*419), instances=new Map(), extras=[], lod=[], anim=[]
   scene.name=id
-  const uniforms={focus:{value:new T.Vector3(10000,0,0)}}
+  const uniforms={...atlas?.uniforms,focus:{value:new T.Vector3(10000,0,0)}}
   const painted=finish(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),uniforms,true)
   const b=builder(), f=frame(b,0,0)
+  const lamps=[]
+  function collect(batch,mesh){
+    if(!atlas||!batch.halos)return
+    if(mesh)mesh.updateMatrix()
+    for(const [pos,r,c] of batch.halos){
+      const p=new T.Vector3(...pos)
+      if(mesh)p.applyMatrix4(mesh.matrix)
+      const size=1.78*r
+      lamps.push({p,size,c})
+      atlas.pool(p.x,p.z,size,size,.64,c[0]>c[2]?1:2)
+    }
+    batch.halos.length=0
+  }
   function flush(batch=b,name='streets',cast=true){
     if(!batch.data.length)return
+    if(batch===b)collect(b)
     // Large static batches span multiple streets. Bound them by neighbourhood
     // rather than by whole island. Individual triangles stay intact, including
     // bridges across a cell boundary. Smaller objects keep a single draw.
@@ -104,6 +120,7 @@ export function workspace(id){
     mesh.position.set(x,y,z)
     mesh.scale.set(sx,sy,sz)
     mesh.rotation.y=angle
+    collect(local,mesh)
     return mesh
   }
   // All instances of a supplied prop share their geometry and the packed atlas.
@@ -145,6 +162,7 @@ export function workspace(id){
       scene.add(m)
     }
     instances.clear()
+    glowGlass(scene,lamps,anim,uniforms.focus)
     scene.userData.update=(t,dt,p,camera,quality=1)=>{
       for(const fn of anim)fn(t,dt,p,camera)
       if(!p)return
@@ -159,5 +177,5 @@ export function workspace(id){
     }
     return scene
   }
-  return {id,scene,rng,b,f,put,part,fine,flush,finalize,extras,anim}
+  return {id,scene,atlas,rng,b,f,put,part,fine,flush,finalize,extras,anim}
 }

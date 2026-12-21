@@ -38,9 +38,9 @@ function spring(value,goal,velocity,dt,snap){
  }
 }
 const v=new T.Vector3(), matrix=new T.Matrix4()
+const visibleArea=new T.Frustum(),personBound=new T.Sphere(new T.Vector3(),2.3)
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
 const ray=new T.Raycaster(),floor=new T.Plane(vec(0,1,0),0)
-const colors={sea:'#78eae9',arena:'#f8a577',settlement:'#ffdda0',harbor:'#ffe99b',ember:'#ff7666',caldera:'#c695fc',frost:'#75edff'}
 import {SiegeLayer} from './models/siege.js'
 export class View{
  constructor(canvas,profile){
@@ -56,7 +56,22 @@ export class View{
   this.sky=new Sky(this.scene);this.fx=new Effects(this.scene)
   this.actors=new Map();this.angle=0;this.tilt=.622;this.zoom=1;this.freeze=0;this.shake=0
   this.labels=[];this.nums=[];this.hits=[];this.lastStep=0
-  this.blobs=new T.InstancedMesh(new T.CircleGeometry(1,24).rotateX(-PI/2),new T.MeshBasicMaterial({color:0x190e27,opacity:.26,transparent:true,depthWrite:false}),64)
+  // Even without a shadow map each moving character touches the ground.
+  const contact=new T.ShaderMaterial({
+   transparent:true,depthWrite:false,
+   vertexShader:`varying vec2 offset;
+    void main(){
+      offset=position.xz;
+      gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+    }`,
+   fragmentShader:`varying vec2 offset;
+    void main(){
+      float falloff=max(0.,1.-dot(offset,offset));
+      gl_FragColor=vec4(.007,.008,.037,.57*falloff*falloff);
+      #include <colorspace_fragment>
+    }`
+  })
+  this.blobs=new T.InstancedMesh(new T.PlaneGeometry(2,2).rotateX(-PI/2),contact,96)
   this.blobs.frustumCulled=false;this.scene.add(this.blobs)
   this.marker=new T.Mesh(new T.RingGeometry(.38,.45,32).rotateX(-PI/2),new T.MeshBasicMaterial({color:0xffdf78,transparent:true,opacity:.9}))
   this.scene.add(this.marker)
@@ -101,7 +116,8 @@ export class View{
   return g
  }
  shadow(x,z,r=.49,y=.061){
-  this.blobs.setMatrixAt(this.blobs.count++,matrix.makeScale(r,1,r*.81).setPosition(x,y,z))
+  if(this.blobs.count<this.blobs.instanceMatrix.count)
+   this.blobs.setMatrixAt(this.blobs.count++,matrix.makeScale(r*1.6,1,r*1.27).setPosition(x,y,z))
  }
  person(a,dt,local=false,npcIndex=-1){
   const npc=npcIndex>=0
@@ -212,6 +228,9 @@ export class View{
  annotate(s,dt){
   const p=s.self, mobile=innerWidth<700
   this.used=0
+  // The extra speaker now occupies the outside of the HUD strip. Give
+  // clickable world labels a text-width margin around its touch targets.
+  const covered=at=>at.x>innerWidth-(this.profile.touch?210:345)&&at.y<(this.profile.touch?270:255)
   this.angling.update(this,s,dt)
   const landed=this.angling.entries.some(c=>c.e.who===p.id)
   if(!p.travel){
@@ -227,7 +246,7 @@ export class View{
     const y=q.action==='settle'&&q.id==='lodge'?4.8:q.id==='portal'?3.1:q.id==='altar'?2.6:person?2.06:door?2.5:bed?1:1.75
     // Anchor the ferry label on the planks, below the arriving traveler.
     const at=main&&d<6?this.project(q.x,.28,q.z+1.4):this.project(q.x,y,q.z)
-    if(!at||at.y<78||mobile&&at.y<106||at.x>innerWidth-164&&at.y<202)continue
+    if(!at||at.y<78||mobile&&at.y<106||covered(at))continue
     if(q.action==='reward'&&q.id!=='chest'&&at.x<320&&at.y<204)at.y=213
     const crop=bed?p.plots[q.id]:null
     const text=bed?(crop.ready?'Harvest':plotSeconds(p,crop)+'s'):q.name
@@ -250,7 +269,7 @@ export class View{
     if(mobile&&!lock&&!m.boss&&dist(m,p)>(m.kind==='archer'?12:7))continue
     const height=this.actors.get(m.id)?.userData.height||2
     const at=this.project(m.x,(m.y||0)+height+.23,m.z)
-    if(!at||at.y<82&&Math.abs(at.x-innerWidth/2)<170||at.x>innerWidth-155&&at.y<205)continue
+    if(!at||at.y<82&&Math.abs(at.x-innerWidth/2)<170||!lock&&covered(at))continue
     const casting=m.state==='windup'&&m.windup>0
     this.tag(at,m.name.split(' · ')[0],
      'foe'+(lock?' locked':'')+(casting?' casting':''),casting?(m.tell||'Windup')+' · '+m.timer.toFixed(1)+'s':m.kind==='archer'?(dist(p,m)>12?'Close to 12 m':'Skyhook'):m.boss?'Phase '+m.phase:m.elite?'Elite':'',casting?Math.max(0,1-m.timer/m.windup):m.hp/m.maxHp,p.mode==='fight'?{action:'lock',id:m.id}:null)
@@ -281,18 +300,20 @@ export class View{
   this.blobs.count=0
   const main=this.person(p,step,true)
   for(const a of s.players)this.person(a,step)
+  const quality=this.profile.q
+  const townsfolkRadius=s.harborBattle?Math.max(20,14+quality*15):11+quality*6+12*T.MathUtils.smoothstep(quality,.52,1)
   if(p.zone==='harbor')npcList(s).forEach((n,i)=>{
    if(s.harborBattle){
     const m=s.enemies.find(m=>m.villager===n.id)
     if(!m||(!m.hp&&m.death>.65))return
     Object.assign(n,m,{moving:m.state==='chase'||m.state==='patrol',attack:m.state==='strike'?.25:0})
    }
-   if(dist(n,p)<14+this.profile.q*15)this.person(n,step,false,i)
+   if(dist(n,p)<townsfolkRadius+(this.actors.has(n.id)?1.45:0))this.person(n,step,false,i)
   })
   if(p.zone==='harbor'&&!s.harborBattle){
    // Animate the nearby square only. The trade position never moves.
    for(const m of traders){
-    const radius=10+this.profile.q*7
+    const radius=10+quality*7+(this.actors.has(m.id)?1.1:0)
     if(Math.abs(m.x-p.x)>radius||dist(m,p)>radius)continue
     const yaw=m.yaw+sin(s.time*.75+m.index)*.26
     this.person({...m,yaw},step,false,m.index+9)
@@ -337,7 +358,7 @@ export class View{
   const preset=this.orbit?'VictoryOrbit':this.intro&&boss?'BossIntro':surf?'Surf':p.zone==='sea'?'Sail':this.deep?'Dungeon':''
   // Look over the near awning in the market squares. Keep manual orbit.
   const market=p.zone==='harbor'&&(Math.abs(p.x)>23||p.z< -22)
-  const [fov,tilt,length]=tuning.camera[preset]||[inside?44:54,inside?.77:fight?.35:market?.74:.36,p.mount?16:inside?12.6:fight?(boss?14.5:target?12.1:11.4):14.5]
+  const [fov,tilt,length]=tuning.camera[preset]||[inside?44:54,inside?.77:fight?.35:market?.74:narrow?.335:.273,p.mount?15.5:inside?12.6:fight?(boss?14.5:target?12.1:11.4):12.55]
   const snap=this.first||cam.position.distanceToSquared(main.position)>1600
   const smoothing=snap?1:1-exp(-dt*7)
   const punch=this.orbit>2.1?11*(this.orbit-2.1)/.4:0
@@ -378,10 +399,20 @@ export class View{
   cam.lookAt(cameraPoint.x+this.shake*(Math.random()-.5),cameraPoint.y+this.shake*(Math.random()-.5),cameraPoint.z)
   if(surf&&p.startled>0&&!this.profile.reduceMotion)cam.rotateZ(.052*sin(p.startled*13)*p.startled/tuning.spinner.wobble)
   cam.updateMatrixWorld(true)
+  if(p.zone==='harbor'){
+   // A skinned villager has several animated meshes. Cull the entire rig
+   // with one conservative bound, without changing proximity or labels.
+   visibleArea.setFromProjectionMatrix(matrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+   for(const g of this.actors.values())if(g.variant==='npc'&&g.visible){
+    personBound.center.copy(g.position)
+    personBound.center.y+=1.
+    g.visible=visibleArea.intersectsSphere(personBound)
+   }
+  }
   this.first=false
   this.sky.update(s,s.time,this.profile.q,cam);this.harbor?.update(s,dt,this.sky);this.fx.update(s,step,this.profile.q)
   this.annotate(s,dt)
   if(p.zone!=='sea'&&p.moving&&s.time-this.lastStep>(p.mount?.22:.31)){audio.play('step');this.lastStep=s.time}
-  this.post.draw(this.profile.q>.69&&!this.profile.reduceMotion,colors[this.biome])
+  this.post.draw(this.profile.q>.69,this.sky,this.profile)
  }
 }

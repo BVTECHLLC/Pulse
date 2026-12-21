@@ -22,7 +22,7 @@ function mount(actor,bone,key,build){
       for(let i=0;i<g.attributes.position.count;i++)colors.push(c.r,c.g,c.b);
       g.dispose();if(g!==geometry)geometry.dispose();
     }
-    const pill=(c,x,y,z,w,h,d,...r)=>piece(new T.SphereGeometry(1,10,6).scale(w,h,d),c,x,y,z,...r);
+    const pill=(c,x,y,z,w,h,d,...r)=>piece(new T.SphereGeometry(1,w>.12?12:6,w>.12?7:4).scale(w,h,d),c,x,y,z,...r);
     const ring=(c,x,y,z,top,bottom,h,...r)=>piece(new T.CylinderGeometry(top,bottom,h,14),c,x,y,z,...r);
     const box=(c,x,y,z,w,h,d,...r)=>piece(new T.BoxGeometry(w,h,d),c,x,y,z,...r);
     const gem=(c,x,y,z,w,h,d,...r)=>piece(new T.OctahedronGeometry(1).scale(w,h,d),c,x,y,z,...r);
@@ -50,7 +50,7 @@ const tailoring={
 };
 function hat(actor,n){
   const c=n.color;
-  mount(actor,'head','hat-'+n.hat,({pill,ring,box,gem,blossom})=>{
+  mount(actor,'head','hat-'+n.hat+'-'+c,({pill,ring,box,gem,blossom})=>{
     switch(n.hat){
     case 'bonnet':
       pill(c,0,.71,.028,.708,.405,.713);
@@ -157,11 +157,17 @@ export function villager(n,i=0){
     const apron=n.id==='clove'||n.id==='mira'||n.id==='flint';
     const color=n.id==='flint'?0x8d4f34:n.color;
     ring(color,0,-.134,0,.361,.434,.665);
+    ring(honey,0,-.443,0,.437,.442,.045)
     ring(apron?cream:navy,0,-.208,0,.406,.425,.078);
     if(apron)box(n.id==='flint'?0x58312f:cream,0,-.144,.397,.388,.55,.068,.07);
     pill(color,0,.164,0,.471,.11,.454);
     gem(honey,0,.092,.442,.102,.122,.048);
     gem(n.color,0,.092,.476,.065,.079,.029);
+    for(const side of [-1,1]){
+      pill(navy,side*.325,.096,.213,.122,.087,.118)
+      gem(honey,side*.33,.116,.327,.067,.089,.03)
+      for(let j=0;j<3;j++)gem(honey,side*.199,-.018-.119*j,.39,.027,.037,.018)
+    }
   });
   actor.userData.update(i*.273);
   return actor;

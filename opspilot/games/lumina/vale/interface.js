@@ -1,3 +1,4 @@
+import {kinNames,kinButtons} from './kin.js'
 import {CLASSES} from './classes.js'
 import {HEROES,POWERS} from './luminaConfig.js'
 const badges=['arc','bulwark','edge','bloom']
@@ -25,9 +26,8 @@ function paint(theme){document.documentElement.style.setProperty('--accent',them
 export function dress(avatar){
  const cls=CLASSES[avatar.job]
  paint(cls)
- id('humanKin').setAttribute('aria-pressed',String(!avatar.cat))
- id('catKin').setAttribute('aria-pressed',String(!!avatar.cat))
- text('chosen',avatar.cat?'The Kittens':HEROES[avatar.hero].name);text('chosenRole',cls.name+'   ·   '+cls.hp+' HP')
+ kinButtons.forEach((button,i)=>id(button).setAttribute('aria-pressed',String(avatar.race===i)))
+ text('chosen',avatar.race?kinNames[avatar.race]:HEROES[avatar.hero].name);text('chosenRole',cls.name+'   ·   '+cls.hp+' HP')
 }
 export function creator(avatar,onSelect){
  const jobs=id('jobs'),sig=id('signature'),info=id('skillInfo')

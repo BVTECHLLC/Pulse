@@ -6,21 +6,44 @@ import {travelerKey} from '../appearance.js'
 
 const portraits=new WeakMap()
 const size=128
-export const catPortrait='<canvas class="portrait" width="128" height="128" aria-hidden="true"></canvas>'
+export const rosterPortrait='<canvas class="portrait" width="128" height="128" aria-hidden="true"></canvas>'
 
-function capture(renderer,body,build){
+// Soft teal light behind the dark fur. A small, filtered texture works in
+// a readback target without changing the renderer's clear color or alpha.
+function backdrop(){
+ const n=32,rgba=new Uint8Array(n*n*4)
+ for(let y=0,i=0;y<n;y++)for(let x=0;x<n;x++){
+  const d=Math.hypot(x/n-.39,y/n-.44),a=Math.exp(-7*d*d)
+  rgba[i++]=8+57*a
+  rgba[i++]=28+145*a
+  rgba[i++]=59+131*a
+  rgba[i++]=255
+ }
+ const map=new T.DataTexture(rgba,n,n)
+ map.colorSpace=T.SRGBColorSpace
+ map.minFilter=map.magFilter=T.LinearFilter
+ map.needsUpdate=true
+ return map
+}
+
+function capture(renderer,body,{build,race,cat,cut,adorn}){
+ race??=cat?1:0
  const scene=new T.Scene(),head=new T.Mesh(body.geometry,body.material)
  const key=new T.DirectionalLight(0xfff0cf,2.25),rim=new T.DirectionalLight(0x89defc,2.5)
  key.position.set(3,5,6);rim.position.set(-3,4,-3)
  scene.add(head,key,rim,new T.HemisphereLight(0xfff3fc,0x9ebcff,1.55))
- scene.background=new T.Color(0x275377)
- const camera=new T.OrthographicCamera(-.743,.743,.743,-.743,.01,10)
- camera.position.set(0,1.695,4)
- camera.lookAt(0,1.695,0)
+ scene.background=backdrop()
+ // Leave room for upright hare ears and antlers in the circular crop.
+ const tall=(race===2&&cut!==1)||race===3||adorn===4||(!race&&!adorn)
+ const extent=tall ? (race===2 ? .85 : .765) : race ? .681 : .585
+ const center=tall ? 1.827 : race ? 1.756 : 1.683
+ const camera=new T.OrthographicCamera(-extent,extent,extent,-extent,.01,10)
+ camera.position.set(0,center,4)
+ camera.lookAt(0,center,0)
  // Normalize the head height for compact, tall and broad silhouettes.
  head.scale.setScalar(1/([1,1.036,1.046,.889][build]||1))
  head.rotation.y=-.115
- const target=new T.WebGLRenderTarget(size,size,{colorSpace:T.SRGBColorSpace})
+ const target=new T.WebGLRenderTarget(size,size,{colorSpace:T.SRGBColorSpace,samples:4})
  const previous=renderer.getRenderTarget()
  try{
   renderer.setRenderTarget(target)
@@ -32,19 +55,23 @@ function capture(renderer,body,build){
   return image
  }finally{
   renderer.setRenderTarget(previous)
+  scene.background.dispose()
   target.dispose()
  }
 }
 
-export function paintCatPortrait(view,p,canvas){
+export function paintRosterPortrait(view,p,canvas){
  if(!canvas)return
  const renderer=view.renderer,key=travelerKey(p.look)
  if(canvas.dataset.roster===key)return
  let entry=portraits.get(renderer)
  if(entry?.key!==key){
-  const body=view.actors.get(p.id)?.getObjectByName('Moon cat')?.children[0]
+  let body
+  view.actors.get(p.id)?.traverse(o=>{
+   if(o.userData.traveler===true)body=o.children[0]
+  })
   if(!body||!renderer||renderer.getContext().isContextLost())return
-  entry={key,image:capture(renderer,body,p.look.build)}
+  entry={key,image:capture(renderer,body,p.look)}
   portraits.set(renderer,entry)
  }
  const ctx=canvas.getContext('2d')

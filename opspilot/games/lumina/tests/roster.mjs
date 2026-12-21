@@ -103,12 +103,15 @@ test('two accounts keep separate six-slot rosters, previews and WebSocket contro
   assert.equal(list.characters.length,1);
   assert.equal(list.player.iris,look.iris);
   assert.equal(list.player.cat,1);
+  assert.equal(list.player.race,1,'Legacy kitten');
   for (const key of ['tasks','inventory','gold','salt','password_hash','token_hash']) assert.ok(!(key in list.player));
   const make=(username,fields={})=>({roster:'create',username,...look,...fields});
   await call(a.cookie,make('pineneedle'),'portal',409);
   await call(a.cookie,make('adminCrew'),'portal',400);
   await call(a.cookie,make('NewHero',{kit:6}),'portal',400);
   await call(a.cookie,make('NewHero',{xp:1}),'portal',400);
+  for(const field of [{race:4},{race:-1},{race:'2'},{race:1.5},{face:4},{pattern:6}])
+    await call(a.cookie,make('NewHero',field),'portal',400);
   const alt=await call(a.cookie,make('NewHero'));
   const id=alt.player.id;
   assert.equal(alt.characters.length,2);
@@ -127,8 +130,19 @@ test('two accounts keep separate six-slot rosters, previews and WebSocket contro
   assert.equal(updated.player.job,1);
   assert.equal(updated.player.adorn,3);
   assert.equal(updated.player.cat,0);
+  assert.equal(updated.player.race,0,'Legacy style request can switch back to human');
   assert.equal(updated.player.cut,look.cut);
   assert.equal(updated.characters[0].cat,1);
+  const edit=async fields=>(await call(a.cookie,{roster:'style',id,...fields})).player;
+  const hare=await edit({race:2,face:1,cut:5,pattern:3});
+  assert.deepEqual([hare.race,hare.cat,hare.face,hare.cut,hare.pattern],[2,0,1,5,3]);
+  const legacy=await edit({adorn:2,cat:0});
+  assert.deepEqual([legacy.race,legacy.face,legacy.cut,legacy.pattern],[2,1,5,3]);
+  const deer=await edit({race:3,pattern:4});
+  assert.deepEqual([deer.race,deer.cat,deer.face,deer.pattern],[3,0,1,4]);
+  const kitten=await edit({race:1});
+  assert.deepEqual([kitten.race,kitten.cat,kitten.pattern],[1,1,4]);
+  assert.equal((await edit({race:0})).cat,0);
   for (const username of ['NorthStar','Snowglobe','Cherry','Foxglove']) await call(a.cookie,make(username));
   await call(a.cookie,make('Seventh'),'portal',409);
   const back=await call(a.cookie,{roster:'select',id:a.player.id});

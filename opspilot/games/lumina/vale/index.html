@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111e27"><title>Realm of Lumina · The Lantern Coast · v4.0.0 | BVTech Arcade</title>
+<meta name="theme-color" content="#111e27"><title>Realm of Lumina · Starfall Harbor · v5.0.0 | BVTech Arcade</title>
 <link rel="icon" href="./crest.svg"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./journal.css">
 <link rel="stylesheet" href="./dawn.css">
 <link rel="stylesheet" href="./almanac.css">
@@ -12,10 +12,27 @@
 <link rel="stylesheet" href="./solstice.css">
 <link rel="stylesheet" href="./dawnstar.css">
 <link rel="stylesheet" href="./release.css">
+<link rel="stylesheet" href="./starfall.css">
 </head>
 <body>
 <button type="button" id="releaseNotice" aria-live="polite" hidden></button>
 <svg id="icons" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="sextant" viewBox="-150 -48 300 96">
+ <defs>
+  <path id="wing" d="M40 0Q60-3 77-14Q88-21 97-19C73-10 80-8 60-3Q91-3 111-9L99-2L145 0L87 2L100 6Q79 5 67 3L78 8Q54 3 44 3Z"/>
+  <path id="ray" d="M0-46L3-31 0-22-3-31ZM0-34V-17"/>
+  <linearGradient id="starWash" x2=".28" y2="1"><stop stop-color="#fffacd"/><stop offset=".5" stop-color="#ffe0a4"/><stop offset="1" stop-color="#d19856"/></linearGradient>
+ </defs>
+ <g fill="none" stroke="url(#starWash)" stroke-width="1.1">
+  <circle r="33"/><circle r="28" stroke-dasharray=".3 3.22" stroke-width="1.7"/>
+  <path d="M-45 14A46 46 0 0 0 45 14M-45-14A46 46 0 0 1 45-14M0-26L17 0 0 26 -17 0Z" opacity=".58"/>
+  <use href="#wing"/><use transform="scale(-1,1)" href="#wing"/>
+ </g>
+ <g fill="url(#starWash)" stroke="none">
+  <use href="#ray"/><use transform="rotate(45)" href="#ray"/><use transform="rotate(90)" href="#ray"/><use transform="rotate(135)" href="#ray"/>
+  <use transform="rotate(180)" href="#ray"/><use transform="rotate(225)" href="#ray"/><use transform="rotate(270)" href="#ray"/><use transform="rotate(315)" href="#ray"/>
+ </g>
+</symbol>
 <linearGradient id="titleGold" x2="0" y2="1"><stop stop-color="#fffef3"/><stop offset=".44" stop-color="#ffe6a6"/><stop offset=".47" stop-color="#d79a53"/><stop offset=".53" stop-color="#ffeec8"/><stop offset="1" stop-color="#efb468"/></linearGradient>
 <symbol id="titleLetters" viewBox="0 0 396 82">
  <g fill="url(#titleGold)" fill-rule="evenodd" stroke="#ffdf9f" stroke-width=".7">
@@ -45,6 +62,9 @@
 <symbol id="gem" viewBox="0 0 24 24"><path d="M12 1 3 10l9 13 9-13Zm0 0L8 10l4 13 4-13ZM3 10h18"/></symbol>
 <symbol id="sun" viewBox="0 0 24 24"><path d="M12 1l2.4 7.3L21 5l-4.6 6.2L23 14l-7.2.3L17 22l-5-5-5 5 1-7.5L1 14l6.6-3L3 5l6.7 3.4Z"/><circle cx="12" cy="12" r="3.2"/></symbol>
 <symbol id="moon" viewBox="0 0 24 24"><path d="M19 18A10 10 0 0 1 8 3a10 10 0 1 0 11 15ZM16 2l1.5 5.5L22 9l-4.5 1.5L16 16l-1.5-5.5L10 9l4.5-1.5Z"/></symbol>
+<symbol id="sig-kitten" viewBox="0 0 24 24"><path d="M3 13 3 3l6 4q3-1 6 0l6-4v10c0 5-4 8-9 8s-9-3-9-8Zm5-1v1m8-1v1m-5 2h2l-1 1zM2 15l4 1m12 0 4-1M3 19l3-1m12 0 3 1"/></symbol>
+<symbol id="sig-vesperi" viewBox="0 0 24 24"><path d="M7 11C-2-1 8-3 10 10h4c2-13 12-11 3 1 7 4 2 11-5 11S0 15 7 11Zm1 4v1m8-1v1m-5 2h2l-1 1z"/></symbol>
+<symbol id="sig-hartkin" viewBox="0 0 24 24"><path d="M8 12Q4 10 5 2m0 5L2 5m14 7q4-2 3-10m0 5 3-2M8 13q-3-3-6-2 1 4 5 4 1 7 5 7t5-7q4 0 5-4-4-1-6 2-4-3-8 0Zm2 3v.5m4-.5v.5m-3 3h2"/></symbol>
 <symbol id="leaf" viewBox="0 0 24 24"><path d="M2 2l9 6h2l9-6-2 12-8 8-8-8ZM6 12l4 2m8-2-4 2m-4 4h4M12 2v3"/></symbol>
 <symbol id="crystal" viewBox="0 0 24 24"><path d="M12 2 7 11l5 11 5-11zM7 8 2 6l2 10 5 3m8-11 5-2-2 10-5 3M12 3v18"/></symbol>
 <symbol id="journal" viewBox="0 0 24 24"><path d="M5 3h14v18H5a2 2 0 0 1 0-4h14M3 19V5a2 2 0 0 1 2-2m7 3-3 4 3 4 3-4Z"/></symbol>
@@ -154,32 +174,39 @@
    <path d="M0 625h151m211-8h106m-219 52h117m94-12h106m212-22h332m78 34h77m-219 46h117m-996-4h144m80 13h76m-17 70h181m642-49h181m-453-59h160m100 60h125m-133 71h68"/>
   </g>
  </svg>
- <div class="driftingLanterns">
+ <div class="starDrift">
   <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
  </div>
 </div>
 <div id="load" role="status">
- <div class="astrolabe" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+ <div class="meridian" aria-hidden="true">
+  <svg viewBox="0 0 300 96"><use href="#sextant"/></svg>
+  <div class="moonstone"><i></i><i></i><i></i><i></i></div>
+ </div>
  <small>Realm of</small><strong><svg viewBox="0 0 396 82" role="img" aria-label="Lumina"><use href="#titleLetters"/></svg></strong>
- <div class="coastEdition">The Lantern Coast <span class="version-label">v4.0.0</span></div>
- <span id="loadingText">Charting the Lantern Coast…</span>
+ <div class="coastEdition">Starfall Harbor <span class="version-label">v5.0.0</span></div>
+ <span id="loadingText">Approaching Starfall Harbor…</span>
 </div>
 <dialog id="adultGate" aria-labelledby="gateLabel">
- <div class="astrolabe" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+ <button id="gateSound" type="button" title="Mute sound" aria-label="Sound" aria-pressed="true"><svg aria-hidden="true"><use href="#voice"/></svg><span>Sound on</span></button>
+ <div class="meridian" aria-hidden="true">
+  <svg viewBox="0 0 300 96"><use href="#sextant"/></svg>
+  <div class="moonstone"><i></i><i></i><i></i><i></i></div>
+ </div>
  <small>Realm of</small><h2><svg viewBox="0 0 396 82" role="img" aria-label="Lumina"><use href="#titleLetters"/></svg></h2>
- <div class="coastEdition">The Lantern Coast <span class="version-label">v4.0.0</span></div>
+ <div class="coastEdition">Starfall Harbor <span class="version-label">v5.0.0</span></div>
  <p id="gateLabel">For players aged 18 and older</p>
- <button id="acceptAdult" type="button">I’m 18 or older · Continue</button>
+ <button id="acceptAdult" autofocus type="button">I’m 18 or older · Continue<svg aria-hidden="true" viewBox="0 0 22 14"><path d="M1 7H20M14 1L20 7 14 13"/></svg></button>
  <button id="declineAdult" type="button">Leave</button>
  <span id="adultProblem" role="alert"></span>
 </dialog>
 <div id="tools" hidden>
-<button id="sound" title="Toggle sound" aria-label="Toggle sound" aria-pressed="false"><svg><use href="#mute"/></svg><span>Sound off</span></button>
+<button id="sound" type="button" title="Mute sound" aria-label="Sound" aria-pressed="true"><svg aria-hidden="true"><use href="#voice"/></svg><span>Sound on</span></button>
 <button id="quality" title="Graphics · Auto, Ultra or Eco (G)">Auto</button>
 <button id="full" title="Fullscreen" aria-label="Fullscreen"><svg><use href="#wide"/></svg></button>
 </div>
 <main id="landing" hidden>
- <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1><div class="coastEdition">The Lantern Coast <span class="version-label">v4.0.0</span></div></div></div>
+ <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1><div class="coastEdition">Starfall Harbor <span class="version-label">v5.0.0</span></div></div></div>
  <div id="stageTools"><button type="button" id="zoomHero">Portrait</button><button type="button" id="poseHero">Pose</button><button type="button" id="rollHero">Shuffle</button></div><div id="turntable"><button aria-label="Rotate left" title="Drag the hero to rotate" id="leftTurn">‹</button><div id="plinth"><strong id="chosen">Sunwarden</strong><span id="chosenRole">Arcanist</span></div><button aria-label="Rotate right" title="Drag the hero to rotate" id="rightTurn">›</button></div>
  <section id="intro">
   <div class="eyebrow"><svg><use href="#crystal"/></svg><span id="modeLabel">Online realm</span><i></i></div>
@@ -200,9 +227,11 @@
    <div id="looks" hidden>
    <div id="kinChoice" role="group" aria-label="Kin">
     <button type="button" id="humanKin"><svg><use href="#sig-person"/></svg>Human</button>
-    <button type="button" id="catKin"><svg><use href="#leaf"/></svg>The Kittens</button>
+    <button type="button" id="catKin"><svg><use href="#sig-kitten"/></svg>The Kittens</button>
+    <button type="button" id="vesperiKin"><svg><use href="#sig-vesperi"/></svg>Vesperi</button>
+    <button type="button" id="hartkinKin"><svg><use href="#sig-hartkin"/></svg>Hartkin</button>
    </div>
-   <p class="kinTip">Kin and headwear change your look. All kin can play every class.</p>
+   <p class="kinTip" id="kinTip" aria-live="polite">Every kin can play every class.</p>
    <div id="heroes"></div>
    <div id="blurb"></div>
    <div class="dyes">
@@ -358,7 +387,7 @@
  <div id="spar" aria-label="Friendly duel" role="group" hidden></div>
  <button id="duel" data-action="pvp" hidden>V · Join duel</button>
  <div id="place"><span id="safety"></span><strong id="area"></strong></div>
- <div id="mapArea"><button id="map" data-panel="map" aria-label="World map" title="Map and waypoints (M)"><canvas width="320" height="320" id="radar"></canvas><span id="mapKey">M</span><span class="version-label mapVersion">v4.0.0</span></button>
+ <div id="mapArea"><button id="map" data-panel="map" aria-label="World map" title="Map and waypoints (M)"><canvas width="320" height="320" id="radar"></canvas><span id="mapKey">M</span><span class="version-label mapVersion">v5.0.0</span></button>
  <div id="online"></div>
  <button type="button" id="toHarbor" aria-label="Sail to Lumina Harbor" title="Sail to Lumina Harbor" hidden>
   <svg aria-hidden="true"><use href="#sig-tide"/></svg><span>Lumina Harbor</span>

@@ -14,6 +14,7 @@ import path from 'node:path';
 import {privateName,privateIssuer,privateMode,cost} from './private-player.mjs';
 import {safeUsername} from '../moderation.mjs';
 import {TITLE,HEROES} from '../vale/luminaConfig.js';
+import {detailLimits,kinOf} from '../vale/kin.js';
 import {CLASSES} from '../vale/classes.js';
 import {openStore} from './store.mjs';
 import {createRealm} from './rules.mjs';
@@ -192,7 +193,7 @@ const dummySalt = crypto.randomBytes(24);
 // Both sign-in modes accept the same bounded character choices. Gameplay
 // fields, balances, portal subjects and entitlement claims never come from JSON.
 // Keep the schema's index limits even while testing new character assets.
-const lookMax={build:3,cut:5,iris:6,adorn:5,mark:5,kit:5,cat:1,palette:4,hero:Math.min(3,HEROES.length-1),hair:4,skin:3,job:Math.min(3,CLASSES.length-1)};
+const lookMax={...detailLimits,build:3,cut:5,iris:6,adorn:5,mark:5,kit:5,cat:1,palette:4,hero:Math.min(3,HEROES.length-1),hair:4,skin:3,job:Math.min(3,CLASSES.length-1)};
 const accepted=['username','age18',...Object.keys(lookMax)];
 function characterLook(body,local=false) {
   if (!Object.keys(body).every(k=>accepted.includes(k)||(local&&k==='password'))) return null;
@@ -202,6 +203,9 @@ function characterLook(body,local=false) {
     if (!Number.isInteger(v)||v<0||v>max) return null;
     choices[key]=v;
   }
+  // Omitted race means a legacy request. Never store contradictory flags.
+  choices.race=kinOf(body);
+  choices.cat=+(choices.race===1);
   return choices;
 }
 // Only a verified account can request its own preview. Never echo choices
@@ -447,7 +451,8 @@ async function handler(req,res) {
     if(!accord.healthy())return fail(res,503,'Lumina is restarting.');
     if(url===accordBase+'health' && req.method==='GET')return json(res,200,{
       ok:true,gameVersion,edition:'confluence-1',sharedProgress:store.united(),release:'grand-voyage',
-      saveVersion:2,preLaunchSnapshot:store.voyageArchived(),expansion:'lantern-coast-1',islandSnapshot:unified.islandSnapshot,coastSnapshot:unified.coastSnapshot
+      saveVersion:2,preLaunchSnapshot:store.voyageArchived(),expansion:'lantern-coast-1',islandSnapshot:unified.islandSnapshot,coastSnapshot:unified.coastSnapshot,
+      starfallSnapshot:unified.starfallSnapshot
     });
     return accord.handle(req,res);
   }

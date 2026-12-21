@@ -7,6 +7,7 @@ import {tideRealm} from './crew.mjs';
 import {walkable,region} from '../vale/atlas.js';
 import {nearest} from '../vale/points.js';
 import {types,spawns,GATES,NODES,GUARDIANS,POWERS,MISSIONS,PRIME,ZONES,sanctuary,passGate,arenaSafe} from '../vale/luminaConfig.js';
+import {wornLook} from '../vale/kin.js';
 import {CLASSES} from '../vale/classes.js';
 import {worldMaps as islands,islandPoints} from '../vale/archipelago.js';
 import {createFarm,farmAct,farmBonus} from '../vale/hearth.js';
@@ -151,7 +152,7 @@ function publicView(p,now) {
   const swing=seat?.attack+340>now;
   const state = p.attackedAt+340>now && (p.targetId||p.targetPlayerId||p.castFx) ? 'attack' : p.waveAt+1300>now ? 'wave' : p.moving ? 'walk' : 'idle';
   return {id:p.id,name:p.name,palette:p.palette,zone:p.zone||'field',gear:p.gear||0,
-    ...p.style,job:p.job??0,cat:!!p.tasks?.vivian,weapon:districtWeapon(p),gem:p.tasks?.tides?.gem,ride:p.ride,skiff:sailing(p),voice:p.voiceUntil>now?p.voice:undefined,
+    ...wornLook(p),job:p.job??0,weapon:districtWeapon(p),gem:p.tasks?.tides?.gem,ride:p.ride,skiff:sailing(p),voice:p.voiceUntil>now?p.voice:undefined,
     ...(p.castFx?.at+1200>now?{castFx:p.castFx}:{}),
     ...(p.mendUntil>now?{mendUntil:p.mendUntil}:{}),
     ...(p.guardUntil>now?{guardUntil:p.guardUntil}:{}),

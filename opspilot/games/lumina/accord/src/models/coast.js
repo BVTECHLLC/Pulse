@@ -1,3 +1,4 @@
+import {groundPaint} from './pigment.js'
 import {capital} from '../districts.js'
 import * as T from 'three'
 import {reflection,reflectedSky} from './tidewater.js'
@@ -29,10 +30,11 @@ const palette={
   harbor:[0x19bdbb,0x096092],caldera:[0xe5673b,0x691d43],
   ember:[0x678f8b,0x324c72],frost:[0x65d6e7,0x215499]
 }
-function ground({scene,id,zone,rng,quality,anim}){
+function ground({scene,id,zone,rng,quality,anim,atlas}){
   const extended=zone==='harbor'
   const width=extended?capital.east*2+1:49,depth=extended?capital.south-capital.north+1:44
-  const geom=new T.PlaneGeometry(width,depth,extended?98:46,extended?52:40)
+  const low=quality<.64
+  const geom=new T.PlaneGeometry(width,depth,extended?(low?68:98):46,extended?(low?36:52):40)
   geom.rotateX(-PI/2)
   geom.translate(0,-.03,extended?20.3-depth/2:-1.7)
   const pos=geom.attributes.position
@@ -44,7 +46,7 @@ function ground({scene,id,zone,rng,quality,anim}){
     pos.setXYZ(i,x,-.018-.03*rng(),z)
     const phase=(sin(x*.48)+sin(z*.37)+sin(x*.31+z*.42))*1.3
     const col=tints[Math.floor(phase+20+rng()*.8)%5].clone()
-    if(terrain[zone]&&zone!==id){
+    if(!atlas&&terrain[zone]&&zone!==id){
       // Bake broad contact shadows into the floor. Flat terrain stays legible
       // when mobile quality disables the dynamic shadow map.
       let shade=1
@@ -75,6 +77,7 @@ function ground({scene,id,zone,rng,quality,anim}){
   if(deep)anim.push(t=>clock.value=t)
   m.customProgramCacheKey=()=>deep?'sunken-floor':'coast-floor'
   m.onBeforeCompile=shader=>{
+    if(atlas)groundPaint(shader,atlas)
     if(deep){
       // A shallow, drifting caustic field. Sample the swell at mesh vertices
       // so a phone pays the same cost no matter how close the camera moves.
@@ -102,29 +105,60 @@ function ground({scene,id,zone,rng,quality,anim}){
 function ocean({scene,id,zone,anim,quality}){
   const [hi,lo]=palette[zone]||palette[id]
   const material=new T.MeshBasicMaterial({color:hi})
-  const tick={value:0},lighting=reflectedSky(material)
+  const tick={value:0},hull={value:new T.Vector2(3.85,23.86)}
+  const lighting=reflectedSky(material,{tile:{value:null},detail:{value:quality}})
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,lighting)
+    shader.uniforms.hull=hull
     shader.uniforms.t=tick
     shader.uniforms.deep={value:new T.Color(lo)}
     shader.vertexShader='uniform float t; varying vec3 wave;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
       vec3 transformed=position;
       transformed.y+=.06*sin(position.x*.88+t*1.42+position.z*.6)+.039*sin(position.z*2.56+.68*t);
       wave=transformed;`)
-    shader.fragmentShader=reflection+'uniform float t;uniform vec3 deep;varying vec3 wave;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      float tide=sin(wave.x*.51+t*1.3)*.19+sin(wave.z*.83-wave.x*.33)*.11;
-      float edge=wave.z-20.45+tide;
-      float crest=sin(wave.z*7.+sin(wave.x*2.24+t*.4)+t*1.62)*.54+cos(wave.x*.67+wave.z*17.+t*.81)*.49;
-      diffuseColor.rgb=mix(diffuseColor.rgb,deep,smoothstep(0.,21.,edge+wave.y*8.));
-      vec2 grad=.073*cos(wave.xz*vec2(1.2,2.47)+t*vec2(1.72,-2.1))+.036*sin(wave.zx*5.4+t*1.21);
-      vec3 ripples=normalize(vec3(grad.x,1.,grad.y));
-      diffuseColor.rgb=mirrorSea(diffuseColor.rgb,normalize(cameraPosition-wave),ripples);
-      diffuseColor.rgb+=smoothstep(.86,1.1,crest)*mix(vec3(.017,.57,.69),vec3(.34,.42,.47),day);
-      diffuseColor.rgb+=.66*(1.-smoothstep(.02,.19,abs(edge-.56))); `)
+    shader.fragmentShader=reflection+'uniform vec2 hull;uniform float t;uniform vec3 deep;varying vec3 wave;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      vec2 p=wave.xz;
+      vec3 eye=cameraPosition-wave;
+      float range=length(eye);
+      eye/=max(.01,range);
+      float fine=1.-smoothstep(16.,48.,range);
+      vec3 curl=wavelets(p,t,fine);
+      vec2 grad=.038*cos(p*vec2(.85,1.31)+t*vec2(1.42,-1.21))+curl.xy*(.28+.72*fine);
+      vec3 normalWS=normalize(vec3(grad.x,1.,grad.y));
+      float tide=sin(p.x*.51+t*1.3)*.19+sin(p.y*.83-p.x*.33)*.11;
+      float edge=p.y-20.45+tide+curl.z*.5;
+
+      // Moving shoals and sunlit lines refracted onto the sand.
+      float sand=texture2D(tile,vec2(p.x*.036,p.y*.054)+.092*grad).r;
+      float shelf=smoothstep(-1.,17.,edge+sand*4.+.65*sin(p.x));
+      vec3 c=mix(diffuseColor.rgb,deep,shelf);
+      c*=.58+.46*sand+.39*curl.z+grad.y*.7;
+      float seam=sin(p.y*2.7+sin(p.x*2.9-t*.8)+t)+sin(p.x*3.6+cos(p.y*3.8+t)+t*.63)+curl.z;
+      float lace=1.-smoothstep(.013,.153,abs(seam));
+      c+=mix(vec3(.06,.21,.17),c,.36)*lace*fine*(1.-shelf)*(.58+curl.z);
+
+      // Soft shadows below the pier and the rounded hull stay visible on
+      // every profile, independent of the dynamic shadow map.
+      vec2 wharf=abs(p+curl.xy*1.92-vec2(0.,22.65))-vec2(1.84,2.88);
+      float pier=1.-smoothstep(.06,1.03,max(wharf.x,wharf.y));
+      float boat=1.-smoothstep(.69,1.38,length((p-hull+curl.xy*1.82)/vec2(1.63,3.76)));
+      float shade=max(max(pier,boat),1.-smoothstep(.1,1.7,edge));
+      c=mirrorSea(c,eye,normalWS)*mix(vec3(1.),vec3(.18,.40,.51),shade);
+
+      float strand=1.-smoothstep(.055,.24,abs(edge-.59));
+      float surf=smoothstep(.89,.99,cos(edge*4.8+t*1.64+curl.z*1.36));
+      float froth=(strand+surf*(1.-smoothstep(.76,2.5,edge)))*(.64+curl.z);
+      float glint=smoothstep(.27,.44,curl.z)*smoothstep(.014,.064,grad.y);
+      vec3 foam=mix(vec3(.037,.47,.53),vec3(.75,.99,.95),day);
+      diffuseColor.rgb=mix(c,foam,clamp(froth+glint*fine,0.,1.)); `)
   }
   const sea=new T.Mesh(new T.PlaneGeometry(zone==='harbor'?390:225,215,quality>.64?68:36,quality>.64?58:32).rotateX(-PI/2).translate(0,-.53,37),material)
   sea.name='Tidal shallows';scene.add(sea)
-  anim.push(t=>tick.value=t)
+  anim.push(t=>{
+    tick.value=t
+    const ferry=scene.userData.ferry
+    if(ferry)hull.value.set(ferry.position.x,ferry.position.z)
+  })
 }
 function planks(f,width,len,bridge=true){
   const n=Math.ceil(len/.43),R=width/2
@@ -213,7 +247,9 @@ export function ferry(ctx){
   const vessel=new T.Group(),b=builder(),f=frame(b,0,0)
   vessel.name='The Lark · Harbor ferry'
   const course=(u,s,k,r=1)=>[s*(1.52-.21*u*u-1.28*Math.pow(Math.max(0,u),4))*r,.56+.39*u*u+k,u*3.55]
-  const bands=[[0,1,gold],[-.132,1,teal],[-.497,.97,cream],[-.584,.94,wood],[-1.35,.55,rail]]
+  const azure='#12466a',seaGlass='#26acb4',indigo='#113356'
+  const bands=[[0,1,gold],[-.091,1,azure],[-.32,.991,seaGlass],[-.39,.993,indigo],
+    [-.518,.97,cream],[-.572,.962,brass],[-.637,.95,wood],[-1.35,.55,rail]]
   for(const s of [-1,1])for(let j=0;j<16;j++){
     const a=j/8-1,d=a+.125
     for(let k=1;k<bands.length;k++){
@@ -223,36 +259,95 @@ export function ferry(ctx){
     f.quad(course(a,s,0),course(d,s,0),course(d,0,0),course(a,0,0),j%2?'#b4754c':'#c88751',[0,1,0])
     if(j%3===0){
       f.rod(course(a,s,-.02),course(a,s,.56),.054,rail)
+      f.rod(course(a,s,.196),course(a,s,.276),.065,gold)
       f.jewel(...course(a,s,.57),.074,.16,gold)
     }
     f.rod(course(a,s,.504),course(d,s,.504),.042,gold)
+    f.rod(course(a,s,.231),course(d,s,.231),.019,teal)
+    if(j%2===1){
+      const p=course(a,s,-.209,1.015)
+      f.jewel(...p,.086,.175,brass)
+      f.jewel(p[0]+s*.05,p[1],p[2],.059,.103,[.21,1.16,1.23])
+    }
   }
   f.box(0,-.27,-3.53,2.54,1.2,.11,teal)
-  f.box(0,.566,-1.74,2.27,1.44,2.12,wood)
+  f.box(0,.566,-1.74,2.27,1.44,2.12,indigo)
+  for(let j=-5;j<=5;j++){
+    const x=j*.201
+    f.facing(x,.67,-.678,.18,.57,.076,j%2?wood:'#9c513b')
+  }
+  for(const y of [1.24,1.36,1.94])f.box(0,y,-1.74,2.45,.058,2.3,gold)
+  for(const x of [-.77,0,.77]){
+    f.ring(x,1.648,-.625,.213,.047,wood)
+    f.ring(x,1.648,-.614,.181,.028,brass)
+    f.jewel(x,1.649,-.6,.156,.288,indigo,4)
+    f.jewel(x,1.649,-.554,.086,.213,[.44,1.21,1.5],4)
+  }
   f.box(0,1.37,-1.74,2.31,.57,2.19,[1.52,.87,.28])
   for(const x of [-1.14,-.4,.4,1.14])for(const z of [-2.855,-.641])f.box(x,1.32,z,.106,.7,.083,rail)
   for(const x of [-1.16,1.16])for(const z of [-1.27,-2.13])f.box(x,1.32,z,.105,.74,.097,rail)
   f.box(0,2,-1.74,2.64,.12,2.61,gold)
   f.box(0,2.12,-1.74,2.67,.137,2.66,teal)
+  for(let i=0;i<5;i++)f.spire(0,2.25+i*.119,-1.74,1.72-i*.29,.121,i%2?azure:indigo,1.43-i*.29,8)
+  f.jewel(0,2.99,-1.74,.17,.48,gold)
   f.spire(0,.547,.83,.115,5.43,rail,.062,9)
   f.rod([-1.958,2.26,.83],[1.958,2.26,.83],.077,wood)
+  // Sew the compass and the trim onto the actual belly of the sail. Its
+  // leading edges roll away from the viewer and stay pinned to the boom.
+  const sheet=(x,v,offset=0)=>{
+    const t=x/(1.94*(1-v)+.0001)
+    return [x,2.26+v*3.29,.817+offset+.695*sin(PI*v)*(1-.82*t*t)]
+  }
+  const point=(x,v,d)=>sheet(x*(1-v)*1.94,v,d)
   for(const s of [-1,1]){
     f.rod([0,5.8,.83],[s*1.33,.892,-3.12],.022,cream)
     f.rod([0,5.8,.83],[0,1.29,3.6],.022,cream)
-    for(let j=0;j<9;j++){
-      const v=(a,k)=>[s*(1-k)*a*1.94,2.26+k*3.29,.816+.67*sin(PI*k)*(1-a*a*.82)]
-      const a=j/9,d=(j+1)/9
-      for(let k=0;k<8;k++){
-        const t=k/8,u=t+.125
-        f.quad(v(a,t),v(d,t),v(d,u),v(a,u),j===8?gold:(j<7?s<0?'#ed4b50':cream:'#2eb1b2'),[0,.29,.96])
+    for(let j=0;j<12;j++){
+      const left=s*j/12,right=s*(j+1)/12
+      for(let k=0;k<12;k++){
+        const t=k/12,u=(k+1)/12
+        const tint=j===11||k===0?gold:j===10?seaGlass:j===9?azure:j%3?'#fff1c3':'#fae4b8'
+        const n=[s*j*.067,-.594*cos(PI*t),.91]
+        const a=point(left,t),d=point(right,t),c=point(right,u),e=point(left,u)
+        if(k===11)f.tri(a,d,c,tint,n)
+        else f.quad(a,d,c,e,tint,n)
       }
     }
+    // Progressively shortening pennants down the backstays.
+    for(let i=0;i<7;i++){
+      const tether=t=>[s*t*1.33,5.8-t*4.908,.83-3.95*t]
+      const a=tether(.12+i*.081),b=tether(.19+i*.081)
+      f.tri(a,b,[a[0]+s*.32,a[1]-.296,a[2]-.23],i%2?gold:azure)
+    }
     lantern(f,s*1.38,1.46,-3,1.56)
-    star(f,s*.61,3.33,1.516,.36)
+  }
+  for(let i=0;i<40;i++){
+    const p=(j,r,d)=>sheet(sin(j*PI/20)*r,.332+cos(j*PI/20)*r/3.29,d)
+    f.tri(p(i,.786,.039),p(i+1,.786,.039),p(i+.5,.481,.039),azure,[0,.16,1])
+    f.quad(p(i,.725,.046),p(i+1,.725,.046),p(i+1,.697,.046),p(i,.697,.046),gold,[0,.16,1])
+    f.quad(p(i,.529,.055),p(i+1,.529,.055),p(i+1,.488,.055),p(i,.488,.055),brass,[0,.16,1])
+    if(i%5)continue
+    for(const s of [-1,1]){
+      const tip=p(i,i%10?.53:.892,.093)
+      f.tri(tip,p(i+2.5*s,.146,.105),p(i,0,.12),s===1?teal:indigo,[0,.16,1])
+    }
+  }
+  f.jewel(0,3.34,1.57,.127,.3,[.24,1.26,1.42])
+  for(const side of [-1,1])for(let j=0;j<4;j++){
+    const x=side*.12*j,y=1.03+.134*j,z=3.63-j*.09
+    f.rod([x,y,z],[x+side*.27,y+.27,z-.24],.092,j%2?azure:gold,.019,5)
   }
   f.rod([0,.92,3.65],[0,1.77,3.92],.104,gold,.041)
-  star(f,0,1.77,3.92,.25)
-  f.tri([0,5.29,.81],[0,5.96,.81],[1.58,5.69,1.1],'#f53c4e')
+  f.ring(0,1.74,3.95,.224,.053,gold,16)
+  f.jewel(0,1.74,3.956,.13,.32,[.21,1.27,1.41])
+  for(let j=0;j<14;j++){
+    const flag=(u,k)=>[u*1.79,5.92-.36*u+.14*sin(u*5)+k*(.59-.18*u),.82+.27*sin(7*u)]
+    const a=j/14,d=(j+1)/14
+    for(const [lo,hi,c] of [[-.5,-.4,gold],[-.4,.4,azure],[.4,.5,gold]]){
+      f.quad(flag(a,lo),flag(a,hi),flag(d,hi),flag(d,lo),c,[0,.03,1])
+    }
+  }
+  f.jewel(0,6.17,.824,.14,.396,gold)
   const hull=ctx.flush(b,'Carvel hull')
   vessel.add(hull)
   return vessel
@@ -277,6 +372,12 @@ export function coast(ctx){
   for(const sign of [-1,1]){
     lamp(f.at(sign*1.92,20.1,sign>0?PI:0),3.51)
     for(const z of [21,24.2])f.box(sign*1.82,.038,z,.16,.2,1.442,rail)
+    for(const [u,w,c] of [[1.64,.115,teal],[1.53,.048,gold]]){
+      f.box(sign*u,.042,22.58,w,.008,5.71,c)
+    }
+    for(const z of [20,21.72,23.48,25.31]){
+      f.spire(sign*1.63,.049,z,.121,.02,gold,.014,8)
+    }
   }
   const ship=ferry(ctx)
   scene.userData.ferry=ship

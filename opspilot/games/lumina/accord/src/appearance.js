@@ -1,6 +1,6 @@
 // Only the visual roster fields travel with a peer. Never pass the save or
 // character-creation record through to another player.
-const fields=['job','palette','hero','hair','skin','cat','build','cut','iris','adorn','mark','kit','weapon','gem']
+const fields=['job','palette','hero','hair','skin','cat','race','face','pattern','build','cut','iris','adorn','mark','kit','weapon','gem']
 export const travelerKey=look=>fields.map(k=>look[k]).join('|')
 export function publicLook(look){
  if(!look)return

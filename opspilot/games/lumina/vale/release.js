@@ -1,9 +1,12 @@
 // Keep this independent of the save format. Character slots and saves can
 // survive many client releases without a schema change.
-export const version='4.0.0'
-export const edition='The Lantern Coast'
+export const version='5.0.0'
+export const edition='Starfall Harbor'
 export const releaseTitle=edition+' · v'+version
 export const changes=[
+ ['Starfall Harbor','A new view of the coast, from its sunlit roofs to the lights on the water. Visit the title screen to meet all four peoples.'],
+ ['Travelers','Try a Vesperi hare or an antlered Hartkin in a new slot. Faces, markings and ears are cosmetic. Your existing travelers are still here.'],
+ ['Sound','Sound starts with your first interaction. Use the speaker button on either shore to mute or restore it.'],
  ['Willowstead','Choose Free Sail to take your skiff out, or take the direct ferry to Lumina Harbor. Both are free.'],
  ['Harbor districts','Explore 14 districts. Deliver two orders in a district to unlock its beacon riddle and search for the cache.'],
  ['The Outer Isles','Visit every shop and watchtower in the five towns. Help a keeper, follow the clues and find the hidden reward.'],
