@@ -1,6 +1,7 @@
 // Low-poly accessories are merged in bone-local coordinates. Every hat,
 // coat or tool is a single mesh, regardless of the decorative detail.
 import * as T from 'three';
+import {soloOutfit} from './raiment.js';
 import {hero} from './assets.js';
 
 const cream=0xfff0cf, white=0xfff9ed, honey=0xffc452, navy=0x213858, spruce=0x147465, cherry=0xbe334d;
@@ -167,6 +168,7 @@ export function villager(n,i=0){
 }
 
 export function dress(actor,p){
+  soloOutfit(actor,p,mount);
   const rank=Math.min(3,Math.max(0,p.gear|0));
   if(rank>0){
     const metal=[0,0xc37a48,0x98caea,0xffbc4b][rank];

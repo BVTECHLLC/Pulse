@@ -10,13 +10,13 @@ import * as api from '../accord/mount.mjs';
 import {isOpenSea} from '../accord/src/sea.js';
 import {createWorld,join as embark,persist} from '../accord/src/sim.js';
 
-test('Six skiff approaches land only at the verified island and return to the harbor pier',async t=>{
+test('Seven skiff approaches land only at the verified island and return to the harbor pier',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'lumina-skiff-'));
   const store=openStore(dir);
   t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true});});
   const ledger=await confluence({dir,store,api,snapshot:false});
   const realm=createRealm(store);
-  assert.equal(api.outerPorts.length,6);
+  assert.equal(api.outerPorts.length,7);
   for(const port of api.outerPorts){
     const id=store.create('Sailor'+port.id,Buffer.alloc(64),Buffer.alloc(24),0,Date.now(),{job:2});
     const p=embark(createWorld(),id,ledger.hero(id).saved);

@@ -364,6 +364,13 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
  }
  function harborRoute(){
    if(!passage)return
+   if(passage.freeSail){
+     const helm=button('',passage.freeSail,null,'am-card am-ferry')
+     helm.style.setProperty('--tone','#f5d99b')
+     helm.setAttribute('aria-label','Free Sail')
+     helm.append(medallion('ship'),copy('Free Sail','Take the helm on the open sea · No fare'),icon('arrow'))
+     body.append(helm)
+   }
    const sail=button('',passage.board,null,'am-card am-ferry')
    sail.style.setProperty('--tone','#7ce9dc')
    sail.setAttribute('aria-label','Sail to Lumina Harbor')
@@ -563,8 +570,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
      b.setAttribute('aria-label','Set sail for '+island.name)
      if(id===destination)b.classList.add('am-story')
      b.append(medallion(id===destination?'pin':routes[id][0]),copy(island.name,id===destination?'Your pinned destination':routes[id][1]),icon('arrow'))
-     if(id===destination)body.prepend(b)
-     else body.append(b)
+     body.append(b)
    }
  }
  // Every purchase, sale or delivery sends exactly one option returned by the

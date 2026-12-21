@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111e27"><title>Realm of Lumina | BVTech Arcade</title>
+<meta name="theme-color" content="#111e27"><title>Realm of Lumina · The Lantern Coast | BVTech Arcade</title>
 <link rel="icon" href="./crest.svg"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./journal.css">
 <link rel="stylesheet" href="./dawn.css">
 <link rel="stylesheet" href="./almanac.css">
@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="./terrace.css">
 <link rel="stylesheet" href="./portico.css">
 <link rel="stylesheet" href="./solstice.css">
+<link rel="stylesheet" href="./dawnstar.css">
 </head>
 <body>
 <svg id="icons" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -56,31 +57,50 @@
 </svg>
 <canvas id="view" aria-label="Realm of Lumina · 3D island world"></canvas>
 <div id="scrim"></div>
-<div id="load" role="status">Awakening the Realm of Lumina…</div>
+<div id="load" role="status">
+ <div class="astrolabe" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+ <small>Realm of</small><strong>Lumina</strong>
+ <span id="loadingText">Charting the Lantern Coast…</span>
+</div>
+<dialog id="adultGate" aria-labelledby="gateLabel">
+ <div class="astrolabe" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+ <small>Realm of</small><h2>Lumina</h2>
+ <div class="coastEdition">The Lantern Coast</div>
+ <p id="gateLabel">For players aged 18 and older</p>
+ <button id="acceptAdult" type="button">I’m 18 or older · Continue</button>
+ <button id="declineAdult" type="button">Leave</button>
+ <span id="adultProblem" role="alert"></span>
+</dialog>
 <div id="tools" hidden>
 <button id="sound" title="Toggle sound" aria-label="Toggle sound" aria-pressed="false"><svg><use href="#mute"/></svg><span>Sound off</span></button>
 <button id="quality" title="Graphics · Auto, Ultra or Eco (G)">Auto</button>
 <button id="full" title="Fullscreen" aria-label="Fullscreen"><svg><use href="#wide"/></svg></button>
 </div>
 <main id="landing" hidden>
- <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1></div></div>
+ <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1><div class="coastEdition">The Lantern Coast</div></div></div>
  <div id="stageTools"><button type="button" id="zoomHero">Portrait</button><button type="button" id="poseHero">Pose</button><button type="button" id="rollHero">Shuffle</button></div><div id="turntable"><button aria-label="Rotate left" title="Drag the hero to rotate" id="leftTurn">‹</button><div id="plinth"><strong id="chosen">Sunwarden</strong><span id="chosenRole">Arcanist</span></div><button aria-label="Rotate right" title="Drag the hero to rotate" id="rightTurn">›</button></div>
  <section id="intro">
   <div class="eyebrow"><svg><use href="#crystal"/></svg><span id="modeLabel">Online realm</span><i></i></div>
   <div id="appearance">
    <h2>Choose your traveler</h2>
-   <p class="arrival">New from Lumina Harbor · Open Journey to sail the Glasswake Isles, hunt guardians or raid Galehaven with a friend.</p>
+   <p class="arrival">Pick a fighting style and a look. You can change both later.</p>
    <div id="customize">
     <button id="classTab" type="button" aria-pressed="true"><svg><use href="#sig-arc"/></svg>Class</button>
-    <button id="styleTab" type="button" aria-pressed="false"><svg><use href="#sig-person"/></svg>Origin</button>
+    <button id="styleTab" type="button" aria-pressed="false"><svg><use href="#sig-person"/></svg>Kin</button>
     <button id="detailTab" type="button" aria-pressed="false"><svg><use href="#star"/></svg>Details</button>
    </div>
    <div id="details" hidden></div>
    <div id="professions">
      <div id="jobs"></div>
+     <div id="classGuide" aria-live="polite"></div>
      <div id="talents"><div id="signature"></div><span id="skillInfo" aria-live="polite"></span></div>
    </div>
    <div id="looks" hidden>
+   <div id="kinChoice" role="group" aria-label="Kin">
+    <button type="button" id="humanKin"><svg><use href="#sig-person"/></svg>Human</button>
+    <button type="button" id="catKin"><svg><use href="#leaf"/></svg>The Kittens</button>
+   </div>
+   <p class="kinTip">Kin and headwear change your look. All kin can play every class.</p>
    <div id="heroes"></div>
    <div id="blurb"></div>
    <div class="dyes">
@@ -125,7 +145,7 @@
     <p>Get a six-digit code to join or return. Use any personal email address.</p>
     <label for="mailAddress">Email address</label>
     <input id="mailAddress" type="email" placeholder="you@example.com" maxlength="254" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required>
-    <label class="mailAge"><input type="checkbox" id="mailAge" required> I’m at least 13 years old.</label>
+    <label class="mailAge"><input type="checkbox" id="mailAge" required> I’m at least 18 years old.</label>
     <label class="mailTrap" aria-hidden="true">Website<input type="text" id="mailTrap" name="hp_url" tabindex="-1" autocomplete="off"></label>
     <button class="primary" type="submit" id="mailSend">Email me a code</button>
     <div class="mailOther">
@@ -174,7 +194,7 @@
    <p id="authLook"></p>
    <label>Traveler name<input required id="username" name="username" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" placeholder="3–16 letters, digits or _" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
    <label>Password<input id="password" required name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters"></label>
-   <div id="signup"><label class="age"><input type="checkbox" id="age">I’m at least 13 years old.</label></div>
+   <div id="signup"><label class="age"><input type="checkbox" id="age">I’m at least 18 years old.</label></div>
    <button type="submit" class="primary" id="enter">Enter Lumina</button>
    <button type="button" class="text" id="back">Back to selection</button><button type="button" class="text" id="swap">I already have a character</button>
   </form>

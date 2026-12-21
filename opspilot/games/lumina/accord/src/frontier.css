@@ -16,3 +16,8 @@
 @media(orientation:landscape) and (max-height:535px){
  #panel #chart{display:block;width:min(100%,max(220px,calc(120dvh - 146px)));margin-inline:auto}
 }
+
+.workshop-seals{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.workshop-seals span{display:grid;place-items:center;aspect-ratio:1;max-width:40px;color:#90a5bb;background:#091e36;border:1px dashed #c9e2ff48;border-radius:50%}
+.workshop-seals .collected{color:#fff8d8;background:radial-gradient(ellipse at 50% 100%,var(--trade),#182a46 90%);border:1px solid #ffe7a5}
+.workshop-seals+p svg{vertical-align:middle;color:#ffde9e}

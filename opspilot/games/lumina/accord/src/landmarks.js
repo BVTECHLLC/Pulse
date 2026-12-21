@@ -1,3 +1,4 @@
+import {ateliers} from './frontier-houses.js'
 import {frontierSolids} from './frontier-solids.js'
 import {settlementPlots,settlementSites} from './map.js'
 import {surveys} from './surveys.js'
@@ -6,6 +7,7 @@ const sigil=q=>['sigil',q.x,q.z,1.6,1.6]
 // as the simulation. Posts, low lamps and overhanging canopies are nonblocking.
 export const scenery = {
   sea:[],
+  ...Object.fromEntries(Object.values(ateliers).map(h=>[h.id,h.scenery])),
   ...Object.fromEntries(Object.entries(frontierSolids).map(([id,list])=>[id,list.map(({x,z,w,d})=>['quay',x,z,w,d])])),
   orchid:[
     ['bloom',-13,8,3.2,3],['bloom',14,-9,3.3,3.2],['bloom',-18,-17,3.8,3.8],
@@ -27,6 +29,8 @@ export const scenery = {
     ['stand',-21,-3,3.8,19],['stand',21,-3,3.8,19],['dais',0,-20,10,3.7]
   ],
   settlement:[
+    ['lodge',0,-21.35,10.9,1.35],['hearth',0,-20.53,2.2,.85],
+    ...[-1,1].flatMap(side=>[['stalls',side*5,-18.45,1.1,6.2],['pool',side*4,-16.1,1.32,1.5]]),
     ...settlementPlots.map(p=>['plot',p.x,p.z,4,4]),
     ...settlementSites.filter(q=>q.kind!=='dock').map(q=>[q.kind,q.x,q.z,1.56,1.56]),
     ['board',0,11.8,2.43,.32],['windmill',19,-18,4.7,4.7],['store',-19,-19,4.6,3.7]

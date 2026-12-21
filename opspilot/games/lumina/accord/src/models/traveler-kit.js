@@ -2,6 +2,7 @@
 // meshes independent of the animated workwear so a stance never swaps bodies.
 import * as T from 'three'
 import {builder} from '../../../vale/geometry.js'
+import {wears} from '../merchandise.js'
 import {carry} from '../../../vale/wardrobe.js'
 
 const armaments={Knight:1,Mage:3,Ranger:5,Barbarian:2,Rogue:4,Rogue_Hooded:6}
@@ -29,14 +30,16 @@ function detail(key,build){
  return mesh
 }
 
-export function travelKit(body,look,{job,gear,outfit}){
+export function travelKit(body,look,{job,gear,outfit,attire}){
  const rank=T.MathUtils.clamp(gear|0,0,3),festive=outfit==='winter'
  const weapon=armaments[job]||[3,1,4,5][look.job]||1
  const colors={'Storm ruby':'#ff6675','Prism heart':'#ee90ff','Dawn opal':'#ffdb69'}
- const glow=Object.hasOwn(colors,look.gem)?colors[look.gem]:jewels[rank]
+ const crest=wears({attire},'arms')
+ const glow=crest?.trim||(Object.hasOwn(colors,look.gem)?colors[look.gem]:jewels[rank])
  const tool=detail('Draw · '+weapon+' · '+glow,b=>{
   carry(b,weapon,[0,0,0],0,false)
-  b.sphere(-.065,.06,.044,.044,glow)
+  b.sphere(-.065,.06,.044,crest?.065:.044,glow)
+  if(crest)for(let n=0;n<crest.line;n++)b.cone(0,.075*n,0,.083,.026,crest.trim,7,.082)
  })
  const guard=detail('Guard · '+rank,b=>{
   const rim=(i,r,h)=>[Math.cos(i*Math.PI/6)*r,Math.sin(i*Math.PI/6)*r,h]

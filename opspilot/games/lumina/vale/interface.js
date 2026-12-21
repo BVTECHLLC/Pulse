@@ -2,7 +2,13 @@ import {CLASSES} from './classes.js'
 import {HEROES,POWERS} from './luminaConfig.js'
 const badges=['arc','bulwark','edge','bloom']
 const icons=[['shower','storm','nova'],['call','wall','fort'],['twin','cut','shade'],['thorn','sprout','tide']]
-const roleNames=['Area damage','Tank','Single-target DPS','Healer']
+const roleNames=['Storm magic','Heavy armor','Fast combos','Healing']
+const guidance=[
+ 'Fight groups from a distance. Cast Starfall when enemies bunch together.',
+ 'New to combat? Start here. Draw enemies in, then use Sunwall to block damage.',
+ 'Focus on one foe. Use Twin Cut to build a combo, then spend it with Sever.',
+ 'Play with friends or alone. Attack to recover health, then cast Bloom to heal nearby allies.'
+]
 const id=s=>document.getElementById(s)
 const text=(key,s)=>{if(id(key).textContent!==s)id(key).textContent=s}
 function node(tag,label){
@@ -19,6 +25,8 @@ function paint(theme){document.documentElement.style.setProperty('--accent',them
 export function dress(avatar){
  const cls=CLASSES[avatar.job]
  paint(cls)
+ id('humanKin').setAttribute('aria-pressed',String(!avatar.cat))
+ id('catKin').setAttribute('aria-pressed',String(!!avatar.cat))
  text('chosen',avatar.cat?'The Kittens':HEROES[avatar.hero].name);text('chosenRole',cls.name+'   ·   '+cls.hp+' HP')
 }
 export function creator(avatar,onSelect){
@@ -35,7 +43,8 @@ export function creator(avatar,onSelect){
    const job=CLASSES[i]
    for(const [k,b] of [...jobs.children].entries())b.setAttribute('aria-pressed',String(k===i))
    sig.replaceChildren()
-   info.textContent=job.detail
+   text('classGuide',guidance[i])
+   info.textContent=job.passive
    for(const [slot,power] of job.skills.entries()){
      const b=node('button')
      b.type='button'
@@ -50,7 +59,7 @@ export function creator(avatar,onSelect){
  }
  sig.onmouseleave=()=>{
    if(sig.contains(document.activeElement))return
-   info.textContent=CLASSES[avatar.job].detail
+   info.textContent=CLASSES[avatar.job].passive
    for(const n of sig.children)n.classList.remove('selected')
  }
  CLASSES.forEach((job,i)=>{

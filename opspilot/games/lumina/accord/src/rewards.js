@@ -1,3 +1,4 @@
+import {bounty,claimBonus} from './guardian-book.js'
 import {outports,unlockedTier} from './outer-isles.js'
 import {caveOpen} from './frontier.js'
 import {prizes,rarities,tuning} from './voyage.js'
@@ -64,16 +65,16 @@ export function victory(w,p,m,stats){
  }
  progress(p,'kill',m.kind,1,true)
  w.rewardCheckpoint=true
- const token={kind:m.kind,ordinal:p.bosses[m.kind],tier,stats,id:String(++p.chestSerial),opened:false}
+ const spoils=bounty(p,m.kind,tier)
+ const token={spoils,kind:m.kind,ordinal:p.bosses[m.kind],tier,stats,id:String(++p.chestSerial),opened:false}
  p.parcels.push(token)
- p.xp+=95+(p.inv.deepEye?5:0)
  p.catalog['enemy:'+m.kind]=true
  const center=isDepth(m.zone)?{x:0,z:-29}:m
  const chest=position(w,m.zone,center.x,center.z)
  const portal=position(w,m.zone,chest.x-3.6,chest.z+1,[chest])
  const altar=position(w,m.zone,chest.x+3.6,chest.z+1,[chest,portal])
  p.reward={...token,...chest,zone:m.zone,portal,altar}
- p.raidLog={...stats,kind:m.kind,tier}
+ p.raidLog={...stats,kind:m.kind,tier,spoils}
  report(w,p,'victory',m,{boss:true,stats})
 }
 export function recoverChests(p){
@@ -105,7 +106,7 @@ export function rewardAct(w,p,msg,ctx,go){
  if(id==='chest'){
   const i=p.parcels.findIndex(a=>a.id===c.id)
   if(i<0||c.opened)return
-  const baseline=grantTreasure(p,c.kind,c.ordinal)+(p.inv.solarCoin?' · +10 bonus crystals':'')+(p.inv.magmaCore?' · +2 fire flasks':'')
+  const baseline=grantTreasure(p,c.kind,c.ordinal)+claimBonus(p,c)+(p.inv.solarCoin?' · +10 bonus crystals':'')+(p.inv.magmaCore?' · +2 fire flasks':'')
   if(p.inv.magmaCore)p.inv.bomb=(p.inv.bomb||0)+2
   if(p.inv.solarCoin)p.inv.crystal+=10
   w.rewardCheckpoint=true
@@ -114,7 +115,7 @@ export function rewardAct(w,p,msg,ctx,go){
   const result=rollPrize(p,c)
   p.parcels.splice(i,1)
   Object.assign(c,{opened:true,openedAt:w.time,rarity:result.rarity})
-  p.raidLog={...c.stats,kind:c.kind,tier:c.tier,...result,baseline}
+  p.raidLog={...c.stats,kind:c.kind,tier:c.tier,spoils:c.spoils,...result,baseline}
   report(w,p,'chest',c,result)
   return 'Added to the Codex · '+result.cards.map(a=>a.item).join(' + ')
  }

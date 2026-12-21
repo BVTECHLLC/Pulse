@@ -1,3 +1,4 @@
+import {outfitBonus} from './merchandise.js'
 import {guardians,islandPatrols,islandProps,guardianCast} from './guardians.js'
 // The only combat simulation, shared by the offline runner and the server.
 // Positions are in metres, time in seconds. No scene graph or wall clock here.
@@ -65,10 +66,12 @@ const props={
 // A raid should survive long enough to show each move, even with a geared
 // party. Lock the group multiplier on first contact so late spectators cannot
 // refill a wounded guardian. Fresh spawns recalculate from the original HP.
-const toughness={colossus:2.16,wyvern:2.8,breaker:3.1,yule:2.38,brawler:1,archer:1.1,wolf:1.2,wisp:1.27,sapper:1.1}
+const toughness={colossus:2.16,wyvern:3.1,breaker:3.85,yule:2.56,brawler:1,archer:1.1,wolf:1.2,wisp:1.27,sapper:1.1}
 const frontier={...guardians,ray:{hp:82,damage:13},briar:{hp:560,damage:14},admiral:{hp:960,damage:21},oracle:{hp:1180,damage:23}}
 const health=kind=>frontier[kind]?.hp??round(templates[kind].hp*toughness[kind])
-const baseHP=m=>health(m.kind)*(m.elite?2:1)
+// Affixes change the puzzle. Numeric growth is deliberately shallower
+// than the XP curve, and identical at spawn, engagement and reset.
+const baseHP=m=>round(health(m.kind)*(m.elite?2:1)*(1+((m.tier||1)-1)*(types[m.kind].boss?.085:.055)))
 // Keep contribution records out of public snapshots. Time starts on first
 // contact, including the approach to an aggroed guardian.
 const encountersInFlight=new WeakMap()
@@ -99,7 +102,7 @@ function engage(w,m){
   // Bindings give up to 12 extra damage per strike. A gentler HP increase
   // lets geared crews see the later patterns while retaining their edge.
   const bindings=frontier[m.kind]?party.reduce((n,p)=>n+clamp(p.gear||0,0,3),0)/m.party:0
-  m.hp=m.maxHp=round(health(m.kind)*(1+.64*(m.party-1))*(1+.1*bindings))
+  m.hp=m.maxHp=round(baseHP(m)*(1+.64*(m.party-1))*(1+.055*bindings))
 }
 
 const explosives={
@@ -135,11 +138,16 @@ const barbarian=[
   spell('War cry','storm','Drive back enemies and interrupt them.',8,6,6,elements.wave.power*3,{interrupt:1.4}),
   spell('Sunhammer','fire','Smash the ground with an erupting shockwave.',18,7,7,88,{interrupt:2})
 ]
-const kits={Mage:mage,Knight:knight,Ranger:ranger,Barbarian:barbarian,Rogue:rogue,Rogue_Hooded:rogue}
+const shade=[
+  spell('Hoarfang','frost','Throw a blade to slow a foe and prime it for shock.',4.2,7,1,34,{single:true}),
+  spell('Moonveil','storm','Shock nearby enemies and ward allies for two seconds.',9,5,5,22,{shield:2}),
+  spell('Nightfall','storm','Strike nearby foes. Hit a chilled target again to discharge.',18,7,7,96,{interrupt:1})
+]
+const kits={Mage:mage,Knight:knight,Ranger:ranger,Barbarian:barbarian,Rogue:rogue,Rogue_Hooded:shade}
 export const abilities=job=>Object.hasOwn(kits,job)?kits[job]:knight
-const basicRange=p=>p.job==='Ranger'?7:p.job==='Mage'?5.7:2.55
-const basicPower=p=>p.job==='Barbarian'?22:abilities(p.job)===rogue?20:p.job==='Knight'?16:15
-const boosted=(p,power)=>round((power+min(7,(p.level||1)-1)+(p.gear||0)*itemRules.sword.bonus)*(p.buff>0?1.25:1)*(p.charmTime>0?1.1:1))
+const basicRange=p=>p.job==='Ranger'?7:p.job==='Mage'?5.7:p.job==='Rogue_Hooded'?4.25:2.55
+const basicPower=p=>p.job==='Barbarian'?21:p.job==='Rogue'?19:p.job==='Rogue_Hooded'?17:p.job==='Mage'?16:p.job==='Knight'?16:15
+const boosted=(p,power)=>round((power+min(7,(p.level||1)-1)+(p.gear||0)*itemRules.sword.bonus)*(p.buff>0?1.25:1)*(p.charmTime>0?1.1:1)*outfitBonus(p,'damage'))
 const slots=['skill','support','ultimate']
 const timers=['roll','parry','parryCD','attack','hit','comboWindow','shield','invuln','alert','staminaDelay']
 const battle=q=>q.zone==='harbor'?raiding(q):!q.duel&&(Object.hasOwn(encounters,q.zone)||isDepth(q.zone))&&q.z<=15&&!q.travel&&!q.ferry&&!q.room
@@ -170,7 +178,7 @@ export function spawnDepth(w,zone,list,objects=[],tier=1){
   const deep=isDepth(zone)
   const affixes=rules.affixes.slice(0,clamp(tier-1,0,rules.affixes.length))
   for(const [i,[kind,x,z,y=0,skin,name,elite=false]] of list.entries()){
-    const def=types[kind], hp=baseHP({kind,elite})
+    const def=types[kind], hp=baseHP({kind,elite,tier})
     const id=deep?`${zone}-${kind}-${++w.spawnSerial}`:def.boss?kind:zone+'-'+kind+i
     w.enemies.push({
       id,name:name||def.name,skin,kind,zone,x,y,z,homeX:x,homeZ:z,yaw:0,tier,elite,affixes,status:{},
@@ -279,7 +287,7 @@ function interrupt(w,m,time,p){
   if((m.boss||m.elite)&&time>0){
     if(m.poise>0)return
     if(isDepth(m.zone))m.poise=time+1.4+.45*m.tier
-    else if(m.party>1)m.poise=time+min(3,.75+.2*m.party)
+    else if(m.party>1||m.boss)m.poise=time+min(3,1.05+.2*m.party)
   }
   if(p&&time>0&&(m.state==='windup'||m.state==='strike'))record(w,p,'interrupts')
   m.state='stagger'
@@ -323,7 +331,7 @@ function hurt(w,p,power,source,ctx,m){
     emit(ctx,p,'block',{who:p.id,yaw:p.yaw})
   }
   if(m&&p.shield>0&&p.ward!=null)m.hits[p.ward]=ctx.time
-  const amount=min(p.hp,max(1,round(power*(defending?.26:1)*(p.shield>0?.5:1)*(p.job==='Knight'?.8:1))))
+  const amount=min(p.hp,max(1,round(power*(defending?.26:1)*(p.shield>0?.5:1)*(p.job==='Knight'?.8:1)*outfitBonus(p,'defense'))))
   p.hp-=amount
   record(w,p,'hits')
   p.hit=.18
@@ -332,7 +340,7 @@ function hurt(w,p,power,source,ctx,m){
   if(!defending)push(p,source,amount>15?8:4.4)
   emit(ctx,p,'hit',{amount:round(amount),who:p.id,ally:true,heavy:amount>15})
 }
-const eligible=(m,q,time)=>q.zone===m.zone&&m.hits[q.id]!=null&&time-m.hits[q.id]<=(m.boss?25:12)&&dist(q,m)<=18
+const eligible=(m,q,time)=>q.zone===m.zone&&!q.duel&&m.hits[q.id]!=null&&time-m.hits[q.id]<=(m.boss?25:12)&&dist(q,m)<=18
 function wound(w,m,p,power,ctx,source,impact=1,tag=''){
   if(m.hp<=0)return
   engage(w,m)
@@ -366,7 +374,7 @@ function wound(w,m,p,power,ctx,source,impact=1,tag=''){
         ctx.boss(q,m,results(w,m,q))
         continue
       }
-      const msg=ctx.progress(q,'kill',m.kind)
+      const msg=ctx.progress(q,'kill',m.kind,1,m.tier,m.elite)
       if(msg)ctx.emit({type:'notice',to:q.id,msg})
     }
     encountersInFlight.delete(m)
@@ -541,7 +549,7 @@ function basic(w,p,ctx,auto=false){
   p.attack=.3
   p.alert=4
   const event={who:p.id,yaw:p.yaw,combo:p.combo}
-  if(target&&(skyhook||p.job==='Ranger'||p.job==='Mage')){
+  if(target&&(skyhook||range>=4)){
     // Immediate basic attacks use the verified contact point as the tracer
     // endpoint. A shot at a battlement must visibly climb to the archer.
     event.bolt=p.job==='Ranger'?'bolt':'star'
@@ -564,7 +572,7 @@ function basic(w,p,ctx,auto=false){
   if(p.combo===3&&range<4&&!skyhook){
     for(const other of targets(w,p,2.65))if(other!==target&&cos(angle(p,other)-p.yaw)>.26)wound(w,other,p,power*.52,ctx,p,2)
   }
-  if(p.job==='Ranger')heal(ctx,p,4)
+  if(p.job==='Ranger')heal(ctx,p,p.combo===3?4:2)
   p.charge=min(100,p.charge+12)
 }
 // Element sources stay host-only. Reapplication refreshes duration without
@@ -628,7 +636,7 @@ function cast(w,p,action,ctx){
   if(ability.heal||ability.shield){
     for(const q of w.players){
       if(!nearby(p,q,radius)||!battle(q))continue
-      if(ability.shield){q.shield=ability.shield;q.ward=p.id}
+      if(ability.shield>q.shield){q.shield=ability.shield;q.ward=p.id}
       if(ability.heal&&heal(ctx,q,ability.heal)>0)aidCredit(w,p,q)
     }
   }
@@ -660,7 +668,7 @@ export function combatAct(w,p,action,ctx,targetId){
   if(action==='potion'){
     if(p.cd.potion>0)return 'Let the potion settle.'
     if(!(p.inv.potion>0))return 'Craft healing tonics at the workshop.'
-    if(!heal(ctx,p,itemRules.potion.strength))return 'Already at full health.'
+    if(!heal(ctx,p,round(itemRules.potion.strength*outfitBonus(p,'tonic'))))return 'Already at full health.'
     p.inv.potion--
     p.cd.potion=2
     return
@@ -716,7 +724,7 @@ export function combatAct(w,p,action,ctx,targetId){
 function plan(w,m,target,ctx){
   const def=types[m.kind], p=m.phase
   const t=max(.62,def.windup*(p===3?.79:1)*(m.affixes.includes('swift')?.88:1)*(m.status.chill?1.18:1))
-  const n=round((frontier[m.kind]??templates[m.kind]).damage*(1+.13*(p-1))*(m.elite?1.35:1))
+  const n=round((frontier[m.kind]??templates[m.kind]).damage*(1+.13*(p-1))*(m.elite?1.35:1)*(1+.09*(m.tier-1)))
   const k=m.sequence++
   m.yaw=angle(m,target)
   m.state='windup'

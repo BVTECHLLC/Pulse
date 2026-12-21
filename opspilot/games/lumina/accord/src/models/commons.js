@@ -227,7 +227,8 @@ export function willowstead(w){
   const rotor=part('Mill sails',19,-15.223,g=>sails(g,styles[3]),1,1,1,5.716)
   anim.push(t=>rotor.rotation.z=t*.576)
   part('Wood store',-19,-19,g=>cottage(g,3.07,'barn',styles[1],rng))
-  for(let j=0;j<5;j++){
+  // Keep the open front of the trophy lodge clear.
+  for(let j=0;j<4;j++){
     const z=16.317-j*8.441
     if(j%2===0)festoon(f.at(0,z),7.994,j===2?red:teal)
     for(const s of [-1,1]){
@@ -249,7 +250,7 @@ export function willowstead(w){
   }
   for(let j=0;j<530;j++){
     const x=(rng()-.5)*45,z=(rng()-.5)*39
-    if(abs(x)<4||settlementPlots.some(q=>abs(x-q.x)<2.69&&abs(z-q.z)<2.69))continue
+    if(abs(x)<4||abs(x)<5.6&&z< -15||settlementPlots.some(q=>abs(x-q.x)<2.69&&abs(z-q.z)<2.69))continue
     const g=f.at(x,z,rng()*6)
     for(let s=-1;s<=1;s++)g.tri([-.081,.012,0],[.08,.034,.068],[s*.15,.253,.104],green,[.18,.94,.21])
     if(j%8===0)g.jewel(0,.292,0,.113,.108,j%3?gold:ivory,5)

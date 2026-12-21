@@ -28,7 +28,7 @@ export function challenges(ui){
   if(sea)html+=btn('spar','Crosshair','Cannon practice','Best of three against the training skiff · Unranked')+btn('shipyard','Anchor','Shipyard','Choose your hull, paint and weapons')
   else if(p.zone==='harbor')html+=btn('boat','Sailboat','Launch skiff','Practice cannon fire or battle a friend')+btn('arena','Swords','Sunspire Arena','Practice with Orra or join the arena queue')
  }else html+=btn('arena','Trophy','Return to Sunspire','Complete your arena match first')
- html+=sea?'<p>Tap the water to lead a moving boat. Fire targets your rival directly. Scatter at close range or brace just before impact. Steer with the stick or WASD.</p>':'<p>Close the gap, strike and time your guard. Use a heavy attack to punish a missed block. Move with the stick or WASD.</p>'
+ html+=sea?'<p>Quick duels use equal ships. In a series, loaner fittings keep cannon and armor within one tier. Practice uses your full kit. Tap the water to lead a moving boat. Fire targets your rival directly. Scatter at close range or brace just before impact. Steer with the stick or WASD.</p>':'<p>Close the gap, strike and time your guard. Use a heavy attack to punish a missed block. Move with the stick or WASD.</p>'
  html+=`<h3>${icon('Trophy')} Leaderboard</h3><div class="scorelist"><div><span>Traveler</span><span>Sea</span><span>Land</span><span>Sinks</span></div>`
  for(const [i,r] of (s.duelBoard||[]).entries())html+=`<div><span>${i+1}. ${esc(r.name)}</span><span>${r.sea}</span><span>${r.land}</span><span>${r.sinks}</span></div>`
  html+=`<div class="personal"><span>You</span><span>${stats.sea||0}</span><span>${stats.land||0}</span><span>${stats.sinks||0}</span></div></div><small>Sea and land count match wins. Practice is unranked.</small></div>`

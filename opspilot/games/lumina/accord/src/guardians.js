@@ -3,9 +3,9 @@
 export const guardians={
  rimelord:{name:'Skadi · Glacier Tusk',speed:2.55,radius:1.55,range:5.6,windup:1.42,rest:1.33,aggro:9,boss:true,hp:1320,damage:26},
  cinderlord:{name:'Varka · Magma Claw',speed:3.1,radius:1.36,range:6.4,windup:1.26,rest:1.41,aggro:9,boss:true,hp:1480,damage:27},
- fallslord:{name:'Nalu · Rainwing',speed:3.97,radius:1.08,range:6.3,windup:1.21,rest:1.32,aggro:8.7,boss:true,hp:1210,damage:24},
+ fallslord:{name:'Nalu · Rainwing',speed:3.8,radius:1.08,range:6.3,windup:1.21,rest:1.32,aggro:8.7,boss:true,hp:1210,damage:20},
  solarlord:{name:'Aurex · Gilded Cobra',speed:2.98,radius:1.34,range:5.8,windup:1.33,rest:1.28,aggro:9,boss:true,hp:1640,damage:29},
- orbitlord:{name:'Vesper · Star Engine',speed:2.68,radius:1.39,range:7.2,windup:1.52,rest:1.27,aggro:9.5,boss:true,hp:1820,damage:30}
+ orbitlord:{name:'Vesper · Star Engine',speed:2.68,radius:1.39,range:7.2,windup:1.52,rest:1.27,aggro:9.5,boss:true,hp:2020,damage:32}
 }
 const boss=kind=>[kind,0,-11,0,kind]
 export const islandPatrols={

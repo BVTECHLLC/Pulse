@@ -1,6 +1,14 @@
 import {districts} from './archipelago.js'
 export const cycle=900000
-export const parts={Foundation:[1,80],Wall:[2,130],Gate:[2,100],Roof:[1,70],Vault:[3,125],Planter:[1,45],Ramp:[1,70],Tower:[4,190]}
+// Each workshop turns a different local resource into trail supplies. A
+// character keeps the four glass moths even after moving the workshop.
+export const meadowWorks={
+ Apiary:{timber:4,hp:55,seconds:90,cost:'1 timber',yield:'2 meals',moth:'Honeywing',hue:'#ffcd64'},
+ Glasshouse:{timber:6,hp:60,seconds:100,cost:'1 meal',yield:'2 Starbloom',moth:'Roseglass',hue:'#f1a5cb'},
+ Kiln:{timber:5,hp:95,seconds:120,cost:'2 timber',yield:'3 scrap',moth:'Cinderlace',hue:'#ff907e'},
+ Orrery:{timber:8,hp:80,seconds:180,cost:'3 scrap',yield:'1 Prism',moth:'Northstar',hue:'#87ebfc'}
+}
+export const parts={...Object.fromEntries(Object.entries(meadowWorks).map(([k,q])=>[k,[q.timber,q.hp]])),Foundation:[1,80],Wall:[2,130],Gate:[2,100],Roof:[1,70],Vault:[3,125],Planter:[1,45],Ramp:[1,70],Tower:[4,190]}
 export const crops={Fireplum:[50,3],Moonpea:[80,5],Sunmelon:[120,8]}
 // Reach, impact, splash, recovery in ms, ammunition.
 export const arms={

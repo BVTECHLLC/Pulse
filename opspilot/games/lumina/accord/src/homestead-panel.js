@@ -62,7 +62,8 @@ function catalog(ui,p,data){
  }).join('')
  const entries=found.filter(k=>exhibits[k].type===data.section).sort((a,b)=>Number(!!p.donated[a])-Number(!!p.donated[b]))
  const next=milestones[p.museumRank]
- return '<h3>Trophy gallery · '+shown.length+' on display</h3><p>'+found.length+' of '+keys.length+' discovered. Exhibit a record without spending an item. Each category lights one place on the harbor rack.</p>'+
+ const lodge=p.zone==='settlement'?'willowgo-lodge':'willow'
+ return '<nav><button data-go="'+lodge+'">'+icon('House',19)+'Willowstead · Trophy lodge</button></nav><h3>Trophy gallery · '+shown.length+' on display</h3><p>'+found.length+' of '+keys.length+' discovered. Exhibit a record without spending an item. Each category lights one place on the harbor rack.</p>'+
  '<p>'+(p.museumRank?'Stamina regen +5%. ':'')+(next?'Exhibit '+next+' records to earn '+titles[p.museumRank+1]+(p.museumRank?'':' and +5% stamina regen')+'.':'All three titles earned.')+'</p>'+
  (p.museumRank?'<nav>'+titles.slice(0,p.museumRank+1).map((t,i)=>button('title-'+i,t||'Hide title',t===p.museumTitle)).join('')+'</nav>':'')+
  '<div class="estate-options">'+names+'</div><h3>'+sections[data.section]+'</h3>'+

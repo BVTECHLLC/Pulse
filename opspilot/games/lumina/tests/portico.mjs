@@ -33,6 +33,7 @@ function fake(...responses){
      setAttribute(name,value){this[name]=value},querySelector(){return{}},closest(){return{}}
    }
  }
+ d.age.checked=true
  const base=new URL('https://lumina.test'+main)
  const context={base,location:base,URL,AbortController,setTimeout,clearTimeout,
    fetch:async(path,options)=>{
@@ -111,9 +112,9 @@ test('inline MFA and password success retry a clean gateway request, including n
  assert.equal(s.d.bvCode.value,'')
  assert.equal(s.d.bvPassword.value,'')
  assert.equal(s.d.bvEmail.value,'')
- assert.deepEqual(s.requests.map(r=>r.body),[{},
+ assert.deepEqual(s.requests.map(r=>r.body),[{age18:true},
   {email:account,password:secret,mfa_code:null},
-  {email:account,password:secret,mfa_code:'123456'},{}])
+  {email:account,password:secret,mfa_code:'123456'},{age18:true}])
  s.check()
 })
 test('expired Portal during character creation returns to sign-in without submitting a password to the game',async()=>{
@@ -128,8 +129,8 @@ test('expired Portal during character creation returns to sign-in without submit
  await s.submit()
  assert.equal(s.status(),'roster')
  assert.equal(s.requests[1].body.username,'Fern')
- assert.equal(s.requests[1].body.age13,true)
- assert.deepEqual(s.requests[3].body,{})
+ assert.equal(s.requests[1].body.age18,true)
+ assert.deepEqual(s.requests[3].body,{age18:true})
  s.check()
 })
 test('login success never bypasses the gateway or loops on signed-out responses',async()=>{
@@ -152,7 +153,7 @@ test('single sign-on alternative keeps credentials out of the game and resumes o
  s.d.bvCheck.onclick()
  await new Promise(resolve=>setImmediate(resolve))
  assert.equal(s.status(),'roster')
- assert.deepEqual(s.requests.map(r=>r.body),[{},{}])
+ assert.deepEqual(s.requests.map(r=>r.body),[{age18:true},{age18:true}])
  s.check()
 })
 test('server failures, rate limits and unexpected payloads do not show a password form',async()=>{
@@ -317,7 +318,7 @@ test('private login sends credentials only to Lumina and clears them before Port
  await f.enterPortal()
  assert.equal(f.d.password.disabled,true)
  assert.equal(f.requests[1].path,main+'api/portal')
- assert.deepEqual(f.requests[1].body,{})
+ assert.deepEqual(f.requests[1].body,{age18:true})
 })
 
 const challenge=[200,{ok:true,challenge:'opaque-id'}]
@@ -340,10 +341,10 @@ test('new player email, code and age flow stays in Lumina and binds only the ver
  assert.equal(s.focus(),'mailDigits')
  assert.equal(d.mailResend.disabled,true)
  assert.equal(s.requests[0].path,main+'api/email/start')
- assert.deepEqual(s.requests[0].body,{email:'anybody@example.test',age13:true,hp_url:'',pow:'unit-test-token-1'})
+ assert.deepEqual(s.requests[0].body,{email:'anybody@example.test',age18:true,hp_url:'',pow:'unit-test-token-1'})
  await verifyEmail(s)
  assert.equal(s.requests[1].path,main+'api/email/verify')
- assert.deepEqual(s.requests[1].body,{challenge:'opaque-id',code:'012345'})
+ assert.deepEqual(s.requests[1].body,{challenge:'opaque-id',code:'012345',age18:true})
  assert.equal(s.status(),'auth')
  assert.equal(d.mailAddress.value,'')
  assert.equal(d.mailDigits.value,'')
@@ -353,7 +354,7 @@ test('new player email, code and age flow stays in Lumina and binds only the ver
  await d.gate.onsubmit(submit())
  assert.equal(s.requests[2].path,main+'api/portal')
  assert.equal(s.requests[2].body.email,true)
- assert.equal(s.requests[2].body.age13,true)
+ assert.equal(s.requests[2].body.age18,true)
  assert.equal(s.requests[2].body.password,undefined)
  // One roster takes the selected player into Lumina after signup.
  assert.equal(s.status(),'roster')
@@ -391,7 +392,7 @@ test('email delivery failure, cooldown and explicit Portal fallback keep the pat
    await s.d.mailPortal.onclick()
    assert.equal(s.d.mailAddress.value,'')
    assert.equal(s.focus(),'bvEmail')
-   assert.deepEqual(s.requests[1].body,{})
+   assert.deepEqual(s.requests[1].body,{age18:true})
  }
 })
 test('pending email signup cannot fall through to an existing Portal when expired',async()=>{

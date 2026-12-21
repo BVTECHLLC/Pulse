@@ -1,3 +1,4 @@
+import {buildLodge,glassworks,loom,oyster,conservatory} from './willow.js'
 import {workspace} from './compiler.js'
 import {styles,cottage,mill,sails,beacon,windowbox} from './honeybell/harbor.js'
 import {lantern} from './honeybell/village.js'
@@ -87,6 +88,10 @@ function create(loc,b){
  if(b.kind==='vault')add('Vault',vault)
  if(b.kind==='foundry')add('Foundry',forge)
  if(b.kind==='apiary')add('Apiary',f=>hives(f,rng))
+ if(b.kind==='glassworks')add('Glassblowing kiln',glassworks)
+ if(b.kind==='loom')add('Spindrift loom',loom)
+ if(b.kind==='oyster')add('Pearl nursery',oyster)
+ if(b.kind==='conservatory')add('Mist greenhouse',conservatory)
  if(b.kind==='mill'){
    const scale=.55+level*.035
    add('Windmill',f=>mill(f,c),scale,.22)
@@ -96,7 +101,7 @@ function create(loc,b){
  if(b.kind==='planter'){
    add('Seed beds',f=>garden(f,level))
    if(b.crop){
-    const tint={Fireplum:'#ef5b40',Moonpea:'#9a86f9',Sunmelon:'#fbd557'}[b.crop]
+    const tint={Fireplum:'#ef5b40',Moonpea:'#9a86f9',Sunmelon:'#fbd557',cloudBloom:'#ca9ef4'}[b.crop]
     const plants=add('Fruit',f=>{
       for(let x=-2;x<=2;x++)for(let z=-1;z<=1;z++){
         const g=f.at(x*.6,z*.97,rng()*2)
@@ -107,7 +112,7 @@ function create(loc,b){
       }
     },1,.51)
     w.scene.userData.grow=age=>{
-      plants.scale.y=.15+.85*Math.min(1,age/({Fireplum:50,Moonpea:80,Sunmelon:120}[b.crop]||50))
+      plants.scale.y=.15+.85*Math.min(1,age/({Fireplum:50,Moonpea:80,Sunmelon:120,cloudBloom:95}[b.crop]||50))
     }
    }
  }
@@ -120,10 +125,23 @@ function remove(root){
  for(const m of materials)m.dispose()
 }
 export class SettlementLayer{
- constructor(parent){this.parent=parent;this.objects=new Map()}
+ constructor(parent,reduceMotion=false){this.parent=parent;this.reduceMotion=reduceMotion;this.objects=new Map()}
  update(s,dt){
    const p=s.self, lots=s.estate?.lots||p.settlement?.lots
    if(!lots)return
+   const lodge=s.estate?.lodge
+   if(lodge){
+     const key=JSON.stringify(lodge)
+     let group=this.objects.get('lodge')
+     if(group?.name!==key){
+       if(group)remove(group)
+       group=buildLodge(lodge)
+       group.name=key
+       this.parent.add(group)
+       this.objects.set('lodge',group)
+     }
+     group.userData.update(this.reduceMotion?1.2:s.time,dt,p)
+   }
    for(const loc of settlementPlots){
      const b=lots[loc.id],key=b?[b.kind,b.level,b.crop].join('/'):''
      let group=this.objects.get(loc.id)
@@ -134,7 +152,7 @@ export class SettlementLayer{
      if(!group){
        group=create(loc,b);group.name=key;this.parent.add(group);this.objects.set(loc.id,group)
      }
-     group.userData.update(s.time,dt,p)
+     group.userData.update(this.reduceMotion?1.2:s.time,dt,p)
      group.userData.grow?.(b.age)
    }
  }

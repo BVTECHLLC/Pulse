@@ -1,25 +1,31 @@
-// Willowstead is a sanctuary. Each character owns eight plots on the same
-// navigable village plan. The noticeboard switches the *view*, never ownership.
+// Willowstead is a sanctuary. Each character has an independent island.
+// The board moves guests to the host's instance without transferring ownership.
+import {lodgeView,initLodge,hallOptions,keepsakes} from './willow.js'
 import * as map from './map.js'
 import {items,itemName} from './town.js'
 const {min,max,ceil,floor}=Math
 const count=n=>Number.isSafeInteger(n)?max(0,min(1e9,n)):0
-const estates=new WeakMap()
+import {estateOf,leaveEstate,changeEstate,closeEstate} from './estate.js'
+export {estateAudience} from './estate.js'
 const confirmations=new WeakMap()
-const names={timber:'Timber',scrap:'Scrap',meals:'Trail meal',Fireplum:'Fireplum',Moonpea:'Moonpea',Sunmelon:'Sunmelon'}
-const pricesAtMarket={Fireplum:7,Moonpea:12,Sunmelon:18}
+const names={timber:'Timber',scrap:'Scrap',meals:'Trail meal',Fireplum:'Fireplum',Moonpea:'Moonpea',Sunmelon:'Sunmelon',cloudBloom:'Cloudbloom',seaSilk:'Sea silk',prismglass:'Prism glass',tidePearl:'Tide pearl'}
+const pricesAtMarket={Fireplum:7,Moonpea:12,Sunmelon:18,cloudBloom:12,seaSilk:7,prismglass:8,tidePearl:11}
 for(const [id,name] of Object.entries(names))items[id]={id,name,sell:pricesAtMarket[id]||0}
 export const buildings={
  cabin:{name:'Cedar cabin',cost:{timber:17},benefit:'Rest and pack a fresh trail meal.',yield:{meals:1},seconds:45},
  mill:{name:'Windmill',cost:{timber:10,scrap:2},benefit:'Cut planks automatically.',yield:{timber:4},seconds:30},
- planter:{name:'Planter',cost:{timber:3},benefit:'Grow Fireplum, Moonpea or Sunmelon.'},
+ planter:{name:'Planter',cost:{timber:3},benefit:'Grow Fireplum, Moonpea, Sunmelon or Cloudbloom.'},
  vault:{name:'Vault',cost:{timber:5,scrap:3},benefit:'Store scrap and earn crystals.',yield:{crystal:4},seconds:50},
  tower:{name:'Watchtower',cost:{timber:9,scrap:4},benefit:'Collect crystals from the beacon.',yield:{crystal:5},seconds:55},
  foundry:{name:'Foundry',cost:{timber:8,ore:3},benefit:'Smelt ore and salvage scrap.',yield:{ore:1,scrap:3},seconds:45},
  apiary:{name:'Apiary',cost:{timber:5,apple:2},benefit:'Collect honey and healing tonics.',yield:{honey:2,potion:1},seconds:75},
- kitchen:{name:'Field kitchen',cost:{timber:7,fish:1},benefit:'Supply meals for the next expedition.',yield:{meals:2},seconds:50}
+ kitchen:{name:'Field kitchen',cost:{timber:7,fish:1},benefit:'Supply meals for the next expedition.',yield:{meals:2},seconds:50},
+ glassworks:{name:'Glassblowing kiln',cost:{timber:6,ore:4,scrap:3},benefit:'Blow prism glass for your star mirror and banners.',yield:{prismglass:1},seconds:80},
+ loom:{name:'Spindrift loom',cost:{timber:8,bramble:2,fish:2},benefit:'Weave sea silk for the lodge canopy and banners.',yield:{seaSilk:1},seconds:75},
+ oyster:{name:'Pearl nursery',cost:{timber:8,scrap:4,fish:3},benefit:'Cultivate tide pearls for pools and blue dyes.',yield:{tidePearl:1},seconds:110},
+ conservatory:{name:'Mist greenhouse',cost:{timber:6,prismglass:2,apple:2},benefit:'Raise Cloudbloom for dyes without a planter.',yield:{cloudBloom:1},seconds:120}
 }
-const seeds={Fireplum:[50,3],Moonpea:[80,5],Sunmelon:[120,8]}
+const seeds={Fireplum:[50,3],Moonpea:[80,5],Sunmelon:[120,8],cloudBloom:[95,6]}
 const resources={
  pine:['Chop pine',{timber:5,fir:1}],
  quarry:['Salvage stone',{scrap:4,ore:2}],
@@ -37,6 +43,7 @@ export function initSettlement(p){
  p.inv.meals??=0
  p.settlement??={lots:Array(8).fill(null),harvest:0,cooldowns:{}}
  p.settlement.cooldowns??={}
+ initLodge(p)
  delete p.settlement.confirm
  p.xp??=0
  return p
@@ -85,7 +92,7 @@ const duration=b=>b.kind==='planter'?(b.crop?seeds[b.crop][0]:0):buildings[b.kin
 export function tickSettlement(p,dt){
  const e=p.settlement
  if(!e)return
- if(p.zone!=='settlement')estates.delete(p)
+ if(p.zone!=='settlement')leaveEstate(p)
  for(const key of Object.keys(e.cooldowns))if((e.cooldowns[key]-=dt)<=0)delete e.cooldowns[key]
  for(const b of e.lots){
    if(!b)continue
@@ -104,24 +111,25 @@ export function tickSettlement(p,dt){
 }
 export function settlementView(w,p){
  if(p.zone!=='settlement')return {}
- const viewing=estates.get(p)
- const host=viewing&&w.players.includes(viewing)?viewing:p
+ const host=estateOf(w,p)
  // Do not expose account state, timers or balances in visitor snapshots.
  const lots=host===p?host.settlement.lots:host.settlement.lots.map(b=>b&&({kind:b.kind,level:b.level,crop:b.crop,age:b.age}))
- const visitors=w.players.map(a=>({id:a.id,name:a.name}))
- return {estate:{owner:host.id,name:host.name,lots,visitors}}
+ const visitors=w.players.filter(a=>a===p||!a.settlement?.closed).map(a=>({
+  id:a.id,name:a.name,home:a.zone==='settlement'&&estateOf(w,a)===a
+ }))
+ return {estate:{owner:host.id,name:host.name,lots,visitors,lodge:lodgeView(host)}}
 }
 const view=s=>s.estate||{name:s.self.name,owner:s.self.id,lots:s.self.settlement.lots,visitors:[]}
 export function settlementSummary(s){
  const e=view(s), p=s.self
- return e.name+' · '+e.lots.filter(Boolean).length+'/8 lots'+(e.owner!==p.id?' · Visiting': '')+
+ return e.name+'’s island · '+e.lots.filter(Boolean).length+'/8 lots'+(e.owner!==p.id?' · Visiting': '')+
    ' · '+p.inv.timber+' timber · '+p.inv.scrap+' scrap · '+p.inv.meals+' meals'
 }
 const siteKey=q=>q.kind==='dock'?'nets':q.id
 export function settlementPoints(s){
  const lots=view(s).lots
  const point=(x,z,id,name,range=2.6)=>({x,z,id,name,range,action:'settle'})
- return [point(0,13,'board','Village board'),
+ return [point(0,13,'board','Island board'),point(0,-18,'lodge','Trophy lodge',3.5),
    ...map.settlementPlots.map(({x,z,id})=>{
      const b=lots[id], text=b?buildings[b.kind].name+' · '+b.level:'Build · Plot '+(id+1)
      return point(x,z+2.65,'plot'+id,text)
@@ -135,14 +143,23 @@ function choices(s,q){
  const buy=(item,label,description,cost,run)=>option(item,label,description+' · '+describe(cost),!canPay(p,cost),()=>{
    pay(p,cost,-1);return run()
  })
+ if(q.id==='lodge'){
+   hallOptions(p,e,option,buy)
+   return rows
+ }
  if(q.id==='board'){
+   if(own)option(a.closed?'open':'close',a.closed?'Welcome visitors':'Close island gates',
+    a.closed?'Invite online travelers to visit again':'Return guests to their homes and hide your island',false,w=>{
+     a.closed=!a.closed
+     if(a.closed)closeEstate(w,p)
+     return a.closed?'Gates closed. Only you can visit.':'Your island is open to visitors.'
+    })
    for(const person of e.visitors){
-     option('visit:'+person.id,person.id===p.id?'My settlement':'Visit '+person.name,
-       person.id===e.owner?'Currently viewing':'View buildings and gardens',person.id===e.owner,w=>{
+     option('visit:'+person.id,person.id===p.id?'My island':'Visit '+person.name,
+       person.id===e.owner?'You are here':person.home?'At home · Meet in person':'Away · See lodge, gardens and trophies',person.id===e.owner,w=>{
          const next=w.players.find(t=>t.id===person.id)
-         if(!next)return 'That player has left.'
-         if(next===p)estates.delete(p);else estates.set(p,next)
-         return 'Viewing '+next.name+'’s village'
+         if(!next||!changeEstate(w,p,next))return 'That island is no longer open.'
+         return next===p?'Welcome home.':'Visiting '+next.name+'’s island.'
        })
    }
    buy('reload','Pack fire flasks','Make two bombs',{scrap:3},()=>{pay(p,{bomb:2});return '+2 fire flasks'})
@@ -156,7 +173,10 @@ function choices(s,q){
  if(site){
    const [label,loot]=resources[site.kind],remaining=ceil(a.cooldowns[q.id]||0)
    option('gather',label,remaining?'Ready in '+remaining+'s':describe(loot),remaining,()=>{
-     a.cooldowns[q.id]=15;pay(p,loot);p.xp+=2;return '+'+describe(loot)
+     a.cooldowns[q.id]=15;pay(p,loot);p.xp+=2
+     const n=count(a.finds[q.id])
+     a.finds[q.id]=min(3,n+1)
+     return '+'+describe(loot)+(n===2?' · '+keepsakes[q.id].name+' discovered at your lodge!':'')
    })
    return rows
  }
@@ -176,15 +196,15 @@ function choices(s,q){
    const spec=buildings[b.kind]
    if(b.kind==='planter'){
      if(!b.crop)for(const [seed,[sec,n]] of Object.entries(seeds)){
-       option('plant:'+seed,'Plant '+seed,ceil(sec/(1+.25*(b.level-1)))+'s · '+n+' scrap',false,()=>{
-         b.crop=seed;b.age=0;b.water=false;return seed+' planted'
+       option('plant:'+seed,'Plant '+itemName(seed),ceil(sec/(1+.25*(b.level-1)))+'s · '+n+' scrap',false,()=>{
+         b.crop=seed;b.age=0;b.water=false;return itemName(seed)+' planted'
        })
      }else if(b.age<duration(b)){
        const wait=ceil((duration(b)-b.age)/(1+.25*(b.level-1)))
-       option('water',b.water?'Growing '+b.crop:'Water '+b.crop,wait+'s left'+(b.water?'':' · Save 15s and gain 2 scrap'),b.water,()=>{
+       option('water',b.water?'Growing '+itemName(b.crop):'Water '+itemName(b.crop),wait+'s left'+(b.water?'':' · Save 15s and gain 2 scrap'),b.water,()=>{
          b.water=true;b.age=min(duration(b),b.age+15);return 'Planter watered'
        })
-     }else option('pick','Harvest '+b.crop,'Every fifth harvest grants a Crown shard.',false,()=>{
+     }else option('pick','Harvest '+itemName(b.crop),'Every fifth harvest grants a Crown shard.',false,()=>{
        const loot={[b.crop]:b.level,scrap:seeds[b.crop][1]+(b.water?2:0)+b.level-1}
        if(b.crop==='Fireplum')loot.bomb=b.level
        if(b.crop==='Moonpea')loot.potion=b.level
@@ -238,6 +258,7 @@ export function settlementAct(w,p,msg){
  confirmations.delete(p)
  delete p.settlement.confirm
  const response=choice.run(w)
+ if(!msg.item.startsWith('visit:')&&msg.item!=='reclaim')w.rewardCheckpoint=true
  const type=msg.item==='gather'||msg.item==='pick'||msg.item==='collect'?'harvest':
    msg.item==='water'?'water':msg.item.startsWith('plant:')?'plant':
    msg.item.startsWith('visit:')||msg.item==='reclaim'?'ui':'craft'

@@ -406,10 +406,10 @@ def body() -> str:
     <span class="lm-rune">🗡️</span>
   </div>
   <div class="txt">
-    <span class="season">🆕 Online · 4 classes · co-op · up to 16</span>
+    <span class="season">18+ · Online co-op · Up to 16 players</span>
     <span class="kick">🗡️ Featured Game</span>
-    <h2>Realm of Lumina — Dawnfall</h2>
-    <p>Our own online action-RPG. Choose a class — <b>Arcanist</b>, <b>Bastion</b>, <b>Nightblade</b> or <b>Lifebinder</b> — and team up in real time to fight guardians, gather, craft and claim the realm. Persistent characters, co-op credit and an opt-in arena. Sign in with your BVTech portal account and play right in your browser.</p>
+    <h2>Realm of Lumina · The Lantern Coast</h2>
+    <p>Sail your own skiff, follow a trail of clues through five island towns or build a home in Willowstead. Team up against guardians and display your trophies. Sign in with email or a BVTech Portal account to keep your travelers.</p>
     <span class="play">▶ Enter the realm →</span>
   </div>
 </a>

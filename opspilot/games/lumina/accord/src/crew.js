@@ -1,3 +1,4 @@
+import {sameEstate} from './estate.js'
 // A pairing lives in the current world. Only the two consenting travelers
 // see one another's location beyond the local visibility list.
 import {aidCredit} from './combat.js'
@@ -26,7 +27,7 @@ export function crewAct(w,p,{id,item}){
  if(item==='decline'){invitations.delete(p);return 'Invitation dismissed.'}
  if(mate){
   if(item!=='aid'||mate.id!==id)return 'You already have a sailing partner.'
-  if(mate.zone!==p.zone||mate.travel||mate.hp<=0||Math.hypot(p.x-mate.x,p.z-mate.z)>7)return 'Move within 7 m of your partner.'
+  if(mate.zone!==p.zone||!sameEstate(w,p,mate)||mate.travel||mate.hp<=0||Math.hypot(p.x-mate.x,p.z-mate.z)>7)return 'Move within 7 m of your partner.'
   if(!p.inv.potion||p.cd.potion>0||mate.hp>=mate.maxHp)return 'Check your tonics, cooldown and partner’s health.'
   const amount=Math.min(35,mate.maxHp-mate.hp)
   p.inv.potion--;p.cd.potion=8;mate.hp+=amount
@@ -36,7 +37,7 @@ export function crewAct(w,p,{id,item}){
   return 'Tonic shared with '+mate.name
  }
  const q=w.players.find(a=>a.id===id&&a!==p)
- if(!q||q.zone!==p.zone||q.travel||q.hp<=0||mates.has(q))return 'Meet an available player on the same shore.'
+ if(!q||q.zone!==p.zone||!sameEstate(w,p,q)||q.travel||q.hp<=0||mates.has(q))return 'Meet an available player on the same shore.'
  if(item==='accept'){
   if(pending(w,p)!==q)return 'That invitation expired.'
   invitations.delete(p);invitations.delete(q)

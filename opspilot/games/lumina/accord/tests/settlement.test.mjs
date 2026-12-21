@@ -23,8 +23,9 @@ function setup(){
 test('Willowstead lots, board and resources are reachable from the landing',()=>{
  const {p,snap}=setup()
  const points=settlementPoints(snap())
- assert.equal(points.length,13)
- assert.equal(new Set(points.map(q=>q.id)).size,13)
+ assert.equal(points.length,14)
+ assert.ok(points.some(q=>q.id==='lodge'))
+ assert.equal(new Set(points.map(q=>q.id)).size,14)
  for(const q of points){
    const route=path(p,q)
    const end=route.at(-1)||p
@@ -126,13 +127,13 @@ test('Legacy structures convert once, including a complete cabin, vault contents
  assert.equal(p.settlement.lots[0].age,80)
  assert.equal(p.settlement.harvest,9)
 })
-test('All eight building silhouettes and three upgrade tiers compile to bounded batches, then dispose',()=>{
+test('All building silhouettes and three upgrade tiers compile to bounded batches, then dispose',()=>{
  const {p,snap}=setup(),root=new Group(),layer=new SettlementLayer(root)
- for(const level of [1,2,3]){
-   p.settlement.lots=Object.keys(buildings).map(kind=>({kind,level,crop:kind==='planter'?'Moonpea':'',age:40}))
+ for(const level of [1,2,3])for(const first of [0,4]){
+   p.settlement.lots=Object.keys(buildings).slice(first,first+8).map(kind=>({kind,level,crop:kind==='planter'?'Moonpea':'',age:40}))
    layer.update(snap(),.03)
    let batches=0
-   assert.equal(root.children.length,8)
+   assert.equal(root.children.length,9) // eight plots and the lodge
    root.traverse(node=>{
      if(!node.isMesh)return
      batches++
@@ -164,7 +165,7 @@ test('Shared renderer and live commands reach Willowstead, build, visit, depart 
    assert.equal(hero.mode,'farm')
    const rows=points(snapshot(w,hero.id))
    assert.equal(rows.filter(r=>r.action==='ferry').length,1)
-   assert.equal(new Set(rows.map(q=>q.id)).size,14)
+   assert.equal(new Set(rows.map(q=>q.id)).size,15)
  }
  walk(p,'plot7')
  act(p,'settle','plot7','build:cabin')
@@ -176,7 +177,7 @@ test('Shared renderer and live commands reach Willowstead, build, visit, depart 
  const scene=snapshot(w,guest.id), root=new Group(),layer=new SettlementLayer(root)
  assert.equal(scene.estate.owner,p.id)
  layer.update(scene,.03)
- assert.equal(root.children.length,1)
+ assert.equal(root.children.length,2) // cabin and the lodge
  layer.dispose()
  walk(p,'dock')
  act(p,'ferry','dock','harbor')

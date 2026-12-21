@@ -1,0 +1,195 @@
+/* The Alder compass. Three tilted great circles share one perspective.
+   The first paint can animate before the WebGL programs are ready. */
+.astrolabe {
+ position:relative;width:clamp(76px,21vmin,202px);aspect-ratio:1;margin:0 auto 2.1vmin;
+ transform-style:preserve-3d;perspective:560px;
+ background:radial-gradient(circle,#77faff64,transparent 66%);
+}
+.astrolabe i{
+ position:absolute;inset:0;display:block;border:1.5px solid #ffdfa3;color:#fee7ae;
+ border-radius:50%;box-shadow:0 0 16px #fde5ab33,inset 0 0 8px #ffe29833;
+ transform:rotateZ(var(--tilt)) rotateX(55deg) rotate(50deg);
+}
+.astrolabe i:first-child{--tilt:18deg}
+.astrolabe i:nth-child(2){--tilt:138deg;border-color:#91ecff;color:#91ecff}
+.astrolabe i:nth-child(3){--tilt:258deg}
+.astrolabe i:after,.astrolabe i:before{
+ content:'';position:absolute;left:47.6%;top:-2.4%;width:4.8%;aspect-ratio:1;
+ transform:rotate(45deg);background:currentColor;box-shadow:0 0 14px currentColor
+}
+.astrolabe i:before{top:98%;width:3%}
+.astrolabe b{
+ position:absolute;inset:24% 36%;display:block;
+ clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);
+ background:conic-gradient(from 0deg,#d5ffff 0deg 45deg,#6accef 45deg 90deg,#4695cd 90deg 135deg,#1e7096 135deg 180deg,#4ed5e2 180deg 225deg,#8fffea 225deg 270deg,#fff9df 270deg 315deg,#99faff 315deg);
+}
+@keyframes orbitCompass{
+ from{transform:rotateZ(var(--tilt)) rotateX(55deg) rotate(0)}
+ to{transform:rotateZ(var(--tilt)) rotateX(55deg) rotate(360deg)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .astrolabe i{animation:orbitCompass 11s linear infinite}
+ .astrolabe i:nth-child(2){animation-duration:14s;animation-direction:reverse}
+ .astrolabe i:nth-child(3){animation-delay:-3s}
+}
+#adultGate::backdrop{background:#02091e65}
+#adultGate[open],#load,.crossing #load{
+ margin:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+ padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+ inset:0;width:100%;height:100%;max-width:none;max-height:none;
+ color:#e6fff6;border:none;overflow:auto;z-index:30;font:400 17px/1.4 Jost,system-ui,sans-serif;
+ background:
+ radial-gradient(circle at 35px 64px,#e8fcff88 .7px,transparent 1.2px) 0 0/145px 123px,
+ radial-gradient(circle at 16px 31px,#ffeeccaa .8px,transparent 1.6px) 0 0/259px 187px,
+ radial-gradient(ellipse at 50% 27%,#157995cf,transparent 39%),
+ radial-gradient(ellipse at 50% 94%,#186988,transparent 62%),
+ linear-gradient(140deg,#040922,#0d2851 52%,#090f2b)
+}
+#adultGate[open]{
+ background:radial-gradient(ellipse at 50% 32%,#03405966,#030e27f2 78%),linear-gradient(#050e2788,#0b244a8a);
+ backdrop-filter:blur(7px)
+}
+body:has(#adultGate[open]) :is(#landing,#tools){visibility:hidden}
+#adultGate small,#load small{
+ color:#b4f2ff;letter-spacing:.42em;font-size:clamp(11px,1.8vmin,20px);text-transform:uppercase;
+ padding-left:.42em;display:flex;align-items:center;gap:15px
+}
+#adultGate small:before,#adultGate small:after,#load small:before,#load small:after{
+ content:'';width:7vmin;height:1px;background:#90dbee8a
+}
+#adultGate h2,#load strong{
+ font:700 clamp(52px,12.5vmin,152px)/.99 Cormorant,Georgia,serif;
+ text-transform:uppercase;color:#fff4cf;letter-spacing:.065em;margin:0 0 2.2vmin;padding-left:.065em;
+ background:linear-gradient(#fffdf1 20%,#fff0bb 50%,#e7af6a 88%);
+ background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+ filter:drop-shadow(0 2px 1px #75430eb3) drop-shadow(0 8px 24px #04142a)
+}
+#gateLabel{margin:0 0 3.1vmin}
+#acceptAdult,#declineAdult{min-height:46px;width:min(100%,310px);border-radius:9px}
+#acceptAdult,#intro #begin{
+ background:linear-gradient(#ffecc3,#f9cf84);color:#102840;
+ box-shadow:0 2px 0 #a17243,0 4px 22px #05233d44,inset 0 1px 0 white;
+ border:1px solid #fff3cb;text-shadow:none;font:600 17px Jost,sans-serif
+}
+#declineAdult{margin-top:8px;color:#cdf4ff}
+#loadingText{font-size:clamp(15px,2.2vmin,20px);max-width:36em}
+#loadingText:before{
+ display:block;content:'';height:1px;width:13em;margin:0 auto 1em;
+ background:linear-gradient(90deg,transparent,#ffdd98,transparent)
+}
+#intro{
+ background:radial-gradient(ellipse at 90% -5%,color-mix(in srgb,var(--accent) 23%,transparent),transparent 50%),linear-gradient(147deg,#0b2438f5,#09182df5 67%,#101d36f7);
+ border:1px solid #ffe8b279;box-shadow:0 18px 60px #0013268a,0 0 0 3px #050d2077,inset 0 0 44px #10c4d70b
+}
+#intro h2{color:#fff1d3}
+#intro #welcome{background:linear-gradient(transparent,#0c1b32 15%)}
+#intro :is(#customize,#stageTools,#chimes,#slots,.slotActions,#heroes,#signature) button,
+#turntable button,#stageTools button,#intro #origin,#intro #details select{min-height:44px}
+#turntable button{min-width:44px}
+#heroes button{min-width:0}
+#kinChoice{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#kinChoice button{min-height:46px;border:1px solid #cceaff44;border-radius:11px;color:#c8e8ed;background:#0a1b2d}
+#kinChoice button[aria-pressed=true]{color:#ffe6b9;background:#54422e66;border-color:#f1d486}
+.kinTip,#classGuide{font-size:14px;color:#d7eef5;line-height:1.35;margin:10px 0 12px}
+#classGuide{border-left:2px solid var(--accent);padding:1px 0 1px 11px}
+#intro #skillInfo{height:auto;min-height:2.8em;display:block;color:#c4e5ef;font-size:14px}
+#intro .lineup button{min-width:34px;min-height:34px;position:relative}
+#intro .lineup button:before{content:'';position:absolute;inset:-5px}
+#intro .lineup div{gap:clamp(10px,1.3vw,16px)}
+#intro :is(button,select,input):focus-visible{outline-offset:2px;outline:2px solid #fff8cf}
+#intro #jobs button strong{font-size:clamp(18px,1.6vw,24px)}
+#intro #jobs button span{font-size:13px}
+#intro #jobs button div:first-child{flex-shrink:0}
+#intro #origin{font-size:16px}
+#intro input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+#intro .age,#intro .mailAge{display:flex;align-items:center;gap:6px;min-height:44px}
+#intro .eyebrow i:after{display:none}
+#intro .eyebrow:after{content:'18+';font-size:12px;color:#ffde9e;letter-spacing:.04em}
+#intro #blurb{display:block;font-size:14px}
+#intro #slotName{min-height:44px}
+#intro #slots button{font-size:15px;min-height:48px}
+#intro #slots button[aria-pressed=true]{background:linear-gradient(135deg,#493d34,#2c2536)}
+@media(max-width:760px){
+ #intro #jobs button strong{font-size:18px}
+ #intro #jobs button span{font-size:12px}
+ #intro #welcome{position:sticky;bottom:0}
+ #intro #heroes button{font-size:12px;flex-direction:column;overflow-wrap:anywhere}
+ #intro #stageTools button{padding:4px 9px}
+ #intro #customize button{font-size:14px;padding:4px 3px}
+ #intro :is(#signature button,#kinChoice button){font-size:13px;gap:4px}
+ #intro .lineup{gap:3px}
+ #intro .lineup div{gap:10px}
+ #intro .lineup button{min-width:33px;min-height:33px}
+ #stageTools{bottom:calc(51% + 12px)}
+ #intro #editor{position:relative}
+ #classGuide{font-size:13px;margin:7px 0}
+}
+@media(max-width:374px){
+ #intro #jobs button div:first-child{display:none}
+ #intro .lineup button{min-width:28px;min-height:28px}
+ #intro #heroes button{font-size:11px}
+ #intro #signature button{flex-direction:column}
+ #wordmark img{display:none}
+}
+@media(max-height:510px){
+ #adultGate .astrolabe,#load .astrolabe{width:clamp(54px,17vmin,88px)}
+ #intro #welcome,#intro #editor{position:relative}
+ #adultGate h2,#load strong{font-size:44px}
+ #adultGate #declineAdult{margin-top:2px}
+ #intro #customize button{min-height:44px}
+}
+@media(max-height:310px){#adultGate .astrolabe,#load .astrolabe{display:none}}
+/* The editor scrolls independently of account actions on compact displays. */
+@media(min-height:511px){
+ #intro:has(#appearance:not([hidden])){display:flex;flex-direction:column}
+ #intro #appearance{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#6dcdd987 transparent}
+ #intro #welcome,#intro #editor{position:relative;flex:none}
+ #intro #customize{margin-bottom:8px}
+ #intro #talents{padding-bottom:4px;margin-bottom:3px}
+ #intro .arrival{margin-bottom:5px}
+ #intro .lineup{padding-inline:5px}
+}
+@media(min-width:761px) and (max-height:830px){
+ #intro{padding-block:16px}
+ #intro .arrival{display:none}
+}
+.coastEdition{text-transform:uppercase;font:500 clamp(10px,1.5vmin,15px) Jost,sans-serif;letter-spacing:.22em;color:#a9ebf9}
+#adultGate .coastEdition{margin:-.7vmin 0 3.2vmin}
+#wordmark .coastEdition{margin-top:.35em;color:#fff2c7;text-shadow:0 2px 4px #000}
+@media(max-width:760px){#wordmark .coastEdition{font-size:8px;letter-spacing:.15em}}
+@media(max-height:365px){#adultGate .coastEdition{display:none}}
+#intro #resume{text-shadow:none}
+@media(max-height:640px) and (max-width:760px) {
+ #intro #appearance h2{display:none}
+ #intro #jobs button{padding-block:4px;min-height:48px}
+ #intro #customize{margin-bottom:5px}
+}
+@media(max-height:510px) and (orientation:landscape) and (min-width:560px){
+ #intro:has(#appearance:not([hidden])){display:flex;flex-direction:column;max-height:calc(100dvh - 58px)!important;padding:9px 14px}
+ #intro #appearance{min-height:0;overflow:auto;scrollbar-width:thin}
+ #intro #appearance h2,#intro .eyebrow{display:none}
+ #intro #welcome{position:relative;flex:none}
+ #intro #welcome #signin{margin-top:4px}
+ #intro #customize{margin-bottom:4px}
+ #intro #jobs button{padding-block:4px;min-height:48px}
+ #intro #jobs button div:first-child{height:30px;width:30px}
+ #intro #jobs button strong{font-size:18px}
+ #intro #jobs button span{font-size:12px}
+ #intro #jobs{gap:5px}
+}
+@media(max-height:510px) and (min-width:560px) and (max-width:760px) and (orientation:landscape){
+ #landing #intro{left:auto;right:max(7px,env(safe-area-inset-right));bottom:5px;width:52%;transform:none}
+ #intro #jobs button div:first-child{display:none}
+ #landing #turntable{display:flex;left:23.5%;gap:4px;padding:4px}
+ #landing #plinth{min-width:138px}
+ #landing #chosen{font-size:19px}
+ #landing #chosenRole{font-size:10px}
+ #intro #signature button{white-space:normal;overflow-wrap:anywhere}
+ #intro #signature button svg{display:none}
+ #intro #heroes button{overflow-wrap:anywhere}
+ #intro #details select{min-width:0}
+}
+#details label{min-width:0}
+#appearance{scroll-padding-block:6px}
+#intro #jobs button[aria-pressed=true]:after{width:5px;height:5px;right:6px;top:6px}
+#intro #jobs button span{line-height:1.1;display:block;margin-top:3px}

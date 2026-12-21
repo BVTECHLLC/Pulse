@@ -1,7 +1,13 @@
+import {freeSail,chartLabels} from './helm.js'
+import {neighborhood,wardLink,districtMenu,districtGo,drawDistrictMap} from './district-panel.js'
+import {traders,orders,districtFlags,cacheVisible} from './districts.js'
+import {atelier,districtsByPort,nextTask} from './frontier-houses.js'
 import {outports,unlockedTier} from './outer-isles.js'
 import {outer,caveOpen,frontierHint} from './frontier.js'
 import {frontierMenu,frontierGo} from './frontier-panel.js'
 import {catPortrait,paintCatPortrait} from './models/roster-portrait.js'
+import {packPage,shopGo,shopHeading,shopPage,itemArt} from './boutique.js'
+import {shopSerial} from './merchandise.js'
 import {shipyard} from './shipyard.js'
 import {challenges,handleChallenge,prompt,battleRow,reloadTime,castPrompt} from './challenges.js'
 import {isDepth,depthPlan,depthTier,depthHint} from './depths.js'
@@ -9,6 +15,7 @@ import {depthMap} from './models/depths.js'
 import {homesteadGo,homesteadMenu} from './homestead-panel.js'
 import {tuning} from './voyage.js'
 import {weights} from './rewards.js'
+import {fieldGuide,huntLink} from './guardian-panel.js'
 import {icon,crest} from './icons.js'
 import {profiles,read,save} from './device.js'
 import {townOptions,lore,villagers,crops,journal,dialogue,produceIcon,itemName,questTarget} from './town.js'
@@ -21,6 +28,7 @@ import {surveys,surveyCount} from './surveys.js'
 import {siegeOptions,siegeSummary} from './siege.js'
 import {audio} from './audio.js'
 import {scenery} from './landmarks.js'
+import {willowGo,willowPanel} from './willow-panel.js'
 import {settlementOptions,settlementSummary} from './settlement.js'
 import {islands,ports,hotspots,bounds,whirlpools,lanterns,seaSurveys} from './sea.js'
 import {catchList} from './riding.js'
@@ -36,8 +44,8 @@ const tools=(...args)=>args.map(([k,i,s])=>button(k,i,'','square','aria-label="'
 const jobsIcon=['Shield','WandSparkles','BowArrow','Axe','Swords','Moon']
 const zoneIcon={...Object.fromEntries(Object.entries(outports).map(([k,d])=>[k,d.icon])),orchid:'Flower2',gale:'Castle',lagoon:'Waves',settlement:'TentTree',arena:'Trophy',sea:'Sailboat',harbor:'Anchor',ember:'Castle',caldera:'Mountain',frost:'Snowflake'}
 const scheduled=()=>['harbor','ember','caldera','frost','settlement','orchid','gale','lagoon',...Object.keys(outports)].filter(id=>zones[id])
-const nameOf=id=>isDepth(id)?depthPlan(id).name+' · '+depthTier(id):id==='sea'?'Tidebound Passage':zones[id]?.name||houses.find(q=>q.id===id)?.name||''
-const headings={frontier:'The Outer Isles',tiers:'Cave tiers',shipyard:'Shipyard',challenges:'Duels & rankings',homestead:'Harbor workshop',raids:'Grand Voyage',atlas:'The Glasswake Isles',siege:'Galehaven',voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Crew & signals',credits:'Credits',help:'How to play'}
+const nameOf=id=>isDepth(id)?depthPlan(id).name+' · '+depthTier(id):id==='sea'?'Tidebound Passage':zones[id]?.name||atelier(id)?.name||houses.find(q=>q.id===id)?.name||''
+const headings={district:'Harbor districts',bestiary:'Guardian field guide',frontier:'The Outer Isles',tiers:'Cave tiers',shipyard:'Shipyard',challenges:'Duels & rankings',homestead:'Harbor workshop',raids:'Grand Voyage',atlas:'The Glasswake Isles',siege:'Galehaven',voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Crew & signals',credits:'Credits',help:'How to play'}
 // The outer coast and the town share one traveler. Keep story progress in
 // the journal even while that traveler is far from Dawnwell.
 const outerCoast={
@@ -63,7 +71,7 @@ function shoresJournal(p){
   '<div class="task"><span>Foes defeated on the shores</span><b>'+esc(q.kills)+'</b></div>'+
   '<p><b>Dawnwell’s bell</b> · '+esc(bell[q.quest])+'</p>'+passage(p)+'</article></details>'
 }
-const actionIcon={frontier:'MessageCircle',shipyard:'Sailboat',challenges:'Swords',depth:'Castle',homestead:'Trophy',reward:'Gem',siege:'Castle',survey:'Gem',cross:'Ship',boat:'Sailboat',land:'Anchor',settle:'TentTree',arena:'Trophy',fish:'Fish',talk:'MessageCircle',ferry:'Ship',enter:'House',exit:'DoorOpen',plot:'Sprout',gather:'Leaf',rest:'Heart',craft:'Hammer',market:'ShoppingBag',decorate:'Sparkles',lore:'BookMarked'}
+const actionIcon={district:'MapPin',frontier:'MessageCircle',shipyard:'Sailboat',challenges:'Swords',depth:'Castle',homestead:'Trophy',reward:'Gem',siege:'Castle',survey:'Gem',cross:'Ship',boat:'Sailboat',land:'Anchor',settle:'TentTree',arena:'Trophy',fish:'Fish',talk:'MessageCircle',ferry:'Ship',enter:'House',exit:'DoorOpen',plot:'Sprout',gather:'Leaf',rest:'Heart',craft:'Hammer',market:'ShoppingBag',decorate:'Sparkles',lore:'BookMarked'}
 const outerLink=p=>tile('frontier','Compass',outer[p.zone]?.town||'The Outer Isles',outer[p.zone]?frontierHint(p):'Five towns · Secret caves · '+Object.values(p.frontier||{}).filter(a=>a.claimed).length+'/5 guardian badges')
 const atlasLink=p=>tile('atlas','Compass','The Glasswake Isles','3 guardians · '+surveyCount(p)+'/3 sigils · '+Object.values(expeditions).filter(d=>p.inv[d.relic]).length+'/3 rare relics')
 const sprite=item=>Object.hasOwn(crops,item)?produceIcon(item):''
@@ -72,6 +80,7 @@ const same=(node,text)=>{if(node.last!==text){node.innerHTML=text;node.last=text
 function raidSummary(r){
  if(!r)return ''
  return '<div class="voylog"><b>Tier '+esc(r.tier)+' · '+esc(r.time)+'s · '+esc(r.dps)+' DPS</b><small>'+esc(r.damage)+' damage · '+esc(r.dodges)+' dodges · '+esc(r.interrupts)+' interrupts · '+esc(r.hits)+' hits taken</small>'+
+  (r.spoils?'<small>+'+esc(r.spoils.xp)+' XP'+(r.spoils.trophy?' · Trophy earned · '+esc(r.spoils.trophy):'')+(r.spoils.crest?' · Rare crest · '+esc(r.spoils.crest):'')+'</small>':'')+
   (r.cards||[]).map(card=>'<div class="drop '+esc(card.rarity)+'">'+icon('Gem',17)+'<span>'+esc(card.item)+'</span>'+esc(card.rarity)+'</div>').join('')+
   (r.baseline?'<small>'+esc(r.baseline)+' · '+esc(r.dust)+' raid dust</small>':'')+'</div>'
 }
@@ -129,7 +138,7 @@ export class UI{
   $('travelers').hidden=!g.portal||!!g.needsLogin
   document.querySelector('.studio').hidden=g.portal
   if(g.portal){
-   document.querySelector('.edition').textContent='Grand Voyage · The Outer Isles'
+   document.querySelector('.edition').textContent='Grand Voyage · The Lantern Coast'
    $('travelers').innerHTML=icon('ChevronLeft',17)+'Travelers'
    $('roles').hidden=true
    return
@@ -140,7 +149,7 @@ export class UI{
   $('title').hidden=$('hud').hidden=$('labels').hidden=true
   const panel=$('crossing')
   panel.classList.add('passage')
-  same(panel,'<div>'+icon('Ship',42)+'<small>UNDER SAIL</small>'+esc(destination)+'<progress></progress></div>')
+  same(panel,'<div><div class="voyager" aria-hidden="true"><i></i><i></i><i></i>'+icon('Ship',54)+'</div><small>UNDER SAIL</small>'+esc(destination)+'<progress></progress></div>')
   panel.hidden=false
  }
  endCrossing(){
@@ -151,10 +160,11 @@ export class UI{
   this.endCrossing()
   $('title').hidden=false
   $('start').disabled=false
+  $('ageLine').hidden=this.game.portal
   if(this.game.portal&&this.game.needsLogin){
    this.title()
    $('start').innerHTML=icon('UserRound',20)+'Sign in to play'+icon('ArrowRight',21)
-   $('status').textContent='Choose your traveler to enter the realm.'
+   $('status').textContent='18+ only · Choose your traveler to enter the realm.'
    return
   }
   $('start').innerHTML=icon('Play',20)+'Enter Lumina'+icon('ArrowRight',21)
@@ -208,6 +218,8 @@ export class UI{
   if(!p)return
   if(k==='cancelAim')return g.cancelAim()
   if(handleChallenge(this,k))return
+  if(shopGo(this,k))return
+  if(k.startsWith('ward-'))return districtGo(this,k)
   if(k.startsWith('isle-'))return frontierGo(this,k)
   if(k.startsWith('fit-')&&this.modal==='shipyard'){
    const [,id,item]=k.split('-')
@@ -263,6 +275,7 @@ export class UI{
    this.close();return g.go(q,true)
   }
   if(k==='mode'&&(p.arena||p.zone==='sea'))return this.open(p.arena?'arena':'map')
+  if(k.startsWith('willowgo-')||k.startsWith('willowtab-'))return willowGo(this,k)
   if(k==='settle'&&p.zone==='settlement'){
    const q=points(this.s).find(a=>a.action==='settle'&&a.id==='board')
    this.close();return g.go(q,true)
@@ -307,7 +320,7 @@ export class UI{
    this.close();if(dest)g.go(dest,true);return
   }
   if(k==='home')return this.open('map')
-  if(k==='willow')return this.go('dock')
+  if(k==='willow')return this.go('route-settlement')
   if(k==='dock'){
    if(p.zone==='sea')return this.open('map')
    if(p.arena)return this.open('arena')
@@ -365,7 +378,13 @@ export class UI{
   const q=this.subject||{action:key},main=root.querySelector('main')
   let html='',heading=headings[key],intro=''
   this.options=[]
-  if(key==='frontier'){
+  if(key==='district'){
+   html=districtMenu(this,tile)
+  }else if(key==='boutique'||key.startsWith('boutique-')){
+   heading=shopHeading(key)
+   html=shopPage(this,key)
+  }else if(key==='frontier'){
+   if(atelier(p.zone))heading=atelier(p.zone).name
    html=frontierMenu(this)
   }else if(key==='tiers'){
    const level=unlockedTier(p,p.zone)
@@ -381,10 +400,12 @@ export class UI{
    html=homesteadMenu(this)
   }else if(key==='challenges'){
    html=challenges(this)
+  }else if(key==='bestiary'){
+   html=fieldGuide(p,g.portal,tile)
   }else if(key==='raids'){
    const plan=depthPlan(p.zone)
    const odds=weights(depthTier(p.zone),p.pityCounter)
-   html='<p>Explore 55 paths across 11 islands. In the Outer Isles, follow local clues to uncover a cave. Elsewhere, look for the rune spire east of the landing.</p>'
+   html=huntLink(p,g.portal,tile)+'<p>Explore 55 paths across 11 islands. In the Outer Isles, follow local clues to uncover a cave. Elsewhere, look for the rune spire east of the landing.</p>'
    if(plan)html+=tile('map','Map',plan.name,depthHint(p))+tile('dungeonExit','DoorOpen','Leave the expedition','Retrace the path to your landing')
    else for(const port of tuning.depth.ports){
     const here=port===p.zone
@@ -399,7 +420,15 @@ export class UI{
   }else if(key==='role'){
    if(!p)html=`<label class="name">Traveler name<input id="name" maxlength="18" autocomplete="off" value="${esc(this.name)}"></label>`
    else html='<p>Change your calling at Lumina Harbor. Your level, gear and pack stay with you.</p>'
-   html+=jobs.map((j,i)=>tile('hero-'+i,jobsIcon[i],labels[i]+(j===(p?.job||this.role)?' ✓':''),j.replace('_',' ')+' · '+abilities(j)[0].detail,p&&p.zone!=='harbor',portrait(j))).join('')
+   const playstyles={
+    Knight:'Armored defender · A forgiving first choice. Protect friends with Sunwall.',
+    Mage:'Storm caster · Stay back and hit groups. Stillstorm interrupts attacks.',
+    Ranger:'Ranged healer · Recover health as you attack. Use Bloom near friends.',
+    Barbarian:'Melee bruiser · Wield a heavy axe and stop attacks with War Cry.',
+    Rogue:'Combo fighter · Use Twin Cut, then Sever to finish one foe.',
+    Rogue_Hooded:'Hooded duelist · The same fast cuts as Nightblade with a different look.'
+   }
+   html+=jobs.map((j,i)=>tile('hero-'+i,jobsIcon[i],labels[i]+(j===(p?.job||this.role)?' ✓':''),playstyles[j]||abilities(j)[0].detail,p&&p.zone!=='harbor',portrait(j))).join('')
   }else if(key==='settings'){
    html='<div class="select">'+this.selector()+'</div><p id="meter"></p>'+
     tile('sound',this.muted?'VolumeX':'Volume2',this.muted?'Turn sound on':'Mute audio')+
@@ -414,7 +443,7 @@ export class UI{
     '<h3>Cannon Tides</h3><p>Tap a traveler’s name or press K to challenge them. Pick a quick duel or best of three. Both players must agree. At sea, choose Cannon practice to try a training match. Aim with a tap, press Space to fire at your opponent, X to scatter or Q to brace. Press Y for the shipyard.</p>'+
     '<h3>In the harbor</h3><p>Tap the map to walk to a house, garden, fishing pier or ferry. Tap a name to walk over and interact. Plant a turnip, water it, then take your harvest to Mira. Craft equipment and trade at the market.</p>'+
     '<h3>Adventures</h3><p>Tap Journey or press V. Ride a stag or wolf in Explore mode with R. Launch a boat at the dock, sail between ports and press L or tap the fishing rod to aim. Tap the water to cast, then reel on gold. Land six coastal species for the Moon elk. Catch 4 and 12 fish to upgrade your line. Open the Angler’s log for rare fish and trophies.</p>'+
-    '<p>Take the ferry to the settlement. Visit its board or walk to a plot to start building. From Lumina Harbor press P to practice a duel or challenge another player online.</p>'+
+    '<p>Willowstead is your home island. Walk to a plot to build, visit friends at the board, or feature boss trophies at the north lodge. From Lumina Harbor press P to practice a duel or challenge another player online.</p>'+
     '<h3>Beyond the safety line</h3><p>Switch stance at any time. Combat starts north of the glowing line, even while farming. Watch the warning rings. Roll clear or raise your guard just before impact to parry. Fire flasks ignite powder kegs.</p>'+
     '<h3>Fight together</h3><p>Tap a foe or its name to lock on. Every class can strike a sentry from 12 m with Skyhook. Dodge just as a blow lands for bonus charge. Land two players’ third strikes within 2.4 seconds for a Duet against a guardian.</p>'+
     '<p>Open Crew with G and invite a friend on the same shore. Share a tonic within 7 m. Each fighter who helps gets their own reward. Crew links last until you disconnect or cross to Nine Shores.</p>'+
@@ -447,31 +476,36 @@ export class UI{
    }
   }else if(key==='voyages'){
    const onFoot=ports.some(d=>d.id===p.zone)
+   const onboard=p.zone==='sea'
    if(isDepth(p.zone))html=tile('map','Map',nameOf(p.zone),depthHint(p))+tile('dungeonExit','DoorOpen','Return to landing')
    else if(p.arena)html=tile('arena','Trophy','Duel options','Match status and return to harbor')
-   else if(p.zone==='sea')html=atlasLink(p)+tile('map','Sailboat','Nautical chart',g.portal?'Set a course for Nine Shores, a port or shoal':'Set a course for a port or shoal')+tile('line','Fish','Fish here','Stay still and reel on gold for a bonus')
-   else if(indoors(p.zone))html=tile('dock','DoorOpen','Leave house','Return to the harbor to begin an adventure.')
+   else if(onboard)html=tile('map','Sailboat','Nautical chart',g.portal?'Set a course for Nine Shores, a port or shoal':'Set a course for a port or shoal')+tile('line','Fish','Fish here','Stay still and reel on gold for a bonus')
+   else if(indoors(p.zone))html=tile('dock','DoorOpen','Leave building','Return to town to begin an adventure.')
    else{
-    html+=atlasLink(p)
-    if(onFoot)html+=tile('ride','Footprints',p.mount?'Dismount':'Ride a mount','Forest stag, timber wolf and Moon elk')+
-      tile('boat','Sailboat','Launch your skiff',g.portal?'Sail to eighteen ports across Lumina and Nine Shores.':'Walk to the dock, then sail freely between twelve ports.')
+    if(onFoot)html+=freeSail(tile,false)
+    html+=tile('dock','Ship','Ferry routes','Choose a destination for a quick crossing.')
+    if(p.zone==='harbor')html+=wardLink(p,tile)
+    if(p.zone==='settlement')html+=tile('willowgo-lodge','Trophy','Trophy lodge','Show off your wins, collect curios and change house colors')+tile('settle','TentTree','Island board','Visit friends and trade supplies')
+    else html+=tile('willow','TentTree','Build at Willowstead','Take the ferry to your home island.')
     if(g.portal)html+=passage(p)
-    html+=tile('dock','Ship','Ferry routes',g.portal?'Lumina Harbor, Nine Shores, Willowstead and eleven battle islands':'Harbor, eleven battle islands and Willowstead')
-    if(p.zone==='settlement')html+=tile('settle','TentTree','Visit the village board','Trade supplies and visit other settlements')
-    else html+=tile('willow','TentTree','Build at Willowstead','Choose the settlement on the ferry map.')
-    html+=tile('arena','Trophy','Sunspire Arena',p.zone==='harbor'?'Train or challenge a player':'Enter from Lumina Harbor')
+    if(onFoot)html+=tile('ride','Footprints',p.mount?'Dismount':'Ride a mount','Forest stag, timber wolf and Moon elk')
+   }
+   if(!p.arena){
+    html+='<h3>Expeditions</h3>'
+    if(tuning.depth.ports.includes(p.zone)&&(!outer[p.zone]||caveOpen(p,p.zone)))html+=tile('descend','Flame','Descend here',outer[p.zone]?'Follow the path to the hidden cave':'Follow the path to the rune spire')
+    if(!indoors(p.zone)&&!isDepth(p.zone))html+=outerLink(p)+atlasLink(p)
+    html+=huntLink(p,g.portal,tile)+tile('raids','Castle','Grand Voyage','11 dungeons · 55 mazes · Guardian spoils')
+    html+='<h3>Shops & crafts</h3>'+tile('boutique','ShoppingBag','Harbor exchange','Outfits, equipment, farm and building supplies')+
+     tile('shipyard','Sailboat','Shipyard','Change hull, paint, cannons and armor')+
+     tile('homestead','Trophy','Harbor workshop','Craft supplies · Place decor · Curate the gallery')
+    if(p.zone==='harbor')html+=tile('seed','Leaf','Choose seeds')
+    html+='<h3>Crew & competition</h3>'+tile('challenges','Swords','Duels & rankings',onboard?'Challenge a skiff or practice cannon fire':'Invite a traveler here · K')
+    if(onFoot)html+=tile('arena','Trophy','Sunspire Arena',p.zone==='harbor'?'Train or challenge a player':'Enter from Lumina Harbor')
    }
    html+=tile('fishBook','FishSymbol','Angler’s log',caughtSpecies(p)+' of '+fish.length+' species')+tile('emote','MessageCircle','Crew & signals')
-   if(p.zone==='harbor')html+=tile('seed','Leaf','Choose seeds')
-   if(!p.arena)html=tile('raids','Castle','Grand Voyage','11 dungeons · 55 mazes · Guardian spoils')+
-    (tuning.depth.ports.includes(p.zone)&&(!outer[p.zone]||caveOpen(p,p.zone))?tile('descend','Flame','Descend here',outer[p.zone]?'Follow the path to the hidden cave':'Follow the path to the rune spire'):'')+
-    tile('homestead','Trophy','Harbor workshop','Craft supplies · Place decor · Curate the gallery')+html
-   if(!p.arena)html=tile('challenges','Swords','Duels & rankings',p.zone==='sea'?'Challenge a skiff or practice cannon fire':'Invite a traveler here · K')+html
-   if(!p.arena)html=tile('shipyard','Sailboat','Shipyard','Change hull, paint, cannons and armor')+html
-  if(!p.arena&&!indoors(p.zone)&&!isDepth(p.zone))html=outerLink(p)+html
   }else if(key==='mounts'){
    const can=ports.some(d=>d.id===p.zone)&&p.mode==='farm'
-   intro='<p>'+(!can?'Ride outdoors in Explore mode on any of the seven main shores.':'Choose a mount to ride. Entering a building, boarding a ship or drawing a weapon ends your ride.')+'</p>'
+   intro='<p>'+(!can?'Ride outdoors in Explore mode at any ferry port.':'Choose a mount to ride. Entering a building, boarding a ship or drawing a weapon ends your ride.')+'</p>'
    if(p.mount)html+=this.option({action:'mount',item:''},'Dismount','Continue on foot','Footprints')
    if(p.mode==='fight'&&!p.arena)html+=tile('mode','Sprout','Switch to Explore')
    for(const [id,name,sym] of [[p.moonElk?'elk':'stag',p.moonElk?'Moon elk':'Forest stag','TreePine'],['wolf','Timber wolf','Dog']]){
@@ -507,7 +541,7 @@ export class UI{
   }else if(key==='arena'){
    if(!p.arena)html+=tile('challenges','Swords','Challenge here','Duel a player without leaving this area')
    const a=p.arena, active=a&&['countdown','fight'].includes(a.state)
-   intro='<p>Fight a 90-second duel with equalized equipment. Stay inside the ring. Consumables are disabled, and your pack stays intact.</p>'
+   intro='<p>Fight a 90-second duel with equalized equipment. Stay inside the ring. Guard and dodge spend stamina. Parry to recover it. Wards are shorter, healing is reduced and consumables stay in your pack.</p>'
    if(!a&&p.zone!=='harbor')html+=tile('dock','Anchor','Return to Lumina Harbor','Join the arena from the harbor.')
    else{
     if(a)html+='<h3>'+esc(a.result||a.opponent||'Waiting for a challenger')+'</h3>'
@@ -520,7 +554,7 @@ export class UI{
   }else if(key==='settle'){
    heading=points(s).find(a=>a.action==='settle'&&a.id===q.id)?.name||q.name||'Willowstead'
    intro='<p>'+esc(settlementSummary(s))+'</p>'
-   for(const a of settlementOptions(s,q))html+=this.option(a,a.label,a.detail,a.item.startsWith('visit:')?'UsersRound':q.id.startsWith('plot')?'Hammer':'Package',a.disabled)
+   html=willowPanel(this,q)
    html+=tile('map','Map','Village map','Find more plots and gathering sites')
   }else if(key==='ferry'){
    const docks={rime:[43,39],ember:[132,39],frost:[224,39],caldera:[315,39],
@@ -534,20 +568,21 @@ export class UI{
     const [x,y]=docks[id]
     return `<path transform="translate(${x} ${y}) rotate(${Math.round(x/4)})" fill="${outports[id]?.hue||'#3e7979'}" stroke="#b7efe5" d="M-26 6l5-23 18-10 24 4 8 28-14 17-23 4z"/>`
    }).join('')
-   html=outerLink(p)+'<div class="ferry-lines"><svg aria-hidden="true" viewBox="0 0 360 240"><g fill="none" stroke="#e6c881" stroke-opacity=".7" stroke-dasharray="3 5">'+routes+'</g>'+coast+'</svg>'+
-    scheduled().map(id=>button('route-'+id,zoneIcon[id],zones[id].route,id===p.zone?'here':'',`style="left:${docks[id][0]/3.6}%;top:${docks[id][1]/2.4}%" aria-label="${zones[id].name}" title="${zones[id].name}" ${id===p.zone?'disabled':''}`)).join('')+'</div>'+atlasLink(p)
-   html+='<p>Moored at '+zones[p.zone].name+'. Choose your next stop.</p>'
+   html=freeSail(tile,true)+'<h3>Ferries from '+zones[p.zone].name+'</h3>'+'<div class="ferry-lines"><svg aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 360 240"><g fill="none" stroke="#e6c881" stroke-opacity=".7" stroke-dasharray="3 5">'+routes+'</g>'+coast+'</svg>'+
+    scheduled().map(id=>button('route-'+id,zoneIcon[id],chartLabels[id],id===p.zone?'here':'',`style="left:${docks[id][0]/3.6}%;top:${docks[id][1]/2.4}%" aria-label="${zones[id].name}" title="${zones[id].name}" ${id===p.zone?'disabled':''}`)).join('')+'</div>'
+   html+='<p>Tap a port to board. Gold marks your current stop.</p>'
    html+=tile('shipyard','Sailboat','Shipyard','Choose a hull and refit your boat')
    if(g.portal)html+=passage(p,true)
    for(const [id,z] of Object.entries(zones))if(id!==p.zone&&scheduled().includes(id))
     html+=this.option({action:'ferry',id:'dock',item:id},z.route+' · '+z.name,(z.rating?'Danger '+z.rating+'/4':'Sanctuary')+' · '+z.description,zoneIcon[id])
-   if(ports.some(d=>d.id===p.zone))html+=this.option({action:'boat',id:'dock'},'Pilot your skiff','Free sailing · Fish from your own boat','Sailboat')
+   html+=outerLink(p)+atlasLink(p)
   }else if(key==='map'){
    heading=nameOf(p.zone)
    this.destinations=points(s)
    const add=q=>tile('walk-'+this.destinations.indexOf(q),actionIcon[q.action],q.name,Math.round(dist(q,p))+' m')
    if(!indoors(p.zone)){
     html='<canvas id="chart" width="480" height="400"></canvas>'
+    if(p.zone==='harbor')html+=wardLink(p,tile)
     if(!p.arena&&!isDepth(p.zone))html+=outerLink(p)
     if(p.zone==='sea'){
      html+=atlasLink(p)
@@ -578,7 +613,7 @@ export class UI{
     }
    }
    for(const type of ['reward','depth','frontier','homestead','siege','survey','land','settle','enter','talk','gather','fish','exit','other']){
-    const group=this.destinations.filter(q=>type==='other'?indoors(p.zone)&&q.action!=='exit':q.action===type)
+    const group=this.destinations.filter(q=>type==='other'?indoors(p.zone)&&q.action!=='exit'&&q.action!=='frontier':q.action===type)
     if(group.length)html+='<h3>'+({reward:'Treasure and passage',depth:'Expedition',frontier:'Neighbors & clues',homestead:'Museum',siege:'Galehaven raid',survey:'Chart fragments',land:'Ports',settle:'Willowstead',enter:'Homes and shops',talk:'Neighbors',gather:'Gathering',fish:'Fishing',exit:'Door',other:'Here'}[type])+'</h3>'+group.map(add).join('')
    }
    if(s.enemies.some(a=>a.boss&&a.hp>0)){
@@ -589,17 +624,19 @@ export class UI{
    }
   }else if(key==='journal'){
    const quests=journal(p)
-   html=(!p.arena&&!indoors(p.zone)&&!isDepth(p.zone)?outerLink(p):'')+tile('raids','Castle','Grand Voyage','Dungeons and combat log')+atlasLink(p)+(g.portal?shoresJournal(p)+'<h3>Lumina Harbor</h3>':'')+
+   html=(!p.arena&&!indoors(p.zone)&&!isDepth(p.zone)?outerLink(p):'')+huntLink(p,g.portal,tile)+tile('raids','Castle','Grand Voyage','Dungeons and combat log')+atlasLink(p)+(g.portal?shoresJournal(p)+'<h3>Lumina Harbor</h3>':'')+
     '<p>'+quests.filter(q=>q.done).length+' / '+quests.length+' completed · Select a quest to track it.</p>'+tile('lore','BookMarked','The Crystal Accord','History and the four factions')
+   if(p.zone==='harbor')html=wardLink(p,tile)+html
    for(const a of quests.sort((a,b)=>(a.done-b.done)||(b.ready-a.ready)||((b.id===this.tracked)-(a.id===this.tracked)))){
     html+=`<details ${a.id===this.tracked?'open':''}><summary>${icon(a.done?'Check':a.ready?'Star':'ScrollText')}<span>${a.title}<small>${a.done?'Complete':a.detail}</small></span></summary><article><b>${a.faction} · ${villagers[a.npc].name}</b><p>${a.story}</p>${a.steps.map(r=>'<div class="task"><span>'+r.label+'</span><b>'+r.n+'/'+r.goal+'</b></div>').join('')}<p>Reward · ${a.reward}</p>${a.done?'':button('pin-'+a.id,'Navigation','Track quest','mini')}</article></details>`
    }
   }else if(key==='bag'){
-   html=tile('homestead','Trophy','Gallery & supplies','Use wards, sonar and attunements')+
+   const tab=this.packTab||(p.zone==='settlement'?'farm':'adventure')
+   heading=tab==='farm'?'Farm & workshop':tab==='wardrobe'?'My equipment':'Adventurer’s pack'
+   html=packPage(p,tab)+tile('homestead','Trophy','Gallery & supplies','Use wards, sonar and attunements')+
     tile('raids','Castle','Grand Voyage','Spoils and battle record')+
     tile('auto','RotateCw','Auto-strike · '+(p.auto?'On':'Off'),'Toggle automatic light attacks · T')+
     `<p>Level ${p.level} · ${p.xp} / ${xpGoal(p)} XP · Binding ${p.gear} / 3</p><div class="flex">${button('craft','Hammer','Craft','mini')}${button('market','ShoppingBag','Trade','mini')}${button('emote','Hand','Signal','mini')}</div>`+
-    '<h3>Pack</h3><div class="grid">'+Object.entries(p.inv).filter(([,n])=>n>0).map(([id,n])=>`<div>${art(id)||icon(id==='crystal'?'Gem':id==='bomb'?'Bomb':id==='potion'?'FlaskConical':'Package')}<span>${esc(itemName(id))}</span><b>${n}</b></div>`).join('')+'</div>'+
     '<h3>Skills</h3>'+Object.entries(p.skills).map(([k,n])=>'<div class="task"><span>'+k+'</span><b>'+n+'</b></div>').join('')+tile('role','Shirt','Change class')
    html+=tile('voyages','Compass','Adventures','Ride, fish, duel and build')+tile('seed','Leaf','Seed pouch')
   }else if(key==='emote'){
@@ -625,14 +662,15 @@ export class UI{
    }
    html+=['Wave','Cheer','Hello!','Follow me','Thank you!','To the ferry!','Help!'].map(item=>this.option({action:'emote',item},item,'','Hand')).join('')
   }else if(key==='lore'){
-   html=lore.history.map(t=>'<p>'+t+'</p>').join('')+lore.factions.map(f=>'<h3>'+f.name+'</h3><p>'+f.detail+'</p>').join('')
+   html=huntLink(p,g.portal,tile)+lore.history.map(t=>'<p>'+t+'</p>').join('')+lore.factions.map(f=>'<h3>'+f.name+'</h3><p>'+f.detail+'</p>').join('')
   }else{
    if(key==='talk'){
     const n=villagers[q.id];heading=n.name
     intro=`<small>${n.role} · ${p.bonds[q.id]||0} / 5 hearts</small><blockquote>${esc(dialogue(p,q.id,s))}</blockquote>`
    }else if(key==='craft'||key==='market')intro=`<p>${p.inv.crystal} Lumen crystals · ${key==='craft'?'Ingredients come from your garden, the pier and expeditions.':'Sell your harvest or stock up on supplies.'}</p>`
+   if(key==='market')html+=tile('boutique','ShoppingBag','Harbor exchange','Clothing, armor, skiffs and building supplies')
    const opts=townOptions(p,q,s)
-   for(const a of opts)html+=this.option(a,a.label,a.detail,actionIcon[key]||'Sprout',a.disabled,art(a.item))
+   for(const a of opts)html+=this.option(a,a.label,a.detail,actionIcon[key]||'Sprout',a.disabled,art(a.item)||(['market','craft','decorate'].includes(key)?itemArt(String(a.item).split(':').pop()):''))
    if(key==='decorate')html+=tile('craft','Hammer','Craft decorations')
    if(key==='seed'||key==='plot')html+=tile('market','ShoppingBag','Find more seeds')
   }
@@ -644,8 +682,8 @@ export class UI{
    chart.onclick=e=>{
     if(p.arena)return
     const r=e.target.getBoundingClientRect()
-    const {unit,zMid}=this.chartFrame(true)
-    const q={x:((e.clientX-r.left)*chart.width/r.width-chart.width*.5)/unit,z:((e.clientY-r.top)*chart.height/r.height-chart.height*.5)/unit+zMid}
+    const {unit,zMid,xMid=0}=this.chartFrame(true)
+    const q={x:((e.clientX-r.left)*chart.width/r.width-chart.width*.5)/unit+xMid,z:((e.clientY-r.top)*chart.height/r.height-chart.height*.5)/unit+zMid}
     if(p.zone==='sea'){
      q.x=Math.max(bounds.left,Math.min(bounds.right,q.x))
      q.z=Math.max(bounds.top,Math.min(bounds.bottom,q.z))
@@ -654,6 +692,14 @@ export class UI{
      if(landing)return this.game.go(landing,true)
      const mark=seaSurveys.find(m=>dist(m,q)<4)
      if(mark)return this.game.go(mark,false)
+    }
+    const shop=districtsByPort[p.zone]?.find(({foot:h})=>Math.abs(q.x-h.x)<h.w*.5&&Math.abs(q.z-h.z)<h.d*.5)
+    if(shop)return this.game.go(shop.door,true)
+    if(p.zone==='harbor'&&p.mode==='farm'){
+     const m=traders.find(({stall:h})=>Math.abs(q.x-h.x)<h.w*.5&&Math.abs(q.z-h.z)<h.d*.5)
+     if(m)return districtGo(this,'ward-walk-'+m.id)
+     const d=neighborhood({...q,zone:'harbor'})
+     if(d&&dist(q,d)<3.5)return districtGo(this,'ward-walk-'+d.id)
     }
     const home=p.zone==='harbor'&&houses.find(h=>Math.abs(q.x-h.x)<h.w*.5&&Math.abs(q.z-h.z)<h.d*.5)
     const near=this.destinations.filter(d=>dist(d,q)<(p.zone==='sea'?5:2.75)).sort((a,b)=>dist(a,q)-dist(b,q))[0]
@@ -664,7 +710,10 @@ export class UI{
  }
  chartFrame(large){
   const p=this.p
-  if(p.zone==='harbor')return large?{unit:6,zMid:7}:{unit:6.25,zMid:p.z*.74}
+  if(p.zone==='harbor'){
+   const d=neighborhood(p)
+   return large?{unit:6,xMid:d?.x||0,zMid:d?d.z:7}:{unit:6.25,xMid:p.x,zMid:p.z}
+  }
   if(isDepth(p.zone))return large?{unit:5.5,zMid:-8}:{unit:4.5,zMid:p.z}
   if(p.zone==='sea'){
    const zMid=(bounds.top+bounds.bottom)/2
@@ -679,9 +728,9 @@ export class UI{
   const sea=p.zone==='sea'
   c.fillStyle='#16334b';c.fillRect(0,0,w,h)
   c.save();c.translate(w/2,h/2)
-  const {unit,zMid}=this.chartFrame(large)
+  const {unit,zMid,xMid}=this.chartFrame(large)
   c.scale(unit,unit)
-  c.translate(large||indoors(p.zone)?0:sea||isDepth(p.zone)?-p.x:-p.x*.5,-zMid)
+  c.translate(xMid!=null?-xMid:large||indoors(p.zone)?0:sea||isDepth(p.zone)?-p.x:-p.x*.5,-zMid)
   const rect=(x,z,b,d,color)=>{c.fillStyle=color;c.fillRect(x-b/2,z-d/2,b,d)}
   const dot=(q,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(q.x,q.z,r,0,Math.PI*2);c.fill()}
   const caption=(name,x,z,color='#fff0c5',size=1.3)=>{
@@ -720,11 +769,11 @@ export class UI{
    }
    for(const a of s.landings||[]){
     dot(a,2.5,'#144445');dot(a,1.8,'#72ffe2')
-    if(large)caption(a.port.split(' ')[0],a.x,a.z+(a.id==='harbor'?-3.4:4.9),'#afffed',3)
+    if(large)caption(a.id==='willow'?'Meadows':a.port.split(' ')[0],a.x,a.z+(a.id==='harbor'?-3.4:4.9),'#afffed',3)
    }
    for(const a of ports){
     dot(a,2.5,'#aa7848');dot(a,1.76,'#ffde8e')
-    if(large&&!outports[a.id])caption(a.name.split(' ')[0],a.x,a.z-3.28,'#ffe9ab',4.2)
+    if(large&&!outports[a.id])caption(a.id==='settlement'?'Home':a.name.split(' ')[0],a.x,a.z-3.28,'#ffe9ab',4.2)
    }
   }else if(!indoors(p.zone)){
    rect(0,-1,48,43,colors[p.zone]||'#593e45')
@@ -737,6 +786,7 @@ export class UI{
    }
   }else{rect(0,0,12,10,'#9d7456');rect(0,4.5,2.8,.85,'#ffe3ab')}
   if(p.zone==='harbor'){
+   drawDistrictMap(p,rect,dot,caption,large)
    for(const q of wharves){
     rect(q.x,23,3.8,7,'#bb945f')
     rect(q.x,31.5,13,12,'#95704c')
@@ -753,7 +803,12 @@ export class UI{
    for(const q of sites)dot(q,.63,'#96ccff')
   }else if(p.zone==='settlement'){
    for(const q of points(s).filter(q=>q.action==='settle')){
-    if(q.id.startsWith('plot')){
+    if(q.id==='lodge'){
+     rect(0,-18.6,10.6,6.4,'#244860')
+     rect(0,-18.6,9.7,5.6,'#bf8f62')
+     dot(q,.94,'#fff0ac')
+     if(large)caption('Lodge',0,-16.1)
+    }else if(q.id.startsWith('plot')){
      rect(q.x,q.z,5,3.9,'#9a7047')
      if(large)caption(q.name.replace('Build · ',''),q.x,q.z+.5)
     }else{
@@ -764,6 +819,10 @@ export class UI{
   }else if(!sea&&!p.arena&&!isDepth(p.zone)){
    for(const [,x,z,b,d] of scenery[p.zone]||[])rect(x,z,b,d,'#17243a80')
    if(!indoors(p.zone))rect(0,15,46,.24,'#7cffee')
+   for(const h of districtsByPort[p.zone]||[]){
+    dot(h.door,.86,'#18273a');dot(h.door,.57,h.hue)
+    if(large)caption('◆',h.foot.x,h.foot.z+.5,'#fff9d3',1.5)
+   }
    for(const point of points(s))if(point.action==='frontier'){
     const color=point.npc?'#96ffe8':'#ffe093'
     dot(point,1.04,'#10233a');dot(point,.69,color)
@@ -809,6 +868,14 @@ export class UI{
    const stamp=JSON.stringify(opts)
    if(this.lastOffer!==stamp){this.lastOffer=stamp;this.refreshSoon=true}
   }
+  if(this.modal==='bag'||this.modal.startsWith('boutique')){
+   const stamp=[shopSerial(p),p.inv.crystal,p.level,!!p.duel,!!p.arena,!!p.harborFight].join(',')
+   if(this.packStamp!==stamp){this.packStamp=stamp;this.refreshSoon=true}
+  }
+  if(this.modal==='district'){
+   const stamp=JSON.stringify([p.wardBook,p.wardSerial,p.inv.crystal])
+   if(this.wardStamp!==stamp){this.wardStamp=stamp;this.refreshSoon=true}
+  }
   if(this.modal==='shipyard'){
    const stamp=JSON.stringify([p.fleet,!!p.duel,p.duelStats?.sea,p.skills?.fishing])
    if(stamp!==this.yardStamp){this.yardStamp=stamp;this.refreshSoon=true}
@@ -818,7 +885,7 @@ export class UI{
    if(roster!==this.crewStamp){this.crewStamp=roster;this.refreshSoon=true}
   }
   if(this.modal==='frontier'){
-   const stamp=JSON.stringify([p.zone,p.frontier,p.bosses])
+   const stamp=JSON.stringify([p.zone,p.frontier,p.bosses,p.inv.crystal])
    if(stamp!==this.isleStamp){this.isleStamp=stamp;this.refreshSoon=true}
   }
   if(this.modal==='arena'&&this.lastDuel!==p.arena?.state)this.refreshSoon=true
@@ -846,12 +913,13 @@ export class UI{
   same($('stats'),`<button data-go="role" class="medallion" aria-label="Change hero">${p.look?.cat?catPortrait:portrait(p.job)}<b>${p.level}</b></button><div class="meters"><strong>${esc(p.name)} <small>${labels[role]}</small></strong>
     <div class="life"><i style="width:${p.hp/p.maxHp*100}%"></i><b>${Math.ceil(p.hp)} / ${p.maxHp}</b></div>
     <div class="power"><i style="width:${fight?p.charge:p.xp/xpGoal(p)*100}%"></i></div>
-    ${fight&&!p.arena?'<div class="endurance" aria-label="Stamina"><i style="width:'+Math.ceil(p.stamina)+'%"></i></div>':''}
+    ${fight?'<div class="endurance" aria-label="Stamina"><i style="width:'+Math.ceil(p.stamina)+'%"></i></div>':''}
     <div class="stat-actions"><button data-go="bag">${icon('Gem',14)} ${p.inv.crystal} ${p.buff>0?' · Buff '+Math.ceil(p.buff)+'s':''}</button>${g.offline||p.arena?'':button('emote','UsersRound',s.invite?'Join?':s.mate?Math.ceil(s.mate.hp*100/s.mate.maxHp)+'%':'Crew','crew'+(s.invite?' invitation':''),'title="Crew (G) · '+s.online+' online"')}</div></div>`)
   if(p.look?.cat)paintCatPortrait(g.view,p,$('stats').querySelector('canvas.portrait'))
   const sky=p.zone==='frost'?'Snow':s.weather
   const climate=p.zone!=='sea'?'':sky==='Rain'?'Squall':sky==='Mist'?'Mist':s.hour<5||s.hour>19?'Glow tide':Math.abs((s.hour%12)-6)<1.8?'Golden hour':'Clear water'
-  same($('place'),`<span>${nameOf(p.zone)}</span><small>${icon(safe?'ShieldCheck':'Swords',14)} ${climate||(safe?'Sanctuary':'Battle zone')} <em>◆</em> ${icon(({Snow:'Snowflake',Rain:'CloudRain',Mist:'CloudFog'})[sky]||(s.hour>18||s.hour<6?'Moon':'Sun'),14)} ${String(Math.floor(s.hour)).padStart(2,'0')}∶${String(Math.floor(s.hour%1*60)).padStart(2,'0')}</small>`)
+  const ward=neighborhood(p)
+  same($('place'),`<span>${ward?.name||nameOf(p.zone)}</span><small>${icon(safe?'ShieldCheck':'Swords',14)} ${climate||(safe?'Sanctuary':'Battle zone')} <em>◆</em> ${icon(({Snow:'Snowflake',Rain:'CloudRain',Mist:'CloudFog'})[sky]||(s.hour>18||s.hour<6?'Moon':'Sun'),14)} ${String(Math.floor(s.hour)).padStart(2,'0')}∶${String(Math.floor(s.hour%1*60)).padStart(2,'0')}</small>`)
   const duel=p.arena,sea=p.zone==='sea',estate=p.zone==='settlement'
   const reel=g.aiming?'Cast now':!p.fishing?'Aim line':s.time>=p.fishing.bite?'Reel now!':'Wait '+Math.ceil(p.fishing.bite-s.time)+'s'
   document.body.classList.toggle('duel',!!duel)
@@ -867,6 +935,14 @@ export class UI{
    this.nextJournal=0;this.trackedGoal=null;objective.dataset.go='map'
    same(objective,p.reward?.portal?'<b>'+icon('Trophy',16)+' Guardian defeated</b><small>'+esc(p.raidLog?.dps)+' DPS · '+esc(p.raidLog?.time)+'s · '+(p.reward.opened?outer[p.zone]&&!caveOpen(p,p.zone)?'Return or follow clues':'Extract or ascend':'Open your chest')+'</small>':
     '<b>'+icon('Castle',16)+' Tier '+depthTier(p.zone)+'</b><small>'+esc(depthHint(p))+'</small>')
+  }else if(ward){
+   this.nextJournal=0;this.trackedGoal=null;objective.dataset.go='ward-'+ward.id
+   const completed=orders(p,ward)
+   same(objective,'<b>'+icon(ward.icon,16)+' '+ward.title+'</b><small>'+(districtFlags(p,ward)&64?cacheVisible(p,ward)?ward.clue:ward.seal:completed>=2?'Solve the beacon riddle':completed+' / 2 orders · Tap for traders')+'</small>')
+  }else if(atelier(p.zone)){
+   const room=atelier(p.zone)
+   this.nextJournal=0;this.trackedGoal=null;objective.dataset.go='frontier'
+   same(objective,'<b>'+icon(room.icon,17)+' '+esc(room.name)+'</b><small>'+esc(nextTask(p,room))+'</small>')
   }else if(outer[p.zone]){
    this.nextJournal=0;this.trackedGoal=null;objective.dataset.go='frontier'
    same(objective,'<b>'+icon(zoneIcon[p.zone],17)+' '+esc(outer[p.zone].town)+'</b><small>'+esc(frontierHint(p))+'</small>')
@@ -940,12 +1016,13 @@ export class UI{
    row[1]=['ride','Footprints',p.mount?'Dismount':'Ride','R']
    if(p.zone!=='harbor')row[0]=['boat','Sailboat','Sail','']
   }
+  if(atelier(p.zone))row=[['frontier','ShoppingBag','Shop',''],['bag','Backpack','Pack','I'],['dock','DoorOpen','Exit','']]
   if(!fight&&outer[p.zone])row[2]=['frontier','ScrollText','Quests','']
   if(!fight&&p.zone==='harbor')row[2]=['homestead','Trophy','Workshop','U']
   if(!fight&&isDepth(p.zone))row=[['map','Map','Map','M'],['raids','Castle','Journey','V'],['bag','Backpack','Pack','I'],['dungeonExit','DoorOpen','Exit','']]
   if(!fight&&estate)row=[
-   ['settle','TentTree','Board',''],['bag','Backpack','Pack','I'],['craft','Hammer','Craft','C'],
-   ['map','Map','Plots','M'],['dock','Ship','Ferry',''],['voyages','Compass','Journey','V']
+   ['settle','TentTree','Board',''],['bag','Backpack','Pack','I'],
+   ['boat','Sailboat','Free Sail',''],['map','Map','Plots','M'],['dock','Ship','Ferry',''],['voyages','Compass','Journey','V']
   ]
   if(sea)row=[
    ['line','Fish',reel,'L'],['quickLand','Anchor','Dock',''],['fishBook','BookOpen','Log',''],

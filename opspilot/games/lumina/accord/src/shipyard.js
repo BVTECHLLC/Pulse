@@ -31,6 +31,8 @@ export function shipyard(ui){
  <div class="keel">${ship(q,dyes[f.dye]||q.trim)}<div><small>YOUR SKIFF · ${count} / ${liveries.length}</small><strong>${q.name}</strong><span>${100+10*fitted.armor} hull · ${25+3*fitted.cannon} damage</span></div></div>
  ${locked?'<p>Finish the duel to refit your boat.</p>':''}
  ${!locked&&p.zone==='harbor'?'<button data-go="boat">'+icon('Sailboat',18)+' Launch skiff</button>':''}
+ <button class="row" data-go="boutique-navy">${icon('ShoppingBag',20)}<span>Skiff works<small>Buy cannon and armor tiers with crystals</small></span>${icon('ChevronRight',16)}</button>
+ <small>Full fittings in practice. Best of three loans gear to keep tiers within one. Quick duels use equal boats.</small>
  <h3>Paint · ${f.dye}</h3><div class="paint">${Object.entries(dyes).map(([id,c])=>tab('dye',id,'<i style="background:'+hex(c||q.trim)+'">'+(id==='original'?'↺':'')+'</i>',id===f.dye,locked,'aria-label="'+id+'" title="'+id+'"')).join('')}</div>
  <h3>Fleet</h3><div class="boats">${liveries.map(s=>{
   const owned=available(s,earned)

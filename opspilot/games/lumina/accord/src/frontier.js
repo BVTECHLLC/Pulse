@@ -87,6 +87,11 @@ export function initFrontier(p){
  const saved=p.frontier
  p.frontier=Object.fromEntries(Object.keys(outer).map(port=>{
   const a=saved?.[port],q=empty()
+  q.receipt=Number.isSafeInteger(a?.receipt)&&a.receipt>=0?a.receipt:0
+  q.shops=Array.from({length:8},(_,i)=>{
+   const stage=a?.shops?.[i]
+   return Number.isInteger(stage)&&stage>=0&&stage<=4?stage:0
+  })
   if(a){
    q.claimed=a.claimed===true
    q.helped=a.helped===true

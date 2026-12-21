@@ -1,5 +1,6 @@
 // The server and the menu read the same plans. Only the server spends materials.
 // Coordinates are integral metres, rotation is measured in whole degrees.
+import {outfitBonus} from './merchandise.js'
 import {plots} from './map.js'
 import {fish} from './angling.js'
 import {tuning,prizes,rarities} from './voyage.js'
@@ -208,7 +209,7 @@ export const masteryTier=(p,k)=>Math.min(2,Math.floor((p.mastery?.[k]||0)/farm.m
 function rate(p,bed){
  const dry=farm.min+(farm.max-farm.min)*(((bed.days||crops[bed.crop]?.days||1)-1)/3)**2
  const base=bed.water?1.8:!p.counts['harvest:*']?1:bed.duration/dry
- return base*(1+(masteryTier(p,bed.crop)>=1?.2:0)+(p.comfort?.05:0))
+ return base*outfitBonus(p,'growth')*(1+(masteryTier(p,bed.crop)>=1?.2:0)+(p.comfort?.05:0))
 }
 export const plotSeconds=(p,bed)=>bed.crop?Math.ceil((bed.duration-bed.age)/rate(p,bed)):0
 export const plotStage=b=>!b.crop?'Empty':b.ready?'Ready':b.age<b.duration*.15?'Planted':'Growing'

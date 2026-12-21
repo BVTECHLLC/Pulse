@@ -327,9 +327,9 @@ var require_permessage_deflate = __commonJS({
        * @return {Object} Accepted configuration
        * @private
        */
-      acceptAsServer(offers) {
+      acceptAsServer(offers2) {
         const opts = this._options;
-        const accepted = offers.find((params) => {
+        const accepted = offers2.find((params) => {
           if (opts.serverNoContextTakeover === false && params.server_no_context_takeover || params.server_max_window_bits && (opts.serverMaxWindowBits === false || typeof opts.serverMaxWindowBits === "number" && opts.serverMaxWindowBits > params.server_max_window_bits) || typeof opts.clientMaxWindowBits === "number" && !params.client_max_window_bits) {
             return false;
           }
@@ -2104,7 +2104,7 @@ var require_extension = __commonJS({
       else dest[name].push(elem);
     }
     function parse(header) {
-      const offers = /* @__PURE__ */ Object.create(null);
+      const offers2 = /* @__PURE__ */ Object.create(null);
       let params = /* @__PURE__ */ Object.create(null);
       let mustUnescape = false;
       let isEscaping = false;
@@ -2129,7 +2129,7 @@ var require_extension = __commonJS({
             if (end === -1) end = i;
             const name = header.slice(start2, end);
             if (code === 44) {
-              push2(offers, name, params);
+              push2(offers2, name, params);
               params = /* @__PURE__ */ Object.create(null);
             } else {
               extensionName = name;
@@ -2150,7 +2150,7 @@ var require_extension = __commonJS({
             if (end === -1) end = i;
             push2(params, header.slice(start2, end), true);
             if (code === 44) {
-              push2(offers, extensionName, params);
+              push2(offers2, extensionName, params);
               params = /* @__PURE__ */ Object.create(null);
               extensionName = void 0;
             }
@@ -2198,7 +2198,7 @@ var require_extension = __commonJS({
             }
             push2(params, paramName, value);
             if (code === 44) {
-              push2(offers, extensionName, params);
+              push2(offers2, extensionName, params);
               params = /* @__PURE__ */ Object.create(null);
               extensionName = void 0;
             }
@@ -2215,7 +2215,7 @@ var require_extension = __commonJS({
       if (end === -1) end = i;
       const token = header.slice(start2, end);
       if (extensionName === void 0) {
-        push2(offers, token, params);
+        push2(offers2, token, params);
       } else {
         if (paramName === void 0) {
           push2(params, token, true);
@@ -2224,9 +2224,9 @@ var require_extension = __commonJS({
         } else {
           push2(params, paramName, token);
         }
-        push2(offers, extensionName, params);
+        push2(offers2, extensionName, params);
       }
-      return offers;
+      return offers2;
     }
     function format(extensions) {
       return Object.keys(extensions).map((extension) => {
@@ -2291,7 +2291,7 @@ var require_websocket = __commonJS({
        * @param {(String|String[])} [protocols] The subprotocols
        * @param {Object} [options] Connection options
        */
-      constructor(address, protocols, options) {
+      constructor(address2, protocols, options) {
         super();
         this._binaryType = BINARY_TYPES[0];
         this._closeCode = 1006;
@@ -2307,7 +2307,7 @@ var require_websocket = __commonJS({
         this._receiver = null;
         this._sender = null;
         this._socket = null;
-        if (address !== null) {
+        if (address2 !== null) {
           this._bufferedAmount = 0;
           this._isServer = false;
           this._redirects = 0;
@@ -2321,7 +2321,7 @@ var require_websocket = __commonJS({
               protocols = [protocols];
             }
           }
-          initAsClient(this, address, protocols, options);
+          initAsClient(this, address2, protocols, options);
         } else {
           this._autoPong = options.autoPong;
           this._isServer = true;
@@ -2721,7 +2721,7 @@ var require_websocket = __commonJS({
     WebSocket2.prototype.addEventListener = addEventListener;
     WebSocket2.prototype.removeEventListener = removeEventListener;
     module.exports = WebSocket2;
-    function initAsClient(websocket, address, protocols, options) {
+    function initAsClient(websocket, address2, protocols, options) {
       const opts = {
         allowSynchronousEvents: true,
         autoPong: true,
@@ -2748,13 +2748,13 @@ var require_websocket = __commonJS({
         );
       }
       let parsedUrl;
-      if (address instanceof URL2) {
-        parsedUrl = address;
+      if (address2 instanceof URL2) {
+        parsedUrl = address2;
       } else {
         try {
-          parsedUrl = new URL2(address);
+          parsedUrl = new URL2(address2);
         } catch (e) {
-          throw new SyntaxError(`Invalid URL: ${address}`);
+          throw new SyntaxError(`Invalid URL: ${address2}`);
         }
       }
       if (parsedUrl.protocol === "http:") {
@@ -2889,7 +2889,7 @@ var require_websocket = __commonJS({
           req.abort();
           let addr;
           try {
-            addr = new URL2(location, address);
+            addr = new URL2(location, address2);
           } catch (e) {
             const err = new SyntaxError(`Invalid URL: ${location}`);
             emitErrorAndClose(websocket, err);
@@ -3518,9 +3518,9 @@ var require_websocket_server = __commonJS({
             this.options.maxPayload
           );
           try {
-            const offers = extension.parse(secWebSocketExtensions);
-            if (offers[PerMessageDeflate.extensionName]) {
-              perMessageDeflate.accept(offers[PerMessageDeflate.extensionName]);
+            const offers2 = extension.parse(secWebSocketExtensions);
+            if (offers2[PerMessageDeflate.extensionName]) {
+              perMessageDeflate.accept(offers2[PerMessageDeflate.extensionName]);
               extensions[PerMessageDeflate.extensionName] = perMessageDeflate;
             }
           } catch (err) {
@@ -3662,6 +3662,226 @@ var require_websocket_server = __commonJS({
   }
 });
 
+// src/frontier-solids.js
+var streets = {
+  rime: { shops: [-16, -8, 8, 16], landmarks: [[-17, 7], [-17, -8], [17, 7], [17, -8]] },
+  cinder: { shops: [-18, -8, 8, 17], landmarks: [[-19, 5], [-12, -6], [13, 9], [19, -10]] },
+  falls: { shops: [-17, -8, 8, 18], landmarks: [[-13, 9], [-19, -8], [17, 1], [12, -10]] },
+  solar: { shops: [-18, -8, 8, 18], landmarks: [[-12, 5], [-18, -12], [12, 5], [18, -12]] },
+  orbit: { shops: [-16, -8, 8, 17], landmarks: [[-11, 6], [-17, -4], [17, -4], [11, 6]] }
+};
+var frontierSolids = Object.fromEntries(Object.entries(streets).map(([id, { shops: shops2, landmarks }]) => [id, [
+  ...shops2.map((x) => ({ x, z: 16.6, w: 5.6, d: 2.45 })),
+  ...landmarks.map(([x, z]) => ({ x, z, w: 3.4, d: 3.4 }))
+]]));
+
+// src/frontier-houses.js
+var trades = [
+  // Profession, icon, two local workstations, stock, order of work, final search clue.
+  ["Herbalist", "FlaskConical", "Herb rack", "Copper still", "potion", "bramble", "ab", "Look beneath the copper coil."],
+  ["Smith", "Hammer", "Kiln", "Anvil", "ore", "bomb", "ab", "Knock on the hollow base of the anvil."],
+  ["Grower", "Sprout", "Seed trays", "Rain barrel", "roseSeed", "melonSeed", "ba", "Something rattles inside a seed tray."],
+  ["Innkeeper", "Utensils", "Oven", "Pantry", "fish", "apple", "ba", "The oven has a loose brick."],
+  ["Clockmaker", "Clock", "Escapement", "Chimes", "fir", "essence", "ab", "The fourth bell has a false clapper."],
+  ["Archivist", "BookOpen", "Folio stand", "Chart drawer", "pearl", "wardDraught", "ba", "Run a claw under the drawer."],
+  ["Weaver", "Shirt", "Loom", "Dye bath", "honey", "lilySeed", "ba", "There is a linen pouch in the shuttle."],
+  ["Light keeper", "Sunrise", "Beacon", "Lens cradle", "sonarFlare", "scale", "ba", "A gold glint in the lens mount catches your eye."]
+];
+var streets2 = {
+  rime: [
+    ["Blue Thaw", "Vika", "Frostbite", "My sled team came back with ice between their toes.", "Crush blue mint", "Distill a paw balm"],
+    ["Fang & Flint", "Rune", "Grip the ice", "Our ice pilots skid on the first turn. Make a set of steel claws.", "Heat the runners", "Hammer four claws"],
+    ["Snowdrop House", "Anja", "Glass roots", "The first snowdrops split their pots last spring. Let\u2019s grow them in ice.", "Plant in the ice cups", "Freeze a row of cups"],
+    ["The Ninth Floe", "Bjorn", "A passenger short", "An extra cub climbed off the ferry. I promised him a hot breakfast.", "Bake the fish pie", "Find the smallest pie dish", "fish"],
+    ["The White Minute", "Siv", "Watch change", "Time stops when the fourth bell rings. Can we borrow a second?", "Free the frozen gear", "Wind the echo bell"],
+    ["Tusk Archive", "Iska", "Footprints in blue", "Each winter Skadi walks a new route. Mark the safest crossing.", "Press the track print", "Find the narrow pass"],
+    ["Aurora Loom", "Freya", "Dawn scarves", "The young pilots need a way to spot each other in a whiteout.", "Weave a pilot scarf", "Mix a luminous blue", "essence"],
+    ["Whalelight", "Nils", "A call below", "Our lamp frightens the young whales. Filter its light through ice.", "Send a soft pulse", "Grind the frost lens"]
+  ],
+  cinder: [
+    ["Sootleaf", "Tilla", "Ash cough", "Ash clouds are rolling down from the ridge. My miners need a clear breath.", "Pick sweet sootleaf", "Brew the miner\u2019s tea"],
+    ["Red Rivet", "Brin", "A cooler grip", "My tongs melted right into the last casting. We need a longer pair.", "Fire the ingot", "Draw out the handles", "ore"],
+    ["Coal Garden", "Neri", "After the fire", "The cinder lilies bloom only after a burn. Their ash must be cold.", "Scatter lily bulbs", "Douse the coals"],
+    ["Copper Ladle", "Pax", "A mouth of fire", "Varka once sneezed a spark into my hot sauce. Try my gentler recipe.", "Roast the peppers", "Peel a sweet apple", "apple"],
+    ["Second Spark", "Dara", "Shift whistle", "One furnace cools when another wakes. Get them ticking together.", "Link the wheels", "Test the twin bells"],
+    ["Basalt Press", "Otto", "Ink of stone", "Someone cut a love letter into the lava. Make a print before the next flow.", "Pull a charcoal print", "Trace the fresh cracks"],
+    ["Molten Thread", "Roux", "Fireproof", "A fisher wants a net for the lava stream. Glass thread might hold.", "Braid the glass net", "Cool the new fibers"],
+    ["Ash Lantern", "Enna", "Through the smoke", "An ore barge is lost in the plume. Split the flame into two beams.", "Light the twin fires", "Fit a prism"]
+  ],
+  falls: [
+    ["Rainroot", "Pia", "Feather tonic", "A rainwing with a bent feather is nesting under the eaves.", "Strip a reed stem", "Prepare a wing splint"],
+    ["River Teeth", "Jin", "The snag", "A flood left a log across the hatchery. Let\u2019s make a saw.", "Temper the blade", "Cut river teeth"],
+    ["Fern Ferry", "Momo", "Floating grove", "We lose all our fruit trees in the floods. Start a floating orchard.", "Tie down the saplings", "Float a cedar raft", "fir"],
+    ["Tea & Timber", "Bo", "A rainy evening", "My tea tastes like river water after a storm. Toast the leaves first.", "Toast the tea", "Unwrap the tea bricks"],
+    ["Drip Clock", "Sana", "A measure of rain", "Three drops mean rain. Four mean a flood. I lost count last night.", "Set the water wheel", "Ring the flood alarm"],
+    ["Bamboo Ledger", "Kei", "Lost tributary", "My mother ferried eggs upstream in a leaf. Help me record her path.", "Bind the river atlas", "Unroll the old sketch"],
+    ["Kingfisher Silk", "Yumi", "Birdsong", "The hatchlings sleep best under blue cloth. I owe the warden a dozen blankets.", "Finish the canopy", "Stir in berry juice", "bramble"],
+    ["Canopy Watch", "Tao", "Flight school", "The chicks fly toward any light. Turn ours inland before their first leap.", "Flash a green signal", "Tilt the lens uphill"]
+  ],
+  solar: [
+    ["Saffron Sun", "Samra", "Cool sand", "The dancers perform barefoot at noon. I can cool their steps with saffron.", "Grind saffron", "Blend a cooling oil"],
+    ["Gilt Edge", "Rafi", "The broken scale", "An old bronze scale from the palace weighs every pearl twice.", "Melt the bent arm", "Balance the weights"],
+    ["Mosaic Seeds", "Leila", "A garden in stone", "The vanished courtyard had a pattern of living gold. Let\u2019s restore it.", "Arrange sunflowers", "Fill the channels"],
+    ["Half Moon", "Faris", "Honey cakes", "Dusk visitors ask for the cakes my grandmother served at dawn.", "Glaze the cakes", "Fold in the honey", "honey"],
+    ["Dial House", "Yara", "Noon shadow", "A mirror sends the sundial backward. Reverse the clock instead.", "Reverse the wheel", "Sound the noon bell"],
+    ["Sunken Stacks", "Malik", "The last regent", "A water stain covers the regent\u2019s name. Hold the page to the sun.", "Copy the revealed name", "Find the royal register"],
+    ["The Golden Hem", "Asha", "Royal blue", "Aurex sheds gilded scales. One will set the color in this sash.", "Weave a court sash", "Dissolve the scale", "scale"],
+    ["West Ray", "Nour", "Borrowed dawn", "The court has no west window. Send the last light through the east gate.", "Catch the sunset", "Align the mirror"]
+  ],
+  orbit: [
+    ["Moonmilk", "Elio", "A cup of sleep", "The night crew forgets to rest while Vesper is bright.", "Clip moon petals", "Steep a sleep draught"],
+    ["Meteor Works", "Lux", "Weightless", "My hammer floats when a comet passes. Give it a counterweight.", "Soften the meteor", "Shape a heavy ring"],
+    ["Zero Garden", "Iris", "Three moons", "The moon lilies open three times a night. Catch their dew at first light.", "Sow the wet seeds", "Bottle the first dew"],
+    ["Little Comet", "Puck", "Tail of sugar", "Travelers leave crumbs all over the sky bridge. Can we make sticky buns?", "Fire the sugar glaze", "Knead the dough"],
+    ["Leap Second", "Aster", "Missing hour", "The Star Engine skipped a tooth. A sliver of gold could replace it.", "Fit a golden tooth", "Chime the lost hour", "ore"],
+    ["Black Sky", "Vega", "The tiny star", "A child gave me a chart no bigger than a thumbnail. I need a lens to read it.", "Transcribe the tiny star", "Polish a pearl lens", "pearl"],
+    ["Night Shuttle", "Mirae", "Dark between", "A patch of black sky came loose. Stitch the constellations back into it.", "Sew the star field", "Prepare a midnight dye"],
+    ["Last Orbit", "Cosmo", "Signal home", "A ship vanished past the engine. Send a beam to guide its crew back.", "Send three pulses", "Focus on the far ring"]
+  ]
+};
+var wares = {
+  potion: [11, "HeartPulse", "Restore health in battle"],
+  bramble: [7, "Grape", "Preserves and healing tonics"],
+  ore: [11, "Pickaxe", "Bindings and fire flasks"],
+  bomb: [10, "Bomb", "Explode powder stores"],
+  roseSeed: [10, "Flower2", "Grow roses for an arch"],
+  melonSeed: [11, "Sprout", "Plant a summer crop"],
+  fish: [7, "Fish", "Chowder and sonar flares"],
+  apple: [11, "Leaf", "Make a combat preserve"],
+  fir: [16, "TreePine", "Build a dock or make flasks"],
+  essence: [12, "Sparkles", "Shields and lunar bindings"],
+  pearl: [45, "Moon", "Upgrade your binding"],
+  wardDraught: [35, "Shield", "12 seconds of protection"],
+  honey: [16, "Utensils", "Winter tea and sonar flares"],
+  lilySeed: [18, "Sprout", "Grow moon lilies"],
+  sonarFlare: [34, "Waves", "90 seconds of improved fishing"],
+  scale: [15, "Gem", "Collect or sell at market"]
+};
+var specialties = { rime: "berrySeed", cinder: "pepperSeed", falls: "peaSeed", solar: "pumpkinSeed", orbit: "lilySeed" };
+var sealGifts = { rime: "stored_brazier", cinder: "stored_banner", falls: "stored_sprinkler", solar: "stored_arch", orbit: "stored_dock" };
+var souvenirs = { rime: "Ivory", cinder: "Obsidian", falls: "Jade", solar: "Gilded", orbit: "Astral" };
+var emblems = ["phial", "hammer", "bud", "ladle", "gear", "quill", "spindle", "lens"];
+var hues = ["#53b797", "#cb6459", "#90b858", "#cd8154", "#61a6ca", "#8367bc", "#c95b8a", "#dba24c"];
+var specials = { berrySeed: 13, pepperSeed: 8, peaSeed: 6, pumpkinSeed: 13, lilySeed: 18 };
+function address(port, index2, entry, isle) {
+  const [name, keeper, quest, line2, a, b, need] = entry;
+  const [role, icon, left, right, first, second, order2, hint] = trades[index2];
+  const id = "atelier-" + port + "-" + index2, foot = frontierSolids[port][index2];
+  const door = { id, name, action: "enter", x: foot.x, z: foot.z + foot.d / 2 + 0.92, range: 1.78 };
+  const target = (slot, title, x, z, npc = false) => ({ action: "frontier", id: id + "-" + slot, name: title, x, z, range: npc ? 2.48 : 1.88, npc, slot });
+  const side = (index2 + isle) % 2 ? 1 : -1, shift = (isle - 2) * 0.4;
+  const resident = target("keeper", keeper, shift, -1.45, true);
+  const stations2 = {
+    a: target("a", left, side * (3.62 + shift * 0.4), -1.5 + index2 % 4 * 0.74),
+    b: target("b", right, -side * (3.62 - shift * 0.4), 1.31 - index2 % 4 * 0.8)
+  };
+  for (const q of Object.values(stations2)) {
+    q.center = q.x;
+    q.x -= Math.sign(q.x) * 0.72;
+  }
+  const stock2 = [first, second, specialties[port] === second ? "roseSeed" : specialties[port]];
+  return {
+    port,
+    index: index2,
+    id,
+    name,
+    keeper,
+    resident,
+    stations: stations2,
+    role,
+    icon,
+    quest,
+    line: line2,
+    verbs: { a, b },
+    order: order2,
+    need,
+    stock: stock2,
+    seal: souvenirs[port] + " " + emblems[index2],
+    hue: hues[index2],
+    door,
+    foot,
+    stash: [1, 1, 0, 0, 1, 1, 0, 1][index2] ? "b" : "a",
+    hint,
+    loot: ["potion", "ore", "roseSeed", "honey", "essence", "pearl", "fir", "sonarFlare"][index2],
+    scenery: [
+      ["counter", shift, -1.72, 2.24, 0.64],
+      ["keeper", shift, -2.48, 0.73, 0.8],
+      ...Object.values(stations2).map((q) => [q.name, q.center, q.z, 1.6, 1.5]),
+      ["cabinet", 3.62, -3.95, 2.61, 0.72],
+      ["cabinet", -3.62, -3.95, 2.61, 0.72]
+    ]
+  };
+}
+var districtsByPort = Object.fromEntries(Object.entries(streets2).map(([port, rows], isle) => [port, rows.map((row, i) => address(port, i, row, isle))]));
+var ateliers = Object.fromEntries(Object.values(districtsByPort).flat().map((h) => [h.id, h]));
+var atelier = (id) => Object.hasOwn(ateliers, id) ? ateliers[id] : null;
+var indoorPoints = (h) => [
+  { x: 0, z: 4, action: "exit", name: "Leave " + h.name, range: 1.8, id: "out" },
+  h.resident,
+  ...Object.values(h.stations)
+];
+var phase = (p, h) => p.frontier?.[h.port]?.shops?.[h.index] || 0;
+var progressInTown = (p, port) => districtsByPort[port].filter((h) => phase(p, h) >= 3).length;
+var sealCount = (p, port) => districtsByPort[port].filter((h) => phase(p, h) === 4).length;
+function offers(p, h) {
+  const complete = phase(p, h) >= 3, receipt = p.frontier[h.port].receipt;
+  return h.stock.map((key2, i) => {
+    const [price, sym, use] = wares[key2] || [specials[key2], "Sprout", "Local seed for the home garden"];
+    const cost2 = complete ? Math.ceil(price * 0.8) : price;
+    return { key: key2, cost: cost2, sym, use, item: "buy-" + i + "-" + receipt + "-" + cost2 };
+  });
+}
+function atelierAct(w, p, msg, ctx) {
+  const h = atelier(p.zone);
+  if (!h || p.duel || p.arena || p.travel || !(p.hp > 0)) return;
+  const q = indoorPoints(h).find((q2) => q2.action === "frontier" && q2.id === msg.id);
+  if (!q || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.12)) return "Step closer first.";
+  const stage = phase(p, h), slot = q.slot;
+  const advance4 = (type, text) => {
+    p.frontier[h.port].shops[h.index] = stage + 1;
+    w.rewardCheckpoint = true;
+    ctx.emit?.({ type, who: p.id, to: p.id, zone: p.zone, x: q.x, z: q.z });
+    return text;
+  };
+  if (q.npc) {
+    if (!stage && msg.item === "begin") return advance4("talk", h.quest + " \xB7 " + h.verbs[h.order[0]]);
+    const offer2 = offers(p, h).find((o) => o.item === msg.item);
+    if (!offer2) return;
+    const { key: key2, cost: cost2 } = offer2;
+    if (!(p.inv.crystal >= cost2) || (p.inv[key2] || 0) >= 1e9) return "Check your pack and crystals.";
+    if (p.frontier[h.port].receipt === Number.MAX_SAFE_INTEGER) return;
+    p.frontier[h.port].receipt++;
+    p.inv.crystal -= cost2;
+    p.inv[key2] = (p.inv[key2] || 0) + 1;
+    ctx.progress?.(p, "buy", key2);
+    w.rewardCheckpoint = true;
+    ctx.emit?.({ type: "ui", to: p.id, who: p.id, zone: p.zone, x: q.x, z: q.z });
+    return h.name + " \xB7 Purchase packed \xB7 \u2212" + cost2 + " crystals";
+  }
+  if (stage === 3 && msg.item === "search") {
+    if (slot !== h.stash) return "No luck here. " + h.hint;
+    const gift = sealCount(p, h.port) === 7 ? sealGifts[h.port] : null;
+    if ((p.inv[h.loot] || 0) >= 1e9 || gift && (p.inv[gift] || 0) >= 1e9 || p.inv.crystal > 1e9 - 5) return "Make room in your pack first.";
+    if (gift) p.inv[gift] = (p.inv[gift] || 0) + 1;
+    p.inv[h.loot] = (p.inv[h.loot] || 0) + 1;
+    p.inv.crystal += 5;
+    return advance4("chest", h.seal + " \xB7 +5 crystals \xB7 " + (gift ? "Home gift unlocked" : "Secret found"));
+  }
+  if (stage !== 1 && stage !== 2 || slot !== h.order[stage - 1] || msg.item !== "work-" + stage) return;
+  if (stage === 1) {
+    if (h.need) {
+      if (!(p.inv[h.need] >= 1)) return "Collect the missing ingredient first.";
+      p.inv[h.need]--;
+    }
+    return advance4("gather", h.verbs[h.order[1]] + " \xB7 " + h.stations[h.order[1]].name);
+  }
+  if (p.inv.crystal > 1e9 - (h.need ? 16 : 9)) return "Make room in your wallet.";
+  p.inv.crystal += h.need ? 16 : 9;
+  p.xp += h.index < 4 ? 12 : 20;
+  ctx.progress?.(p, "quest", h.id);
+  return advance4("quest", h.quest + " complete \xB7 Trade discount earned");
+}
+
 // src/outer-isles.js
 var outports = {
   rime: {
@@ -3757,1136 +3977,6 @@ var outports = {
 };
 var outerRewards = Object.fromEntries(Object.entries(outports).map(([id, d]) => [id, { ...d, name: d.guardian }]));
 var unlockedTier = (p, port) => Math.min(5, Math.max(1, Number.isInteger(p.caveTiers?.[port]) ? p.caveTiers[port] : 1));
-
-// src/map.js
-var zones = {
-  ...Object.fromEntries(Object.entries(outports).map(([id, { name, route: route2, description, rating, guardian }]) => [id, { name, route: route2, description, rating, sub: guardian }])),
-  harbor: { name: "Lumina Harbor", sub: "Honeybell village", rating: 0, route: "H", description: "Tend the garden, visit friends and furnish your cottage." },
-  orchid: { name: "Orchid Wilds", sub: "The pollinator\u2019s road", rating: 1, route: "G", description: "Follow the moths to the Petal Sigil. Hunt the Briar Matriarch." },
-  ember: { name: "Emberblast Citadel", sub: "Powder district", rating: 2, route: "A", description: "Chain powder kegs to break the siege. Watch the rooftops." },
-  caldera: { name: "Shattered Caldera", sub: "The Ruinlands", rating: 4, route: "B", description: "Cross the lava rifts. Challenge the crystal wing and the demolisher." },
-  frost: { name: "Frostpine Outpost", sub: "Snowbell Reach", rating: 3, route: "C", description: "Shatter the ice and seek the winter guardian for holiday loot." },
-  gale: { name: "Galehaven", sub: "The clockwork city", rating: 3, route: "I", description: "Buy explosives on the quay. Raid the Brass Admiral\u2019s vaults and recover the Brass Sigil." },
-  lagoon: { name: "Starling Depths", sub: "The drowned choir", rating: 4, route: "J", description: "Find the Star Sigil beyond the coral. Face the Sunken Oracle beneath the bells." },
-  sea: { name: "Nine Shores", sub: "The Tidebound Passage", rating: 0, route: "D", description: "Pilot a skiff, fish the shoals and moor at twelve ports." },
-  arena: { name: "Sunspire Arena", sub: "The dueling circle", rating: 1, route: "E", description: "Meet a sparring partner for an opt-in duel. Spectators stay safe." },
-  settlement: { name: "Willowstead", sub: "The founders\u2019 strand", rating: 0, route: "F", description: "Gather supplies, build a homestead and visit other settlements." }
-};
-var houses = [
-  ["home", "Honeybell Cottage", -11, -10, 6, 5],
-  ["manor", "Stonewake Manor", -19, 3, 6, 6],
-  ["chalet", "Hollylight Chalet", 0, -15, 7, 6],
-  ["library", "Starfall Observatory", 18, -12, 7, 6],
-  ["inn", "The Gilded Gull", 10, -7, 7, 6],
-  ["forge", "Flint\u2019s Forge", 19, 3, 6, 5],
-  ["market", "Crystal Market", 11, 10, 6, 5]
-].map(([id, name, x, z, w, d]) => ({ id, name, x, z, w, d }));
-var plots = Array.from({ length: 12 }, (_, id) => ({ id, x: -11.5 + 2 * (id % 4), z: -4 + 2 * Math.floor(id / 4) }));
-var sites = [["pond", "Fisher\u2019s pier", -6, 19], ["wild", "Wild berries", -17, 12], ["fir", "Silver firs", -20, -8], ["ore", "Lumen vein", 18, 14], ["orchard", "Apple grove", -10, 10], ["well", "Garden well", -14, -2]].map(([id, name, x, z]) => ({ id, name, x, z }));
-var npcHomes = { mira: { x: -9, z: -6 }, pipkin: { x: -4, z: 1 }, clove: { x: 8, z: -2 }, flint: { x: 17, z: 7 }, lark: { x: -1, z: -9 }, finch: { x: 3, z: 16 }, rosie: { x: -14, z: 7 }, pearl: { x: 7, z: 10 }, ivo: { x: 17, z: -6 } };
-var wharves = [
-  { id: "shipyard", action: "shipyard", name: "Tideglass Shipyard", x: -13.5, z: 31.5, range: 3.2 },
-  { id: "challenges", action: "challenges", name: "Sunflare Ring", x: 13.5, z: 31.5, range: 3.2 }
-];
-var wharfSize = { width: 13, length: 12, bridge: 3.8, shore: 19 };
-var dock = { x: 0, z: 22 };
-var entrance = (h) => ({ x: h.x, z: h.z + h.d / 2 + 0.8 });
-var exit = { x: 0, z: 4 };
-var settlementPlots = Array.from({ length: 8 }, (_, id) => ({ id, x: id % 2 ? 10 : -10, z: -17 + 9 * Math.floor(id / 2) }));
-var settlementSites = [
-  ["pine", -18, -11, "Timber grove"],
-  ["quarry", 18, -11, "Stone quarry"],
-  ["grove", -18, 7, "Cider orchard"],
-  ["dock", 15, 18, "Angler\u2019s dock"]
-].map(([id, x, z, name]) => ({ id, x, z, name, kind: id }));
-
-// src/voyage.js
-var tuning = {
-  spinner: { damage: 0.08, floor: 1, wobble: 1.3, grace: 0.95, pull: 6.5, radius: 2.5 },
-  combat: { cap: 100, dodge: 28, iframes: 0.32, delay: 0.55, regen: 21, parry: 0.22, heavy: 24, phases: [0.65, 0.3], affixes: ["swift", "armored", "volatile", "regenerating"] },
-  loot: { weights: [45, 30, 16, 7.5, 1.5], dry: 10, pity: 1.5, fast: 14, bonus: 0.45, cap: 5 },
-  farm: { min: 30, max: 180, offline: 43200, mastery: 5, sprinkler: 5 },
-  depth: { ports: ["orchid", "ember", "caldera", "frost", "gale", "lagoon", ...Object.keys(outports)], gate: { x: 4, z: 18 }, tiers: 5 },
-  decor: { grid: 1, types: ["sprinkler", "brazier", "arch", "banner", "dock", "trophy"] },
-  catalog: ["fish", "creature", "enemy", "trap", "relic", "loot"],
-  camera: { Sail: [56, 0.255, 16], Surf: [60, 0.37, 17], Dungeon: [53, 0.36, 12], BossIntro: [59, 0.29, 13], VictoryOrbit: [50, 0.28, 10] }
-};
-var rarities = ["Common", "Uncommon", "Rare", "Epic", "Mythic"];
-var prizes = {
-  ...Object.fromEntries(Object.values(outports).map((d) => [d.boss, d.prizes])),
-  briar: ["Thornwood", "Roseglass", "Moth silk", "Orchid diadem", "Heart of Spring"],
-  admiral: ["Brass ring", "Fuse coil", "Admiral\u2019s seal", "Storm chronometer", "Crown of Thunder"],
-  oracle: ["Salt tablet", "Reef bell", "Choir coral", "Abyssal lens", "Voice of the Deep"],
-  colossus: ["Iron stud", "Siege stamp", "Marshal\u2019s crest", "Cinder chalice", "Vault Eternal"],
-  wyvern: ["Drake tooth", "Prism chip", "Iris plume", "Sunlit pinion", "Wings of Dawn"],
-  breaker: ["Basalt core", "Rift iron", "Titan rune", "Faultline idol", "Worldsplitter"],
-  yule: ["Pine resin", "Rime thorn", "Winter bell", "Silver antler", "Crown of Solstice"]
-};
-
-// src/sea.js
-var bounds = { left: -126, right: 126, top: -96, bottom: 98 };
-var seaLimit = Math.max(...Object.values(bounds).map(Math.abs));
-var islands = (
-  /** @type {[string,string,number,number,number][]} */
-  [
-    ["harbor", "Honeybell Roads", 0, 34, 9],
-    ["ember", "Emberbreak", -33, -47, 9],
-    ["caldera", "The Violet Teeth", 30, -48, 10],
-    ["frost", "Snowbell Light", 0, -68, 8],
-    ["bloom", "Petal Isle", -16, -1, 7],
-    ["shoal", "Pearl Strand", 16, -2, 7],
-    ["mist", "Moonpine Isle", -4, -24, 7],
-    ["sun", "Sunspoke Cay", -40, -11, 6],
-    ["gale", "Galehaven", 42, -14, 5],
-    ["seals", "Seal Banks", -24, -65, 4],
-    ["spire", "Storm Crown", 10, -50, 4],
-    ["orchid", "Orchid Wilds", -41, 13, 4],
-    ["lagoon", "Starling Depths", 33, 12, 5],
-    ["kestrel", "Kestrel Atoll", -72, -19, 9],
-    ["scribe", "Scribe Reef", 72, -16, 10],
-    ["aurora", "Aurora Sanctuary", 35, -83, 8],
-    ["rime", "Rimegate", -106, -61, 13],
-    ["cinder", "Cinder Maw", 104, -46, 12],
-    ["falls", "Jade Falls", -73, 59, 15],
-    ["solar", "Sunken Court", 76, 65, 14],
-    ["orbit", "Starwatch", 0, 77, 11]
-  ].map(([id, name, x, z, r]) => ({ id, name, x, z, r }))
-);
-var seaSurveys = islands.filter((i) => ["rime", "cinder", "falls", "solar", "orbit"].includes(i.id)).map((i) => {
-  const a = Math.atan2(-i.x, -i.z) + (i.id === "cinder" ? 0.48 : 0.87);
-  return { name: i.name, id: i.id, x: Math.round(i.x + (i.r + 5) * Math.sin(a)), z: Math.round(i.z + (i.r + 5) * Math.cos(a)), range: 3.5 };
-});
-function surveyReef(p, ctx) {
-  if (p.duel) return;
-  for (const q of seaSurveys) {
-    if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 > q.range ** 2) continue;
-    const id = "relic:" + q.id;
-    p.catalog ??= {};
-    if (p.catalog[id]) return;
-    p.catalog[id] = true;
-    const count4 = seaSurveys.filter((i) => p.catalog["relic:" + i.id]).length;
-    const crystals = count4 === seaSurveys.length ? 20 : 5;
-    p.inv.crystal = (p.inv.crystal || 0) + crystals;
-    ctx.emit({ type: "quest", zone: "sea", who: p.id, x: p.x, z: p.z });
-    ctx.emit({ type: "notice", to: p.id, msg: q.name + " charted \xB7 " + count4 + "/" + seaSurveys.length + " \xB7 +" + crystals + " crystals" });
-    return;
-  }
-}
-var ports = (
-  /** @type {[string,string,number,number][]} */
-  [
-    ["harbor", "Lumina Harbor", 0, 22],
-    ["orchid", "Orchid Wilds", -41, 19],
-    ["ember", "Emberblast Citadel", -33, -35],
-    ["gale", "Galehaven", 42, -6],
-    ["lagoon", "Starling Depths", 33, 19],
-    ["caldera", "Shattered Caldera", 30, -35],
-    ...Object.entries(outports).map(([id, q]) => [id, q.name, q.x, q.z]),
-    ["frost", "Frostpine Outpost", 0, -57]
-  ].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }))
-);
-var hotspots = (
-  /** @type {[string,string,number,number][]} */
-  [
-    ["pearl", "Pearl shallows", 0, 6],
-    ["kelp", "Honeykelp beds", -24, -18],
-    ["reef", "Coral shelf", 24, -18],
-    ["lantern", "Lantern trench", -6, -43],
-    ["ice", "Glacier run", 40, -53],
-    ["whisker", "Whisker Bay", 14, 18],
-    ["rime", "Rime Channel", -91, -43],
-    ["basalt", "Basalt Reef", 93, -66],
-    ["fern", "Fern Falls", -57, 47],
-    ["palace", "Court shoals", 52, 54],
-    ["zenith", "Starlight Pool", 10, 60]
-  ].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }))
-);
-var lanterns = (
-  /** @type {[string,string,number,number,string][]} */
-  [
-    ["kestrel", "Kestrel Strait", -72, 0, "dolphin"],
-    ["scribe", "Scribe Reef", 72, 4, "turtle"],
-    ["aurora", "Aurora Shrine", 17, -83, "leviathan"]
-  ].map(([id, name, x, z, creature]) => ({ id, name, x, z, creature, range: 3.4, patrol: 7 }))
-);
-var whirlpools = (
-  /** @type {[string,number,number][]} */
-  [
-    ["Pearl Eddy", 0, -5],
-    ["Rose Riptide", -31, 4],
-    ["Siren\u2019s Turn", 11, -30],
-    ["Ember Narrows", -51, -31],
-    ["Oracle\u2019s Wheel", 54, -46],
-    ["Seal Sound", -54, -65],
-    ["Dawn Current", -31, 32],
-    ["Dusk Current", 31, 34],
-    ["Winter\u2019s Eye", -11, -82],
-    ["Kingfisher Sound", -96, 10],
-    ["Starboard Reach", 101, 19],
-    ["Jade Gyre", -31, 65],
-    ["Crown Riptide", 33, 71]
-  ].map(([name, x, z]) => ({ name, x, z, r: tuning.spinner.pull, radius: tuning.spinner.pull, core: tuning.spinner.radius }))
-);
-function isOpenSea(x, z, pad = 0) {
-  if (!Number.isFinite(x + z) || x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
-  if (x > 2.1 - pad && x < 5.9 + pad && z > 19.4 - pad && z < 28 + pad) return false;
-  for (const p of ports) {
-    const inland = (z - p.z) * (p.id === "harbor" ? 1 : -1);
-    if (inland > 1.36 - pad && inland < 7 + pad && Math.abs(x - p.x) < 2.12 + pad) return false;
-  }
-  for (const i of islands) {
-    const dx = x - i.x, dz = z - i.z;
-    if (dx * dx + dz * dz < (i.r + 0.82 + pad) ** 2) return false;
-  }
-  return true;
-}
-var width = bounds.right - bounds.left + 1;
-var size = width * (bounds.bottom - bounds.top + 1);
-var index = (x, z) => (z - bounds.top) * width + x - bounds.left;
-var at = (i) => ({ x: i % width + bounds.left, z: Math.floor(i / width) + bounds.top });
-var chart = new Uint8Array(size);
-function safe(x, z) {
-  if (x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
-  const k = index(x, z);
-  if (!chart[k]) {
-    const clear3 = isOpenSea(x, z, 0.28) && !whirlpools.some((a) => (x - a.x) ** 2 + (z - a.z) ** 2 < (a.radius + 0.55) ** 2);
-    chart[k] = clear3 ? 1 : 2;
-  }
-  return chart[k] === 1;
-}
-var searchWidth = Math.ceil(Math.max(...islands.map((i) => i.r))) + 2;
-function closestWater(q) {
-  const x = Math.round(q.x), z = Math.round(q.z);
-  if (safe(x, z)) return index(x, z);
-  let best2, dist5 = Infinity;
-  for (let a = x - searchWidth; a <= x + searchWidth; a++) for (let b = z - searchWidth; b <= z + searchWidth; b++) {
-    const d = (a - q.x) ** 2 + (b - q.z) ** 2;
-    if (d < dist5 && safe(a, b)) {
-      best2 = index(a, b);
-      dist5 = d;
-    }
-  }
-  return best2;
-}
-var offsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-function seaPath(p, end) {
-  if (!isOpenSea(p.x, p.z) || !Number.isFinite(end.x + end.z) || end.x < bounds.left || end.x > bounds.right || end.z < bounds.top || end.z > bounds.bottom) return [];
-  const start2 = closestWater(p), goal = closestWater(end);
-  if (start2 === void 0 || goal === void 0) return [];
-  const dest = at(goal), heap = [], cost = new Int32Array(size), parent = new Int32Array(size);
-  function enqueue(k, g, prev) {
-    const q = at(k), dx = Math.abs(q.x - dest.x), dz = Math.abs(q.z - dest.z);
-    const score2 = g + 1.12 * (10 * Math.max(dx, dz) + 4 * Math.min(dx, dz));
-    cost[k] = g;
-    parent[k] = prev;
-    let i = heap.length;
-    while (i && heap[i - 1 >> 1].score > score2) {
-      heap[i] = heap[i - 1 >> 1];
-      i = i - 1 >> 1;
-    }
-    heap[i] = { k, g, score: score2 };
-  }
-  enqueue(start2, 1, -1);
-  while (heap.length) {
-    const { k, g } = heap[0], last = heap.pop();
-    if (k === goal) {
-      const steps = [];
-      for (let j = k; j !== -1; j = parent[j]) steps.push(at(j));
-      if (Math.hypot(p.x - steps.at(-1).x, p.z - steps.at(-1).z) < 0.23) steps.pop();
-      return steps.reverse();
-    }
-    if (heap.length) {
-      let i = 0;
-      while (i * 2 + 1 < heap.length) {
-        let j = i * 2 + 1;
-        if (j + 1 < heap.length && heap[j + 1].score < heap[j].score) j++;
-        if (last.score <= heap[j].score) break;
-        heap[i] = heap[j];
-        i = j;
-      }
-      heap[i] = last;
-    }
-    if (g !== cost[k]) continue;
-    const { x, z } = at(k);
-    for (const [u, v] of offsets) {
-      const a = x + u, b = z + v;
-      if (!safe(a, b) || u && v && (!safe(a, z) || !safe(x, b))) continue;
-      const next = index(a, b), total2 = g + (u && v ? 14 : 10);
-      if (!cost[next] || total2 < cost[next]) enqueue(next, total2, k);
-    }
-  }
-  return [];
-}
-
-// src/angling.js
-var fish = [
-  ["Bellfin", 19, 44, ""],
-  ["Rose carp", 31, 88, "kelp"],
-  ["Pearl skate", 54, 148, "pearl"],
-  ["Lantern eel", 65, 169, "lantern"],
-  ["Solar marlin", 128, 296, "reef"],
-  ["Glacier cod", 40, 109, "ice"],
-  ["Orchid oarfish", 184, 455, "orchid"],
-  ["Thunder sailfish", 132, 326, "gale"],
-  ["Sunburst manta", 217, 489, "lagoon"],
-  ["Honeybell trout", 22, 56, "pond"],
-  ["Whisker catfish", 53, 103, "whisker"],
-  ["Frostblade tuna", 87, 221, "rime"],
-  ["Cinder lionfish", 24, 48, "basalt"],
-  ["Emerald arowana", 63, 119, "fern"],
-  ["Crown butterflyfish", 17, 39, "palace"],
-  ["Comet ray", 121, 393, "zenith"],
-  ["Rime narwhal eel", 154, 355, "rime"],
-  ["Sun emperor", 98, 232, "palace"],
-  ["Eclipse manta", 305, 615, "zenith"]
-].map(([name, min6, max6, id]) => ({ name, min: min6, max: max6, id }));
-var rareFish = [6, 7, 8];
-var trophyFish = [16, 17, 18];
-var rods = [
-  { name: "Cork & cane", range: 8, at: 0 },
-  { name: "Silver braid", range: 10, at: 4 },
-  { name: "Starlight reel", range: 12, at: 12 }
-];
-var tackle = (p) => rods[p.skills?.fishing >= 12 ? 2 : p.skills?.fishing >= 4 ? 1 : 0];
-var shoalAt = (q) => hotspots.find((h) => Math.hypot(h.x - q.x, h.z - q.z) <= h.range);
-function castTarget(p, hit) {
-  const reach2 = tackle(p).range;
-  function target(dx, dz) {
-    const d = Math.hypot(dx, dz);
-    if (!(d > 0.01 && Number.isFinite(d))) return null;
-    const length = Math.min(reach2, Math.max(2.5, d));
-    const count4 = Math.ceil(length / 0.25);
-    const x = dx / d * length, z = dz / d * length;
-    for (let i = 1; i <= count4; i++) if (!isOpenSea(p.x + x * i / count4, p.z + z * i / count4)) return null;
-    return { x: p.x + x, z: p.z + z };
-  }
-  if (hit) return Number.isFinite(hit.x) && Number.isFinite(hit.z) ? target(hit.x - p.x, hit.z - p.z) : null;
-  const spot = shoalAt(p), facing3 = p.yaw || 0;
-  const direction = spot ? Math.atan2(spot.x - p.x, spot.z - p.z) : facing3 + 1.12;
-  let fallback = null;
-  for (let i = 0; i < 16; i++) {
-    const a = direction + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * Math.PI / 8;
-    const length = spot ? 2.78 : 4.2;
-    const point2 = target(Math.sin(a) * length, Math.cos(a) * length);
-    if (!point2) continue;
-    if (!spot || shoalAt(point2) === spot) return point2;
-    fallback ??= point2;
-  }
-  return fallback;
-}
-var ground = (i) => i === 0 ? { x: 0, z: 15, range: 1.8, name: "Open water" } : (rareFish.includes(i) ? ports : hotspots).find((q) => q.id === fish[i].id);
-function tideAt(p) {
-  return rareFish.find((i) => {
-    const q = ground(i);
-    return q && Math.hypot(q.x - p.x, q.z - p.z) <= 6;
-  });
-}
-function gauge(line2, time) {
-  const age = time - line2.bite;
-  const position2 = age < 0 ? 0 : 1 - Math.abs(age / 1.35 % 2 - 1);
-  return { position: position2, perfect: age >= 0 && time <= line2.end && Math.abs(position2 - 0.5) <= 0.21 };
-}
-function landFish(p, line2, ctx, base, random = Math.random) {
-  const { perfect } = gauge(line2, ctx.time);
-  const location = line2.aimed ? line2 : p;
-  const target = p.zone === "sea" && tideAt(location) === line2.tide ? line2.tide : void 0;
-  const log = p.angling ??= { best: {}, attempts: {} };
-  let kind = base, reward = perfect ? 2 : 0;
-  if (perfect && rareFish.includes(target)) {
-    const n = (log.attempts[target] || 0) + 1;
-    if (n >= 4 || random() < (p.sonar > 0 ? 0.5 : 0.25)) {
-      kind = target;
-      reward += 12;
-      log.attempts[target] = 0;
-    } else log.attempts[target] = n;
-  }
-  if (perfect && line2.aimed && p.zone === "sea" && log.best[base] && line2.reach >= 10) {
-    const trophy = trophyFish.find((i) => fish[i].id === line2.spot);
-    if (trophy !== void 0 && (trophy !== 18 || line2.reach >= 12)) {
-      const q = ground(trophy);
-      if (Math.hypot(line2.x - q.x, line2.z - q.z) <= 1.5) {
-        kind = trophy;
-        reward += 10;
-      }
-    }
-  }
-  const { name, min: min6, max: max6 } = fish[kind];
-  if (p.catalog) p.catalog["fish:" + kind] = true;
-  const cm = min6 + Math.round((max6 - min6) * (perfect ? 0.45 + 0.55 * random() : 0.82 * random()));
-  const best2 = cm > (log.best[kind] || 0);
-  if (best2) log.best[kind] = cm;
-  if (reward) p.inv.crystal = (p.inv.crystal || 0) + reward;
-  ctx.emit?.({ type: "landed", who: p.id, zone: p.zone, x: line2.x ?? -6, z: line2.z ?? 25.36, kind, cm, perfect, best: best2 });
-  const pearl = perfect && p.zone === "sea" && !!p.inv.jadeWing;
-  if (pearl) p.inv.pearl = (p.inv.pearl || 0) + 1;
-  const notice3 = (kind === base ? "" : "Rare \xB7 ") + name + " \xB7 " + cm + " cm" + (best2 ? " \u2605" : "") + (reward ? " \xB7 Perfect +" + reward + " crystals" : "");
-  return { kind, notice: notice3 + (pearl ? " \xB7 Rainwing +1 pearl" : "") };
-}
-
-// src/relics.js
-var expeditions = {
-  orchid: { boss: "briar", name: "Briar Matriarch", relic: "roseheart", title: "Roseheart", power: "Recover 4 HP on each defeat of a foe.", tactic: "Roll through the gap between petal fans. Leave the blossoms before they open.", loot: "Honey and briar scales" },
-  gale: { boss: "admiral", name: "The Brass Admiral", relic: "fuse", title: "Shipwright\u2019s fuse", power: "Recover a fire flask every fourth kill.", tactic: "Buy mortars from Mara. Move across the broadside lanes and attack between volleys.", loot: "Fire flasks and gold ore" },
-  lagoon: { boss: "oracle", name: "The Sunken Oracle", relic: "deepEye", title: "Eye of the deep", power: "Gain 5 extra XP per kill.", tactic: "Dodge out of the vortex. Save a guard for the pulse that follows.", loot: "Moon pearls and wild essence" }
-};
-var guardianRelics = { ...expeditions, ...outerRewards };
-var byBoss = Object.fromEntries(Object.values(guardianRelics).map((a) => [a.boss, a]));
-function relicDrop(p, kind, roll = Math.random, ordinal = p.bosses[kind]) {
-  const spec = byBoss[kind];
-  if (!spec || p.inv[spec.relic]) return "";
-  if (ordinal % 5 !== 0 && roll() >= 0.2) return "";
-  p.inv[spec.relic] = 1;
-  return "Rare find \xB7 " + spec.title + " \xB7 " + spec.power;
-}
-
-// src/data/lore/crops.json
-var crops_default = {
-  turnip: {
-    name: "Pearl turnip",
-    days: 1,
-    color: "#eee3ff",
-    buy: 3,
-    sell: 8,
-    season: 0
-  },
-  carrot: {
-    name: "Sun carrot",
-    days: 2,
-    color: "#ff934c",
-    buy: 5,
-    sell: 15,
-    season: 0
-  },
-  pea: {
-    name: "Sugar pea",
-    days: 2,
-    color: "#95dd59",
-    buy: 6,
-    sell: 17,
-    season: 0
-  },
-  tomato: {
-    name: "Lantern tomato",
-    days: 2,
-    color: "#fd534f",
-    buy: 8,
-    sell: 20,
-    season: 1
-  },
-  melon: {
-    name: "Sailor melon",
-    days: 3,
-    color: "#5dbd81",
-    buy: 11,
-    sell: 32,
-    season: 1
-  },
-  pumpkin: {
-    name: "Pie pumpkin",
-    days: 3,
-    color: "#ffb13d",
-    buy: 13,
-    sell: 37,
-    season: 2
-  },
-  rose: {
-    name: "Rose of the wind",
-    days: 2,
-    color: "#ee6594",
-    buy: 10,
-    sell: 25,
-    season: 2
-  },
-  berry: {
-    name: "Frostberry",
-    days: 3,
-    color: "#757bff",
-    buy: 13,
-    sell: 39,
-    season: 3
-  },
-  lily: {
-    name: "Moon lily",
-    days: 4,
-    color: "#9ee9f9",
-    buy: 18,
-    sell: 54,
-    season: 3
-  },
-  radish: {
-    name: "Redcap radish",
-    days: 1,
-    color: "#f04461",
-    buy: 3,
-    sell: 8,
-    season: 0
-  },
-  lettuce: {
-    name: "Butter lettuce",
-    days: 1,
-    color: "#b8e355",
-    buy: 4,
-    sell: 10,
-    season: 0
-  },
-  corn: {
-    name: "Goldfinch corn",
-    days: 2,
-    color: "#ffdd59",
-    buy: 7,
-    sell: 18,
-    season: 1
-  },
-  pepper: {
-    name: "Ember pepper",
-    days: 2,
-    color: "#ed4136",
-    buy: 8,
-    sell: 23,
-    season: 1
-  },
-  beet: {
-    name: "Inkheart beet",
-    days: 2,
-    color: "#b32e63",
-    buy: 8,
-    sell: 23,
-    season: 2
-  },
-  squash: {
-    name: "Honey squash",
-    days: 3,
-    color: "#ffca4f",
-    buy: 11,
-    sell: 34,
-    season: 2
-  },
-  cabbage: {
-    name: "Violet cabbage",
-    days: 2,
-    color: "#ad78db",
-    buy: 9,
-    sell: 24,
-    season: 3
-  },
-  leek: {
-    name: "Ribbon leek",
-    days: 1,
-    color: "#9ddb82",
-    buy: 5,
-    sell: 12,
-    season: 3
-  },
-  strawberry: {
-    name: "Wildheart strawberry",
-    days: 2,
-    color: "#ff4666",
-    buy: 8,
-    sell: 21,
-    season: 0
-  },
-  sunflower: {
-    name: "Bell sunflower",
-    days: 2,
-    color: "#ffbf21",
-    buy: 12,
-    sell: 30,
-    season: 1
-  },
-  lavender: {
-    name: "Dream lavender",
-    days: 2,
-    color: "#b499ff",
-    buy: 12,
-    sell: 30,
-    season: 0
-  },
-  pineapple: {
-    name: "Crown pineapple",
-    days: 3,
-    color: "#f8bc45",
-    buy: 16,
-    sell: 48,
-    season: 1
-  },
-  orchid: {
-    name: "Moon orchid",
-    days: 4,
-    color: "#fc89cd",
-    buy: 20,
-    sell: 62,
-    season: 2
-  },
-  starfruit: {
-    name: "Sunbird starfruit",
-    days: 4,
-    color: "#ffda53",
-    buy: 20,
-    sell: 64,
-    season: 2
-  },
-  snowdrop: {
-    name: "Aurora snowdrop",
-    days: 3,
-    color: "#f6fffd",
-    buy: 17,
-    sell: 51,
-    season: 3
-  }
-};
-
-// src/homestead.js
-var { farm, decor } = tuning;
-var range = (x, z, q, r) => Math.hypot(q.x - x, q.z - z) <= r;
-var own = (o, k) => typeof k === "string" && Object.hasOwn(o, k);
-var count = (n) => Number.isSafeInteger(n) && n >= 0 ? n : 0;
-var designs = {
-  sprinkler: { name: "Rainwheel", icon: "CloudRain", cost: { ore: 2, crystal: 4 }, detail: "Waters growing beds within " + farm.sprinkler + " m." },
-  brazier: { name: "Starfire brazier", icon: "Flame", cost: { ore: 2, bramble: 1, crystal: 3 }, detail: "A bronze hearth fed by blue flame." },
-  arch: { name: "Wildrose arch", icon: "Flower2", cost: { rose: 1, fir: 2, crystal: 4 }, detail: "Walk beneath its flowering branches." },
-  banner: { name: "Harbor pennant", icon: "Flag", cost: { crystal: 4 }, detail: "An indigo swallowtail trimmed in gold." },
-  dock: { name: "Fishing dock", icon: "Anchor", cost: { fir: 3, fish: 2, crystal: 6 }, detail: "A low boardwalk for the waterfront." },
-  trophy: { name: "Guardian effigy", icon: "Trophy", cost: { raidDust: 2, shard: 1 }, detail: "A winged guardian cast from raid spoils." }
-};
-var supplies = {
-  wardDraught: { name: "Pearl ward", icon: "Shield", cost: { turnip: 1, essence: 1 }, timer: "shield", seconds: 12, detail: "Shield against incoming damage for 12s." },
-  sonarFlare: { name: "Sonar flare", icon: "Waves", cost: { fish: 1, honey: 1 }, timer: "sonar", seconds: 90, detail: "Improves your catch for 90s at sea." },
-  attunement: { name: "Attunement kit", icon: "Gem", cost: { raidDust: 1, carrot: 1, ore: 1 }, timer: "charmTime", seconds: 180, detail: "Forge a charm for +10% damage against monsters for 3 min." }
-};
-var districts = [
-  { name: "Orchard", cols: 4, rows: [[-13, 3], [-10, 3], [-7, 3], [-2, 3], [-13, 5], [-10, 5], [-7, 5], [-4, 5]] },
-  { name: "North walk", cols: 4, rows: [[-13, -6], [-7, -7], [-4, -7], [4, -7], [-17, -4], [-17, -2], [12, -2], [14, -2]] },
-  { name: "Quayside", cols: 4, rows: [[-8, 14], [5, 15], [8, 15], [16, 15], [-9, 19], [8, 19], [11, 19], [14, 19]] }
-];
-var pads = districts.flatMap((d) => d.rows.map(([x, z]) => ({ x, z, district: d.name })));
-var museum = { action: "homestead", id: "museum", x: 6, z: 11, range: 2, name: "Trophy gallery" };
-function reaches(pad, plot) {
-  return Math.hypot(Math.max(0, Math.abs(pad.x - plot.x) - 0.88), Math.max(0, Math.abs(pad.z - plot.z) - 0.88)) <= farm.sprinkler;
-}
-function legalSpot(pad, kind) {
-  if (!pad || !decor.types.includes(kind) || !own(designs, kind)) return false;
-  if (pad.x % decor.grid || pad.z % decor.grid) return false;
-  if (kind === "dock") return pad.z === 19;
-  if (kind === "sprinkler") return plots.some((q) => reaches(pad, q));
-  return true;
-}
-function blockedBy(pad, angle2, kind, x, z) {
-  if (kind === "dock") return false;
-  if (kind === "arch") {
-    const a = angle2 * Math.PI / 180, dx = Math.cos(a) * 0.76, dz = -Math.sin(a) * 0.76;
-    return range(x + dx, z + dz, pad, 0.39) || range(x - dx, z - dz, pad, 0.39);
-  }
-  return range(x, z, pad, kind === "banner" ? 0.49 : 0.74);
-}
-function collidesDecor(p, x, z) {
-  if (p.zone !== "harbor") return false;
-  if (Math.abs(x - museum.x) < 1.68 && Math.abs(z - 11.9) < 0.53) return true;
-  const all = p.furniture;
-  if (all) for (let i = 0; i < all.length; i++) {
-    const q = all[i];
-    if (Math.abs(q.x - x) <= 1.2 && Math.abs(q.z - z) <= 1.2 && blockedBy(q, q.angle, q.kind, x, z)) return true;
-  }
-  return false;
-}
-var creatureNames = { ray: "Moonveil ray", dolphin: "Reef dolphin", turtle: "Sea turtle", leviathan: "Leviathan" };
-var foes = {
-  brawler: "Brass knuckle",
-  archer: "Roofbow",
-  sapper: "Ash sapper",
-  wolf: "Rimefang",
-  wisp: "Gloam wisp",
-  ray: "Moonveil ray",
-  colossus: "Vaultheart",
-  wyvern: "Cinderwing",
-  breaker: "Riftbreaker",
-  yule: "Briarhart",
-  ...Object.fromEntries(Object.values(guardianRelics).map((e) => [e.boss, e.name]))
-};
-var relics = {
-  ...Object.fromEntries(Object.entries(outports).map(([id, q]) => [id, q.name + " beacon"])),
-  ...Object.fromEntries(Object.values(guardianRelics).map((e) => [e.relic, e.title])),
-  kestrel: "Kestrel lantern",
-  scribe: "Scribe lantern",
-  aurora: "Aurora lantern",
-  ironSeal: "Marshal\u2019s seal",
-  feather: "Prism feather",
-  crownstone: "Riftstone",
-  gift: "Snowbell parcel",
-  petal: "Petal Sigil",
-  star: "Star Sigil",
-  brass: "Brass Sigil"
-};
-var categories = {
-  fish: fish.map((f) => f.name),
-  creature: creatureNames,
-  enemy: foes,
-  trap: { spinner: "Startle vortex", plate: "Rune plate", rune: "Pulse stone" },
-  relic: relics,
-  loot: Object.fromEntries(Object.entries(prizes).flatMap(([kind, table]) => table.map((item, i) => [kind + ":" + rarities[i], item + " \xB7 " + rarities[i]])))
-};
-var exhibits = Object.fromEntries(tuning.catalog.flatMap((type) => Object.entries(categories[type]).map(([id, title]) => [type + ":" + id, { title, type }])));
-var titles = ["", "Tidewatcher", "Curator of Echoes", "Star Archivist"];
-var milestones = [5, 15, 30];
-function updatePerks(p) {
-  const kinds = new Set(p.furniture.map((q) => q.kind)).size;
-  p.comfort = Number(kinds >= 2) + Number(kinds >= 4);
-  p.museumRank = milestones.filter((n) => Object.keys(p.donated).length >= n).length;
-  if (!titles.slice(0, p.museumRank + 1).includes(p.museumTitle)) p.museumTitle = "";
-}
-function learnFinds(p) {
-  for (const [i, f] of fish.entries()) if (p.angling?.best?.[i] || p.fishBook?.includes(f.name)) p.catalog["fish:" + i] = true;
-  for (const kind in foes) if (p.counts?.["kill:" + kind] || p.bosses?.[kind]) p.catalog["enemy:" + kind] = true;
-  if (p.catalog["enemy:ray"]) p.catalog["creature:ray"] = true;
-  for (const key2 in relics) if (p.inv?.[key2] || p.sigils?.[key2]) p.catalog["relic:" + key2] = true;
-}
-function shareCatalog(p, peers = []) {
-  p.catalog ??= {};
-  p.donated ??= {};
-  for (const peer of peers) {
-    if (!peer) continue;
-    const source = { ...peer, catalog: { ...peer.catalog } };
-    learnFinds(source);
-    for (const key2 in exhibits) {
-      if (key2.startsWith("relic:") && Object.hasOwn(outports, key2.slice(6))) continue;
-      if (source.catalog[key2] === true) p.catalog[key2] = true;
-      if (source.catalog[key2] === true && source.donated?.[key2] === true) p.donated[key2] = true;
-    }
-  }
-  if (p.furniture) updatePerks(p);
-  return p;
-}
-function initHomestead(p) {
-  p.catalog ??= {};
-  p.mastery ??= {};
-  p.sonar = Math.min(90, countTime(p.sonar));
-  p.charmTime = Math.min(180, countTime(p.charmTime));
-  learnFinds(p);
-  p.donated = Object.fromEntries(Object.keys(p.donated || {}).filter((k) => own(exhibits, k) && p.catalog[k] && p.donated[k] === true).map((k) => [k, true]));
-  const seen = /* @__PURE__ */ new Set();
-  p.furniture = (Array.isArray(p.furniture) ? p.furniture : []).filter((q) => {
-    const pad = pads.findIndex((a) => a.x === q?.x && a.z === q?.z);
-    if (seen.has(pad) || !legalSpot(pads[pad], q?.kind) || !Number.isInteger(q.angle) || q.angle < 0 || q.angle >= 360) return false;
-    seen.add(pad);
-    return true;
-  });
-  for (const k in crops_default) p.mastery[k] = Math.max(count(p.mastery[k]), count(p.counts["harvest:" + k]));
-  for (const k of ["ore", "fir", "wild", "orchard"]) p.mastery[k] = Math.max(count(p.mastery[k]), count(p.counts["gather:" + k]));
-  updatePerks(p);
-}
-var countTime = (n) => Number.isFinite(n) && n > 0 ? n : 0;
-var stored = (kind) => "stored_" + kind;
-var furnitureAt = (p, pad) => p.furniture.find((a) => a.x === pad.x && a.z === pad.z);
-var hasMaterials = (p, cost) => Object.entries(cost).every(([k, n]) => count(p.inv[k]) >= n);
-var stocked = (p, kind) => count(p.inv[stored(kind)]);
-var canPlace = (p, pad, kind) => legalSpot(pad, kind) && !furnitureAt(p, pad);
-function spend(p, cost) {
-  if (!hasMaterials(p, cost)) return false;
-  for (const [key2, n] of Object.entries(cost)) p.inv[key2] -= n;
-  return true;
-}
-function announce(p, ctx, type, msg) {
-  ctx.emit?.({ type, x: p.x, z: p.z, zone: p.zone, who: p.id, to: p.id });
-  return msg;
-}
-function homesteadAct(p, { id, item }, ctx = {}) {
-  if (!(p.hp > 0) || p.travel || p.zone === "arena" || typeof item !== "string") return "Wait until you are safe.";
-  const [verb, key2, deg, extra] = item.split(":");
-  if (verb === "use" && own(supplies, key2)) {
-    const s = supplies[key2];
-    if (key2 === "sonarFlare" && p.zone !== "sea") return "Launch your skiff to use sonar.";
-    if (p[s.timer] > 0) return s.name + " is already active.";
-    if (!spend(p, { [key2]: 1 })) return "Craft this supply in Lumina Harbor.";
-    if (key2 === "wardDraught") p.ward = null;
-    p[s.timer] = s.seconds;
-    return announce(p, ctx, "heal", s.name + " \xB7 " + s.seconds + "s");
-  }
-  if (verb === "title") {
-    const choice = titles.slice(0, p.museumRank + 1);
-    if (!/^\d$/.test(key2) || Number(key2) >= choice.length) return "Title not unlocked.";
-    p.museumTitle = choice[key2];
-    return p.museumTitle || "Title hidden";
-  }
-  if (p.zone !== "harbor") return "Return to Lumina Harbor to tend your homestead.";
-  if (verb === "exhibit") {
-    const name = item.slice(8);
-    if (!own(exhibits, name) || !p.catalog[name] || p.donated[name]) return "Choose a new discovery.";
-    const old = p.museumRank;
-    p.donated[name] = true;
-    updatePerks(p);
-    if (old < p.museumRank) p.museumTitle = titles[p.museumRank];
-    return announce(p, ctx, "quest", old < p.museumRank ? "Title earned \xB7 " + p.museumTitle : "On display \xB7 " + exhibits[name].title);
-  }
-  if (verb === "make" && own(supplies, key2)) {
-    const recipe = supplies[key2];
-    if (count(p.inv[key2]) >= 99) return "The supply case is full.";
-    if (!spend(p, recipe.cost)) return "Gather the missing ingredients.";
-    p.inv[key2] = count(p.inv[key2]) + 1;
-    return announce(p, ctx, "craft", recipe.name + " packed");
-  }
-  const pad = Number.isInteger(id) && id >= 0 && pads[id];
-  if (!pad) return "Choose a marked pad.";
-  const existing = furnitureAt(p, pad);
-  if (verb === "store" && existing && existing.kind === key2) {
-    p.furniture.splice(p.furniture.indexOf(existing), 1);
-    p.inv[stored(key2)] = stocked(p, key2) + 1;
-    updatePerks(p);
-    return announce(p, ctx, "craft", designs[key2].name + " packed \xB7 Reuse for free");
-  }
-  const angle2 = Number(deg);
-  if (extra !== void 0 || !/^\d{1,3}$/.test(deg) || angle2 >= 360 || !legalSpot(pad, key2)) return "Select a design and orientation.";
-  if (blockedBy(pad, angle2, key2, p.x, p.z)) return "Step off that spot first.";
-  if (verb === "turn" && existing && existing.kind === key2) existing.angle = angle2;
-  else if (verb === "place" && canPlace(p, pad, key2)) {
-    const cost = stocked(p, key2) ? { [stored(key2)]: 1 } : designs[key2].cost;
-    if (!spend(p, cost)) return "Gather the missing materials.";
-    p.furniture.push({ x: pad.x, z: pad.z, kind: key2, angle: angle2 });
-  } else return "That pad has changed. Check the grid.";
-  updatePerks(p);
-  return announce(p, ctx, "craft", designs[key2].name + " \xB7 " + angle2 + "\xB0");
-}
-var masteryTier = (p, k) => Math.min(2, Math.floor((p.mastery?.[k] || 0) / farm.mastery));
-function rate(p, bed2) {
-  const dry2 = farm.min + (farm.max - farm.min) * (((bed2.days || crops_default[bed2.crop]?.days || 1) - 1) / 3) ** 2;
-  const base = bed2.water ? 1.8 : !p.counts["harvest:*"] ? 1 : bed2.duration / dry2;
-  return base * (1 + (masteryTier(p, bed2.crop) >= 1 ? 0.2 : 0) + (p.comfort ? 0.05 : 0));
-}
-var plotSeconds = (p, bed2) => bed2.crop ? Math.ceil((bed2.duration - bed2.age) / rate(p, bed2)) : 0;
-var plotStage = (b) => !b.crop ? "Empty" : b.ready ? "Ready" : b.age < b.duration * 0.15 ? "Planted" : "Growing";
-function growGarden(p, elapsed, wet, water2) {
-  if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
-  const irrigated = p.furniture.filter((q) => q.kind === "sprinkler");
-  let ready = 0;
-  for (const [i, bed2] of p.plots.entries()) {
-    if (!bed2.crop || bed2.ready) continue;
-    if (!bed2.water && (wet || irrigated.some((q) => reaches(q, plots[i])))) water2(p, bed2);
-    bed2.age = Math.min(bed2.duration, bed2.age + elapsed * rate(p, bed2));
-    if (bed2.age >= bed2.duration) {
-      bed2.ready = true;
-      ready++;
-    }
-  }
-  return ready;
-}
-function catchUpGarden(p, savedAt, now = Date.now()) {
-  if (!Number.isFinite(savedAt) || savedAt <= 0 || !Number.isFinite(now) || now <= savedAt) return "";
-  const dt = Math.min(farm.offline, (now - savedAt) / 1e3);
-  const n = growGarden(p, dt, false, (_, b) => {
-    b.water = true;
-  });
-  for (const k of Object.keys(p.nodeTimers)) p.nodeTimers[k] = Math.max(0, p.nodeTimers[k] - dt);
-  p.savedAt = now;
-  return n ? "While you were away \xB7 " + n + (n === 1 ? " crop is" : " crops are") + " ready to harvest." : "";
-}
-
-// src/data/lore/villagers.json
-var villagers_default = {
-  mira: {
-    name: "Mira",
-    role: "Homesteader",
-    color: "#e4b17f",
-    hat: "bonnet",
-    faction: "harbor",
-    gift: "rose",
-    greeting: "The kettle\u2019s on. Have you found the garden by my gate?",
-    tales: [
-      "The little gate sticks. Lift it gently. My boy painted the latch the year he turned six.",
-      "Your pillow is full of lavender. Tell me if you dream in purple.",
-      "There\u2019s a line on my kitchen wall for each of the big tides. That top one? I was in a rowboat, indoors.",
-      "This place is yours now. You\u2019ll find your name on the good mug."
-    ],
-    fight: "Draw your sword if it helps. The wards keep our little garden safe.",
-    weather: "Put your boots by the stove. I\u2019ll fetch a towel.",
-    night: "The kettle\u2019s still warm. I left the latch up.",
-    tip: "Plant at the raised beds. A second visit with the watering can speeds things up. The well tends every row.",
-    decision: {
-      question: "The ferry is bringing a family tonight. Where would you put them?",
-      answers: [
-        {
-          text: "Give them my room",
-          reply: "I\u2019ll turn down the quilt and leave you the blue chair by the fire.",
-          gift: "carrotSeed"
-        },
-        {
-          text: "Warm up the chalet",
-          reply: "I\u2019ll ask the children to hang a stocking for each one.",
-          gift: "fir"
-        }
-      ]
-    }
-  },
-  pipkin: {
-    name: "Pipkin",
-    role: "Seed counter",
-    color: "#9eca76",
-    hat: "straw",
-    faction: "harbor",
-    gift: "pea",
-    greeting: "Turnips on the left, tomatoes on the right. Mind the sleeping cat.",
-    tales: [
-      "I saved you the crooked row. Straight rows make the snails too confident.",
-      "Seeds keep a promise even if you forget a day. No crop withers here.",
-      "I\u2019ve planted a sundial in radishes. Ask me the time next spring.",
-      "I put aside the seed packet with the nicest drawing. It\u2019s a tiny portrait of us."
-    ],
-    fight: "If you\u2019re off to the Citadel, save a turnip for a tonic.",
-    weather: "Seed packets go inside your coat in this weather.",
-    night: "The cat has appointed herself night watchman.",
-    tip: "Each guardian wakes a rare seed at the market. Your ordinary turnip always has a free refill if you run out.",
-    decision: {
-      question: "We have one empty bed left at the school. What should we grow?",
-      answers: [
-        {
-          text: "A row of red radishes",
-          reply: "They\u2019ll be ready by the first picnic. You should come.",
-          gift: "radishSeed"
-        },
-        {
-          text: "A pumpkin big enough for a boat",
-          reply: "I\u2019ve always wanted to see a pumpkin with a sail.",
-          gift: "pumpkinSeed"
-        }
-      ]
-    }
-  },
-  clove: {
-    name: "Clove",
-    role: "Caf\xE9",
-    color: "#d3857a",
-    hat: "chef",
-    faction: "frost",
-    gift: "tomato",
-    greeting: "Grab an apron. What\u2019s in that basket?",
-    tales: [
-      "A gull once stole my best pastry. Every morning he comes in, looks at the menu and leaves.",
-      "I judge a good stew by how long the room stays quiet after the first spoonful.",
-      "I keep the cracked cups. Each one whistles a different note when you pour.",
-      "I named the table by the window after you. Pull up a chair."
-    ],
-    fight: "Take some chowder. A warm meal makes every strike count.",
-    weather: "Today\u2019s soup is whatever the storm blew in.",
-    night: "There\u2019s a late table by the fire.",
-    tip: "Fish and a turnip make chowder. Eat it before boarding for a minute of stronger attacks.",
-    decision: {
-      question: "The rescue crew gets one more supper before they sail. What goes on the menu?",
-      answers: [
-        {
-          text: "Grill lake fish",
-          reply: "I\u2019ll wrap each one in a leaf so they can eat on the way.",
-          gift: "fish"
-        },
-        {
-          text: "Serve something sweet",
-          reply: "I\u2019ll bake the names of their ships into the crust.",
-          gift: "honey"
-        }
-      ]
-    }
-  },
-  flint: {
-    name: "Flint",
-    role: "Forge",
-    color: "#a9bfd6",
-    hat: "cap",
-    faction: "ember",
-    gift: "ore",
-    greeting: "Set your tools on the bench. I\u2019ll get the fire going.",
-    tales: [
-      "Hear that little ping? Moonstone sings as it cools. My apprentice thinks I\u2019m humming.",
-      "I mend kettles on Thursdays. Most of them just miss their lids.",
-      "A ship\u2019s nail has a hard life. Hot birth, cold feet, years of travel.",
-      "I stamped a bell on your tools. I\u2019ll know my work when your grandkids bring them back."
-    ],
-    fight: "Easy on the blade. Let me fit you a better binding.",
-    weather: "Rain on hot iron sounds just like my mother frying onions.",
-    night: "One more horseshoe before I bank the coals.",
-    tip: "Mine the Lumen vein by the market. Add a carrot and crystals for a permanent copper binding.",
-    decision: {
-      question: "My apprentice made a bell that only rings underwater. What use is that?",
-      answers: [
-        {
-          text: "Call the divers home",
-          reply: "I\u2019ve been sending the child out for more coal. I ought to be listening.",
-          gift: "ore"
-        },
-        {
-          text: "Ask the fish to supper",
-          reply: "You\u2019ve given me an idea for a lure. Here, try the prototype.",
-          gift: "fish"
-        }
-      ]
-    }
-  },
-  lark: {
-    name: "Lark",
-    role: "Mayor",
-    color: "#bd86cb",
-    hat: "crown",
-    faction: "harbor",
-    gift: "turnip",
-    greeting: "Come on up the steps. I\u2019ve got the market list right here.",
-    tales: [
-      "I ask every new neighbor the same question. Do you prefer a parade with or without ducks?",
-      "The council moved to the orchard. We get more done when our mouths are full.",
-      "In this town we measure distance in pies. The ferry is half a pie from here.",
-      "If you ever need a witness, a ribbon cut, or a second spoon, you know where to find me."
-    ],
-    fight: "No duels in the village. The ducks have complained.",
-    weather: "The parade will proceed with umbrellas.",
-    night: "Council adjourned when the owls began voting.",
-    tip: "Bring guardian shards home for harbor projects. The first improves crops, the next foraging and the last fishing.",
-    decision: {
-      question: "Should the lantern parade include ducks?",
-      answers: [
-        {
-          text: "Give them the front row",
-          reply: "Excellent. I\u2019ve already stitched tiny sashes.",
-          gift: "peaSeed"
-        },
-        {
-          text: "Save them seats on the ferry",
-          reply: "The captain will be delighted. I\u2019ll order little life jackets.",
-          gift: "lettuceSeed"
-        }
-      ]
-    }
-  },
-  finch: {
-    name: "Finch",
-    role: "Harbor tackle",
-    color: "#488cae",
-    hat: "sailor",
-    faction: "ember",
-    gift: "fish",
-    greeting: "A spool of line, a new oar, or just a fishing story?",
-    tales: [
-      "Red float, black stripe. That\u2019s my missing tackle. The fish seem to collect it.",
-      "Cast into the quiet patch beside the pier. The daring ones swim right up to your shoes.",
-      "There\u2019s a letter behind every stamp in my tackle box. I\u2019m waiting to have something nice to write back.",
-      "I sent my first letter home. I wrote about the day you turned up."
-    ],
-    fight: "The southern dock is warded. Ready your gear there before heading inland.",
-    weather: "Silver ripples under the rain mean the fish are feeding.",
-    night: "Follow the lamp at the end of the pier.",
-    tip: "Cast at the west pier. Wait for a bite and reel before the line goes slack. Every fourth catch brings a pearl.",
-    decision: {
-      question: "My brother left me a map with one corner torn away. Should I trust it?",
-      answers: [
-        {
-          text: "Compare it with the stars",
-          reply: "I\u2019ll take it to Ivo tonight. He can find anything by moonlight.",
-          gift: "essence"
-        },
-        {
-          text: "Ask the old ferry crew",
-          reply: "They\u2019d know the course by the taste of the spray.",
-          gift: "fish"
-        }
-      ]
-    }
-  },
-  rosie: {
-    name: "Rosie",
-    role: "Orchard keeper",
-    color: "#cc7169",
-    hat: "flower",
-    faction: "frost",
-    gift: "apple",
-    greeting: "Here for the orchard? Look for the apple tree by the old path.",
-    tales: [
-      "The bees follow the lunch bell. They\u2019re punctual about dessert.",
-      "A storm took half the old apple tree. The other half bears twice as much fruit.",
-      "Petal Isle has three seasons. Blossom, pie, and waiting.",
-      "The bees have learned your footstep. See how they leave a little path?"
-    ],
-    fight: "Watch the snowfield. It looks so gentle until the wolves come.",
-    weather: "The bees stay dry inside the tree. Clever things.",
-    night: "My apples shine like little moons from here.",
-    tip: "The apple grove yields honey as well as fruit. The berries grow farther west.",
-    decision: {
-      question: "The apple tree split in the storm. Should I cut it down?",
-      answers: [
-        {
-          text: "Save the living half",
-          reply: "I\u2019ll prop the trunk against the wall and put a bench in the shade.",
-          gift: "apple"
-        },
-        {
-          text: "Take cuttings for the neighbors",
-          reply: "One tree in every garden. We\u2019ll need a bigger cider press.",
-          gift: "honey"
-        }
-      ]
-    }
-  },
-  pearl: {
-    name: "Pearl",
-    role: "Lightkeeper",
-    color: "#8cd5e9",
-    hat: "hood",
-    faction: "caldera",
-    gift: "pearl",
-    greeting: "Step out of the wind. Can you see the beacon from here?",
-    tales: [
-      "I polish the lamp on foggy days. That way someone always knows I\u2019m awake.",
-      "The tide leaves presents in the pools. Today I found one left shoe and a tiny blue teacup.",
-      "A deep-water fish will always pull twice. Once for itself, once for the tale you\u2019ll tell.",
-      "On the way home, look back. Three flashes mean I\u2019m glad you came."
-    ],
-    fight: "A wing casts a shadow just before it dives. Move as the warning fills.",
-    weather: "One flash for rain, two for fog. I\u2019ve almost run out of flashes.",
-    night: "The lens is turning. See it paint the waves?",
-    tip: "The Caldera has two guardians. Each leaves its own trophy and seed.",
-    decision: {
-      question: "Two bells mean fog, three mean trouble. What should four mean?",
-      answers: [
-        {
-          text: "Everyone made it home",
-          reply: "I\u2019ll stay up late tonight in case I get to ring them.",
-          gift: "bramble"
-        },
-        {
-          text: "Make room at the table",
-          reply: "Good. People can always find one extra chair.",
-          gift: "turnipSeed"
-        }
-      ]
-    }
-  },
-  ivo: {
-    name: "Ivo",
-    role: "Moon gardener",
-    color: "#9584d0",
-    hat: "wizard",
-    faction: "caldera",
-    gift: "lily",
-    greeting: "Walk softly. The seedlings are still asleep.",
-    tales: [
-      "I draw maps for moths. They only ever ask where the moon is.",
-      "The mushroom ring moves a little every winter. I leave its old address on a sign.",
-      "We once grew a lily so bright the owls put themselves to bed.",
-      "That patch of moonlight beside the door is yours. Nobody else may stand in it."
-    ],
-    fight: "I hear the stones singing in your blade.",
-    weather: "Every drop makes a ring. So does every tremor.",
-    night: "The moon is up. Shall we count its gardeners?",
-    tip: "Winter gifts grow from guardian seeds. Watch for a parcel when the Frostpine guardian falls.",
-    decision: {
-      question: "If a moth could make one wish, what would it ask for?",
-      answers: [
-        {
-          text: "A closer moon",
-          reply: "I\u2019ll put a mirror in the orchard and invite it over.",
-          gift: "lilySeed"
-        },
-        {
-          text: "A darker night",
-          reply: "I\u2019ll leave my lamp unlit tonight and listen for wings.",
-          gift: "berrySeed"
-        }
-      ]
-    }
-  }
-};
 
 // src/data/lore/quests.json
 var quests_default = [
@@ -5768,6 +4858,1375 @@ var quests_default = [
   }
 ];
 
+// src/voyage.js
+var tuning = {
+  spinner: { damage: 0.08, floor: 1, wobble: 1.3, grace: 0.95, pull: 6.5, radius: 2.5 },
+  combat: { cap: 100, dodge: 28, iframes: 0.32, delay: 0.55, regen: 21, parry: 0.22, heavy: 24, phases: [0.65, 0.3], affixes: ["swift", "armored", "volatile", "regenerating"] },
+  loot: { weights: [45, 30, 16, 7.5, 1.5], dry: 10, pity: 1.5, fast: 14, bonus: 0.45, cap: 5 },
+  farm: { min: 30, max: 180, offline: 43200, mastery: 5, sprinkler: 5 },
+  depth: { ports: ["orchid", "ember", "caldera", "frost", "gale", "lagoon", ...Object.keys(outports)], gate: { x: 4, z: 18 }, tiers: 5 },
+  decor: { grid: 1, types: ["sprinkler", "brazier", "arch", "banner", "dock", "trophy"] },
+  catalog: ["fish", "creature", "enemy", "trap", "relic", "loot"],
+  camera: { Sail: [56, 0.255, 16], Surf: [60, 0.37, 17], Dungeon: [53, 0.36, 12], BossIntro: [59, 0.29, 13], VictoryOrbit: [50, 0.28, 10] }
+};
+var rarities = ["Common", "Uncommon", "Rare", "Epic", "Mythic"];
+var prizes = {
+  ...Object.fromEntries(Object.values(outports).map((d) => [d.boss, d.prizes])),
+  briar: ["Thornwood", "Roseglass", "Moth silk", "Orchid diadem", "Heart of Spring"],
+  admiral: ["Brass ring", "Fuse coil", "Admiral\u2019s seal", "Storm chronometer", "Crown of Thunder"],
+  oracle: ["Salt tablet", "Reef bell", "Choir coral", "Abyssal lens", "Voice of the Deep"],
+  colossus: ["Iron stud", "Siege stamp", "Marshal\u2019s crest", "Cinder chalice", "Vault Eternal"],
+  wyvern: ["Drake tooth", "Prism chip", "Iris plume", "Sunlit pinion", "Wings of Dawn"],
+  breaker: ["Basalt core", "Rift iron", "Titan rune", "Faultline idol", "Worldsplitter"],
+  yule: ["Pine resin", "Rime thorn", "Winter bell", "Silver antler", "Crown of Solstice"]
+};
+
+// src/fleet.js
+var guardians = Object.keys(prizes);
+var number = (n) => Number.isSafeInteger(n) && n > 0 ? n : 0;
+function record(p) {
+  return {
+    quests: quests_default.filter((q) => p.claims?.[q.id] === true).length + Object.keys(outports).reduce((n, id) => n + progressInTown(p, id) + Number(p.frontier?.[id]?.open === true) + Number(p.frontier?.[id]?.helped === true), 0),
+    bosses: guardians.filter((id) => number(p.bosses?.[id])).length,
+    catches: number(p.skills?.fishing),
+    wins: number(p.duelStats?.sea),
+    purchased: p.outfitter?.owned
+  };
+}
+var liveries = [
+  // id, name, emblem, hull & rigging, sail, luminous highlight, unlock condition
+  ["star", "North Star", "Compass", 1078645, 16773326, 7269593],
+  ["kitten", "Cat\u2019s Cradle", "Moon", 10242147, 16766919, 16759942],
+  ["yule", "Holly Bell", "TreePine", 11937349, 1332803, 16773067],
+  ["bloom", "Flower Crown", "Flower2", 11616635, 5780854, 16755926, "quests", 2, "quests"],
+  ["pearl", "Moon Pearl", "FishSymbol", 3374554, 13827071, 8697343, "catches", 12, "catches"],
+  ["ember", "Emberwing", "Flame", 13781029, 4660009, 16756804, "bosses", 1, "guardian"],
+  ["tempest", "Tempest", "Zap", 5133243, 1386822, 8189183, "bosses", 3, "different guardians"],
+  ["regal", "Sea King", "Trophy", 14918974, 2431302, 16772511, "wins", 2, "sea wins"]
+].map(([id, name, symbol, trim, sail2, glow, key2, goal, label2]) => ({ id, name, symbol, trim, sail: sail2, glow, key: key2, goal, label: label2 }));
+var dyes = { original: 0, lagoon: 48308, rose: 14960245, iris: 9922286, sun: 15707186, ice: 10280191, jade: 6014054 };
+var skinFor = (id) => liveries.find((q) => q.id === id) || liveries[0];
+var available = (skin, earned) => !skin.key || earned[skin.key] >= skin.goal;
+function equipment({ quests, bosses, catches, wins, purchased }) {
+  const tier = (n, steps) => steps.filter((limit, i) => n >= limit || wins >= [1, 3, 6][i]).length;
+  const bought = (rig) => [3, 2, 1].find((i) => purchased?.[rig + i] === true) || 0;
+  return { cannon: Math.max(bought("cannon"), tier(quests, [1, 4, 8]), tier(bosses, [1, 2, 3])), armor: Math.max(bought("armor"), tier(catches, [3, 10, 24])) };
+}
+function fleetStats(p) {
+  const max6 = equipment(record(p)), f = p.fleet || {};
+  const level = (k) => Number.isInteger(f[k]) && f[k] >= 0 ? Math.min(max6[k], f[k]) : max6[k];
+  return { cannon: level("cannon"), armor: level("armor") };
+}
+function initFleet(p) {
+  const f = p.fleet || {}, skin = skinFor(f.skin), earned = record(p), max6 = equipment(earned);
+  p.fleet = { skin: available(skin, earned) ? skin.id : "star", dye: typeof f.dye === "string" && Object.hasOwn(dyes, f.dye) ? f.dye : "original" };
+  for (const k of ["cannon", "armor"]) if (Number.isInteger(f[k]) && f[k] >= 0 && f[k] <= max6[k]) p.fleet[k] = f[k];
+}
+function fleetAct(p, { id, item }) {
+  if (p.duel || p.arena) return "Finish your duel before refitting.";
+  const f = p.fleet;
+  if (id === "skin") {
+    const q = skinFor(item);
+    if (q.id !== item || !available(q, record(p))) return "That hull is still locked.";
+    f.skin = item;
+    return q.name + " equipped";
+  }
+  if (id === "dye" && typeof item === "string" && Object.hasOwn(dyes, item)) {
+    f.dye = item;
+    return "Rigging and hull recolored";
+  }
+  if (id !== "armor" && id !== "cannon") return;
+  if (item === "auto") delete f[id];
+  else if (typeof item === "string" && /^[0-3]$/.test(item) && +item <= equipment(record(p))[id]) f[id] = +item;
+  else return "Earn that upgrade before fitting it.";
+  return (id === "armor" ? "Armor plates" : "Deck cannons") + " \xB7 Tier " + fleetStats(p)[id];
+}
+function fleetView(p) {
+  return p.zone === "sea" ? { skin: p.fleet.skin, dye: p.fleet.dye, ...fleetStats(p) } : void 0;
+}
+
+// src/data/lore/crops.json
+var crops_default = {
+  turnip: {
+    name: "Pearl turnip",
+    days: 1,
+    color: "#eee3ff",
+    buy: 3,
+    sell: 8,
+    season: 0
+  },
+  carrot: {
+    name: "Sun carrot",
+    days: 2,
+    color: "#ff934c",
+    buy: 5,
+    sell: 15,
+    season: 0
+  },
+  pea: {
+    name: "Sugar pea",
+    days: 2,
+    color: "#95dd59",
+    buy: 6,
+    sell: 17,
+    season: 0
+  },
+  tomato: {
+    name: "Lantern tomato",
+    days: 2,
+    color: "#fd534f",
+    buy: 8,
+    sell: 20,
+    season: 1
+  },
+  melon: {
+    name: "Sailor melon",
+    days: 3,
+    color: "#5dbd81",
+    buy: 11,
+    sell: 32,
+    season: 1
+  },
+  pumpkin: {
+    name: "Pie pumpkin",
+    days: 3,
+    color: "#ffb13d",
+    buy: 13,
+    sell: 37,
+    season: 2
+  },
+  rose: {
+    name: "Rose of the wind",
+    days: 2,
+    color: "#ee6594",
+    buy: 10,
+    sell: 25,
+    season: 2
+  },
+  berry: {
+    name: "Frostberry",
+    days: 3,
+    color: "#757bff",
+    buy: 13,
+    sell: 39,
+    season: 3
+  },
+  lily: {
+    name: "Moon lily",
+    days: 4,
+    color: "#9ee9f9",
+    buy: 18,
+    sell: 54,
+    season: 3
+  },
+  radish: {
+    name: "Redcap radish",
+    days: 1,
+    color: "#f04461",
+    buy: 3,
+    sell: 8,
+    season: 0
+  },
+  lettuce: {
+    name: "Butter lettuce",
+    days: 1,
+    color: "#b8e355",
+    buy: 4,
+    sell: 10,
+    season: 0
+  },
+  corn: {
+    name: "Goldfinch corn",
+    days: 2,
+    color: "#ffdd59",
+    buy: 7,
+    sell: 18,
+    season: 1
+  },
+  pepper: {
+    name: "Ember pepper",
+    days: 2,
+    color: "#ed4136",
+    buy: 8,
+    sell: 23,
+    season: 1
+  },
+  beet: {
+    name: "Inkheart beet",
+    days: 2,
+    color: "#b32e63",
+    buy: 8,
+    sell: 23,
+    season: 2
+  },
+  squash: {
+    name: "Honey squash",
+    days: 3,
+    color: "#ffca4f",
+    buy: 11,
+    sell: 34,
+    season: 2
+  },
+  cabbage: {
+    name: "Violet cabbage",
+    days: 2,
+    color: "#ad78db",
+    buy: 9,
+    sell: 24,
+    season: 3
+  },
+  leek: {
+    name: "Ribbon leek",
+    days: 1,
+    color: "#9ddb82",
+    buy: 5,
+    sell: 12,
+    season: 3
+  },
+  strawberry: {
+    name: "Wildheart strawberry",
+    days: 2,
+    color: "#ff4666",
+    buy: 8,
+    sell: 21,
+    season: 0
+  },
+  sunflower: {
+    name: "Bell sunflower",
+    days: 2,
+    color: "#ffbf21",
+    buy: 12,
+    sell: 30,
+    season: 1
+  },
+  lavender: {
+    name: "Dream lavender",
+    days: 2,
+    color: "#b499ff",
+    buy: 12,
+    sell: 30,
+    season: 0
+  },
+  pineapple: {
+    name: "Crown pineapple",
+    days: 3,
+    color: "#f8bc45",
+    buy: 16,
+    sell: 48,
+    season: 1
+  },
+  orchid: {
+    name: "Moon orchid",
+    days: 4,
+    color: "#fc89cd",
+    buy: 20,
+    sell: 62,
+    season: 2
+  },
+  starfruit: {
+    name: "Sunbird starfruit",
+    days: 4,
+    color: "#ffda53",
+    buy: 20,
+    sell: 64,
+    season: 2
+  },
+  snowdrop: {
+    name: "Aurora snowdrop",
+    days: 3,
+    color: "#f6fffd",
+    buy: 17,
+    sell: 51,
+    season: 3
+  }
+};
+
+// src/merchandise.js
+var shops = {
+  cloth: ["Tailor", "Shirt", "Garden uniforms", "Saltwind sails", "Midnight brocade"],
+  plate: ["Armorer", "Shield", "Quay patrol", "Glacier guard", "Sun court"],
+  arms: ["Weaponsmith", "Swords", "Forge stamps", "Icelight edges", "Astral crests"],
+  farm: ["Seed exchange", "Wheat", "Early crops", "Kitchen garden", "Long harvest"],
+  navy: ["Skiff works", "Sailboat", "Harbor class", "Ocean class", "Flagship class"],
+  builder: ["Builders\u2019 yard", "Hammer", "Willow lumber", "Glassworks", "Estate pieces"],
+  angler: ["Tackle house", "Fish", "Fishmongers", "Open water", "Tournament pins"],
+  elixir: ["Apothecary", "FlaskConical", "First aid", "Powder room", "Ritual kits"],
+  gems: ["Lapidary", "Gem", "Cut stones", "Royal stones", "Starlight hearts"],
+  colors: ["Heraldry", "Flag", "Trade guilds", "Seasonal orders", "Royal standards"]
+};
+var stock = /* @__PURE__ */ Object.create(null);
+var add = (shop, line2, id, name, price, detail, fields2 = {}) => {
+  stock[id] = { shop, line: line2, id, name, price, detail, icon: shops[shop][1], ...fields2 };
+};
+var collections = [
+  ["Hearth", "#2c968a", "#a7ffd8", ["Orchard mantle", "Copper watch", "Quayside edge", "Dewdrop", "Ferry seal"]],
+  ["Aurora", "#4160bd", "#baf5ff", ["Navigator\u2019s coat", "Tusk guard", "Frostbrand", "Polar sapphire", "Ice pennant"]],
+  ["Eclipse", "#803f9d", "#ffdb8d", ["Astronomer\u2019s cape", "Corona plate", "Nova sigil", "Solstice heart", "Nine stars"]]
+];
+var alt = [
+  ["Rosewood", "#ae3955", "#ffbcbd", ["Cherry blossom", "Rosethorn mail", "Briar edge", "Rose opal", "Garden seal"]],
+  ["Osprey", "#295178", "#73e7fe", ["Pilot\u2019s uniform", "Breaker mail", "Stormglass", "Deepwater eye", "Tide ensign"]],
+  ["Regent", "#994643", "#ffedab", ["Imperial velvet", "Palace cuirass", "Lightbringer", "Crownfire", "Sun standard"]]
+];
+var styles = ["cloth", "plate", "arms", "gems", "colors"];
+for (const [line2, family] of [collections, alt].entries()) {
+  for (const [tier, [series, base, trim, names2]] of family.entries()) {
+    const rank2 = tier + 1;
+    const descriptions = [
+      "+" + rank2 * 4 + "% garden growth in the harbor.",
+      "Receive " + rank2 * 2 + "% less monster damage.",
+      "Deal " + rank2 * 2 + "% more weapon damage to monsters.",
+      "Healing tonics restore " + (40 + rank2 * 4) + " HP.",
+      "A heraldic sash in " + series + " colors. Cosmetic."
+    ];
+    names2.forEach((name, i) => {
+      const shop = styles[i];
+      const level = tier === 0 ? 1 : tier === 1 ? 3 : 6;
+      const gate = shop === "cloth" ? ["gardening", [0, 8, 28][tier], "harvests"] : shop === "colors" ? ["quests", [0, 3, 12][tier], "quests"] : shop === "gems" ? ["crafting", [0, 4, 12][tier], "crafts"] : ["level", level, "level"];
+      add(shop, rank2, shop + rank2 + (line2 ? "b" : "a"), name, [28, 138, 480][tier] + [0, 14, 16, 8, 22][i] + line2 * 7, descriptions[i], {
+        slot: shop,
+        base,
+        trim,
+        series,
+        gate
+      });
+    });
+  }
+}
+for (let i = 1; i <= 3; i++) {
+  const grade = ["Bronze", "Silver", "Starsteel"][i - 1];
+  add("navy", i, "armor" + i, grade + " plates", [45, 125, 330][i - 1], 100 + 10 * i + " hull \xB7 also earn with " + [3, 10, 24][i - 1] + " catches.", { rig: "armor", icon: "Shield" });
+  add("navy", i, "cannon" + i, grade + " cannons", [60, 150, 370][i - 1], 25 + 3 * i + " shot \xB7 also earn with " + [1, 4, 8][i - 1] + " quests.", { rig: "cannon", icon: "Bomb" });
+}
+for (const [k, c] of Object.entries(crops_default)) {
+  if (["sunflower", "orchid", "starfruit", "snowdrop"].includes(k)) continue;
+  const line2 = Math.min(3, c.days);
+  add("farm", line2, "seeds" + k, c.name + " \xD7 4", c.buy * 4, c.days + " day crop \xB7 sell each for " + c.sell + " crystals.", {
+    produce: k,
+    goods: { [k + "Seed"]: 4 }
+  });
+}
+for (const [line2, id, name, price, detail, goods2, icon] of [
+  [1, "boards", "Mill offcuts", 12, "Timber \xD7 6 \xB7 enough for two planters.", { timber: 6 }, "TreePine"],
+  [1, "rivet", "Shipbreaker\u2019s bin", 16, "Scrap \xD7 4 for the foundry and watchtower.", { scrap: 4 }, "Hammer"],
+  [1, "mine", "Miners\u2019 pack", 32, "Gold ore \xD7 3 for bindings and machinery.", { ore: 3 }, "Pickaxe"],
+  [2, "prism", "Prism panes", 48, "Prismglass \xD7 3 for Willowstead.", { prismglass: 3 }, "Gem"],
+  [2, "silk", "Loom spool", 42, "Sea silk \xD7 3 from the tidal looms.", { seaSilk: 3 }, "Wind"],
+  [2, "pearlbox", "Tide coffer", 44, "Tide pearls \xD7 2 from the deep.", { tidePearl: 2 }, "Waves"],
+  [2, "cloud", "Cloud bouquet", 48, "Cloud blooms \xD7 2 from the mist gardens.", { cloudBloom: 2 }, "Flower2"],
+  [3, "canal", "Rainwheel", 36, "Ready to place \xB7 waters nearby garden beds.", { stored_sprinkler: 1 }, "CloudRain"],
+  [3, "archway", "Wildrose arch", 60, "Ready to place \xB7 a flowering gateway.", { stored_arch: 1 }, "Flower2"],
+  [3, "dockkit", "Angler\u2019s dock", 62, "Ready to place \xB7 fits waterfront pads.", { stored_dock: 1 }, "Anchor"],
+  [3, "flamepit", "Starfire brazier", 38, "Ready to place \xB7 a blue flame hearth.", { stored_brazier: 1 }, "Flame"]
+]) add("builder", line2, id, name, price, detail, { goods: goods2, icon });
+for (const [line2, id, name, price, detail, goods2, icon] of [
+  [1, "fresh", "Fresh catch", 22, "River fish \xD7 3 \xB7 cook chowder or make sonar.", { fish: 3 }, "FishSymbol"],
+  [1, "moons", "Pearl purse", 125, "Moon pearl \xD7 2 \xB7 use in a Moonseal binding.", { pearl: 2 }, "Moon"],
+  [2, "echo", "Echo tube", 44, "Sonar flare \xD7 2 \xB7 improve sea catches for 90s each.", { sonarFlare: 2 }, "Waves"],
+  [2, "bait", "Ocean crossing", 55, "Sonar, two tonics and a trail meal.", { sonarFlare: 1, potion: 2, meals: 1 }, "Ship"]
+]) add("angler", line2, id, name, price, detail, { goods: goods2, icon });
+for (const [i, name] of ["Bellfin brooch", "Marlin clasp", "Eclipse pin"].entries()) {
+  add("angler", 3, "pin" + i, name, [36, 165, 420][i], "Earn " + (i + 1) + " extra crystals on each perfect reel.", {
+    slot: "angler",
+    base: ["#2c7277", "#4357b6", "#923973"][i],
+    trim: ["#8dffe2", "#b1e3ff", "#ffd8a2"][i],
+    series: "Tide",
+    power: i + 1,
+    gate: ["fishing", [2, 12, 30][i], "catches"]
+  });
+}
+for (const [line2, id, name, price, detail, goods2, icon] of [
+  [1, "tonics", "Herbalist\u2019s belt", 34, "Healing tonic \xD7 3 \xB7 use in combat.", { potion: 3 }, "FlaskConical"],
+  [1, "rations", "Willow provisions", 28, "Trail meals \xD7 2 \xB7 share at the village board.", { meals: 2 }, "Utensils"],
+  [2, "flasks", "Powder satchel", 38, "Fire flask \xD7 4 \xB7 ignite foes and powder stores.", { bomb: 4 }, "Bomb"],
+  [2, "expedition", "Expedition crate", 78, "Four tonics and four fire flasks.", { potion: 4, bomb: 4 }, "Package"],
+  [3, "tonicward", "Pearl ward", 23, "12s shield \xB7 activate in the workshop.", { wardDraught: 1 }, "ShieldCheck"],
+  [3, "attune", "Attunement kit", 105, "+10% damage against monsters for 3 minutes.", { attunement: 1 }, "Zap"]
+]) add("elixir", line2, id, name, price, detail, { goods: goods2, icon });
+var gearSlots = [...styles, "angler"];
+var wears = (p, slot) => stock[p.attire?.[slot]];
+var shopSafe = (p) => p.hp > 0 && !p.duel && !p.arena && !p.travel && !p.harborFight && (["harbor", "market", "home", "forge", "settlement", "manor", "chalet", "inn", "library"].includes(p.zone) || p.zone?.startsWith("atelier-"));
+var shopSerial = (p) => p.outfitter?.serial ?? 0;
+function outfitBonus(p, stat2) {
+  if (!p.attire || p.duel || p.arena) return 1;
+  if (stat2 === "damage") return 1 + (wears(p, "arms")?.line || 0) * 0.02;
+  if (stat2 === "defense") return 1 - (wears(p, "plate")?.line || 0) * 0.02;
+  if (stat2 === "tonic") return 1 + (wears(p, "gems")?.line || 0) * 0.1;
+  if (stat2 === "growth") return 1 + (wears(p, "cloth")?.line || 0) * 0.04;
+  return 1;
+}
+function fitAttire(p) {
+  const worn = {};
+  for (const slot of gearSlots) {
+    const id = p.attire?.[slot];
+    if (typeof id === "string" && stock[id]?.slot === slot && p.outfitter?.owned?.[id] === true) worn[slot] = id;
+  }
+  if (Object.keys(worn).length) p.attire = worn;
+  else delete p.attire;
+}
+function offer(p, q) {
+  const owned = !!q.slot && p.outfitter?.owned?.[q.id] === true;
+  const equipped = owned && p.attire?.[q.slot] === q.id;
+  if (owned) return { owned, equipped, action: equipped ? "remove" : "wear", lock: shopSafe(p) ? "" : "Return to town" };
+  if (q.rig) {
+    const tier = equipment(record(p))[q.rig];
+    if (tier >= q.line) return { owned: true, lock: "Unlocked" };
+    if (tier + 1 !== q.line) return { lock: "Get tier " + (q.line - 1) + " first" };
+  }
+  if (q.gate) {
+    const [skill, goal, name] = q.gate;
+    const current2 = skill === "level" ? p.level : skill === "quests" ? record(p).quests : p.skills?.[skill] || 0;
+    if (current2 < goal) return { lock: skill === "level" ? "Reach level " + goal : current2 + " / " + goal + " " + name };
+  }
+  if (!shopSafe(p)) return { lock: "Return to town" };
+  if ((p.inv.crystal || 0) < q.price) return { lock: "Need " + (q.price - (p.inv.crystal || 0)) + " more" };
+  if (q.goods && Object.entries(q.goods).some(([k, n]) => (p.inv[k] || 0) > 1e9 - n)) return { lock: "Pack full" };
+  return { action: "buy" };
+}
+function merchandiseAct(p, { id, item }, ctx = {}) {
+  const q = typeof id === "string" && stock[id];
+  if (!q || typeof item !== "string") return "Select an item from the shop.";
+  const { action, lock: lock2 } = offer(p, q);
+  if (lock2) return lock2;
+  const serial = shopSerial(p);
+  if (!Number.isSafeInteger(serial) || serial < 0 || serial >= Number.MAX_SAFE_INTEGER || item !== action + ":" + serial)
+    return "Your pack changed. Review the order again.";
+  const wallet = p.outfitter ??= { owned: {} };
+  wallet.serial = serial + 1;
+  if (action === "buy") {
+    p.inv.crystal -= q.price;
+    if (q.goods) {
+      for (const [k, n] of Object.entries(q.goods)) p.inv[k] = (p.inv[k] || 0) + n;
+    } else {
+      wallet.owned ??= {};
+      wallet.owned[id] = true;
+      if (q.rig) delete p.fleet[q.rig];
+    }
+    ctx.progress?.(p, "buy", id);
+    ctx.emit?.({ type: "craft", who: p.id, to: p.id, x: p.x, z: p.z, zone: p.zone });
+  }
+  if (q.slot) {
+    p.attire ??= {};
+    if (action === "remove") delete p.attire[q.slot];
+    else p.attire[q.slot] = id;
+    fitAttire(p);
+  }
+  return q.name + (action === "remove" ? " stored" : q.goods ? " packed" : " equipped") + (action === "buy" ? " \xB7 \u2212" + q.price + " crystals" : "");
+}
+
+// src/map.js
+var zones = {
+  ...Object.fromEntries(Object.entries(outports).map(([id, { name, route: route2, description, rating, guardian }]) => [id, { name, route: route2, description, rating, sub: guardian }])),
+  harbor: { name: "Lumina Harbor", sub: "Honeybell village", rating: 0, route: "H", description: "Tend the garden, visit friends and furnish your cottage." },
+  orchid: { name: "Orchid Wilds", sub: "The pollinator\u2019s road", rating: 1, route: "G", description: "Follow the moths to the Petal Sigil. Hunt the Briar Matriarch." },
+  ember: { name: "Emberblast Citadel", sub: "Powder district", rating: 2, route: "A", description: "Chain powder kegs to break the siege. Watch the rooftops." },
+  caldera: { name: "Shattered Caldera", sub: "The Ruinlands", rating: 4, route: "B", description: "Cross the lava rifts. Challenge the crystal wing and the demolisher." },
+  frost: { name: "Frostpine Outpost", sub: "Snowbell Reach", rating: 3, route: "C", description: "Shatter the ice and seek the winter guardian for holiday loot." },
+  gale: { name: "Galehaven", sub: "The clockwork city", rating: 3, route: "I", description: "Buy explosives on the quay. Raid the Brass Admiral\u2019s vaults and recover the Brass Sigil." },
+  lagoon: { name: "Starling Depths", sub: "The drowned choir", rating: 4, route: "J", description: "Find the Star Sigil beyond the coral. Face the Sunken Oracle beneath the bells." },
+  sea: { name: "Nine Shores", sub: "The Tidebound Passage", rating: 0, route: "D", description: "Pilot a skiff, fish the shoals and moor at thirteen ports." },
+  arena: { name: "Sunspire Arena", sub: "The dueling circle", rating: 1, route: "E", description: "Meet a sparring partner for an opt-in duel. Spectators stay safe." },
+  settlement: { name: "Willowstead", sub: "The founders\u2019 strand", rating: 0, route: "F", description: "Gather supplies, build a homestead and visit other settlements." }
+};
+var houses = [
+  ["home", "Honeybell Cottage", -11, -10, 6, 5],
+  ["manor", "Stonewake Manor", -19, 3, 6, 6],
+  ["chalet", "Hollylight Chalet", 0, -15, 7, 6],
+  ["library", "Starfall Observatory", 18, -12, 7, 6],
+  ["inn", "The Gilded Gull", 10, -7, 7, 6],
+  ["forge", "Flint\u2019s Forge", 19, 3, 6, 5],
+  ["market", "Crystal Market", 11, 10, 6, 5]
+].map(([id, name, x, z, w, d]) => ({ id, name, x, z, w, d }));
+var plots = Array.from({ length: 12 }, (_, id) => ({ id, x: -11.5 + 2 * (id % 4), z: -4 + 2 * Math.floor(id / 4) }));
+var sites = [["pond", "Fisher\u2019s pier", -6, 19], ["wild", "Wild berries", -17, 12], ["fir", "Silver firs", -20, -8], ["ore", "Lumen vein", 18, 14], ["orchard", "Apple grove", -10, 10], ["well", "Garden well", -14, -2]].map(([id, name, x, z]) => ({ id, name, x, z }));
+var npcHomes = { mira: { x: -9, z: -6 }, pipkin: { x: -4, z: 1 }, clove: { x: 8, z: -2 }, flint: { x: 17, z: 7 }, lark: { x: -1, z: -9 }, finch: { x: 3, z: 16 }, rosie: { x: -14, z: 7 }, pearl: { x: 7, z: 10 }, ivo: { x: 17, z: -6 } };
+var wharves = [
+  { id: "shipyard", action: "shipyard", name: "Tideglass Shipyard", x: -13.5, z: 31.5, range: 3.2 },
+  { id: "challenges", action: "challenges", name: "Sunflare Ring", x: 13.5, z: 31.5, range: 3.2 }
+];
+var wharfSize = { width: 13, length: 12, bridge: 3.8, shore: 19 };
+var dock = { x: 0, z: 22 };
+var entrance = (h) => ({ x: h.x, z: h.z + h.d / 2 + 0.8 });
+var exit = { x: 0, z: 4 };
+var settlementPlots = Array.from({ length: 8 }, (_, id) => ({ id, x: id % 2 ? 10 : -10, z: -17 + 9 * Math.floor(id / 2) }));
+var settlementSites = [
+  ["pine", -18, -11, "Timber grove"],
+  ["quarry", 18, -11, "Stone quarry"],
+  ["grove", -18, 7, "Cider orchard"],
+  ["dock", 15, 18, "Angler\u2019s dock"]
+].map(([id, x, z, name]) => ({ id, x, z, name, kind: id }));
+
+// src/sea.js
+var bounds = { left: -126, right: 126, top: -96, bottom: 98 };
+var seaLimit = Math.max(...Object.values(bounds).map(Math.abs));
+var islands = (
+  /** @type {[string,string,number,number,number][]} */
+  [
+    ["harbor", "Honeybell Roads", 0, 34, 9],
+    ["ember", "Emberbreak", -33, -47, 9],
+    ["caldera", "The Violet Teeth", 30, -48, 10],
+    ["frost", "Snowbell Light", 0, -68, 8],
+    ["bloom", "Petal Isle", -16, -1, 7],
+    ["shoal", "Pearl Strand", 16, -2, 7],
+    ["mist", "Moonpine Isle", -4, -24, 7],
+    ["sun", "Sunspoke Cay", -40, -11, 6],
+    ["gale", "Galehaven", 42, -14, 5],
+    ["seals", "Seal Banks", -24, -65, 4],
+    ["spire", "Storm Crown", 10, -50, 4],
+    ["orchid", "Orchid Wilds", -41, 13, 4],
+    ["lagoon", "Starling Depths", 33, 12, 5],
+    ["kestrel", "Kestrel Atoll", -72, -19, 9],
+    ["scribe", "Scribe Reef", 72, -16, 10],
+    ["aurora", "Aurora Sanctuary", 35, -83, 8],
+    ["rime", "Rimegate", -106, -61, 13],
+    ["cinder", "Cinder Maw", 104, -46, 12],
+    ["falls", "Jade Falls", -73, 59, 15],
+    ["solar", "Sunken Court", 76, 65, 14],
+    ["orbit", "Starwatch", 0, 77, 11],
+    ["settlement", "The Lantern Willow", -21, 44, 7]
+  ].map(([id, name, x, z, r]) => ({ id, name, x, z, r }))
+);
+var seaSurveys = islands.filter((i) => ["rime", "cinder", "falls", "solar", "orbit"].includes(i.id)).map((i) => {
+  const a = Math.atan2(-i.x, -i.z) + (i.id === "cinder" ? 0.48 : 0.87);
+  return { name: i.name, id: i.id, x: Math.round(i.x + (i.r + 5) * Math.sin(a)), z: Math.round(i.z + (i.r + 5) * Math.cos(a)), range: 3.5 };
+});
+function surveyReef(p, ctx) {
+  if (p.duel) return;
+  for (const q of seaSurveys) {
+    if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 > q.range ** 2) continue;
+    const id = "relic:" + q.id;
+    p.catalog ??= {};
+    if (p.catalog[id]) return;
+    p.catalog[id] = true;
+    const count4 = seaSurveys.filter((i) => p.catalog["relic:" + i.id]).length;
+    const crystals = count4 === seaSurveys.length ? 20 : 5;
+    p.inv.crystal = (p.inv.crystal || 0) + crystals;
+    ctx.emit({ type: "quest", zone: "sea", who: p.id, x: p.x, z: p.z });
+    ctx.emit({ type: "notice", to: p.id, msg: q.name + " charted \xB7 " + count4 + "/" + seaSurveys.length + " \xB7 +" + crystals + " crystals" });
+    return;
+  }
+}
+var ports = (
+  /** @type {[string,string,number,number][]} */
+  [
+    ["harbor", "Lumina Harbor", 0, 22],
+    ["orchid", "Orchid Wilds", -41, 19],
+    ["ember", "Emberblast Citadel", -33, -35],
+    ["gale", "Galehaven", 42, -6],
+    ["lagoon", "Starling Depths", 33, 19],
+    ["caldera", "Shattered Caldera", 30, -35],
+    ...Object.entries(outports).map(([id, q]) => [id, q.name, q.x, q.z]),
+    ["settlement", "Willowstead \xB7 Home islands", -21, 54],
+    ["frost", "Frostpine Outpost", 0, -57]
+  ].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }))
+);
+var hotspots = (
+  /** @type {[string,string,number,number][]} */
+  [
+    ["pearl", "Pearl shallows", 0, 6],
+    ["kelp", "Honeykelp beds", -24, -18],
+    ["reef", "Coral shelf", 24, -18],
+    ["lantern", "Lantern trench", -6, -43],
+    ["ice", "Glacier run", 40, -53],
+    ["whisker", "Whisker Bay", 14, 18],
+    ["rime", "Rime Channel", -91, -43],
+    ["basalt", "Basalt Reef", 93, -66],
+    ["fern", "Fern Falls", -57, 47],
+    ["palace", "Court shoals", 52, 54],
+    ["zenith", "Starlight Pool", 10, 60]
+  ].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }))
+);
+var lanterns = (
+  /** @type {[string,string,number,number,string][]} */
+  [
+    ["kestrel", "Kestrel Strait", -72, 0, "dolphin"],
+    ["scribe", "Scribe Reef", 72, 4, "turtle"],
+    ["aurora", "Aurora Shrine", 17, -83, "leviathan"]
+  ].map(([id, name, x, z, creature]) => ({ id, name, x, z, creature, range: 3.4, patrol: 7 }))
+);
+var whirlpools = (
+  /** @type {[string,number,number][]} */
+  [
+    ["Pearl Eddy", 0, -5],
+    ["Rose Riptide", -31, 4],
+    ["Siren\u2019s Turn", 11, -30],
+    ["Ember Narrows", -51, -31],
+    ["Oracle\u2019s Wheel", 54, -46],
+    ["Seal Sound", -54, -65],
+    ["Dawn Current", -31, 32],
+    ["Dusk Current", 31, 34],
+    ["Winter\u2019s Eye", -11, -82],
+    ["Kingfisher Sound", -96, 10],
+    ["Starboard Reach", 101, 19],
+    ["Jade Gyre", -31, 65],
+    ["Crown Riptide", 33, 71]
+  ].map(([name, x, z]) => ({ name, x, z, r: tuning.spinner.pull, radius: tuning.spinner.pull, core: tuning.spinner.radius }))
+);
+function isOpenSea(x, z, pad = 0) {
+  if (!Number.isFinite(x + z) || x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
+  if (x > 2.1 - pad && x < 5.9 + pad && z > 19.4 - pad && z < 28 + pad) return false;
+  for (const p of ports) {
+    const inland = (z - p.z) * (p.id === "harbor" ? 1 : -1);
+    if (inland > 1.36 - pad && inland < 7 + pad && Math.abs(x - p.x) < 2.12 + pad) return false;
+  }
+  for (const i of islands) {
+    const dx = x - i.x, dz = z - i.z;
+    if (dx * dx + dz * dz < (i.r + 0.82 + pad) ** 2) return false;
+  }
+  return true;
+}
+var width = bounds.right - bounds.left + 1;
+var size = width * (bounds.bottom - bounds.top + 1);
+var index = (x, z) => (z - bounds.top) * width + x - bounds.left;
+var at = (i) => ({ x: i % width + bounds.left, z: Math.floor(i / width) + bounds.top });
+var chart = new Uint8Array(size);
+function safe(x, z) {
+  if (x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
+  const k = index(x, z);
+  if (!chart[k]) {
+    const clear3 = isOpenSea(x, z, 0.28) && !whirlpools.some((a) => (x - a.x) ** 2 + (z - a.z) ** 2 < (a.radius + 0.55) ** 2);
+    chart[k] = clear3 ? 1 : 2;
+  }
+  return chart[k] === 1;
+}
+var searchWidth = Math.ceil(Math.max(...islands.map((i) => i.r))) + 2;
+function closestWater(q) {
+  const x = Math.round(q.x), z = Math.round(q.z);
+  if (safe(x, z)) return index(x, z);
+  let best2, dist5 = Infinity;
+  for (let a = x - searchWidth; a <= x + searchWidth; a++) for (let b = z - searchWidth; b <= z + searchWidth; b++) {
+    const d = (a - q.x) ** 2 + (b - q.z) ** 2;
+    if (d < dist5 && safe(a, b)) {
+      best2 = index(a, b);
+      dist5 = d;
+    }
+  }
+  return best2;
+}
+var offsets = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function seaPath(p, end) {
+  if (!isOpenSea(p.x, p.z) || !Number.isFinite(end.x + end.z) || end.x < bounds.left || end.x > bounds.right || end.z < bounds.top || end.z > bounds.bottom) return [];
+  const start2 = closestWater(p), goal = closestWater(end);
+  if (start2 === void 0 || goal === void 0) return [];
+  const dest = at(goal), heap = [], cost2 = new Int32Array(size), parent = new Int32Array(size);
+  function enqueue(k, g, prev) {
+    const q = at(k), dx = Math.abs(q.x - dest.x), dz = Math.abs(q.z - dest.z);
+    const score2 = g + 1.12 * (10 * Math.max(dx, dz) + 4 * Math.min(dx, dz));
+    cost2[k] = g;
+    parent[k] = prev;
+    let i = heap.length;
+    while (i && heap[i - 1 >> 1].score > score2) {
+      heap[i] = heap[i - 1 >> 1];
+      i = i - 1 >> 1;
+    }
+    heap[i] = { k, g, score: score2 };
+  }
+  enqueue(start2, 1, -1);
+  while (heap.length) {
+    const { k, g } = heap[0], last = heap.pop();
+    if (k === goal) {
+      const steps = [];
+      for (let j = k; j !== -1; j = parent[j]) steps.push(at(j));
+      if (Math.hypot(p.x - steps.at(-1).x, p.z - steps.at(-1).z) < 0.23) steps.pop();
+      return steps.reverse();
+    }
+    if (heap.length) {
+      let i = 0;
+      while (i * 2 + 1 < heap.length) {
+        let j = i * 2 + 1;
+        if (j + 1 < heap.length && heap[j + 1].score < heap[j].score) j++;
+        if (last.score <= heap[j].score) break;
+        heap[i] = heap[j];
+        i = j;
+      }
+      heap[i] = last;
+    }
+    if (g !== cost2[k]) continue;
+    const { x, z } = at(k);
+    for (const [u, v] of offsets) {
+      const a = x + u, b = z + v;
+      if (!safe(a, b) || u && v && (!safe(a, z) || !safe(x, b))) continue;
+      const next = index(a, b), total2 = g + (u && v ? 14 : 10);
+      if (!cost2[next] || total2 < cost2[next]) enqueue(next, total2, k);
+    }
+  }
+  return [];
+}
+
+// src/angling.js
+var fish = [
+  ["Bellfin", 19, 44, ""],
+  ["Rose carp", 31, 88, "kelp"],
+  ["Pearl skate", 54, 148, "pearl"],
+  ["Lantern eel", 65, 169, "lantern"],
+  ["Solar marlin", 128, 296, "reef"],
+  ["Glacier cod", 40, 109, "ice"],
+  ["Orchid oarfish", 184, 455, "orchid"],
+  ["Thunder sailfish", 132, 326, "gale"],
+  ["Sunburst manta", 217, 489, "lagoon"],
+  ["Honeybell trout", 22, 56, "pond"],
+  ["Whisker catfish", 53, 103, "whisker"],
+  ["Frostblade tuna", 87, 221, "rime"],
+  ["Cinder lionfish", 24, 48, "basalt"],
+  ["Emerald arowana", 63, 119, "fern"],
+  ["Crown butterflyfish", 17, 39, "palace"],
+  ["Comet ray", 121, 393, "zenith"],
+  ["Rime narwhal eel", 154, 355, "rime"],
+  ["Sun emperor", 98, 232, "palace"],
+  ["Eclipse manta", 305, 615, "zenith"]
+].map(([name, min6, max6, id]) => ({ name, min: min6, max: max6, id }));
+var rareFish = [6, 7, 8];
+var trophyFish = [16, 17, 18];
+var rods = [
+  { name: "Cork & cane", range: 8, at: 0 },
+  { name: "Silver braid", range: 10, at: 4 },
+  { name: "Starlight reel", range: 12, at: 12 }
+];
+var tackle = (p) => rods[p.skills?.fishing >= 12 ? 2 : p.skills?.fishing >= 4 ? 1 : 0];
+var shoalAt = (q) => hotspots.find((h) => Math.hypot(h.x - q.x, h.z - q.z) <= h.range);
+function castTarget(p, hit) {
+  const reach2 = tackle(p).range;
+  function target(dx, dz) {
+    const d = Math.hypot(dx, dz);
+    if (!(d > 0.01 && Number.isFinite(d))) return null;
+    const length = Math.min(reach2, Math.max(2.5, d));
+    const count4 = Math.ceil(length / 0.25);
+    const x = dx / d * length, z = dz / d * length;
+    for (let i = 1; i <= count4; i++) if (!isOpenSea(p.x + x * i / count4, p.z + z * i / count4)) return null;
+    return { x: p.x + x, z: p.z + z };
+  }
+  if (hit) return Number.isFinite(hit.x) && Number.isFinite(hit.z) ? target(hit.x - p.x, hit.z - p.z) : null;
+  const spot = shoalAt(p), facing3 = p.yaw || 0;
+  const direction = spot ? Math.atan2(spot.x - p.x, spot.z - p.z) : facing3 + 1.12;
+  let fallback = null;
+  for (let i = 0; i < 16; i++) {
+    const a = direction + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * Math.PI / 8;
+    const length = spot ? 2.78 : 4.2;
+    const point2 = target(Math.sin(a) * length, Math.cos(a) * length);
+    if (!point2) continue;
+    if (!spot || shoalAt(point2) === spot) return point2;
+    fallback ??= point2;
+  }
+  return fallback;
+}
+var ground = (i) => i === 0 ? { x: 0, z: 15, range: 1.8, name: "Open water" } : (rareFish.includes(i) ? ports : hotspots).find((q) => q.id === fish[i].id);
+function tideAt(p) {
+  return rareFish.find((i) => {
+    const q = ground(i);
+    return q && Math.hypot(q.x - p.x, q.z - p.z) <= 6;
+  });
+}
+function gauge(line2, time) {
+  const age = time - line2.bite;
+  const position2 = age < 0 ? 0 : 1 - Math.abs(age / 1.35 % 2 - 1);
+  return { position: position2, perfect: age >= 0 && time <= line2.end && Math.abs(position2 - 0.5) <= 0.21 };
+}
+function landFish(p, line2, ctx, base, random = Math.random) {
+  const { perfect } = gauge(line2, ctx.time);
+  const location = line2.aimed ? line2 : p;
+  const target = p.zone === "sea" && tideAt(location) === line2.tide ? line2.tide : void 0;
+  const log = p.angling ??= { best: {}, attempts: {} };
+  let kind = base, reward = perfect ? 2 + (wears(p, "angler")?.power || 0) : 0;
+  if (perfect && rareFish.includes(target)) {
+    const n = (log.attempts[target] || 0) + 1;
+    if (n >= 4 || random() < (p.sonar > 0 ? 0.5 : 0.25)) {
+      kind = target;
+      reward += 12;
+      log.attempts[target] = 0;
+    } else log.attempts[target] = n;
+  }
+  if (perfect && line2.aimed && p.zone === "sea" && log.best[base] && line2.reach >= 10) {
+    const trophy = trophyFish.find((i) => fish[i].id === line2.spot);
+    if (trophy !== void 0 && (trophy !== 18 || line2.reach >= 12)) {
+      const q = ground(trophy);
+      if (Math.hypot(line2.x - q.x, line2.z - q.z) <= 1.5) {
+        kind = trophy;
+        reward += 10;
+      }
+    }
+  }
+  const { name, min: min6, max: max6 } = fish[kind];
+  if (p.catalog) p.catalog["fish:" + kind] = true;
+  const cm = min6 + Math.round((max6 - min6) * (perfect ? 0.45 + 0.55 * random() : 0.82 * random()));
+  const best2 = cm > (log.best[kind] || 0);
+  if (best2) log.best[kind] = cm;
+  if (reward) p.inv.crystal = (p.inv.crystal || 0) + reward;
+  ctx.emit?.({ type: "landed", who: p.id, zone: p.zone, x: line2.x ?? -6, z: line2.z ?? 25.36, kind, cm, perfect, best: best2 });
+  const pearl = perfect && p.zone === "sea" && !!p.inv.jadeWing;
+  if (pearl) p.inv.pearl = (p.inv.pearl || 0) + 1;
+  const notice3 = (kind === base ? "" : "Rare \xB7 ") + name + " \xB7 " + cm + " cm" + (best2 ? " \u2605" : "") + (reward ? " \xB7 Perfect +" + reward + " crystals" : "");
+  return { kind, notice: notice3 + (pearl ? " \xB7 Rainwing +1 pearl" : "") };
+}
+
+// src/relics.js
+var expeditions = {
+  orchid: { boss: "briar", name: "Briar Matriarch", relic: "roseheart", title: "Roseheart", power: "Recover 4 HP on each defeat of a foe.", tactic: "Roll through the gap between petal fans. Leave the blossoms before they open.", loot: "Honey and briar scales" },
+  gale: { boss: "admiral", name: "The Brass Admiral", relic: "fuse", title: "Shipwright\u2019s fuse", power: "Recover a fire flask every fourth kill.", tactic: "Buy mortars from Mara. Move across the broadside lanes and attack between volleys.", loot: "Fire flasks and gold ore" },
+  lagoon: { boss: "oracle", name: "The Sunken Oracle", relic: "deepEye", title: "Eye of the deep", power: "Gain 5 extra XP per kill.", tactic: "Dodge out of the vortex. Save a guard for the pulse that follows.", loot: "Moon pearls and wild essence" }
+};
+var guardianRelics = { ...expeditions, ...outerRewards };
+var byBoss = Object.fromEntries(Object.values(guardianRelics).map((a) => [a.boss, a]));
+function relicDrop(p, kind, roll = Math.random, ordinal = p.bosses[kind]) {
+  const spec = byBoss[kind];
+  if (!spec || p.inv[spec.relic]) return "";
+  if (ordinal % 5 !== 0 && roll() >= 0.2) return "";
+  p.inv[spec.relic] = 1;
+  return "Rare find \xB7 " + spec.title + " \xB7 " + spec.power;
+}
+
+// src/homestead.js
+var { farm, decor } = tuning;
+var range = (x, z, q, r) => Math.hypot(q.x - x, q.z - z) <= r;
+var own = (o, k) => typeof k === "string" && Object.hasOwn(o, k);
+var count = (n) => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+var designs = {
+  sprinkler: { name: "Rainwheel", icon: "CloudRain", cost: { ore: 2, crystal: 4 }, detail: "Waters growing beds within " + farm.sprinkler + " m." },
+  brazier: { name: "Starfire brazier", icon: "Flame", cost: { ore: 2, bramble: 1, crystal: 3 }, detail: "A bronze hearth fed by blue flame." },
+  arch: { name: "Wildrose arch", icon: "Flower2", cost: { rose: 1, fir: 2, crystal: 4 }, detail: "Walk beneath its flowering branches." },
+  banner: { name: "Harbor pennant", icon: "Flag", cost: { crystal: 4 }, detail: "An indigo swallowtail trimmed in gold." },
+  dock: { name: "Fishing dock", icon: "Anchor", cost: { fir: 3, fish: 2, crystal: 6 }, detail: "A low boardwalk for the waterfront." },
+  trophy: { name: "Guardian effigy", icon: "Trophy", cost: { raidDust: 2, shard: 1 }, detail: "A winged guardian cast from raid spoils." }
+};
+var supplies = {
+  wardDraught: { name: "Pearl ward", icon: "Shield", cost: { turnip: 1, essence: 1 }, timer: "shield", seconds: 12, detail: "Shield against incoming damage for 12s." },
+  sonarFlare: { name: "Sonar flare", icon: "Waves", cost: { fish: 1, honey: 1 }, timer: "sonar", seconds: 90, detail: "Improves your catch for 90s at sea." },
+  attunement: { name: "Attunement kit", icon: "Gem", cost: { raidDust: 1, carrot: 1, ore: 1 }, timer: "charmTime", seconds: 180, detail: "Forge a charm for +10% damage against monsters for 3 min." }
+};
+var districts = [
+  { name: "Orchard", cols: 4, rows: [[-13, 3], [-10, 3], [-7, 3], [-2, 3], [-13, 5], [-10, 5], [-7, 5], [-4, 5]] },
+  { name: "North walk", cols: 4, rows: [[-13, -6], [-7, -7], [-4, -7], [4, -7], [-17, -4], [-17, -2], [12, -2], [14, -2]] },
+  { name: "Quayside", cols: 4, rows: [[-8, 14], [5, 15], [8, 15], [16, 15], [-9, 19], [8, 19], [11, 19], [14, 19]] }
+];
+var pads = districts.flatMap((d) => d.rows.map(([x, z]) => ({ x, z, district: d.name })));
+var museum = { action: "homestead", id: "museum", x: 6, z: 11, range: 2, name: "Trophy gallery" };
+function reaches(pad, plot) {
+  return Math.hypot(Math.max(0, Math.abs(pad.x - plot.x) - 0.88), Math.max(0, Math.abs(pad.z - plot.z) - 0.88)) <= farm.sprinkler;
+}
+function legalSpot(pad, kind) {
+  if (!pad || !decor.types.includes(kind) || !own(designs, kind)) return false;
+  if (pad.x % decor.grid || pad.z % decor.grid) return false;
+  if (kind === "dock") return pad.z === 19;
+  if (kind === "sprinkler") return plots.some((q) => reaches(pad, q));
+  return true;
+}
+function blockedBy(pad, angle2, kind, x, z) {
+  if (kind === "dock") return false;
+  if (kind === "arch") {
+    const a = angle2 * Math.PI / 180, dx = Math.cos(a) * 0.76, dz = -Math.sin(a) * 0.76;
+    return range(x + dx, z + dz, pad, 0.39) || range(x - dx, z - dz, pad, 0.39);
+  }
+  return range(x, z, pad, kind === "banner" ? 0.49 : 0.74);
+}
+function collidesDecor(p, x, z) {
+  if (p.zone !== "harbor") return false;
+  if (Math.abs(x - museum.x) < 1.68 && Math.abs(z - 11.9) < 0.53) return true;
+  const all = p.furniture;
+  if (all) for (let i = 0; i < all.length; i++) {
+    const q = all[i];
+    if (Math.abs(q.x - x) <= 1.2 && Math.abs(q.z - z) <= 1.2 && blockedBy(q, q.angle, q.kind, x, z)) return true;
+  }
+  return false;
+}
+var creatureNames = { ray: "Moonveil ray", dolphin: "Reef dolphin", turtle: "Sea turtle", leviathan: "Leviathan" };
+var foes = {
+  brawler: "Brass knuckle",
+  archer: "Roofbow",
+  sapper: "Ash sapper",
+  wolf: "Rimefang",
+  wisp: "Gloam wisp",
+  ray: "Moonveil ray",
+  colossus: "Vaultheart",
+  wyvern: "Cinderwing",
+  breaker: "Riftbreaker",
+  yule: "Briarhart",
+  ...Object.fromEntries(Object.values(guardianRelics).map((e) => [e.boss, e.name]))
+};
+var relics = {
+  ...Object.fromEntries(Object.entries(outports).map(([id, q]) => [id, q.name + " beacon"])),
+  ...Object.fromEntries(Object.values(guardianRelics).map((e) => [e.relic, e.title])),
+  kestrel: "Kestrel lantern",
+  scribe: "Scribe lantern",
+  aurora: "Aurora lantern",
+  ironSeal: "Marshal\u2019s seal",
+  feather: "Prism feather",
+  crownstone: "Riftstone",
+  gift: "Snowbell parcel",
+  petal: "Petal Sigil",
+  star: "Star Sigil",
+  brass: "Brass Sigil"
+};
+var categories = {
+  fish: fish.map((f) => f.name),
+  creature: creatureNames,
+  enemy: foes,
+  trap: { spinner: "Startle vortex", plate: "Rune plate", rune: "Pulse stone" },
+  relic: relics,
+  loot: Object.fromEntries(Object.entries(prizes).flatMap(([kind, table]) => table.map((item, i) => [kind + ":" + rarities[i], item + " \xB7 " + rarities[i]])))
+};
+var exhibits = Object.fromEntries(tuning.catalog.flatMap((type) => Object.entries(categories[type]).map(([id, title]) => [type + ":" + id, { title, type }])));
+var titles = ["", "Tidewatcher", "Curator of Echoes", "Star Archivist"];
+var milestones = [5, 15, 30];
+function updatePerks(p) {
+  const kinds = new Set(p.furniture.map((q) => q.kind)).size;
+  p.comfort = Number(kinds >= 2) + Number(kinds >= 4);
+  p.museumRank = milestones.filter((n) => Object.keys(p.donated).length >= n).length;
+  if (!titles.slice(0, p.museumRank + 1).includes(p.museumTitle)) p.museumTitle = "";
+}
+function learnFinds(p) {
+  for (const [i, f] of fish.entries()) if (p.angling?.best?.[i] || p.fishBook?.includes(f.name)) p.catalog["fish:" + i] = true;
+  for (const kind in foes) if (p.counts?.["kill:" + kind] || p.bosses?.[kind]) p.catalog["enemy:" + kind] = true;
+  if (p.catalog["enemy:ray"]) p.catalog["creature:ray"] = true;
+  for (const key2 in relics) if (p.inv?.[key2] || p.sigils?.[key2]) p.catalog["relic:" + key2] = true;
+}
+function shareCatalog(p, peers = []) {
+  p.catalog ??= {};
+  p.donated ??= {};
+  for (const peer of peers) {
+    if (!peer) continue;
+    const source = { ...peer, catalog: { ...peer.catalog } };
+    learnFinds(source);
+    for (const key2 in exhibits) {
+      if (key2.startsWith("relic:") && Object.hasOwn(outports, key2.slice(6))) continue;
+      if (source.catalog[key2] === true) p.catalog[key2] = true;
+      if (source.catalog[key2] === true && source.donated?.[key2] === true) p.donated[key2] = true;
+    }
+  }
+  if (p.furniture) updatePerks(p);
+  return p;
+}
+function initHomestead(p) {
+  p.catalog ??= {};
+  p.mastery ??= {};
+  p.sonar = Math.min(90, countTime(p.sonar));
+  p.charmTime = Math.min(180, countTime(p.charmTime));
+  learnFinds(p);
+  p.donated = Object.fromEntries(Object.keys(p.donated || {}).filter((k) => own(exhibits, k) && p.catalog[k] && p.donated[k] === true).map((k) => [k, true]));
+  const seen = /* @__PURE__ */ new Set();
+  p.furniture = (Array.isArray(p.furniture) ? p.furniture : []).filter((q) => {
+    const pad = pads.findIndex((a) => a.x === q?.x && a.z === q?.z);
+    if (seen.has(pad) || !legalSpot(pads[pad], q?.kind) || !Number.isInteger(q.angle) || q.angle < 0 || q.angle >= 360) return false;
+    seen.add(pad);
+    return true;
+  });
+  for (const k in crops_default) p.mastery[k] = Math.max(count(p.mastery[k]), count(p.counts["harvest:" + k]));
+  for (const k of ["ore", "fir", "wild", "orchard"]) p.mastery[k] = Math.max(count(p.mastery[k]), count(p.counts["gather:" + k]));
+  updatePerks(p);
+}
+var countTime = (n) => Number.isFinite(n) && n > 0 ? n : 0;
+var stored = (kind) => "stored_" + kind;
+var furnitureAt = (p, pad) => p.furniture.find((a) => a.x === pad.x && a.z === pad.z);
+var hasMaterials = (p, cost2) => Object.entries(cost2).every(([k, n]) => count(p.inv[k]) >= n);
+var stocked = (p, kind) => count(p.inv[stored(kind)]);
+var canPlace = (p, pad, kind) => legalSpot(pad, kind) && !furnitureAt(p, pad);
+function spend(p, cost2) {
+  if (!hasMaterials(p, cost2)) return false;
+  for (const [key2, n] of Object.entries(cost2)) p.inv[key2] -= n;
+  return true;
+}
+function announce(p, ctx, type, msg) {
+  ctx.emit?.({ type, x: p.x, z: p.z, zone: p.zone, who: p.id, to: p.id });
+  return msg;
+}
+function homesteadAct(p, { id, item }, ctx = {}) {
+  if (!(p.hp > 0) || p.travel || p.zone === "arena" || typeof item !== "string") return "Wait until you are safe.";
+  const [verb, key2, deg, extra] = item.split(":");
+  if (verb === "use" && own(supplies, key2)) {
+    const s = supplies[key2];
+    if (key2 === "sonarFlare" && p.zone !== "sea") return "Launch your skiff to use sonar.";
+    if (p[s.timer] > 0) return s.name + " is already active.";
+    if (!spend(p, { [key2]: 1 })) return "Craft this supply in Lumina Harbor.";
+    if (key2 === "wardDraught") p.ward = null;
+    p[s.timer] = s.seconds;
+    return announce(p, ctx, "heal", s.name + " \xB7 " + s.seconds + "s");
+  }
+  if (verb === "title") {
+    const choice = titles.slice(0, p.museumRank + 1);
+    if (!/^\d$/.test(key2) || Number(key2) >= choice.length) return "Title not unlocked.";
+    p.museumTitle = choice[key2];
+    return p.museumTitle || "Title hidden";
+  }
+  if (p.zone !== "harbor") return "Return to Lumina Harbor to tend your homestead.";
+  if (verb === "exhibit") {
+    const name = item.slice(8);
+    if (!own(exhibits, name) || !p.catalog[name] || p.donated[name]) return "Choose a new discovery.";
+    const old = p.museumRank;
+    p.donated[name] = true;
+    updatePerks(p);
+    if (old < p.museumRank) p.museumTitle = titles[p.museumRank];
+    return announce(p, ctx, "quest", old < p.museumRank ? "Title earned \xB7 " + p.museumTitle : "On display \xB7 " + exhibits[name].title);
+  }
+  if (verb === "make" && own(supplies, key2)) {
+    const recipe = supplies[key2];
+    if (count(p.inv[key2]) >= 99) return "The supply case is full.";
+    if (!spend(p, recipe.cost)) return "Gather the missing ingredients.";
+    p.inv[key2] = count(p.inv[key2]) + 1;
+    return announce(p, ctx, "craft", recipe.name + " packed");
+  }
+  const pad = Number.isInteger(id) && id >= 0 && pads[id];
+  if (!pad) return "Choose a marked pad.";
+  const existing = furnitureAt(p, pad);
+  if (verb === "store" && existing && existing.kind === key2) {
+    p.furniture.splice(p.furniture.indexOf(existing), 1);
+    p.inv[stored(key2)] = stocked(p, key2) + 1;
+    updatePerks(p);
+    return announce(p, ctx, "craft", designs[key2].name + " packed \xB7 Reuse for free");
+  }
+  const angle2 = Number(deg);
+  if (extra !== void 0 || !/^\d{1,3}$/.test(deg) || angle2 >= 360 || !legalSpot(pad, key2)) return "Select a design and orientation.";
+  if (blockedBy(pad, angle2, key2, p.x, p.z)) return "Step off that spot first.";
+  if (verb === "turn" && existing && existing.kind === key2) existing.angle = angle2;
+  else if (verb === "place" && canPlace(p, pad, key2)) {
+    const cost2 = stocked(p, key2) ? { [stored(key2)]: 1 } : designs[key2].cost;
+    if (!spend(p, cost2)) return "Gather the missing materials.";
+    p.furniture.push({ x: pad.x, z: pad.z, kind: key2, angle: angle2 });
+  } else return "That pad has changed. Check the grid.";
+  updatePerks(p);
+  return announce(p, ctx, "craft", designs[key2].name + " \xB7 " + angle2 + "\xB0");
+}
+var masteryTier = (p, k) => Math.min(2, Math.floor((p.mastery?.[k] || 0) / farm.mastery));
+function rate(p, bed2) {
+  const dry2 = farm.min + (farm.max - farm.min) * (((bed2.days || crops_default[bed2.crop]?.days || 1) - 1) / 3) ** 2;
+  const base = bed2.water ? 1.8 : !p.counts["harvest:*"] ? 1 : bed2.duration / dry2;
+  return base * outfitBonus(p, "growth") * (1 + (masteryTier(p, bed2.crop) >= 1 ? 0.2 : 0) + (p.comfort ? 0.05 : 0));
+}
+var plotSeconds = (p, bed2) => bed2.crop ? Math.ceil((bed2.duration - bed2.age) / rate(p, bed2)) : 0;
+var plotStage = (b) => !b.crop ? "Empty" : b.ready ? "Ready" : b.age < b.duration * 0.15 ? "Planted" : "Growing";
+function growGarden(p, elapsed, wet, water2) {
+  if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
+  const irrigated = p.furniture.filter((q) => q.kind === "sprinkler");
+  let ready = 0;
+  for (const [i, bed2] of p.plots.entries()) {
+    if (!bed2.crop || bed2.ready) continue;
+    if (!bed2.water && (wet || irrigated.some((q) => reaches(q, plots[i])))) water2(p, bed2);
+    bed2.age = Math.min(bed2.duration, bed2.age + elapsed * rate(p, bed2));
+    if (bed2.age >= bed2.duration) {
+      bed2.ready = true;
+      ready++;
+    }
+  }
+  return ready;
+}
+function catchUpGarden(p, savedAt, now = Date.now()) {
+  if (!Number.isFinite(savedAt) || savedAt <= 0 || !Number.isFinite(now) || now <= savedAt) return "";
+  const dt = Math.min(farm.offline, (now - savedAt) / 1e3);
+  const n = growGarden(p, dt, false, (_, b) => {
+    b.water = true;
+  });
+  for (const k of Object.keys(p.nodeTimers)) p.nodeTimers[k] = Math.max(0, p.nodeTimers[k] - dt);
+  p.savedAt = now;
+  return n ? "While you were away \xB7 " + n + (n === 1 ? " crop is" : " crops are") + " ready to harvest." : "";
+}
+
+// src/data/lore/villagers.json
+var villagers_default = {
+  mira: {
+    name: "Mira",
+    role: "Homesteader",
+    color: "#e4b17f",
+    hat: "bonnet",
+    faction: "harbor",
+    gift: "rose",
+    greeting: "The kettle\u2019s on. Have you found the garden by my gate?",
+    tales: [
+      "The little gate sticks. Lift it gently. My boy painted the latch the year he turned six.",
+      "Your pillow is full of lavender. Tell me if you dream in purple.",
+      "There\u2019s a line on my kitchen wall for each of the big tides. That top one? I was in a rowboat, indoors.",
+      "This place is yours now. You\u2019ll find your name on the good mug."
+    ],
+    fight: "Draw your sword if it helps. The wards keep our little garden safe.",
+    weather: "Put your boots by the stove. I\u2019ll fetch a towel.",
+    night: "The kettle\u2019s still warm. I left the latch up.",
+    tip: "Plant at the raised beds. A second visit with the watering can speeds things up. The well tends every row.",
+    decision: {
+      question: "The ferry is bringing a family tonight. Where would you put them?",
+      answers: [
+        {
+          text: "Give them my room",
+          reply: "I\u2019ll turn down the quilt and leave you the blue chair by the fire.",
+          gift: "carrotSeed"
+        },
+        {
+          text: "Warm up the chalet",
+          reply: "I\u2019ll ask the children to hang a stocking for each one.",
+          gift: "fir"
+        }
+      ]
+    }
+  },
+  pipkin: {
+    name: "Pipkin",
+    role: "Seed counter",
+    color: "#9eca76",
+    hat: "straw",
+    faction: "harbor",
+    gift: "pea",
+    greeting: "Turnips on the left, tomatoes on the right. Mind the sleeping cat.",
+    tales: [
+      "I saved you the crooked row. Straight rows make the snails too confident.",
+      "Seeds keep a promise even if you forget a day. No crop withers here.",
+      "I\u2019ve planted a sundial in radishes. Ask me the time next spring.",
+      "I put aside the seed packet with the nicest drawing. It\u2019s a tiny portrait of us."
+    ],
+    fight: "If you\u2019re off to the Citadel, save a turnip for a tonic.",
+    weather: "Seed packets go inside your coat in this weather.",
+    night: "The cat has appointed herself night watchman.",
+    tip: "Each guardian wakes a rare seed at the market. Your ordinary turnip always has a free refill if you run out.",
+    decision: {
+      question: "We have one empty bed left at the school. What should we grow?",
+      answers: [
+        {
+          text: "A row of red radishes",
+          reply: "They\u2019ll be ready by the first picnic. You should come.",
+          gift: "radishSeed"
+        },
+        {
+          text: "A pumpkin big enough for a boat",
+          reply: "I\u2019ve always wanted to see a pumpkin with a sail.",
+          gift: "pumpkinSeed"
+        }
+      ]
+    }
+  },
+  clove: {
+    name: "Clove",
+    role: "Caf\xE9",
+    color: "#d3857a",
+    hat: "chef",
+    faction: "frost",
+    gift: "tomato",
+    greeting: "Grab an apron. What\u2019s in that basket?",
+    tales: [
+      "A gull once stole my best pastry. Every morning he comes in, looks at the menu and leaves.",
+      "I judge a good stew by how long the room stays quiet after the first spoonful.",
+      "I keep the cracked cups. Each one whistles a different note when you pour.",
+      "I named the table by the window after you. Pull up a chair."
+    ],
+    fight: "Take some chowder. A warm meal makes every strike count.",
+    weather: "Today\u2019s soup is whatever the storm blew in.",
+    night: "There\u2019s a late table by the fire.",
+    tip: "Fish and a turnip make chowder. Eat it before boarding for a minute of stronger attacks.",
+    decision: {
+      question: "The rescue crew gets one more supper before they sail. What goes on the menu?",
+      answers: [
+        {
+          text: "Grill lake fish",
+          reply: "I\u2019ll wrap each one in a leaf so they can eat on the way.",
+          gift: "fish"
+        },
+        {
+          text: "Serve something sweet",
+          reply: "I\u2019ll bake the names of their ships into the crust.",
+          gift: "honey"
+        }
+      ]
+    }
+  },
+  flint: {
+    name: "Flint",
+    role: "Forge",
+    color: "#a9bfd6",
+    hat: "cap",
+    faction: "ember",
+    gift: "ore",
+    greeting: "Set your tools on the bench. I\u2019ll get the fire going.",
+    tales: [
+      "Hear that little ping? Moonstone sings as it cools. My apprentice thinks I\u2019m humming.",
+      "I mend kettles on Thursdays. Most of them just miss their lids.",
+      "A ship\u2019s nail has a hard life. Hot birth, cold feet, years of travel.",
+      "I stamped a bell on your tools. I\u2019ll know my work when your grandkids bring them back."
+    ],
+    fight: "Easy on the blade. Let me fit you a better binding.",
+    weather: "Rain on hot iron sounds just like my mother frying onions.",
+    night: "One more horseshoe before I bank the coals.",
+    tip: "Mine the Lumen vein by the market. Add a carrot and crystals for a permanent copper binding.",
+    decision: {
+      question: "My apprentice made a bell that only rings underwater. What use is that?",
+      answers: [
+        {
+          text: "Call the divers home",
+          reply: "I\u2019ve been sending the child out for more coal. I ought to be listening.",
+          gift: "ore"
+        },
+        {
+          text: "Ask the fish to supper",
+          reply: "You\u2019ve given me an idea for a lure. Here, try the prototype.",
+          gift: "fish"
+        }
+      ]
+    }
+  },
+  lark: {
+    name: "Lark",
+    role: "Mayor",
+    color: "#bd86cb",
+    hat: "crown",
+    faction: "harbor",
+    gift: "turnip",
+    greeting: "Come on up the steps. I\u2019ve got the market list right here.",
+    tales: [
+      "I ask every new neighbor the same question. Do you prefer a parade with or without ducks?",
+      "The council moved to the orchard. We get more done when our mouths are full.",
+      "In this town we measure distance in pies. The ferry is half a pie from here.",
+      "If you ever need a witness, a ribbon cut, or a second spoon, you know where to find me."
+    ],
+    fight: "No duels in the village. The ducks have complained.",
+    weather: "The parade will proceed with umbrellas.",
+    night: "Council adjourned when the owls began voting.",
+    tip: "Bring guardian shards home for harbor projects. The first improves crops, the next foraging and the last fishing.",
+    decision: {
+      question: "Should the lantern parade include ducks?",
+      answers: [
+        {
+          text: "Give them the front row",
+          reply: "Excellent. I\u2019ve already stitched tiny sashes.",
+          gift: "peaSeed"
+        },
+        {
+          text: "Save them seats on the ferry",
+          reply: "The captain will be delighted. I\u2019ll order little life jackets.",
+          gift: "lettuceSeed"
+        }
+      ]
+    }
+  },
+  finch: {
+    name: "Finch",
+    role: "Harbor tackle",
+    color: "#488cae",
+    hat: "sailor",
+    faction: "ember",
+    gift: "fish",
+    greeting: "A spool of line, a new oar, or just a fishing story?",
+    tales: [
+      "Red float, black stripe. That\u2019s my missing tackle. The fish seem to collect it.",
+      "Cast into the quiet patch beside the pier. The daring ones swim right up to your shoes.",
+      "There\u2019s a letter behind every stamp in my tackle box. I\u2019m waiting to have something nice to write back.",
+      "I sent my first letter home. I wrote about the day you turned up."
+    ],
+    fight: "The southern dock is warded. Ready your gear there before heading inland.",
+    weather: "Silver ripples under the rain mean the fish are feeding.",
+    night: "Follow the lamp at the end of the pier.",
+    tip: "Cast at the west pier. Wait for a bite and reel before the line goes slack. Every fourth catch brings a pearl.",
+    decision: {
+      question: "My brother left me a map with one corner torn away. Should I trust it?",
+      answers: [
+        {
+          text: "Compare it with the stars",
+          reply: "I\u2019ll take it to Ivo tonight. He can find anything by moonlight.",
+          gift: "essence"
+        },
+        {
+          text: "Ask the old ferry crew",
+          reply: "They\u2019d know the course by the taste of the spray.",
+          gift: "fish"
+        }
+      ]
+    }
+  },
+  rosie: {
+    name: "Rosie",
+    role: "Orchard keeper",
+    color: "#cc7169",
+    hat: "flower",
+    faction: "frost",
+    gift: "apple",
+    greeting: "Here for the orchard? Look for the apple tree by the old path.",
+    tales: [
+      "The bees follow the lunch bell. They\u2019re punctual about dessert.",
+      "A storm took half the old apple tree. The other half bears twice as much fruit.",
+      "Petal Isle has three seasons. Blossom, pie, and waiting.",
+      "The bees have learned your footstep. See how they leave a little path?"
+    ],
+    fight: "Watch the snowfield. It looks so gentle until the wolves come.",
+    weather: "The bees stay dry inside the tree. Clever things.",
+    night: "My apples shine like little moons from here.",
+    tip: "The apple grove yields honey as well as fruit. The berries grow farther west.",
+    decision: {
+      question: "The apple tree split in the storm. Should I cut it down?",
+      answers: [
+        {
+          text: "Save the living half",
+          reply: "I\u2019ll prop the trunk against the wall and put a bench in the shade.",
+          gift: "apple"
+        },
+        {
+          text: "Take cuttings for the neighbors",
+          reply: "One tree in every garden. We\u2019ll need a bigger cider press.",
+          gift: "honey"
+        }
+      ]
+    }
+  },
+  pearl: {
+    name: "Pearl",
+    role: "Lightkeeper",
+    color: "#8cd5e9",
+    hat: "hood",
+    faction: "caldera",
+    gift: "pearl",
+    greeting: "Step out of the wind. Can you see the beacon from here?",
+    tales: [
+      "I polish the lamp on foggy days. That way someone always knows I\u2019m awake.",
+      "The tide leaves presents in the pools. Today I found one left shoe and a tiny blue teacup.",
+      "A deep-water fish will always pull twice. Once for itself, once for the tale you\u2019ll tell.",
+      "On the way home, look back. Three flashes mean I\u2019m glad you came."
+    ],
+    fight: "A wing casts a shadow just before it dives. Move as the warning fills.",
+    weather: "One flash for rain, two for fog. I\u2019ve almost run out of flashes.",
+    night: "The lens is turning. See it paint the waves?",
+    tip: "The Caldera has two guardians. Each leaves its own trophy and seed.",
+    decision: {
+      question: "Two bells mean fog, three mean trouble. What should four mean?",
+      answers: [
+        {
+          text: "Everyone made it home",
+          reply: "I\u2019ll stay up late tonight in case I get to ring them.",
+          gift: "bramble"
+        },
+        {
+          text: "Make room at the table",
+          reply: "Good. People can always find one extra chair.",
+          gift: "turnipSeed"
+        }
+      ]
+    }
+  },
+  ivo: {
+    name: "Ivo",
+    role: "Moon gardener",
+    color: "#9584d0",
+    hat: "wizard",
+    faction: "caldera",
+    gift: "lily",
+    greeting: "Walk softly. The seedlings are still asleep.",
+    tales: [
+      "I draw maps for moths. They only ever ask where the moon is.",
+      "The mushroom ring moves a little every winter. I leave its old address on a sign.",
+      "We once grew a lily so bright the owls put themselves to bed.",
+      "That patch of moonlight beside the door is yours. Nobody else may stand in it."
+    ],
+    fight: "I hear the stones singing in your blade.",
+    weather: "Every drop makes a ring. So does every tremor.",
+    night: "The moon is up. Shall we count its gardeners?",
+    tip: "Winter gifts grow from guardian seeds. Watch for a parcel when the Frostpine guardian falls.",
+    decision: {
+      question: "If a moth could make one wish, what would it ask for?",
+      answers: [
+        {
+          text: "A closer moon",
+          reply: "I\u2019ll put a mirror in the orchard and invite it over.",
+          gift: "lilySeed"
+        },
+        {
+          text: "A darker night",
+          reply: "I\u2019ll leave my lamp unlit tonight and listen for wings.",
+          gift: "berrySeed"
+        }
+      ]
+    }
+  }
+};
+
 // src/data/lore/accord.json
 var accord_default = {
   title: "The Lumina Crystal Accord",
@@ -5991,6 +6450,313 @@ fig.boat = line("M32 5V40", wood, 4) + path("M32 4L46 8L32 13Z", "#ff6251", wood
 fig.compass = dot(32, 8, 6, "#573c31", sun, 3) + dot(32, 35, 26, "#d48534", wood) + dot(32, 33, 24, "#ffdf83") + dot(32, 34, 20, "#135173", wood) + dot(32, 34, 16, "#1e767f") + repeat(8, (i) => place(32, 34, i * 45, 1, line("M0-18V-14", cream, 2.4))) + place(32, 34, 31, 1, path("M0-23L8 0L0 23L-8 0Z", "#fff6d8", ink) + path("M0-21L7 0H-7Z", "#fd5e47") + path("M0-21L7 0L0 21Z", "#30173649") + dot(0, 0, 4, sun, wood)) + star(13, 17, 0.65);
 fig.boot = path("M25 9H53L47 37L51 50Q51 59 41 58H13Q1 58 5 46Q6 38 17 38L26 32Z", "#d96b31", wood) + path("M36 15H51L46 38L49 50H38Q42 37 36 15", "#a44b2d") + path("M21 6L56 6L54 17L22 16Z", "#fcb638", wood) + path("M5 49L32 49L38 46L50 46L52 55L49 59H37L33 56L28 59H10Q4 59 5 49Z", "#473537", ink) + line("M10 45Q14 40 20 41M28 21L34 24M27 28L34 31", cream, 3) + star(42, 25, 0.75, sun);
 
+// ../vale/shoreBook.js
+var shore = (name, region, level, xp, gold, trophy, shape, color, rare2, chance, resource, power, lore, tactic) => ({
+  name,
+  region,
+  level,
+  xp,
+  gold,
+  trophy,
+  shape,
+  color,
+  rare: rare2,
+  chance,
+  lore,
+  tactic,
+  shores: true,
+  resource,
+  power
+});
+var shoreBook = {
+  stag: shore(
+    "Briarhart of Dawnwell",
+    "Dawnwell Vale",
+    1,
+    45,
+    15,
+    "Verdant bell",
+    "horn",
+    "#7de79d",
+    "Bell keeper\u2019s clasp",
+    24,
+    "potion",
+    "1 healing tonic",
+    "Orra tied a brass bell to a young stag after the thaw. Its echo now opens a gate beneath the hills.",
+    "Watch for the ground circle, retreat and come back for the Verdant Keystone."
+  ),
+  golem: shore(
+    "Vaultheart of the Deep",
+    "Gilded Deep",
+    4,
+    95,
+    52,
+    "Cobalt keystone",
+    "crown",
+    "#6ccaff",
+    "Deep vein brooch",
+    21,
+    "ore",
+    "1 gold ore",
+    "The miners wound a cobalt spring to keep the floodgates shut. Vaultheart stands at the wheel, listening for a knock from below.",
+    "Break the cast with Stillstorm or step outside the warning ring."
+  ),
+  drake: shore(
+    "Cinderwing of the Crucible",
+    "Ember Crucible",
+    7,
+    140,
+    76,
+    "Crimson sail",
+    "wing",
+    "#ff9384",
+    "Crucible pin",
+    9,
+    "pearl",
+    "1 moon pearl",
+    "The drake nests in a crock of charcoal. Where its tail touches the kiln, the potters find a line of red glass.",
+    "Use the edge of your range. Move as soon as the circle lights up."
+  ),
+  seraph: shore(
+    "Veyra, the Last Star",
+    "Skyglass Vault",
+    12,
+    260,
+    120,
+    "Astral crown",
+    "star",
+    "#cbadff",
+    "Last light",
+    8,
+    "shard",
+    "1 crown shard",
+    "Veyra lent the harbor its first guiding star. The last fragment waits in a lantern at the far end of the vault.",
+    "Save your interrupt for a cast you cannot escape. Take the Astral Keystone home."
+  )
+};
+var guarantee = (chance) => Math.ceil(150 / chance);
+
+// src/guardian-book.js
+var profile = (name, port, level, xp, trophy, shape, color, rare2, chance, bonus2, power, lore, tactic) => ({ name, port, level, xp, trophy, shape, color, rare: rare2, chance, bonus: bonus2, power, lore, tactic });
+var guardianBook = {
+  briar: profile(
+    "Briar Matriarch",
+    "orchid",
+    1,
+    85,
+    "First Blossom",
+    "crown",
+    "#f08eb9",
+    "Beekeeper\u2019s ribbon",
+    22,
+    { honey: 3 },
+    "3 honey",
+    "A beekeeper nailed a lifeboat to the oldest pear tree. The roots sailed it home in spring, with a new queen asleep under the oars.",
+    "Step back from the petal fan. Move close after the blossoms burst."
+  ),
+  colossus: profile(
+    "Vaultheart",
+    "ember",
+    3,
+    115,
+    "Iron Marshal\u2019s helm",
+    "crown",
+    "#ffb66e",
+    "Foundry stamp",
+    20,
+    { ore: 5 },
+    "5 gold ore",
+    "The last crew locked the furnace with their tools inside. At dawn the tools walked out in a suit of brass, still punching a shift card.",
+    "Ignite the kegs beside the Marshal. Leave the blast radius before they go off."
+  ),
+  fallslord: profile(
+    "Nalu",
+    "falls",
+    4,
+    130,
+    "Rainwing\u2019s crest",
+    "wing",
+    "#71eac1",
+    "Raincatcher",
+    19,
+    { pearl: 1 },
+    "1 moon pearl",
+    "Nalu learned to carry rain beneath her wings when the bamboo withered. The valley still floods each time she lands.",
+    "Sidestep the dive, then cross the first wave to avoid the rest."
+  ),
+  yule: profile(
+    "Briarhart",
+    "frost",
+    5,
+    125,
+    "Solstice antlers",
+    "horn",
+    "#d4f8ff",
+    "Silver sleigh bell",
+    18,
+    { snowdropSeed: 2 },
+    "2 snowdrop seeds",
+    "The king wandered out in the longest night to bring lost rangers home. His antlers still hold the lamps they left behind.",
+    "Run across the hail line. Save your roll for the late frost ring."
+  ),
+  admiral: profile(
+    "The Brass Admiral",
+    "gale",
+    6,
+    145,
+    "Last watch anchor",
+    "anchor",
+    "#eac375",
+    "Powder warrant",
+    17,
+    { bomb: 4 },
+    "4 fire flasks",
+    "The Admiral traded tomorrow for one more tide to evacuate the city. His watch has been counting down the same fifteen minutes ever since.",
+    "Cross the broadside lanes and strike during the reload."
+  ),
+  rimelord: profile(
+    "Skadi",
+    "rime",
+    7,
+    155,
+    "Aurora tusk",
+    "fang",
+    "#87cdff",
+    "Blue iceheart",
+    16,
+    { potion: 3 },
+    "3 healing tonics",
+    "Skadi carved the first ice road with a single tusk. Every winter a second trail appears alongside it, made of unbroken glass.",
+    "Dodge sideways through the ice lanes. Circle behind the tusk sweep."
+  ),
+  wyvern: profile(
+    "Cinderwing",
+    "caldera",
+    8,
+    135,
+    "Prismatic pinion",
+    "wing",
+    "#ff996a",
+    "Ember plume",
+    15,
+    { orchidSeed: 2 },
+    "2 orchid seeds",
+    "Flint remembers a blue egg in the furnace and a glass roof that melted like snow. Every shard still reflects a different sky.",
+    "Stay clear of the dive mark. Fight the wing before drawing the Titan."
+  ),
+  breaker: profile(
+    "Riftbreaker",
+    "caldera",
+    9,
+    165,
+    "Faultline spire",
+    "horn",
+    "#d6a0ff",
+    "Seismic core",
+    14,
+    { starfruitSeed: 2 },
+    "2 starfruit seeds",
+    "Miners struck a seam that sang the warning chord back to them. It took three bells for anyone to realize the mountain was waking.",
+    "Cut through a gap between fissures. A breaker during windup can interrupt a slam."
+  ),
+  oracle: profile(
+    "The Sunken Oracle",
+    "lagoon",
+    10,
+    175,
+    "Choir shell",
+    "anchor",
+    "#7ee3ec",
+    "Pearlsong",
+    13,
+    { essence: 6 },
+    "6 wild essence",
+    "The Oracle keeps a ledger of ships that never returned. On still nights the drowned choir sings the names in reverse, calling sailors back to port.",
+    "Leave the vortex and hold guard against the pulse that follows."
+  ),
+  cinderlord: profile(
+    "Varka",
+    "cinder",
+    11,
+    185,
+    "Magma claw",
+    "fang",
+    "#ff8f79",
+    "Kiln banner",
+    12,
+    { shard: 1 },
+    "1 crown shard",
+    "Varka buries each piece of molten glass in the black sand. Beneath the beach lies a mosaic of the coast before the volcano rose.",
+    "Slip behind the pincers. Watch for a delayed eruption on the second crack."
+  ),
+  solarlord: profile(
+    "Aurex",
+    "solar",
+    13,
+    205,
+    "Regent\u2019s sun",
+    "crown",
+    "#ffdb77",
+    "Regent\u2019s seal",
+    11,
+    { crystal: 35 },
+    "35 crystals",
+    "The last regent paid Aurex a coin a day to watch over the court. After the palace sank, the cobra began minting its own.",
+    "Stand between the spokes of the sun wheel. Close in after the first coil flashes."
+  ),
+  orbitlord: profile(
+    "Vesper",
+    "orbit",
+    15,
+    225,
+    "Midnight armillary",
+    "star",
+    "#c6a7ff",
+    "Celestial bearing",
+    10,
+    { raidDust: 5 },
+    "5 raid dust",
+    "The astronomers built Vesper to steer a falling star away from the port. It obeyed. Each winter it must steer the star away again.",
+    "Follow the rotating lanes, then roll diagonally through the eclipse."
+  ),
+  ...shoreBook
+};
+var crestChance = (kind, tier = 1) => guardianBook[kind].chance + 2 * (tier - 1);
+var bountyXP = (kind, tier = 1) => Math.round(guardianBook[kind].xp * (1 + 0.18 * (tier - 1)));
+var bonusCrystals = (kind, tier = 1) => Math.round(guardianBook[kind].xp * 0.05 * (tier - 1));
+function bounty(p, kind, tier, roll = Math.random) {
+  const spec = guardianBook[kind], key2 = "crest_" + kind;
+  const xp = bountyXP(kind, tier) + (p.inv.deepEye ? 5 : 0);
+  const crystals = bonusCrystals(kind, tier);
+  const ordinal = p.bosses[kind];
+  const spoils = { xp, crystals };
+  p.xp += xp;
+  if (ordinal === 1) spoils.trophy = spec.trophy;
+  if (p.inv[key2]) spoils.extra = true;
+  else if (ordinal >= guarantee(spec.chance) || roll() * 100 < crestChance(kind, tier)) {
+    p.inv[key2] = 1;
+    spoils.crest = spec.rare;
+  }
+  return spoils;
+}
+function claimBonus(p, c) {
+  const note = [];
+  if (c.spoils?.crystals) {
+    p.inv.crystal += c.spoils.crystals;
+    note.push("Tier bonus +" + c.spoils.crystals + " crystals");
+  }
+  if (c.spoils?.extra) {
+    const spec = guardianBook[c.kind];
+    for (const [k, v] of Object.entries(spec.bonus)) p.inv[k] = (p.inv[k] || 0) + v;
+    note.push(spec.rare + " +" + spec.power);
+  }
+  return note.length ? " \xB7 " + note.join(" \xB7 ") : "";
+}
+var xpByKind = { wolf: 16, wisp: 19, brawler: 20, archer: 21, sapper: 20, ray: 24 };
+function patrolXP(kind, tier = 1, elite = false) {
+  return Math.round((xpByKind[kind] || 22) * (1 + 0.15 * (tier - 1)) * (elite ? 1.75 : 1));
+}
+
 // src/town.js
 var own2 = (obj, id) => typeof id === "string" && Object.hasOwn(obj, id);
 var keys = Object.keys;
@@ -6038,6 +6804,7 @@ var forage = {
 var items = {};
 for (const [id, name, sell] of [
   ...Object.values(guardianRelics).map((e) => [e.relic, e.title, 0]),
+  ...entries(guardianBook).map(([kind, s]) => ["crest_" + kind, s.rare + " \xB7 crest", 0]),
   ["raidDust", "Raid dust", 0],
   ...entries(supplies).map(([key2, s]) => [key2, s.name, 0]),
   ...entries(designs).map(([key2, s]) => ["stored_" + key2, s.name + " \xB7 stored", 0]),
@@ -6095,8 +6862,8 @@ for (const r of recipes) {
   r.detail ??= r.gear ? "Permanent +" + r.gear * itemRules.sword.bonus + " total weapon damage." : "Furnish Honeybell Cottage.";
 }
 var itemName = (id) => own2(items, id) ? items[id].name : String(id ?? "");
-var label = (cost) => entries(cost).map(([id, n]) => n + " \xD7 " + itemName(id)).join(" \xB7 ");
-var enough = (p, cost) => entries(cost).every(([id, n]) => (p.inv[id] || 0) >= n);
+var label = (cost2) => entries(cost2).map(([id, n]) => n + " \xD7 " + itemName(id)).join(" \xB7 ");
+var enough = (p, cost2) => entries(cost2).every(([id, n]) => (p.inv[id] || 0) >= n);
 function change(p, bag, sign = 1) {
   for (const [id, n] of entries(bag)) p.inv[id] = min(max(1e9, p.inv[id] || 0), (p.inv[id] || 0) + n * sign);
 }
@@ -6108,6 +6875,10 @@ function initTown(p) {
   p.inv ??= { crystal: 20, potion: 3, bomb: 2 };
   p.xp ??= 0;
   p.bosses ??= {};
+  for (const kind of keys(wards)) {
+    const n = p.counts?.["kill:" + kind];
+    if (Number.isSafeInteger(n) && n > (p.bosses[kind] || 0)) p.bosses[kind] = n;
+  }
   p.gear ??= 0;
   if (!p.plots) {
     p.plots = plots.map(emptyPlot);
@@ -6200,9 +6971,9 @@ function npcList(ctx = {}) {
     const end = watches ? 16 : 15;
     const duty = max(0, min(1, since * 4, (end - since) * 4));
     const leg = 6.2 + i % 4 * 0.55;
-    const phase2 = (t + i * 3.7) % (2 * leg);
-    const dir = phase2 < leg ? 1 : -1;
-    const fraction = min(1, phase2 % leg / 3.75);
+    const phase3 = (t + i * 3.7) % (2 * leg);
+    const dir = phase3 < leg ? 1 : -1;
+    const fraction = min(1, phase3 % leg / 3.75);
     const offset = -0.87 * dir * duty * cos(fraction * PI);
     const moving = duty > 0.06 && fraction > 0.04 && fraction < 0.96;
     return {
@@ -6244,7 +7015,7 @@ function dialogue(p, id, ctx = {}, topic) {
 }
 function choices(p, { action, id }, ctx = {}) {
   const rows = [];
-  const offer = (item, label2, detail, disabled, run) => rows.push({ action, id, item, label: label2, detail, disabled: !!disabled, run });
+  const offer2 = (item, label2, detail, disabled, run) => rows.push({ action, id, item, label: label2, detail, disabled: !!disabled, run });
   const gain = (skill, xp = 2) => {
     p.skills[skill] += 1;
     p.xp += xp;
@@ -6259,7 +7030,7 @@ function choices(p, { action, id }, ctx = {}) {
       return dialogue(p, id, ctx, topic);
     };
     for (const q of open.filter((q2) => goalMet(p, q2))) {
-      offer("quest:" + q.id, "Complete \xB7 " + q.title, label(q.reward), false, () => {
+      offer2("quest:" + q.id, "Complete \xB7 " + q.title, label(q.reward), false, () => {
         p.claims[q.id] = true;
         p.bonds[id] = min(5, bond + 1);
         p.xp += 15;
@@ -6271,7 +7042,7 @@ function choices(p, { action, id }, ctx = {}) {
     }
     if (p.lines[id] === "decision" && !own2(p.answers, id)) {
       for (const [index2, answer] of v.decision.answers.entries()) {
-        offer("answer:" + index2, answer.text, "Receive " + itemName(answer.gift), false, () => {
+        offer2("answer:" + index2, answer.text, "Receive " + itemName(answer.gift), false, () => {
           p.answers[id] = index2;
           p.bonds[id] = min(5, bond + 1);
           change(p, { [answer.gift]: 1 });
@@ -6280,16 +7051,16 @@ function choices(p, { action, id }, ctx = {}) {
       }
     } else if (own2(p.answers, id)) {
       const answer = v.decision.answers[p.answers[id]];
-      offer("remember", "Remember our plan?", answer.text, false, () => reply("answer"));
-    } else offer("decision", "What\u2019s on your mind?", v.decision.question, false, () => reply("decision"));
-    offer("greet", "How are you?", v.role + " \xB7 " + bond + "/5 hearts", false, () => {
+      offer2("remember", "Remember our plan?", answer.text, false, () => reply("answer"));
+    } else offer2("decision", "What\u2019s on your mind?", v.decision.question, false, () => reply("decision"));
+    offer2("greet", "How are you?", v.role + " \xB7 " + bond + "/5 hearts", false, () => {
       if (!p.counts["talk:" + id]) p.bonds[id] = min(5, bond + 1);
       progress(p, "talk", id);
       return reply("greet");
     });
-    offer("advice", "Any advice?", v.role + " tips", false, () => reply("advice"));
-    offer("story", "Tell me about yourself", "Friendship opens new stories", false, () => reply("story"));
-    offer("gift", "Give " + itemName(v.gift), "You have " + (p.inv[v.gift] || 0), !p.inv[v.gift], () => {
+    offer2("advice", "Any advice?", v.role + " tips", false, () => reply("advice"));
+    offer2("story", "Tell me about yourself", "Friendship opens new stories", false, () => reply("story"));
+    offer2("gift", "Give " + itemName(v.gift), "You have " + (p.inv[v.gift] || 0), !p.inv[v.gift], () => {
       p.bonds[id] = min(5, bond + 1);
       p.inv[v.gift]--;
       progress(p, "gift", id);
@@ -6297,14 +7068,14 @@ function choices(p, { action, id }, ctx = {}) {
     });
     for (const q of open.filter((q2) => !goalMet(p, q2))) {
       const step2 = q.steps.find((s) => (p.counts[s.event] || 0) < s.goal);
-      offer("quest:" + q.id, q.title, step2.label, false, () => reply("quest:" + q.id));
+      offer2("quest:" + q.id, q.title, step2.label, false, () => reply("quest:" + q.id));
     }
-    offer("guild", "Who do you work with?", factionOf(v.faction).name, false, () => reply("guild"));
-    offer("accord", "Tell me about the Accord", "Hear the next chapter", false, () => {
+    offer2("guild", "Who do you work with?", factionOf(v.faction).name, false, () => reply("guild"));
+    offer2("accord", "Tell me about the Accord", "Hear the next chapter", false, () => {
       if (p.lines[id] === "accord") progress(p, "story", id);
       return reply("accord");
     });
-    if (p.lastBoss) offer("boss", "Any news from the ferry?", champions[p.lastBoss], false, () => reply("boss"));
+    if (p.lastBoss) offer2("boss", "Any news from the ferry?", champions[p.lastBoss], false, () => reply("boss"));
   }
   if (action === "plot" || action === "seed") {
     const bed2 = Number.isInteger(id) && id >= 0 && id < p.plots.length ? p.plots[id] : null;
@@ -6314,7 +7085,7 @@ function choices(p, { action, id }, ctx = {}) {
       for (const crop of sorted) {
         const c = crops_default[crop], n = p.inv[c.seed] || 0;
         if (!n) continue;
-        offer(crop, (action === "seed" ? "Select " : "Plant ") + c.name, n + " seeds \xB7 " + plotSeconds(p, { ...c, crop, age: 0 }) + "s \xB7 " + seasons[c.season] + " bonus", false, () => {
+        offer2(crop, (action === "seed" ? "Select " : "Plant ") + c.name, n + " seeds \xB7 " + plotSeconds(p, { ...c, crop, age: 0 }) + "s \xB7 " + seasons[c.season] + " bonus", false, () => {
           p.seed = crop;
           if (action === "seed") return c.name + " selected";
           p.inv[c.seed]--;
@@ -6323,12 +7094,12 @@ function choices(p, { action, id }, ctx = {}) {
           return c.name + " planted \xB7 Water for faster growth";
         });
       }
-      if (!rows.length) offer("empty", "Out of seeds", "Get a free turnip seed at market", true);
+      if (!rows.length) offer2("empty", "Out of seeds", "Get a free turnip seed at market", true);
     } else {
       const crop = bed2.crop, c = crops_default[crop];
       if (bed2.ready) {
         const n = 1 + Number(p.town >= 1) + Number(season(ctx) === c.season) + Number(p.skills.gardening >= 30) + Number(masteryTier(p, crop) >= 2);
-        offer("harvest", "Harvest " + c.name, "Pick " + n, false, () => {
+        offer2("harvest", "Harvest " + c.name, "Pick " + n, false, () => {
           change(p, { [crop]: n });
           gain("gardening", 3);
           progress(p, "harvest", crop, n);
@@ -6338,7 +7109,7 @@ function choices(p, { action, id }, ctx = {}) {
         });
       } else {
         const seconds = plotSeconds(p, bed2);
-        offer("water", (bed2.water ? plotStage(bed2) + " \xB7 " : "Water ") + c.name, seconds + "s to harvest" + (bed2.water ? "" : " \xB7 Speed up growth"), bed2.water, () => {
+        offer2("water", (bed2.water ? plotStage(bed2) + " \xB7 " : "Water ") + c.name, seconds + "s to harvest" + (bed2.water ? "" : " \xB7 Speed up growth"), bed2.water, () => {
           water(p, bed2);
           return c.name + " watered";
         });
@@ -6347,7 +7118,7 @@ function choices(p, { action, id }, ctx = {}) {
   }
   if (action === "gather" && id === "well") {
     const dry2 = p.plots.filter((b) => b.crop && !b.ready && !b.water);
-    offer("gather", "Water all beds", dry2.length ? dry2.length + " growing beds" : "No dry crops", !dry2.length, () => {
+    offer2("gather", "Water all beds", dry2.length ? dry2.length + " growing beds" : "No dry crops", !dry2.length, () => {
       for (const b of dry2) water(p, b);
       progress(p, "gather", id);
       return "Watered " + dry2.length + " beds";
@@ -6357,7 +7128,7 @@ function choices(p, { action, id }, ctx = {}) {
     const loot = { ...forage[id] }, wait = ceil(p.nodeTimers[id] || 0);
     if (p.town >= 2) loot[keys(loot)[0]]++;
     if (masteryTier(p, id) >= 2) loot[keys(loot)[0]]++;
-    offer("gather", "Gather " + itemName(keys(loot)[0]), wait ? "Replenishes in " + wait + "s" : label(loot), wait, () => {
+    offer2("gather", "Gather " + itemName(keys(loot)[0]), wait ? "Replenishes in " + wait + "s" : label(loot), wait, () => {
       change(p, loot);
       p.nodeTimers[id] = masteryTier(p, id) >= 1 ? 9 : 12;
       gain("foraging");
@@ -6368,14 +7139,14 @@ function choices(p, { action, id }, ctx = {}) {
   }
   if (action === "fish" && id === "pond") {
     if (!p.fishing || p.fishing.end < t) {
-      offer("cast", "Cast line", "Wait for the float to dip, then reel.", false, () => {
+      offer2("cast", "Cast line", "Wait for the float to dip, then reel.", false, () => {
         const bite = t + 1.5 + p.skills.fishing * 7 % 13 / 8;
         p.fishing = { start: t, bite, end: bite + 4 };
         return "Line cast \xB7 Reel in " + ceil(bite - t) + "s";
       });
     } else {
       const wait = ceil(p.fishing.bite - t), left = ceil(p.fishing.end - t);
-      offer("reel", wait > 0 ? "Wait for a bite" : "Reel now", wait > 0 ? wait + "s to bite" : left + "s left", wait > 0, () => {
+      offer2("reel", wait > 0 ? "Wait for a bite" : "Reel now", wait > 0 ? wait + "s to bite" : left + "s left", wait > 0, () => {
         const loot = { fish: p.town >= 3 ? 2 : 1 }, line2 = p.fishing;
         gain("fishing", 4);
         if (p.skills.fishing % 4 === 0) loot.pearl = 1;
@@ -6392,7 +7163,7 @@ function choices(p, { action, id }, ctx = {}) {
       if (r.gear && r.gear <= p.gear || r.town && r.town <= p.town || permanent && p.inv[r.id]) continue;
       const req = r.gear > p.gear + 1 ? "Fit the previous binding first" : r.town > p.town + 1 ? "Complete the previous project first" : "";
       const detail = (req || r.detail) + " \xB7 " + label(r.cost);
-      offer(r.id, r.name, detail, req || !enough(p, r.cost), () => {
+      offer2(r.id, r.name, detail, req || !enough(p, r.cost), () => {
         change(p, r.cost, -1);
         if (r.gear) p.gear = r.gear;
         else if (r.town) p.town = r.town;
@@ -6411,7 +7182,7 @@ function choices(p, { action, id }, ctx = {}) {
     for (const [key2, n] of entries(p.inv)) {
       if (n <= 0 || !items[key2]?.sell) continue;
       const value = items[key2].sell;
-      offer("sell:" + key2, "Sell " + itemName(key2), "+" + value + " crystals \xB7 " + n + " held", false, () => {
+      offer2("sell:" + key2, "Sell " + itemName(key2), "+" + value + " crystals \xB7 " + n + " held", false, () => {
         p.inv[key2]--;
         change(p, { crystal: value });
         progress(p, "sell", key2);
@@ -6421,7 +7192,7 @@ function choices(p, { action, id }, ctx = {}) {
     for (const [key2, c] of entries(crops_default)) {
       const boss2 = rare[key2], locked = boss2 && !p.bosses[boss2];
       const price = key2 === "turnip" && !p.inv.turnipSeed ? 0 : ceil(c.buy * (p.bonds.pipkin >= 4 ? 0.9 : 1));
-      offer("seed:" + key2, c.name + " seed", locked ? "Defeat " + champions[boss2] : (price ? price + " crystals" : "Free refill") + " \xB7 " + plotSeconds(p, { ...c, crop: key2, age: 0 }) + "s \xB7 " + (p.inv[c.seed] || 0) + " held", locked || p.inv.crystal < price, () => {
+      offer2("seed:" + key2, c.name + " seed", locked ? "Defeat " + champions[boss2] : (price ? price + " crystals" : "Free refill") + " \xB7 " + plotSeconds(p, { ...c, crop: key2, age: 0 }) + "s \xB7 " + (p.inv[c.seed] || 0) + " held", locked || p.inv.crystal < price, () => {
         change(p, { crystal: -price, [c.seed]: 1 });
         progress(p, "buy", key2);
         p.seed = key2;
@@ -6429,7 +7200,7 @@ function choices(p, { action, id }, ctx = {}) {
       });
     }
     for (const [key2, price] of [["potion", 12], ["bomb", itemRules.bomb.basePrice], ["fish", 8], ["ore", 12], ["pearl", 65], ["essence", 14]]) {
-      offer("buy:" + key2, "Buy " + itemName(key2), price + " crystals", p.inv.crystal < price, () => {
+      offer2("buy:" + key2, "Buy " + itemName(key2), price + " crystals", p.inv.crystal < price, () => {
         change(p, { crystal: -price, [key2]: 1 });
         progress(p, "buy", key2);
         return "+" + itemName(key2);
@@ -6439,17 +7210,17 @@ function choices(p, { action, id }, ctx = {}) {
   if (action === "decorate") {
     for (const key2 of decor2) {
       const owned = !!p.inv[key2], here = p.decor === key2;
-      offer(key2, itemName(key2), here ? "On display" : owned ? "Display at home" : "Craft to unlock", !owned || here, () => {
+      offer2(key2, itemName(key2), here ? "On display" : owned ? "Display at home" : "Craft to unlock", !owned || here, () => {
         p.decor = key2;
         progress(p, "decorate", key2);
         return itemName(key2) + " on display";
       });
     }
-    if (p.decor) offer("remove", "Store decoration", "Return to the cottage chest", false, () => {
+    if (p.decor) offer2("remove", "Store decoration", "Return to the cottage chest", false, () => {
       p.decor = "";
       return "Decoration stored";
     });
-    if (p.inv.winter) offer("outfit", p.outfit ? "Remove winter regalia" : "Wear winter regalia", "Frostpine keepsake", false, () => {
+    if (p.inv.winter) offer2("outfit", p.outfit ? "Remove winter regalia" : "Wear winter regalia", "Frostpine keepsake", false, () => {
       p.outfit = p.outfit ? "" : "winter";
       return p.outfit ? "Winter regalia equipped" : "Regalia stored";
     });
@@ -6555,7 +7326,7 @@ function rideAct(p, msg, ctx, { stop: stop2, go, toast }) {
       p.surge = p.startled = p.spinGrace = 0;
       currents.delete(p);
       go(destination.id, 0, 18.5);
-      p.mode = destination.id === "harbor" || outports[destination.id] ? "farm" : "fight";
+      p.mode = destination.id === "harbor" || destination.id === "settlement" || outports[destination.id] ? "farm" : "fight";
       progress(p, "sail", destination.id);
       event(p, ctx, "travel");
       return tell("Docked at " + destination.name);
@@ -6787,25 +7558,141 @@ function toShores(row, p) {
   return row;
 }
 
+// src/willow.js
+var banners = {
+  lagoon: { name: "Saltwater jade", color: "#218688", edge: "#7deaec", cost: {} },
+  heather: { name: "Cloud lavender", color: "#694394", edge: "#dbadff", cost: { cloudBloom: 2, seaSilk: 1 } },
+  sunrise: { name: "Kingfisher red", color: "#aa3553", edge: "#ffc070", cost: { Fireplum: 2, prismglass: 2 } },
+  deep: { name: "Midnight tide", color: "#284a92", edge: "#a9e9ff", cost: { seaSilk: 3, tidePearl: 2 } },
+  dawn: { name: "Lantern gold", color: "#c96926", edge: "#ffefaa", cost: { Sunmelon: 2, prismglass: 2, seaSilk: 2, tidePearl: 2 } }
+};
+var projects = [
+  { id: "mirror", name: "Star mirror", icon: "Gem", cost: { ore: 2, prismglass: 2 }, detail: "Raise a brass star dial above the hearth." },
+  { id: "canopy", name: "Moon silk canopy", icon: "Moon", cost: { seaSilk: 3, cloudBloom: 2, bramble: 3 }, detail: "String a silk valance and hanging lights between the rafters." },
+  { id: "pond", name: "Tidal pools", icon: "Fish", cost: { tidePearl: 3, fish: 4, timber: 10 }, detail: "Build two pearl pools with leaping goldfish beside the lodge." }
+];
+var keepsakes = {
+  pine: { name: "Pine wren", icon: "Feather", clue: "Take wood from the timber grove three times." },
+  quarry: { name: "Amethyst moth", icon: "Gem", clue: "Salvage the quarry three times." },
+  grove: { name: "Cider finch", icon: "Grape", clue: "Pick fruit at the orchard three times." },
+  nets: { name: "Copper sailfish", icon: "Fish", clue: "Haul the nets three times." }
+};
+function initLodge(p) {
+  const a = p.settlement;
+  a.work ??= {};
+  a.colors ??= {};
+  a.finds ??= {};
+  if (!Object.hasOwn(banners, a.banner) || !a.colors[a.banner]) a.banner = "lagoon";
+  a.colors.lagoon = true;
+  a.closed = a.closed === true;
+}
+function lodgeView(owner) {
+  const a = owner.settlement;
+  const trophies = Object.keys(guardianBook).filter((kind) => owner.bosses?.[kind] > 0);
+  const gilded = trophies.filter((kind) => owner.inv["crest_" + kind] > 0);
+  const choice = trophies.includes(a.featured) ? a.featured : trophies[0] || "";
+  return {
+    banner: a.banner,
+    work: projects.filter((k) => a.work[k.id]).map((k) => k.id),
+    finds: Object.keys(keepsakes).filter((k) => a.finds[k] >= 3),
+    trophies,
+    gilded,
+    choice
+  };
+}
+function hallOptions(p, e, option, buy) {
+  const a = p.settlement, o = e.owner === p.id, h = e.lodge;
+  if (!h) return;
+  if (o) {
+    for (const v of projects) {
+      if (a.work[v.id]) option("built:" + v.id, v.name + " \xB7 Installed", v.detail, true);
+      else buy("work:" + v.id, "Build " + v.name, v.detail, v.cost, () => {
+        a.work[v.id] = true;
+        return v.name + " installed.";
+      });
+    }
+    for (const [id, v] of Object.entries(banners)) {
+      const equip = () => {
+        a.colors[id] = true;
+        a.banner = id;
+        return v.name + " raised.";
+      };
+      if (a.colors[id]) option("wear:" + id, v.name, id === a.banner ? "Flying now" : "Change your house colors", a.banner === id, equip);
+      else buy("dye:" + id, "Weave " + v.name, "Permanent lodge colors", v.cost, equip);
+    }
+  }
+  for (const [id, v] of Object.entries(keepsakes)) {
+    const found = h.finds.includes(id);
+    if (!found && !o) continue;
+    option("find:" + id, v.name, found ? "On the mantel" : (a.finds[id] || 0) + "/3 \xB7 " + v.clue, true);
+  }
+  for (const kind of h.trophies) {
+    const spec = guardianBook[kind], featured = h.choice === kind;
+    option(
+      "honor:" + kind,
+      (h.gilded.includes(kind) ? "Gilded \xB7 " : "") + spec.trophy,
+      (featured ? "On the high plinth" : o ? "Feature above your hearth" : spec.name) + " \xB7 " + spec.lore,
+      !o || featured,
+      () => {
+        a.featured = kind;
+        return spec.trophy + " takes the high plinth.";
+      }
+    );
+  }
+}
+
+// src/estate.js
+var visiting = /* @__PURE__ */ new WeakMap();
+var leaveEstate = (p) => visiting.delete(p);
+function estateOf(w, p) {
+  const host = visiting.get(p);
+  if (host && w.players.includes(host) && !host.settlement?.closed) return host;
+  if (host) visiting.delete(p);
+  return p;
+}
+function changeEstate(w, p, host) {
+  if (!w.players.includes(host) || host !== p && host.settlement?.closed) return false;
+  if (host === p) leaveEstate(p);
+  else visiting.set(p, host);
+  return true;
+}
+function closeEstate(w, p) {
+  for (const q of w.players) if (visiting.get(q) === p) {
+    leaveEstate(q);
+    w.events?.push({ type: "notice", to: q.id, msg: "The gates closed. You are back on your own island." });
+  }
+}
+function sameEstate(w, p, q) {
+  return p.zone !== "settlement" || q.zone === "settlement" && estateOf(w, p) === estateOf(w, q);
+}
+function estateAudience(w, p, e) {
+  if (e.zone !== "settlement" || e.to || !e.who) return true;
+  const actor2 = w.players.find((q) => q.id === e.who);
+  return !!actor2 && sameEstate(w, p, actor2);
+}
+
 // src/settlement.js
 var { min: min2, max: max2, ceil: ceil2, floor: floor2 } = Math;
 var count2 = (n) => Number.isSafeInteger(n) ? max2(0, min2(1e9, n)) : 0;
-var estates = /* @__PURE__ */ new WeakMap();
 var confirmations = /* @__PURE__ */ new WeakMap();
-var names = { timber: "Timber", scrap: "Scrap", meals: "Trail meal", Fireplum: "Fireplum", Moonpea: "Moonpea", Sunmelon: "Sunmelon" };
-var pricesAtMarket = { Fireplum: 7, Moonpea: 12, Sunmelon: 18 };
+var names = { timber: "Timber", scrap: "Scrap", meals: "Trail meal", Fireplum: "Fireplum", Moonpea: "Moonpea", Sunmelon: "Sunmelon", cloudBloom: "Cloudbloom", seaSilk: "Sea silk", prismglass: "Prism glass", tidePearl: "Tide pearl" };
+var pricesAtMarket = { Fireplum: 7, Moonpea: 12, Sunmelon: 18, cloudBloom: 12, seaSilk: 7, prismglass: 8, tidePearl: 11 };
 for (const [id, name] of Object.entries(names)) items[id] = { id, name, sell: pricesAtMarket[id] || 0 };
 var buildings = {
   cabin: { name: "Cedar cabin", cost: { timber: 17 }, benefit: "Rest and pack a fresh trail meal.", yield: { meals: 1 }, seconds: 45 },
   mill: { name: "Windmill", cost: { timber: 10, scrap: 2 }, benefit: "Cut planks automatically.", yield: { timber: 4 }, seconds: 30 },
-  planter: { name: "Planter", cost: { timber: 3 }, benefit: "Grow Fireplum, Moonpea or Sunmelon." },
+  planter: { name: "Planter", cost: { timber: 3 }, benefit: "Grow Fireplum, Moonpea, Sunmelon or Cloudbloom." },
   vault: { name: "Vault", cost: { timber: 5, scrap: 3 }, benefit: "Store scrap and earn crystals.", yield: { crystal: 4 }, seconds: 50 },
   tower: { name: "Watchtower", cost: { timber: 9, scrap: 4 }, benefit: "Collect crystals from the beacon.", yield: { crystal: 5 }, seconds: 55 },
   foundry: { name: "Foundry", cost: { timber: 8, ore: 3 }, benefit: "Smelt ore and salvage scrap.", yield: { ore: 1, scrap: 3 }, seconds: 45 },
   apiary: { name: "Apiary", cost: { timber: 5, apple: 2 }, benefit: "Collect honey and healing tonics.", yield: { honey: 2, potion: 1 }, seconds: 75 },
-  kitchen: { name: "Field kitchen", cost: { timber: 7, fish: 1 }, benefit: "Supply meals for the next expedition.", yield: { meals: 2 }, seconds: 50 }
+  kitchen: { name: "Field kitchen", cost: { timber: 7, fish: 1 }, benefit: "Supply meals for the next expedition.", yield: { meals: 2 }, seconds: 50 },
+  glassworks: { name: "Glassblowing kiln", cost: { timber: 6, ore: 4, scrap: 3 }, benefit: "Blow prism glass for your star mirror and banners.", yield: { prismglass: 1 }, seconds: 80 },
+  loom: { name: "Spindrift loom", cost: { timber: 8, bramble: 2, fish: 2 }, benefit: "Weave sea silk for the lodge canopy and banners.", yield: { seaSilk: 1 }, seconds: 75 },
+  oyster: { name: "Pearl nursery", cost: { timber: 8, scrap: 4, fish: 3 }, benefit: "Cultivate tide pearls for pools and blue dyes.", yield: { tidePearl: 1 }, seconds: 110 },
+  conservatory: { name: "Mist greenhouse", cost: { timber: 6, prismglass: 2, apple: 2 }, benefit: "Raise Cloudbloom for dyes without a planter.", yield: { cloudBloom: 1 }, seconds: 120 }
 };
-var seeds = { Fireplum: [50, 3], Moonpea: [80, 5], Sunmelon: [120, 8] };
+var seeds = { Fireplum: [50, 3], Moonpea: [80, 5], Sunmelon: [120, 8], cloudBloom: [95, 6] };
 var resources = {
   pine: ["Chop pine", { timber: 5, fir: 1 }],
   quarry: ["Salvage stone", { scrap: 4, ore: 2 }],
@@ -6813,9 +7700,9 @@ var resources = {
   dock: ["Haul the nets", { fish: 2, scrap: 1 }]
 };
 var describe = (bag) => Object.entries(bag).map(([k, v]) => v + " \xD7 " + itemName(k)).join(" \xB7 ");
-var canPay = (p, cost) => Object.entries(cost).every(([k, v]) => (p.inv[k] || 0) >= v);
-var pay = (p, cost, sign = 1) => {
-  for (const [k, v] of Object.entries(cost)) p.inv[k] = Math.max(0, Math.min(Math.max(1e9, p.inv[k] || 0), (p.inv[k] || 0) + sign * v));
+var canPay = (p, cost2) => Object.entries(cost2).every(([k, v]) => (p.inv[k] || 0) >= v);
+var pay = (p, cost2, sign = 1) => {
+  for (const [k, v] of Object.entries(cost2)) p.inv[k] = Math.max(0, Math.min(Math.max(1e9, p.inv[k] || 0), (p.inv[k] || 0) + sign * v));
 };
 var lot = (kind) => ({ kind, level: 1, age: 0, batches: 0, stock: 0, crop: "", water: false });
 function initSettlement(p) {
@@ -6825,6 +7712,7 @@ function initSettlement(p) {
   p.inv.meals ??= 0;
   p.settlement ??= { lots: Array(8).fill(null), harvest: 0, cooldowns: {} };
   p.settlement.cooldowns ??= {};
+  initLodge(p);
   delete p.settlement.confirm;
   p.xp ??= 0;
   return p;
@@ -6872,7 +7760,7 @@ var duration = (b) => b.kind === "planter" ? b.crop ? seeds[b.crop][0] : 0 : bui
 function tickSettlement(p, dt) {
   const e = p.settlement;
   if (!e) return;
-  if (p.zone !== "settlement") estates.delete(p);
+  if (p.zone !== "settlement") leaveEstate(p);
   for (const key2 of Object.keys(e.cooldowns)) if ((e.cooldowns[key2] -= dt) <= 0) delete e.cooldowns[key2];
   for (const b of e.lots) {
     if (!b) continue;
@@ -6891,11 +7779,14 @@ function tickSettlement(p, dt) {
 }
 function settlementView(w, p) {
   if (p.zone !== "settlement") return {};
-  const viewing = estates.get(p);
-  const host = viewing && w.players.includes(viewing) ? viewing : p;
+  const host = estateOf(w, p);
   const lots = host === p ? host.settlement.lots : host.settlement.lots.map((b) => b && { kind: b.kind, level: b.level, crop: b.crop, age: b.age });
-  const visitors = w.players.map((a) => ({ id: a.id, name: a.name }));
-  return { estate: { owner: host.id, name: host.name, lots, visitors } };
+  const visitors = w.players.filter((a) => a === p || !a.settlement?.closed).map((a) => ({
+    id: a.id,
+    name: a.name,
+    home: a.zone === "settlement" && estateOf(w, a) === a
+  }));
+  return { estate: { owner: host.id, name: host.name, lots, visitors, lodge: lodgeView(host) } };
 }
 var view = (s) => s.estate || { name: s.self.name, owner: s.self.id, lots: s.self.settlement.lots, visitors: [] };
 var siteKey = (q) => q.kind === "dock" ? "nets" : q.id;
@@ -6903,7 +7794,8 @@ function settlementPoints(s) {
   const lots = view(s).lots;
   const point2 = (x, z, id, name, range3 = 2.6) => ({ x, z, id, name, range: range3, action: "settle" });
   return [
-    point2(0, 13, "board", "Village board"),
+    point2(0, 13, "board", "Island board"),
+    point2(0, -18, "lodge", "Trophy lodge", 3.5),
     ...settlementPlots.map(({ x, z, id }) => {
       const b = lots[id], text = b ? buildings[b.kind].name + " \xB7 " + b.level : "Build \xB7 Plot " + (id + 1);
       return point2(x, z + 2.65, "plot" + id, text);
@@ -6915,23 +7807,36 @@ function choices2(s, q) {
   const p = s.self, e = view(s), own3 = e.owner === p.id, a = p.settlement;
   const rows = [];
   const option = (item, label2, detail, disabled, run) => rows.push({ action: "settle", id: q.id, item, label: label2, detail, disabled: !!disabled, run });
-  const buy = (item, label2, description, cost, run) => option(item, label2, description + " \xB7 " + describe(cost), !canPay(p, cost), () => {
-    pay(p, cost, -1);
+  const buy = (item, label2, description, cost2, run) => option(item, label2, description + " \xB7 " + describe(cost2), !canPay(p, cost2), () => {
+    pay(p, cost2, -1);
     return run();
   });
+  if (q.id === "lodge") {
+    hallOptions(p, e, option, buy);
+    return rows;
+  }
   if (q.id === "board") {
+    if (own3) option(
+      a.closed ? "open" : "close",
+      a.closed ? "Welcome visitors" : "Close island gates",
+      a.closed ? "Invite online travelers to visit again" : "Return guests to their homes and hide your island",
+      false,
+      (w) => {
+        a.closed = !a.closed;
+        if (a.closed) closeEstate(w, p);
+        return a.closed ? "Gates closed. Only you can visit." : "Your island is open to visitors.";
+      }
+    );
     for (const person of e.visitors) {
       option(
         "visit:" + person.id,
-        person.id === p.id ? "My settlement" : "Visit " + person.name,
-        person.id === e.owner ? "Currently viewing" : "View buildings and gardens",
+        person.id === p.id ? "My island" : "Visit " + person.name,
+        person.id === e.owner ? "You are here" : person.home ? "At home \xB7 Meet in person" : "Away \xB7 See lodge, gardens and trophies",
         person.id === e.owner,
         (w) => {
           const next = w.players.find((t) => t.id === person.id);
-          if (!next) return "That player has left.";
-          if (next === p) estates.delete(p);
-          else estates.set(p, next);
-          return "Viewing " + next.name + "\u2019s village";
+          if (!next || !changeEstate(w, p, next)) return "That island is no longer open.";
+          return next === p ? "Welcome home." : "Visiting " + next.name + "\u2019s island.";
         }
       );
     }
@@ -6957,7 +7862,9 @@ function choices2(s, q) {
       a.cooldowns[q.id] = 15;
       pay(p, loot);
       p.xp += 2;
-      return "+" + describe(loot);
+      const n = count2(a.finds[q.id]);
+      a.finds[q.id] = min2(3, n + 1);
+      return "+" + describe(loot) + (n === 2 ? " \xB7 " + keepsakes[q.id].name + " discovered at your lodge!" : "");
     });
     return rows;
   }
@@ -6978,21 +7885,21 @@ function choices2(s, q) {
     const spec = buildings[b.kind];
     if (b.kind === "planter") {
       if (!b.crop) for (const [seed, [sec, n]] of Object.entries(seeds)) {
-        option("plant:" + seed, "Plant " + seed, ceil2(sec / (1 + 0.25 * (b.level - 1))) + "s \xB7 " + n + " scrap", false, () => {
+        option("plant:" + seed, "Plant " + itemName(seed), ceil2(sec / (1 + 0.25 * (b.level - 1))) + "s \xB7 " + n + " scrap", false, () => {
           b.crop = seed;
           b.age = 0;
           b.water = false;
-          return seed + " planted";
+          return itemName(seed) + " planted";
         });
       }
       else if (b.age < duration(b)) {
         const wait = ceil2((duration(b) - b.age) / (1 + 0.25 * (b.level - 1)));
-        option("water", b.water ? "Growing " + b.crop : "Water " + b.crop, wait + "s left" + (b.water ? "" : " \xB7 Save 15s and gain 2 scrap"), b.water, () => {
+        option("water", b.water ? "Growing " + itemName(b.crop) : "Water " + itemName(b.crop), wait + "s left" + (b.water ? "" : " \xB7 Save 15s and gain 2 scrap"), b.water, () => {
           b.water = true;
           b.age = min2(duration(b), b.age + 15);
           return "Planter watered";
         });
-      } else option("pick", "Harvest " + b.crop, "Every fifth harvest grants a Crown shard.", false, () => {
+      } else option("pick", "Harvest " + itemName(b.crop), "Every fifth harvest grants a Crown shard.", false, () => {
         const loot = { [b.crop]: b.level, scrap: seeds[b.crop][1] + (b.water ? 2 : 0) + b.level - 1 };
         if (b.crop === "Fireplum") loot.bomb = b.level;
         if (b.crop === "Moonpea") loot.potion = b.level;
@@ -7031,8 +7938,8 @@ function choices2(s, q) {
       });
     }
     if (b.level < 3) {
-      const cost = b.level === 1 ? { timber: 4, scrap: 2, crystal: 5 } : { timber: 8, scrap: 4, crystal: 10, ore: 2 };
-      buy("upgrade", "Upgrade to level " + (b.level + 1), b.kind === "planter" ? "Faster growth and larger harvests" : "Increase production per cycle", cost, () => {
+      const cost2 = b.level === 1 ? { timber: 4, scrap: 2, crystal: 5 } : { timber: 8, scrap: 4, crystal: 10, ore: 2 };
+      buy("upgrade", "Upgrade to level " + (b.level + 1), b.kind === "planter" ? "Faster growth and larger harvests" : "Increase production per cycle", cost2, () => {
         b.level++;
         p.xp += 8;
         return spec.name + " \xB7 Level " + b.level;
@@ -7066,6 +7973,7 @@ function settlementAct(w, p, msg) {
   confirmations.delete(p);
   delete p.settlement.confirm;
   const response2 = choice.run(w);
+  if (!msg.item.startsWith("visit:") && msg.item !== "reclaim") w.rewardCheckpoint = true;
   const type = msg.item === "gather" || msg.item === "pick" || msg.item === "collect" ? "harvest" : msg.item === "water" ? "water" : msg.item.startsWith("plant:") ? "plant" : msg.item.startsWith("visit:") || msg.item === "reclaim" ? "ui" : "craft";
   w.events?.push({ type, who: p.id, x: p.x, z: p.z, zone: p.zone });
   return response2;
@@ -7100,17 +8008,17 @@ function convert(row, pieces = []) {
   if (farm2?.bag) p.inv = { bomb: 2 };
   p.inv.crystal = count3(count3(row.gold) + count3(farm2?.coins));
   for (const id of ["potion", "ore", "fish", "pearl", "scale", "essence", "shard"]) p.inv[id] = count3(row[id]);
-  const add = (id, n) => {
+  const add2 = (id, n) => {
     p.inv[id] = count3((p.inv[id] || 0) + count3(n));
   };
   for (const [key2, n] of Object.entries(farm2?.bag || {})) {
-    if (Object.hasOwn(aliases, key2)) add(aliases[key2], n);
-    else if (Object.hasOwn(items, key2)) add(key2, n);
+    if (Object.hasOwn(aliases, key2)) add2(aliases[key2], n);
+    else if (Object.hasOwn(items, key2)) add2(key2, n);
   }
-  for (const kind of fish2) add("fish", tides[kind]);
-  add("fir", tides.Cedar);
-  add("ore", tides.Obsidian);
-  add("shard", tides.Prism);
+  for (const kind of fish2) add2("fish", tides[kind]);
+  add2("fir", tides.Cedar);
+  add2("ore", tides.Obsidian);
+  add2("shard", tides.Prism);
   for (const id of Object.keys(p.bonds)) p.bonds[id] = count3(farm2?.bonds?.[id], 5);
   for (const id of Object.keys(p.skills)) {
     const legacy = id[0].toUpperCase() + id.slice(1);
@@ -7127,6 +8035,445 @@ function convert(row, pieces = []) {
   p.fishBook = fish2.filter((name) => Array.isArray(tasks?.tides?.book) && tasks.tides.book.includes(name));
   importSettlement(p, tasks?.camp || {}, pieces);
   return p;
+}
+
+// src/districts.js
+var capital = { east: 110, north: -95, south: 20 };
+var records = [
+  [
+    "brine",
+    -88,
+    0,
+    "Brinewatch",
+    "Anchor",
+    "#137a92",
+    "#7cdcc9",
+    "Jory Della Eel Marn Tav Wren",
+    "navy angler builder",
+    "fish ore fir apple turnip pearl",
+    "The drowned pilot",
+    "A bronze sailor stands watch for the boat that carried his son away. Each winter a wet handprint appears on his sleeve.",
+    "I stay behind when the ship leaves and return when it stops. What am I?",
+    "The anchor|The sail|The helm",
+    "A chain rises from the green water. A little brass compass hangs from the last link.",
+    "Brass compass",
+    "sonarFlare"
+  ],
+  [
+    "saffron",
+    -44,
+    0,
+    "Saffron Hill",
+    "Wheat",
+    "#b75c27",
+    "#ffda72",
+    "Anise Paz Winnie Fig Cress Tobin",
+    "farm builder cloth",
+    "turnip bramble carrot lettuce corn apple",
+    "When bread takes flight",
+    "Wind lifted the roof off the bakery. Someone has been dropping warm loaves onto every doorstep since.",
+    "What makes the baker\u2019s dough rise without a gust of wind?",
+    "Yeast|Salt|Flour",
+    "A fledgling nesting in the mill carries one last roll to the baker.",
+    "Goldfinch feather",
+    "wardDraught"
+  ],
+  [
+    "ribbon",
+    44,
+    0,
+    "Ribbon Row",
+    "Shirt",
+    "#bf4168",
+    "#ffb9cd",
+    "Vela Kit Damask Roan Aida Merrin",
+    "cloth colors gems",
+    "bramble apple fir rose radish beet",
+    "The last stitch",
+    "A widow sewed a map into a coat. Her daughter can read every island but the one where her mother grew up.",
+    "I have an eye but never see. What passed through the map?",
+    "A needle|A button|A thimble",
+    "You unpick a silver thread. Beneath it lies a tiny embroidered harbor.",
+    "Silver skein",
+    "attunement"
+  ],
+  [
+    "keel",
+    88,
+    0,
+    "Keelstrand",
+    "Sailboat",
+    "#1a6370",
+    "#ecc682",
+    "Rafe Echo Selkie Oren Lido Spar",
+    "navy arms angler",
+    "fir fish ore honey tomato scale",
+    "A house for the tide",
+    "Three families sheltered under an upturned hull when the sea took the first shipyard. The shipwrights still leave one hull unfinished.",
+    "Which long timber forms the backbone of a ship?",
+    "Keel|Bowsprit|Mast",
+    "Sawdust streams through a seam in the keel, tracing three front doors on the sand.",
+    "Driftwood key",
+    "sonarFlare"
+  ],
+  [
+    "moss",
+    -88,
+    -38,
+    "Mossmere",
+    "Leaf",
+    "#23754e",
+    "#a9e58b",
+    "Sylvan Eve Hester Rush Fenn Dusk",
+    "farm elixir angler",
+    "honey fish pea lettuce bramble lavender",
+    "The borrowed chorus",
+    "A marsh singer traded her voice for a jar of sunlight. At night the reeds hum her songs back to her.",
+    "I need no tongue to repeat the singer. What am I?",
+    "An echo|A shadow|A lantern",
+    "A ripple runs upstream. All along the bank the rushes sing in harmony.",
+    "Reed whistle",
+    "wardDraught"
+  ],
+  [
+    "oak",
+    -44,
+    -38,
+    "Oak & Iron",
+    "Hammer",
+    "#894832",
+    "#efb972",
+    "Corin Nail Nia Alby Bran Larch",
+    "builder plate arms",
+    "ore fir carrot apple pumpkin pepper",
+    "The carpenter\u2019s debt",
+    "The oldest tree holds the names of everyone who helped rebuild after the flood. There is room for one last name.",
+    "Where would you count the years of a fallen oak?",
+    "Growth rings|Moss patches|Leaf tips",
+    "You find a name inside the first ring. The carpenter carved it before planting the tree.",
+    "Heartwood stamp",
+    "attunement"
+  ],
+  [
+    "hour",
+    0,
+    -38,
+    "Hourglass",
+    "Clock",
+    "#53489b",
+    "#c5aaff",
+    "Tess Dario Noon Rill Gwen Beck",
+    "gems colors elixir",
+    "ore essence fish tomato honey pea",
+    "The hour between",
+    "The clockmakers keep a thirteenth hour for people who missed their farewells. Tonight the tower has stopped.",
+    "How many times do both hands meet in twelve hours, counting the start but not the end?",
+    "Eleven|Twelve|Thirteen",
+    "The hands slip past one another. An old sailor waves to someone only he can see.",
+    "Lost minute",
+    "attunement"
+  ],
+  [
+    "kiln",
+    44,
+    -38,
+    "Kiln Court",
+    "Flame",
+    "#a23237",
+    "#ff976d",
+    "Arden Tilda Soot Ferris Red Flintlock",
+    "plate arms builder",
+    "ore fir pepper cabbage beet fish",
+    "A colder flame",
+    "The armorers keep a flame that burns blue under ice. It dims whenever a sword is drawn in anger.",
+    "Which part of a sword protects your fingers?",
+    "Guard|Pommel|Point",
+    "The flame roars. A smith quenches the last sword of the war and hangs it above the hearth.",
+    "Tempered guard",
+    "wardDraught"
+  ],
+  [
+    "glass",
+    88,
+    -38,
+    "Seaglass",
+    "Gem",
+    "#187982",
+    "#70ede8",
+    "Lapis Pasha Cleo Hart Linn Rio",
+    "gems navy colors",
+    "pearl essence ore honey bramble lily",
+    "Light in pieces",
+    "A prism made from wreck glass casts colors no one can name. The divers want to see the light their grandparents saw.",
+    "Which beam splits into a rainbow through a prism?",
+    "White light|Pure red|Pure blue",
+    "Seven colors stretch over the roofs. For a moment you see ships sailing across the sky.",
+    "Prism heart",
+    "sonarFlare"
+  ],
+  [
+    "heath",
+    -88,
+    -76,
+    "Violet Heath",
+    "Flower2",
+    "#794598",
+    "#dda2ee",
+    "Thyme Vivi Ambrose June Aster Yarrow",
+    "elixir farm cloth",
+    "lavender bramble rose turnip honey strawberry",
+    "The herbwife\u2019s oath",
+    "The healers bury a flower for every fever they break. A purple field marks the winter they saved the entire port.",
+    "I carry pollen and save summer in a honeycomb. Who am I?",
+    "A bee|A moth|A worm",
+    "The field stirs like a blanket. Beneath it, a sleepy hive wakes to a second spring.",
+    "Wax flower",
+    "wardDraught"
+  ],
+  [
+    "snow",
+    -44,
+    -76,
+    "Snowcap",
+    "Snowflake",
+    "#3565a0",
+    "#baf2ff",
+    "Eira Sol Nell Tundra Oona Birch",
+    "plate cloth builder",
+    "fir berry leek cabbage ore apple",
+    "A promise in the snow",
+    "A rescue team returns a coat to this post after every storm. The same coat is always dry by morning.",
+    "Which shape hides in the branches of a perfect six-sided snow crystal?",
+    "Hexagon|Pentagon|Octagon",
+    "Six silver hooks catch the coat. The lining glows with banked embers.",
+    "Ember lining",
+    "wardDraught"
+  ],
+  [
+    "zenith",
+    0,
+    -76,
+    "Zenith",
+    "Moon",
+    "#433989",
+    "#82cfff",
+    "Altair Mirae Lyra Vega Amal Comet",
+    "gems elixir arms",
+    "essence honey ore melon lily lavender",
+    "Letters from the dark",
+    "Every clear night the watch lays out letters in lamps. Last night a new constellation spelled a reply.",
+    "I grow from a crescent to a full disc, yet cast no light of my own. What am I?",
+    "The moon|The sun|A torch",
+    "A crescent blinks twice. The star charts record the first greeting from beyond the shoals.",
+    "Star letter",
+    "attunement"
+  ],
+  [
+    "kite",
+    44,
+    -76,
+    "Kitefields",
+    "Wind",
+    "#277863",
+    "#ffee91",
+    "Skye Teo Aya Kestrel Gale Birchie",
+    "colors angler farm",
+    "corn fish lettuce carrot squash apple",
+    "The quiet race",
+    "Two children built a kite large enough to tow their father\u2019s cart. Now it hovers over the hill without a breeze.",
+    "What must you hold to keep a kite from flying away?",
+    "The line|The tail|The sail",
+    "A taut line leads down to a sleeping fox. It trots home pulling the cart.",
+    "Fox ribbon",
+    "sonarFlare"
+  ],
+  [
+    "crown",
+    88,
+    -76,
+    "Crown Vale",
+    "Castle",
+    "#813654",
+    "#efcb6c",
+    "Alma Regis Leonora Vale Thorn Willa",
+    "arms plate",
+    "scale ore apple pumpkin rose essence",
+    "A throne for no one",
+    "The first queen left her seat empty so that anyone could bring a grievance. Today the gilded chair faces a blank wall.",
+    "An empty throne serves the whole city. Who should it face?",
+    "The people|The gold vault|The crown",
+    "The seat turns. An apprentice steps forward with a proposal to open the high road to all.",
+    "Council seal",
+    "attunement"
+  ]
+];
+var trades2 = {
+  cloth: ["Tailor", "Shirt"],
+  plate: ["Armorer", "Shield"],
+  arms: ["Weaponsmith", "Swords"],
+  farm: ["Seed house", "Sprout"],
+  navy: ["Boatyard", "Sailboat"],
+  builder: ["Joiner", "Hammer"],
+  angler: ["Tackle shop", "Fish"],
+  elixir: ["Apothecary", "FlaskConical"],
+  gems: ["Jeweler", "Gem"],
+  colors: ["Dye house", "Flower2"]
+};
+var goods = [
+  ["potion", 12, "Recover health"],
+  ["sonarFlare", 26, "Boost fishing for 90 seconds"],
+  ["ore", 12, "Forge equipment and furniture"],
+  ["fish", 8, "Cook at the workshop"],
+  ["fir", 21, "Build a dock or prepare a fire flask"],
+  ["apple", 13, "Cook a Blush preserve"],
+  ["wardDraught", 24, "Shield for 12 seconds"],
+  ["essence", 14, "Brew a Pearl ward"],
+  ["honey", 17, "Prepare tea or a sonar flare"],
+  ["bramble", 8, "Brew a tonic"],
+  ["pearl", 65, "Craft chimes and lunar bindings"],
+  ["attunement", 46, "Increase damage against monsters for 180 seconds"],
+  ["bomb", 18, "Ignite powder stores"],
+  ["carrotSeed", 5, "Grow carrots for weapon bindings"]
+];
+var valuation = { fish: 3, ore: 5, fir: 11, apple: 7, pearl: 22, honey: 10, bramble: 4, essence: 4, scale: 8 };
+var layouts = [
+  [[-12, -10], [0, -12], [12, -10], [-12, 9], [0, 11], [12, 9]],
+  [[-14, -6], [0, -11], [14, -6], [-14, 6], [0, 11], [14, 6]],
+  [[-11, -12], [2, -10], [14, -8], [-14, 8], [-2, 10], [11, 12]]
+];
+var hats = ["bonnet", "straw", "chef", "cap", "crown", "sailor", "flower", "hood", "wizard"];
+var lines = {};
+var districts2 = records.map(([id, x, z, name, icon, dye, silk, names2, stores, needs, title, story, riddle, options, ending, seal, prize], i) => {
+  const types2 = stores.split(" "), layout = layouts[i % 3], requests = needs.split(" ");
+  const merchants = names2.split(" ").map((person, j) => {
+    const [u, v] = layout[j], side2 = Math.sign(v), need = requests[j];
+    const type = types2[j], line2 = type ? lines[type] ?? 0 : 0;
+    if (type) lines[type] = line2 + 1;
+    const [stock2, price, detail] = goods[(i + (j - 3) * 5 + 28) % goods.length];
+    const [shop, symbol] = type ? trades2[type] : ["Provisions", "ShoppingBag"];
+    const amount2 = 1 + Number((i + j) % 3 === 1), pay2 = amount2 * (crops_default[need]?.sell || valuation[need]) + 8;
+    return {
+      id: id + j,
+      ward: id,
+      name: person,
+      x: x + u,
+      z: z + v - side2 * 2.9,
+      side: side2,
+      yaw: side2 > 0 ? Math.PI : 0,
+      shop,
+      symbol,
+      stall: { x: x + u, z: z + v, w: 5.6, d: 3.4 },
+      index: i * 6 + j,
+      hat: hats[(i + j * 4) % hats.length],
+      color: [dye, silk, "#ae5166", "#306287", "#459770", "#cb7246"][(i * 2 + j) % 6],
+      boutique: type ? type + (line2 % 4 ? "-" + line2 % 4 : "") : "",
+      stock: stock2,
+      price,
+      detail,
+      need,
+      amount: amount2,
+      pay: pay2,
+      bit: 1 << j
+    };
+  });
+  const side = i % 2 ? 1 : -1, back = i % 4 < 2 ? 1 : -1;
+  return {
+    id,
+    x,
+    z,
+    name,
+    icon,
+    dye,
+    silk,
+    title,
+    story,
+    riddle,
+    choices: options.split("|"),
+    ending,
+    seal,
+    prize,
+    merchants,
+    tower: { x, z, w: 3.5, d: 3.5 },
+    beacon: { id, x, z: z + 2.8, name, range: 2.6, action: "district" },
+    cache: { id: id + "-cache", x: x + side * 18, z: z + back * 15, name: "Buried parcel", range: 2, action: "district" },
+    clue: (back > 0 ? "South" : "North") + (side > 0 ? "east" : "west") + " grove \xB7 Look for three glowing stones."
+  };
+});
+var traders = districts2.flatMap((d) => d.merchants);
+var districtSolids = districts2.flatMap((d) => [d.tower, ...d.merchants.map((m) => m.stall)]);
+var districtPoints = districts2.flatMap((d) => [
+  d.beacon,
+  ...d.merchants.map(({ id, x, z, name }) => ({ id, x, z, name, npc: true, range: 2.65, action: "district" })),
+  d.cache
+]);
+var districtAt = (id) => districts2.find((d) => d.id === id || d.cache.id === id || d.merchants.some((m) => m.id === id));
+var districtFlags = (p, d) => (p.wardBook?.[d.id] || 0) & 255;
+var orders = (p, d) => d.merchants.filter((m) => districtFlags(p, d) & m.bit).length;
+var cacheVisible = (p, d) => (districtFlags(p, d) & 192) === 64;
+function addDistrictPoints(list, p) {
+  for (const [index2, d] of districts2.entries()) {
+    if (Math.abs(p.x - d.x) > 29 || Math.abs(p.z - d.z) > 27) continue;
+    const i = index2 * 8;
+    for (let j = 0; j < 7; j++) list.push(districtPoints[i + j]);
+    if (cacheVisible(p, d) && Math.hypot(p.x - d.cache.x, p.z - d.cache.z) < 4) list.push(d.cache);
+  }
+}
+var grant = (p, item, n = 1) => {
+  p.inv[item] = Math.max(p.inv[item] || 0, Math.min(1e9, (p.inv[item] || 0) + n));
+};
+var priceFor = (p, d, m) => m.price - Number(!!(districtFlags(p, d) & 64)) * Math.floor(m.price * 0.1);
+function districtAct(p, { id, item }, go) {
+  if (p.zone !== "harbor" || p.mode !== "farm" || p.duel || p.travel || p.hp <= 0) return "Visit the harbor in Explore mode.";
+  const home = id === "honeybell";
+  const d = districtAt(id);
+  if (item === "coach") {
+    if (!home && (!d || id !== d.id || !(districtFlags(p, d) & 64))) return "Restore this beacon first.";
+    const q = home ? { x: 0, z: 5 } : d.beacon;
+    go("harbor", q.x, q.z);
+    return home ? "Honeybell Square" : d.name + " \xB7 Beacon passage";
+  }
+  const point2 = districtPoints.find((q) => q.id === id);
+  if (!d || !point2 || Math.hypot(point2.x - p.x, point2.z - p.z) > point2.range + 0.15) return "Move closer to interact.";
+  const flags = districtFlags(p, d);
+  const mark = (bit) => {
+    p.wardBook ??= {};
+    p.wardBook[d.id] = flags | bit;
+  };
+  if (id === d.id) {
+    if (flags & 64) return "Beacon already restored.";
+    if (orders(p, d) < 2) return "Complete two local orders first.";
+    if (item !== "answer0") return "The beacon stays dark. Try another answer.";
+    mark(64);
+    grant(p, "crystal", 20);
+    p.xp += 24;
+    return d.seal + " collected \xB7 +20 crystals \xB7 +24 XP";
+  }
+  if (id === d.cache.id) {
+    if (item !== "unearth" || !cacheVisible(p, d)) return "The parcel is sealed.";
+    mark(128);
+    grant(p, d.prize);
+    grant(p, "crystal", 10);
+    return "Buried parcel recovered \xB7 +10 crystals and supplies";
+  }
+  const m = d.merchants.find((q) => q.id === id);
+  if (item === "order") {
+    if (flags & m.bit) return "Order already filled.";
+    if (!(p.inv[m.need] >= m.amount)) return "Bring the requested goods.";
+    p.inv[m.need] -= m.amount;
+    grant(p, "crystal", m.pay);
+    mark(m.bit);
+    p.xp += 8;
+    return m.name + " thanks you \xB7 +" + m.pay + " crystals \xB7 +8 XP";
+  }
+  if (item === "buy-" + (p.wardSerial || 0) && !m.boutique) {
+    const price = priceFor(p, d, m);
+    if (!(p.inv.crystal >= price) || (p.inv[m.stock] || 0) >= 1e9) return "Check your crystals and carrying capacity.";
+    p.inv.crystal -= price;
+    grant(p, m.stock);
+    p.wardSerial = (p.wardSerial || 0) + 1;
+    return "Goods collected \xB7 \u2212" + price + " crystals";
+  }
+  return "That offer has expired.";
 }
 
 // src/frontier.js
@@ -7236,6 +8583,11 @@ function initFrontier(p) {
   const saved2 = p.frontier;
   p.frontier = Object.fromEntries(Object.keys(outer).map((port) => {
     const a = saved2?.[port], q = empty();
+    q.receipt = Number.isSafeInteger(a?.receipt) && a.receipt >= 0 ? a.receipt : 0;
+    q.shops = Array.from({ length: 8 }, (_, i) => {
+      const stage = a?.shops?.[i];
+      return Number.isInteger(stage) && stage >= 0 && stage <= 4 ? stage : 0;
+    });
     if (a) {
       q.claimed = a.claimed === true;
       q.helped = a.helped === true;
@@ -7353,66 +8705,71 @@ function frontierAct(w, p, msg, ctx) {
   return frontierHint(p);
 }
 
-// src/fleet.js
-var guardians = Object.keys(prizes);
-var number = (n) => Number.isSafeInteger(n) && n > 0 ? n : 0;
-function record(p) {
-  return {
-    quests: quests_default.filter((q) => p.claims?.[q.id] === true).length + Object.keys(outports).reduce((n, id) => n + Number(p.frontier?.[id]?.open === true) + Number(p.frontier?.[id]?.helped === true), 0),
-    bosses: guardians.filter((id) => number(p.bosses?.[id])).length,
-    catches: number(p.skills?.fishing),
-    wins: number(p.duelStats?.sea)
-  };
-}
-var liveries = [
-  // id, name, emblem, hull & rigging, sail, luminous highlight, unlock condition
-  ["star", "North Star", "Compass", 1078645, 16773326, 7269593],
-  ["kitten", "Cat\u2019s Cradle", "Moon", 10242147, 16766919, 16759942],
-  ["yule", "Holly Bell", "TreePine", 11937349, 1332803, 16773067],
-  ["bloom", "Flower Crown", "Flower2", 11616635, 5780854, 16755926, "quests", 2, "quests"],
-  ["pearl", "Moon Pearl", "FishSymbol", 3374554, 13827071, 8697343, "catches", 12, "catches"],
-  ["ember", "Emberwing", "Flame", 13781029, 4660009, 16756804, "bosses", 1, "guardian"],
-  ["tempest", "Tempest", "Zap", 5133243, 1386822, 8189183, "bosses", 3, "different guardians"],
-  ["regal", "Sea King", "Trophy", 14918974, 2431302, 16772511, "wins", 2, "sea wins"]
-].map(([id, name, symbol, trim, sail2, glow, key2, goal, label2]) => ({ id, name, symbol, trim, sail: sail2, glow, key: key2, goal, label: label2 }));
-var dyes = { original: 0, lagoon: 48308, rose: 14960245, iris: 9922286, sun: 15707186, ice: 10280191, jade: 6014054 };
-var skinFor = (id) => liveries.find((q) => q.id === id) || liveries[0];
-var available = (skin, earned) => !skin.key || earned[skin.key] >= skin.goal;
-function equipment({ quests, bosses, catches, wins }) {
-  const tier = (n, steps) => steps.filter((limit, i) => n >= limit || wins >= [1, 3, 6][i]).length;
-  return { cannon: Math.max(tier(quests, [1, 4, 8]), tier(bosses, [1, 2, 3])), armor: tier(catches, [3, 10, 24]) };
-}
-function fleetStats(p) {
-  const max6 = equipment(record(p)), f = p.fleet || {};
-  const level = (k) => Number.isInteger(f[k]) && f[k] >= 0 ? Math.min(max6[k], f[k]) : max6[k];
-  return { cannon: level("cannon"), armor: level("armor") };
-}
-function initFleet(p) {
-  const f = p.fleet || {}, skin = skinFor(f.skin), earned = record(p), max6 = equipment(earned);
-  p.fleet = { skin: available(skin, earned) ? skin.id : "star", dye: typeof f.dye === "string" && Object.hasOwn(dyes, f.dye) ? f.dye : "original" };
-  for (const k of ["cannon", "armor"]) if (Number.isInteger(f[k]) && f[k] >= 0 && f[k] <= max6[k]) p.fleet[k] = f[k];
-}
-function fleetAct(p, { id, item }) {
-  if (p.duel || p.arena) return "Finish your duel before refitting.";
-  const f = p.fleet;
-  if (id === "skin") {
-    const q = skinFor(item);
-    if (q.id !== item || !available(q, record(p))) return "That hull is still locked.";
-    f.skin = item;
-    return q.name + " equipped";
+// src/district-path.js
+var adjacent = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+function heapPush(heap, node) {
+  let i = heap.length;
+  while (i > 0) {
+    const parent = i - 1 >> 1;
+    if (heap[parent].score <= node.score) break;
+    heap[i] = heap[parent];
+    i = parent;
   }
-  if (id === "dye" && typeof item === "string" && Object.hasOwn(dyes, item)) {
-    f.dye = item;
-    return "Rigging and hull recolored";
-  }
-  if (id !== "armor" && id !== "cannon") return;
-  if (item === "auto") delete f[id];
-  else if (typeof item === "string" && /^[0-3]$/.test(item) && +item <= equipment(record(p))[id]) f[id] = +item;
-  else return "Earn that upgrade before fitting it.";
-  return (id === "armor" ? "Armor plates" : "Deck cannons") + " \xB7 Tier " + fleetStats(p)[id];
+  heap[i] = node;
 }
-function fleetView(p) {
-  return p.zone === "sea" ? { skin: p.fleet.skin, dye: p.fleet.dye, ...fleetStats(p) } : void 0;
+function heapPop(heap) {
+  const first = heap[0], last = heap.pop();
+  if (heap.length) {
+    let i = 0;
+    while (i * 2 + 1 < heap.length) {
+      let j = i * 2 + 1;
+      if (j + 1 < heap.length && heap[j + 1].score < heap[j].score) j++;
+      if (last.score <= heap[j].score) break;
+      heap[i] = heap[j];
+      i = j;
+    }
+    heap[i] = last;
+  }
+  return first;
+}
+function streetPath(p, end, free) {
+  if (!Number.isFinite(end.x + end.z)) return [];
+  const x = Math.round(p.x * 2), z = Math.round(p.z * 2);
+  const key2 = (x2, z2) => x2 * 512 + z2;
+  const start2 = { x, z, cost: 0, score: 0, id: key2(x, z) };
+  const tx = end.x * 2, tz = end.z * 2;
+  const frontier2 = [start2], seen = /* @__PURE__ */ new Set(), bestCost = /* @__PURE__ */ new Map([[start2.id, 0]]), blocked = /* @__PURE__ */ new Set();
+  const goal = Math.max(0.64, 1.36 * (end.range || 0));
+  let best2 = start2, error = Math.hypot(x - tx, z - tz);
+  for (let n = 0; frontier2.length && n < 6e3; n++) {
+    const a = heapPop(frontier2);
+    if (seen.has(a.id)) continue;
+    seen.add(a.id);
+    const d = Math.hypot(a.x - tx, a.z - tz);
+    if (d < error) {
+      best2 = a;
+      error = d;
+    }
+    if (d < goal) break;
+    for (const [u, v] of adjacent) {
+      const x2 = a.x + u, z2 = a.z + v, id = key2(x2, z2);
+      if (seen.has(id) || blocked.has(id)) continue;
+      const cost2 = a.cost + (u && v ? Math.SQRT2 : 1);
+      if (bestCost.get(id) <= cost2) continue;
+      if (!free(x2 / 2, z2 / 2)) {
+        blocked.add(id);
+        continue;
+      }
+      if (u && v && (!free(x2 / 2, a.z / 2) || !free(a.x / 2, z2 / 2))) continue;
+      const dx = Math.abs(x2 - tx), dz = Math.abs(z2 - tz);
+      const score2 = cost2 + 1.14 * (Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz));
+      bestCost.set(id, cost2);
+      heapPush(frontier2, { x: x2, z: z2, id, cost: cost2, score: score2, prev: a });
+    }
+  }
+  const steps = [];
+  for (let a = best2; a.prev; a = a.prev) steps.push({ x: a.x / 2, z: a.z / 2 });
+  return steps.reverse();
 }
 
 // src/depth-plan.js
@@ -7480,8 +8837,8 @@ function makePlan(port, tier, index2) {
   const choices4 = cells.filter((q) => q !== landing && q !== plate && (!exposed || q.z <= 15)), runes = [];
   for (let i = 0; i < count4; i++) {
     const origin = runes.at(-1) || landing;
-    const cost = (q) => degree[cells.indexOf(q)] * 60 + Math.hypot(q.x - origin.x, q.z - origin.z);
-    choices4.sort((a2, b2) => cost(a2) - cost(b2));
+    const cost2 = (q) => degree[cells.indexOf(q)] * 60 + Math.hypot(q.x - origin.x, q.z - origin.z);
+    choices4.sort((a2, b2) => cost2(a2) - cost2(b2));
     const { x, z } = choices4.shift();
     runes.push({ id: "rune-" + i, x, z, name: objective + " " + (i + 1), hold: port === "rime" ? 1.65 : port === "solar" ? 0.85 : 0 });
   }
@@ -7586,19 +8943,6 @@ function depthLOS(a, b) {
   return true;
 }
 
-// src/frontier-solids.js
-var streets = {
-  rime: { shops: [-16, -8, 8, 16], landmarks: [[-17, 7], [-17, -8], [17, 7], [17, -8]] },
-  cinder: { shops: [-18, -8, 8, 17], landmarks: [[-19, 5], [-12, -6], [13, 9], [19, -10]] },
-  falls: { shops: [-17, -8, 8, 18], landmarks: [[-13, 9], [-19, -8], [17, 1], [12, -10]] },
-  solar: { shops: [-18, -8, 8, 18], landmarks: [[-12, 5], [-18, -12], [12, 5], [18, -12]] },
-  orbit: { shops: [-16, -8, 8, 17], landmarks: [[-11, 6], [-17, -4], [17, -4], [11, 6]] }
-};
-var frontierSolids = Object.fromEntries(Object.entries(streets).map(([id, { shops, landmarks }]) => [id, [
-  ...shops.map((x) => ({ x, z: 16.6, w: 5.6, d: 2.45 })),
-  ...landmarks.map(([x, z]) => ({ x, z, w: 3.4, d: 3.4 }))
-]]));
-
 // src/surveys.js
 var surveys = {
   petal: {
@@ -7646,6 +8990,7 @@ function surveyAct(w, p, msg, ctx) {
 var sigil = (q) => ["sigil", q.x, q.z, 1.6, 1.6];
 var scenery = {
   sea: [],
+  ...Object.fromEntries(Object.values(ateliers).map((h) => [h.id, h.scenery])),
   ...Object.fromEntries(Object.entries(frontierSolids).map(([id, list]) => [id, list.map(({ x, z, w, d }) => ["quay", x, z, w, d])])),
   orchid: [
     ["bloom", -13, 8, 3.2, 3],
@@ -7684,6 +9029,9 @@ var scenery = {
     ["dais", 0, -20, 10, 3.7]
   ],
   settlement: [
+    ["lodge", 0, -21.35, 10.9, 1.35],
+    ["hearth", 0, -20.53, 2.2, 0.85],
+    ...[-1, 1].flatMap((side) => [["stalls", side * 5, -18.45, 1.1, 6.2], ["pool", side * 4, -16.1, 1.32, 1.5]]),
     ...settlementPlots.map((p) => ["plot", p.x, p.z, 4, 4]),
     ...settlementSites.filter((q) => q.kind !== "dock").map((q) => [q.kind, q.x, q.z, 1.56, 1.56]),
     ["board", 0, 11.8, 2.43, 0.32],
@@ -7763,13 +9111,23 @@ var obstacles = Object.fromEntries(Object.entries(scenery).map(([zone, objects])
 // src/navigation.js
 var dist2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 var anglerPier = settlementSites.find((q) => q.kind === "dock");
-var solids = { ...obstacles, harbor: [...obstacles.harbor, ...houses] };
+var solids = { ...obstacles, harbor: [...obstacles.harbor, ...houses, ...districtSolids] };
+var streetKey = (x, z) => Math.floor(x / 8) * 64 + Math.floor(z / 8);
+var blocks = /* @__PURE__ */ new Map();
+for (const o of solids.harbor) {
+  const k = streetKey(o.x, o.z);
+  for (const i of [-64, 0, 64]) for (const j of [-1, 0, 1]) {
+    const id = k + i + j;
+    if (!blocks.has(id)) blocks.set(id, []);
+    blocks.get(id).push(o);
+  }
+}
 function valid(zone, x, z) {
   if (isDepth(zone)) return depthWalkable(zone, x, z);
   if (!Number.isFinite(x + z) || !Object.hasOwn(solids, zone)) return false;
   if (zone === "sea") return isOpenSea(x, z);
   if (Object.hasOwn(zones, zone)) {
-    if (x < -23 || x > 23 || z < -22) return false;
+    if (zone === "harbor" ? Math.abs(x) > capital.east || z < capital.north : x < -23 || x > 23 || z < -22) return false;
     if (z > 20 + 1e-7) {
       const ferry = Math.abs(x) <= 1.44 && z <= 24.5;
       const village = zone === "harbor" && Math.abs(x + 6) <= 1 && z <= 23.3;
@@ -7781,11 +9139,13 @@ function valid(zone, x, z) {
       if (!ferry && !village && !strand && !pier) return false;
     }
   } else if (Math.abs(x) > 5 || Math.abs(z) > 4) return false;
-  return !solids[zone].some((o) => Math.abs(x - o.x) < o.w * 0.5 + 0.26 && Math.abs(z - o.z) < o.d * 0.5 + 0.26);
+  const nearby2 = zone === "harbor" ? blocks.get(streetKey(x, z)) || [] : solids[zone];
+  return !nearby2.some((o) => Math.abs(x - o.x) < o.w * 0.5 + 0.26 && Math.abs(z - o.z) < o.d * 0.5 + 0.26);
 }
 function path2(p, end, props2 = []) {
   if (p.zone === "sea") return seaPath(p, end);
   const free = (x, z) => valid(p.zone, x, z) && depthFree(p, x, z) && (p.zone !== "harbor" || !collidesDecor(p, x, z)) && !props2.some((q) => q.hp > 0 && Math.abs(q.x - x) < (q.kind === "wall" ? 1.82 : 0.98) && Math.abs(q.z - z) < 0.95);
+  if (p.zone === "harbor") return streetPath(p, end, free);
   const stride = 0.5;
   const start2 = { x: Math.round(p.x / stride) * stride, z: Math.round(p.z / stride) * stride };
   const key2 = (x, z) => (x + 30) * 256 + z;
@@ -7857,7 +9217,7 @@ function clear(d, i) {
   d.pending.delete(i.b);
 }
 function current(w, i) {
-  return i && i.expires > w.time && [i.a, i.b].every((p) => w.players.includes(p) && available2(p) && p.zone === i.zone);
+  return i && i.expires > w.time && sameEstate(w, i.a, i.b) && [i.a, i.b].every((p) => w.players.includes(p) && available2(p) && p.zone === i.zone);
 }
 function duelView(w, p, players) {
   const d = state(w), i = d.pending.get(p), m = d.pair.get(p);
@@ -7907,6 +9267,12 @@ function reset(m) {
   m.remaining = 2.5;
   emit(m, m.a, "draw");
 }
+function battleFittings(p, q, mode, training) {
+  if (training) return p.id === -1 ? { armor: 0, cannon: 0 } : fleetStats(p);
+  if (mode === "quick") return { armor: 0, cannon: 0 };
+  const own3 = fleetStats(p), other2 = fleetStats(q);
+  return { armor: max3(own3.armor, other2.armor - 1), cannon: max3(own3.cannon, other2.cannon - 1) };
+}
 function begin(w, a, b, mode, stop2) {
   const naval = a.zone === "sea", training = !b, d = state(w);
   if (training) {
@@ -7931,13 +9297,15 @@ function begin(w, a, b, mode, stop2) {
     sinks: /* @__PURE__ */ new Map([[a, 0], [b, 0]])
   };
   for (const p of m.pair) {
-    const q = opponent(m, p), maxHp = naval && !(training && p === b) ? 100 + 10 * fleetStats(p).armor : 100;
+    const q = opponent(m, p), fit = naval ? battleFittings(p, q, mode, training) : null;
+    const maxHp = naval ? 100 + 10 * fit.armor : 100;
     origins.set(p, { x: p.x, z: p.z, mount: p.mount, mode: p.mode });
     p.mount = "";
     p.duel = {
       naval,
       mode,
       training,
+      fit,
       opponent: q.name,
       rival: q.id,
       maxHp,
@@ -8001,11 +9369,11 @@ function respond(w, p, { id, item }, stop2) {
   if (item === "train") return begin(w, p, null, "series", stop2);
   if (item !== "quick" && item !== "series") return;
   const q = w.players.find((r) => r.id === id);
-  if (!available2(q) || q === p || q.zone !== p.zone || d.pending.has(q)) return "Meet a free rival in your area.";
+  if (!available2(q) || q === p || q.zone !== p.zone || !sameEstate(w, p, q) || d.pending.has(q)) return "Meet a free rival in your area.";
   if ((d.next.get(p) || 0) > w.time) return "Give your rivals a moment before asking again.";
-  const offer = { a: p, b: q, token: ++d.token, zone: p.zone, mode: item, expires: w.time + 25 };
-  d.pending.set(p, offer);
-  d.pending.set(q, offer);
+  const offer2 = { a: p, b: q, token: ++d.token, zone: p.zone, mode: item, expires: w.time + 25 };
+  d.pending.set(p, offer2);
+  d.pending.set(q, offer2);
   d.next.set(p, w.time + 12);
   return "Challenge sent \xB7 25 seconds to accept.";
 }
@@ -8023,7 +9391,7 @@ function damage(m, p, n) {
 function shoot(m, p, burst, msg) {
   const u = p.duel, q = opponent(m, p);
   const yaw = Number.isFinite(msg.x) && Number.isFinite(msg.z) ? facing(p, msg) : facing(p, q);
-  const tier = m.training && p === m.b ? 0 : fleetStats(p).cannon;
+  const tier = u.fit.cannon;
   u.aim = yaw;
   u.reload = 1.2;
   if (burst) u.cooldown = 4;
@@ -8056,14 +9424,14 @@ function slash(m, p, burst) {
   const ranged = p.job === "Ranger" || p.job === "Mage", range3 = ranged ? 6.5 : burst ? 4.1 : 3.3;
   if (!clearPath(p, q, range3)) return "Move closer with a clear line of attack.";
   u.aim = p.yaw = facing(p, q);
-  u.reload = burst ? 1.05 : ranged ? 0.85 : 0.65;
+  u.reload = burst ? 1.05 : ranged ? 0.76 : 0.65;
   if (burst) u.cooldown = 4;
   p.attack = 0.42;
   const fx = { yaw: p.yaw, combo: burst ? 3 : 1 };
   if (ranged) Object.assign(fx, { bolt: p.job === "Ranger" ? "bolt" : "star", tx: q.x, tz: q.z, ty: 1.1 });
   emit(m, p, "attack", fx);
   if (burst) emit(m, p, "skill", { element: "storm", r: range3 });
-  m.shots.push({ who: p.id, delay: burst ? 0.32 : 0.18, range: range3 + 0.35, power: burst ? 34 : ranged ? 18 : 21 });
+  m.shots.push({ who: p.id, delay: burst ? 0.32 : 0.18, range: range3 + 0.35, power: burst ? 34 : ranged ? 20 : 21 });
 }
 function duelAct(w, p, msg, stop2) {
   const m = state(w).pair.get(p);
@@ -8131,7 +9499,7 @@ function guide(m, dt) {
     shoot(m, p, salvo % 4 === 3, { x: q.x + 1.8 * sin(salvo * 2.7), z: q.z + 1.8 * cos2(salvo * 2.7) });
   }
 }
-function phase(m, name, remaining) {
+function phase2(m, name, remaining) {
   m.phase = name;
   m.remaining = remaining;
   for (const p of m.pair) {
@@ -8155,7 +9523,7 @@ function roundEnd(m) {
   }
   m.shots = [];
   if (max3(a.duel.wins, b.duel.wins) >= a.duel.goal || m.round >= a.duel.goal * 2 - 1) score(m);
-  phase(m, "respawn", 2.3);
+  phase2(m, "respawn", 2.3);
   for (const p of m.pair) {
     p.duel.roundResult = !winner ? "Draw" : winner === p ? "Victory" : "Defeat";
     p.duel.final = !!m.scored;
@@ -8179,7 +9547,7 @@ function score(m) {
   m.w.duelCheckpoint = true;
 }
 function finish(m) {
-  phase(m, "result", 4);
+  phase2(m, "result", 4);
   for (const p of m.pair) {
     p.duel.result = !m.winner ? "Draw" : m.winner === p ? "Victory" : "Defeat";
     p.duel.hp = p.duel.maxHp;
@@ -8199,7 +9567,7 @@ function step(m, dt) {
       m.round++;
       return reset(m);
     }
-    phase(m, "fight", 90);
+    phase2(m, "fight", 90);
   }
   m.elapsed += dt;
   for (const p of m.pair) {
@@ -8316,9 +9684,9 @@ function harborFallen(w, m, ctx) {
 var guardians2 = {
   rimelord: { name: "Skadi \xB7 Glacier Tusk", speed: 2.55, radius: 1.55, range: 5.6, windup: 1.42, rest: 1.33, aggro: 9, boss: true, hp: 1320, damage: 26 },
   cinderlord: { name: "Varka \xB7 Magma Claw", speed: 3.1, radius: 1.36, range: 6.4, windup: 1.26, rest: 1.41, aggro: 9, boss: true, hp: 1480, damage: 27 },
-  fallslord: { name: "Nalu \xB7 Rainwing", speed: 3.97, radius: 1.08, range: 6.3, windup: 1.21, rest: 1.32, aggro: 8.7, boss: true, hp: 1210, damage: 24 },
+  fallslord: { name: "Nalu \xB7 Rainwing", speed: 3.8, radius: 1.08, range: 6.3, windup: 1.21, rest: 1.32, aggro: 8.7, boss: true, hp: 1210, damage: 20 },
   solarlord: { name: "Aurex \xB7 Gilded Cobra", speed: 2.98, radius: 1.34, range: 5.8, windup: 1.33, rest: 1.28, aggro: 9, boss: true, hp: 1640, damage: 29 },
-  orbitlord: { name: "Vesper \xB7 Star Engine", speed: 2.68, radius: 1.39, range: 7.2, windup: 1.52, rest: 1.27, aggro: 9.5, boss: true, hp: 1820, damage: 30 }
+  orbitlord: { name: "Vesper \xB7 Star Engine", speed: 2.68, radius: 1.39, range: 7.2, windup: 1.52, rest: 1.27, aggro: 9.5, boss: true, hp: 2020, damage: 32 }
 };
 var boss = (kind) => [kind, 0, -11, 0, kind];
 var islandPatrols = {
@@ -8371,7 +9739,7 @@ var islandProps = {
   orbit: [["pylon", 5, 10], ["pylon", -5, 6], ["pylon", 5, -3], ["pylon", -5, -9], ["pylon", 5, -11]]
 };
 function guardianCast(w, m, target, sequence, time, power, warn3) {
-  const { sin: sin4, cos: cos5, PI: PI3 } = Math, phase2 = m.phase, turn = sequence % 3, yaw = m.yaw;
+  const { sin: sin4, cos: cos5, PI: PI3 } = Math, phase3 = m.phase, turn = sequence % 3, yaw = m.yaw;
   const offset = (o, a, d) => ({ x: o.x + sin4(a) * d, z: o.z + cos5(a) * d });
   const ring2 = (kind, o, r, delay = 0, arc = 0) => warn3(w, m, kind, o.x, o.z, r, time + delay, power, arc);
   const lane = (kind, o, a, width2, length, delay = 0) => warn3(
@@ -8403,46 +9771,46 @@ function guardianCast(w, m, target, sequence, time, power, warn3) {
       if (turn === 0) {
         m.tell = "Glacier march \xB7 dodge sideways";
         lane("frost", target, yaw, 1.35, 6.8);
-        if (phase2 > 1) for (const k of [-1, 1]) lane("frost", offset(target, yaw + PI3 / 2, k * 3.1), yaw, 1.24, 6.8, 0.58);
+        if (phase3 > 1) for (const k of [-1, 1]) lane("frost", offset(target, yaw + PI3 / 2, k * 3.1), yaw, 1.24, 6.8, 0.58);
       } else if (turn === 1) {
         m.tell = "Tusk sweep \xB7 circle behind";
         cone("frost", 6.4, yaw, 1.34);
-        if (phase2 === 3) cone("frost", 4.85, yaw + PI3, 1.01, 0.8);
+        if (phase3 === 3) cone("frost", 4.85, yaw + PI3, 1.01, 0.8);
       } else {
         m.tell = "Icefall \xB7 run across the trail";
-        for (let i = 0; i < 2 + phase2; i++) ring2("hail", offset(target, yaw, (i - 1) * 2.38), 1.52, i * 0.17, 9);
+        for (let i = 0; i < 2 + phase3; i++) ring2("hail", offset(target, yaw, (i - 1) * 2.38), 1.52, i * 0.17, 9);
       }
       break;
     case "cinderlord":
       if (turn === 0) {
         m.tell = "Scalding sting \xB7 leave the mark";
         ring2("artillery", target, 2.17, 0, 10);
-        for (let i = 0; i < phase2 + 1; i++) ring2("fissure", offset(target, yaw + 2 * PI3 * i / (phase2 + 1), 3.85), 1.47, 0.52);
+        for (let i = 0; i < phase3 + 1; i++) ring2("fissure", offset(target, yaw + 2 * PI3 * i / (phase3 + 1), 3.85), 1.47, 0.52);
       } else if (turn === 1) {
         m.tell = "Crushing claws \xB7 get past the pincers";
         for (const k of [-1, 1]) cone("slam", 6.8, yaw + k * 0.62, 0.69, k === 1 ? 0.3 : 0);
-        if (phase2 === 3) ring2("quake", m, 3.35, 0.75);
+        if (phase3 === 3) ring2("quake", m, 3.35, 0.75);
       } else {
         m.tell = "Lava split \xB7 cross the first crack";
         lane("fissure", target, yaw + 0.74, 1.22, 6.6);
         lane("fissure", target, yaw - 0.74, 1.22, 6.6, 0.5);
-        if (phase2 === 3) ring2("artillery", target, 2.6, 0.97, 8);
+        if (phase3 === 3) ring2("artillery", target, 2.6, 0.97, 8);
       }
       break;
     case "fallslord":
       if (turn === 0) {
         m.tell = "Plunging beak \xB7 roll aside";
         ring2("dive", target, 2.15);
-        if (phase2 > 1) for (const k of [-1, 1]) ring2("tide", offset(target, yaw + PI3 / 2, 3.5 * k), 1.68, 0.52);
+        if (phase3 > 1) for (const k of [-1, 1]) ring2("tide", offset(target, yaw + PI3 / 2, 3.5 * k), 1.68, 0.52);
       } else if (turn === 1) {
         m.tell = "Feather blades \xB7 duck behind";
-        for (let i = 1 - phase2; i < phase2; i++) {
+        for (let i = 1 - phase3; i < phase3; i++) {
           const a = yaw + i * 0.55;
-          lane("petal", offset(m, a, 4.05), a, 0.77, 4, 0.11 * (i + phase2 - 1));
+          lane("petal", offset(m, a, 4.05), a, 0.77, 4, 0.11 * (i + phase3 - 1));
         }
       } else {
         m.tell = "Cascade \xB7 step through the first wave";
-        for (let i = 0; i < phase2 + 1; i++) lane("tide", offset(target, yaw, (i - 1) * 2.7), yaw + PI3 / 2, 1.11, 5.6, i * 0.34);
+        for (let i = 0; i < phase3 + 1; i++) lane("tide", offset(target, yaw, (i - 1) * 2.7), yaw + PI3 / 2, 1.11, 5.6, i * 0.34);
       }
       break;
     case "solarlord":
@@ -8450,35 +9818,35 @@ function guardianCast(w, m, target, sequence, time, power, warn3) {
         m.tell = "Twin fangs \xB7 sidestep the second bite";
         ring2("sun", target, 1.95, 0, 1.25);
         ring2("sun", offset(target, yaw, 2.52), 2.17, 0.47, 1.25);
-        if (phase2 === 3) ring2("sun", offset(target, yaw, -2.52), 1.67, 0.89, 1.25);
+        if (phase3 === 3) ring2("sun", offset(target, yaw, -2.52), 1.67, 0.89, 1.25);
       } else if (turn === 1) {
         m.tell = "Sun wheel \xB7 find a shaded wedge";
-        const count4 = 2 + phase2;
+        const count4 = 2 + phase3;
         for (let i = 0; i < count4; i++) {
           const a = yaw + i * 2 * PI3 / count4;
           lane("sun", offset(m, a, 4.5), a, 0.89, 4.2);
         }
-        if (phase2 === 3) ring2("sun", m, 3, 0.68);
+        if (phase3 === 3) ring2("sun", m, 3, 0.68);
       } else {
         m.tell = "Golden coil \xB7 close in after the flash";
         ring2("sun", m, 3.8);
-        const count4 = 3 + phase2;
+        const count4 = 3 + phase3;
         for (let i = 0; i < count4; i++) ring2("sun", offset(m, yaw + 2 * PI3 * i / count4, 5.25), 1.82, 0.76, 2.4);
       }
       break;
     case "orbitlord":
       if (turn === 0) {
         m.tell = "Orbit sweep \xB7 rotate with the beam";
-        for (let i = 0; i <= phase2; i++) lane("void", m, yaw + i * PI3 / 4, 0.94, 8.3, i * 0.43);
+        for (let i = 0; i <= phase3; i++) lane("void", m, yaw + i * PI3 / 4, 0.94, 8.3, i * 0.43);
       } else if (turn === 1) {
         m.tell = "Comet shower \xB7 leave the spiral";
         ring2("vortex", target, 2.17, 0, 12);
-        for (let i = 1; i <= phase2 + 2; i++) ring2("vortex", offset(target, yaw + i * 2.4, 2 + i * 0.75), 1.69, 0.19 * i, 10);
+        for (let i = 1; i <= phase3 + 2; i++) ring2("vortex", offset(target, yaw + i * 2.4, 2 + i * 0.75), 1.69, 0.19 * i, 10);
       } else {
         m.tell = "Eclipse \xB7 dodge the cross, then roll in";
         lane("void", target, yaw, 1.04, 7);
         lane("void", target, yaw + PI3 / 2, 1.04, 7);
-        if (phase2 > 1) for (let i = 0; i < 4; i++) ring2("vortex", offset(target, yaw + PI3 / 4 + i * PI3 / 2, 3.3), 1.64, 0.62, 2);
+        if (phase3 > 1) for (let i = 0; i < 4; i++) ring2("vortex", offset(target, yaw + PI3 / 4 + i * PI3 / 2, 3.3), 1.64, 0.62, 2);
       }
       break;
   }
@@ -8535,15 +9903,15 @@ function siegePoints(s) {
   })];
 }
 function siegeOptions({ self: p }) {
-  return upgrades.map(({ item, label: label2, cost, cogs, desc }) => {
+  return upgrades.map(({ item, label: label2, cost: cost2, cogs, desc }) => {
     const owned = !!p.inv[item], locked = cogs && !p.inv.deckMortar;
-    const price = cost + " crystals" + (cogs ? " + " + cogs + " tide cogs" : "");
+    const price = cost2 + " crystals" + (cogs ? " + " + cogs + " tide cogs" : "");
     return {
       id: cart.id,
       item,
       label: label2,
       action: "siege",
-      disabled: !!(owned || locked || (p.inv.crystal || 0) < cost || (p.inv.tideCog || 0) < cogs),
+      disabled: !!(owned || locked || (p.inv.crystal || 0) < cost2 || (p.inv.tideCog || 0) < cogs),
       detail: owned ? "Owned \xB7 " + desc : locked ? "Buy the deck mortar first. Collect a cog at each ruin." : price + " \xB7 " + desc
     };
   });
@@ -8731,10 +10099,10 @@ var props = {
   lagoon: [["ice", -5, 11], ["pylon", -3, 7], ["ice", 3, 3], ["pylon", 4, -4], ["pylon", -4, -11], ["ice", 5, -12]],
   ...islandProps
 };
-var toughness = { colossus: 2.16, wyvern: 2.8, breaker: 3.1, yule: 2.38, brawler: 1, archer: 1.1, wolf: 1.2, wisp: 1.27, sapper: 1.1 };
+var toughness = { colossus: 2.16, wyvern: 3.1, breaker: 3.85, yule: 2.56, brawler: 1, archer: 1.1, wolf: 1.2, wisp: 1.27, sapper: 1.1 };
 var frontier = { ...guardians2, ray: { hp: 82, damage: 13 }, briar: { hp: 560, damage: 14 }, admiral: { hp: 960, damage: 21 }, oracle: { hp: 1180, damage: 23 } };
 var health = (kind) => frontier[kind]?.hp ?? round(templates[kind].hp * toughness[kind]);
-var baseHP = (m) => health(m.kind) * (m.elite ? 2 : 1);
+var baseHP = (m) => round(health(m.kind) * (m.elite ? 2 : 1) * (1 + ((m.tier || 1) - 1) * (types[m.kind].boss ? 0.085 : 0.055)));
 var encountersInFlight = /* @__PURE__ */ new WeakMap();
 function book(m, p) {
   const scores = encountersInFlight.get(m)?.scores;
@@ -8761,7 +10129,7 @@ function engage(w, m) {
   const party = w.players.filter((p) => p.mode === "fight" && vulnerable(p) && nearby(m, p, 14));
   m.party = max4(1, party.length);
   const bindings = frontier[m.kind] ? party.reduce((n, p) => n + clamp(p.gear || 0, 0, 3), 0) / m.party : 0;
-  m.hp = m.maxHp = round(health(m.kind) * (1 + 0.64 * (m.party - 1)) * (1 + 0.1 * bindings));
+  m.hp = m.maxHp = round(baseHP(m) * (1 + 0.64 * (m.party - 1)) * (1 + 0.055 * bindings));
 }
 var explosives = {
   barrel: { hp: 12, r: 3.8, damage: 46 },
@@ -8796,11 +10164,16 @@ var barbarian = [
   spell("War cry", "storm", "Drive back enemies and interrupt them.", 8, 6, 6, elements.wave.power * 3, { interrupt: 1.4 }),
   spell("Sunhammer", "fire", "Smash the ground with an erupting shockwave.", 18, 7, 7, 88, { interrupt: 2 })
 ];
-var kits = { Mage: mage, Knight: knight, Ranger: ranger, Barbarian: barbarian, Rogue: rogue, Rogue_Hooded: rogue };
+var shade = [
+  spell("Hoarfang", "frost", "Throw a blade to slow a foe and prime it for shock.", 4.2, 7, 1, 34, { single: true }),
+  spell("Moonveil", "storm", "Shock nearby enemies and ward allies for two seconds.", 9, 5, 5, 22, { shield: 2 }),
+  spell("Nightfall", "storm", "Strike nearby foes. Hit a chilled target again to discharge.", 18, 7, 7, 96, { interrupt: 1 })
+];
+var kits = { Mage: mage, Knight: knight, Ranger: ranger, Barbarian: barbarian, Rogue: rogue, Rogue_Hooded: shade };
 var abilities = (job) => Object.hasOwn(kits, job) ? kits[job] : knight;
-var basicRange = (p) => p.job === "Ranger" ? 7 : p.job === "Mage" ? 5.7 : 2.55;
-var basicPower = (p) => p.job === "Barbarian" ? 22 : abilities(p.job) === rogue ? 20 : p.job === "Knight" ? 16 : 15;
-var boosted = (p, power) => round((power + min4(7, (p.level || 1) - 1) + (p.gear || 0) * itemRules.sword.bonus) * (p.buff > 0 ? 1.25 : 1) * (p.charmTime > 0 ? 1.1 : 1));
+var basicRange = (p) => p.job === "Ranger" ? 7 : p.job === "Mage" ? 5.7 : p.job === "Rogue_Hooded" ? 4.25 : 2.55;
+var basicPower = (p) => p.job === "Barbarian" ? 21 : p.job === "Rogue" ? 19 : p.job === "Rogue_Hooded" ? 17 : p.job === "Mage" ? 16 : p.job === "Knight" ? 16 : 15;
+var boosted = (p, power) => round((power + min4(7, (p.level || 1) - 1) + (p.gear || 0) * itemRules.sword.bonus) * (p.buff > 0 ? 1.25 : 1) * (p.charmTime > 0 ? 1.1 : 1) * outfitBonus(p, "damage"));
 var slots = ["skill", "support", "ultimate"];
 var timers = ["roll", "parry", "parryCD", "attack", "hit", "comboWindow", "shield", "invuln", "alert", "staminaDelay"];
 var battle = (q) => q.zone === "harbor" ? raiding(q) : !q.duel && (Object.hasOwn(encounters, q.zone) || isDepth(q.zone)) && q.z <= 15 && !q.travel && !q.ferry && !q.room;
@@ -8830,7 +10203,7 @@ function spawnDepth(w, zone, list, objects = [], tier = 1) {
   const deep = isDepth(zone);
   const affixes = rules.affixes.slice(0, clamp(tier - 1, 0, rules.affixes.length));
   for (const [i, [kind, x, z, y = 0, skin, name, elite = false]] of list.entries()) {
-    const def = types[kind], hp = baseHP({ kind, elite });
+    const def = types[kind], hp = baseHP({ kind, elite, tier });
     const id = deep ? `${zone}-${kind}-${++w.spawnSerial}` : def.boss ? kind : zone + "-" + kind + i;
     w.enemies.push({
       id,
@@ -8973,7 +10346,7 @@ function interrupt(w, m, time, p) {
   if ((m.boss || m.elite) && time > 0) {
     if (m.poise > 0) return;
     if (isDepth(m.zone)) m.poise = time + 1.4 + 0.45 * m.tier;
-    else if (m.party > 1) m.poise = time + min4(3, 0.75 + 0.2 * m.party);
+    else if (m.party > 1 || m.boss) m.poise = time + min4(3, 1.05 + 0.2 * m.party);
   }
   if (p && time > 0 && (m.state === "windup" || m.state === "strike")) record2(w, p, "interrupts");
   m.state = "stagger";
@@ -8982,8 +10355,8 @@ function interrupt(w, m, time, p) {
   for (const h of w.hazards) if (h.mob === m.id) h.cancelled = true;
 }
 var dodges = /* @__PURE__ */ new WeakSet();
-function spend2(p, cost) {
-  p.stamina = max4(0, p.stamina - cost);
+function spend2(p, cost2) {
+  p.stamina = max4(0, p.stamina - cost2);
   p.staminaDelay = rules.delay;
 }
 function hurt(w, p, power, source, ctx, m) {
@@ -9016,7 +10389,7 @@ function hurt(w, p, power, source, ctx, m) {
     emit2(ctx, p, "block", { who: p.id, yaw: p.yaw });
   }
   if (m && p.shield > 0 && p.ward != null) m.hits[p.ward] = ctx.time;
-  const amount2 = min4(p.hp, max4(1, round(power * (defending ? 0.26 : 1) * (p.shield > 0 ? 0.5 : 1) * (p.job === "Knight" ? 0.8 : 1))));
+  const amount2 = min4(p.hp, max4(1, round(power * (defending ? 0.26 : 1) * (p.shield > 0 ? 0.5 : 1) * (p.job === "Knight" ? 0.8 : 1) * outfitBonus(p, "defense"))));
   p.hp -= amount2;
   record2(w, p, "hits");
   p.hit = 0.18;
@@ -9025,7 +10398,7 @@ function hurt(w, p, power, source, ctx, m) {
   if (!defending) push(p, source, amount2 > 15 ? 8 : 4.4);
   emit2(ctx, p, "hit", { amount: round(amount2), who: p.id, ally: true, heavy: amount2 > 15 });
 }
-var eligible = (m, q, time) => q.zone === m.zone && m.hits[q.id] != null && time - m.hits[q.id] <= (m.boss ? 25 : 12) && dist3(q, m) <= 18;
+var eligible = (m, q, time) => q.zone === m.zone && !q.duel && m.hits[q.id] != null && time - m.hits[q.id] <= (m.boss ? 25 : 12) && dist3(q, m) <= 18;
 function wound(w, m, p, power, ctx, source, impact2 = 1, tag = "") {
   if (m.hp <= 0) return;
   engage(w, m);
@@ -9055,7 +10428,7 @@ function wound(w, m, p, power, ctx, source, impact2 = 1, tag = "") {
         ctx.boss(q, m, results(w, m, q));
         continue;
       }
-      const msg = ctx.progress(q, "kill", m.kind);
+      const msg = ctx.progress(q, "kill", m.kind, 1, m.tier, m.elite);
       if (msg) ctx.emit({ type: "notice", to: q.id, msg });
     }
     encountersInFlight.delete(m);
@@ -9064,14 +10437,14 @@ function wound(w, m, p, power, ctx, source, impact2 = 1, tag = "") {
   }
   if (!m.structure && !m.boss && m.y === 0 && impact2 > 0) push(m, source, impact2 * 3.4);
   if (m.boss) {
-    const phase2 = m.hp <= m.maxHp * rules.phases[1] ? 3 : m.hp <= m.maxHp * rules.phases[0] ? 2 : 1;
-    if (phase2 > m.phase) {
+    const phase3 = m.hp <= m.maxHp * rules.phases[1] ? 3 : m.hp <= m.maxHp * rules.phases[0] ? 2 : 1;
+    if (phase3 > m.phase) {
       interrupt(w, m, 0);
-      m.state = phase2 === 3 ? "enrage" : "transition";
-      m.phase = phase2;
+      m.state = phase3 === 3 ? "enrage" : "transition";
+      m.phase = phase3;
       m.timer = 0.84;
       m.stagger = 0;
-      emit2(ctx, m, "phase", { who: m.id, phase: phase2, name: m.name, r: 4 });
+      emit2(ctx, m, "phase", { who: m.id, phase: phase3, name: m.name, r: 4 });
     } else if (impact2 >= 2 && (m.stagger += impact2) >= 11 + 2 * (m.party - 1)) {
       m.stagger = 0;
       interrupt(w, m, 0.72, p);
@@ -9241,7 +10614,7 @@ function basic(w, p, ctx, auto = false) {
   p.attack = 0.3;
   p.alert = 4;
   const event3 = { who: p.id, yaw: p.yaw, combo: p.combo };
-  if (target && (skyhook || p.job === "Ranger" || p.job === "Mage")) {
+  if (target && (skyhook || range3 >= 4)) {
     event3.bolt = p.job === "Ranger" ? "bolt" : "star";
     if (skyhook) event3.skyhook = true;
     event3.tx = target.x;
@@ -9263,7 +10636,7 @@ function basic(w, p, ctx, auto = false) {
   if (p.combo === 3 && range3 < 4 && !skyhook) {
     for (const other2 of targets(w, p, 2.65)) if (other2 !== target && cos3(angle(p, other2) - p.yaw) > 0.26) wound(w, other2, p, power * 0.52, ctx, p, 2);
   }
-  if (p.job === "Ranger") heal(ctx, p, 4);
+  if (p.job === "Ranger") heal(ctx, p, p.combo === 3 ? 4 : 2);
   p.charge = min4(100, p.charge + 12);
 }
 var burns = /* @__PURE__ */ new WeakMap();
@@ -9326,7 +10699,7 @@ function cast2(w, p, action, ctx) {
   if (ability.heal || ability.shield) {
     for (const q of w.players) {
       if (!nearby(p, q, radius) || !battle(q)) continue;
-      if (ability.shield) {
+      if (ability.shield > q.shield) {
         q.shield = ability.shield;
         q.ward = p.id;
       }
@@ -9371,7 +10744,7 @@ function combatAct(w, p, action, ctx, targetId) {
   if (action === "potion") {
     if (p.cd.potion > 0) return "Let the potion settle.";
     if (!(p.inv.potion > 0)) return "Craft healing tonics at the workshop.";
-    if (!heal(ctx, p, itemRules.potion.strength)) return "Already at full health.";
+    if (!heal(ctx, p, round(itemRules.potion.strength * outfitBonus(p, "tonic")))) return "Already at full health.";
     p.inv.potion--;
     p.cd.potion = 2;
     return;
@@ -9429,7 +10802,7 @@ function combatAct(w, p, action, ctx, targetId) {
 function plan(w, m, target, ctx) {
   const def = types[m.kind], p = m.phase;
   const t = max4(0.62, def.windup * (p === 3 ? 0.79 : 1) * (m.affixes.includes("swift") ? 0.88 : 1) * (m.status.chill ? 1.18 : 1));
-  const n = round((frontier[m.kind] ?? templates[m.kind]).damage * (1 + 0.13 * (p - 1)) * (m.elite ? 1.35 : 1));
+  const n = round((frontier[m.kind] ?? templates[m.kind]).damage * (1 + 0.13 * (p - 1)) * (m.elite ? 1.35 : 1) * (1 + 0.09 * (m.tier - 1)));
   const k = m.sequence++;
   m.yaw = angle(m, target);
   m.state = "windup";
@@ -10050,16 +11423,16 @@ function victory(w, p, m, stats) {
   }
   progress(p, "kill", m.kind, 1, true);
   w.rewardCheckpoint = true;
-  const token = { kind: m.kind, ordinal: p.bosses[m.kind], tier, stats, id: String(++p.chestSerial), opened: false };
+  const spoils = bounty(p, m.kind, tier);
+  const token = { spoils, kind: m.kind, ordinal: p.bosses[m.kind], tier, stats, id: String(++p.chestSerial), opened: false };
   p.parcels.push(token);
-  p.xp += 95 + (p.inv.deepEye ? 5 : 0);
   p.catalog["enemy:" + m.kind] = true;
   const center = isDepth(m.zone) ? { x: 0, z: -29 } : m;
   const chest = position(w, m.zone, center.x, center.z);
   const portal = position(w, m.zone, chest.x - 3.6, chest.z + 1, [chest]);
   const altar = position(w, m.zone, chest.x + 3.6, chest.z + 1, [chest, portal]);
   p.reward = { ...token, ...chest, zone: m.zone, portal, altar };
-  p.raidLog = { ...stats, kind: m.kind, tier };
+  p.raidLog = { ...stats, kind: m.kind, tier, spoils };
   report(w, p, "victory", m, { boss: true, stats });
 }
 function recoverChests(p) {
@@ -10076,13 +11449,13 @@ function rewardPoints(p) {
   const c = p.reward;
   if (!c || c.zone !== p.zone) return [];
   const list = [];
-  const add = (id, q, name) => {
+  const add2 = (id, q, name) => {
     if (!q) return;
     list.push({ action: "reward", id, x: q.x, z: q.z, range: 2.25, name: p.confirm?.id === id ? "Confirm \xB7 " + name : name });
   };
-  if (!c.opened) add("chest", c, "Open treasure");
-  add("portal", c.portal, "Extract to Accord");
-  if (!outports[p.zone] || caveOpen(p, p.zone)) add("altar", c.altar, !isDepth(p.zone) ? "Enter Tier I" : c.tier === cap ? "Replay Tier V" : "Ascend \xB7 Tier " + (c.tier + 1));
+  if (!c.opened) add2("chest", c, "Open treasure");
+  add2("portal", c.portal, "Extract to Accord");
+  if (!outports[p.zone] || caveOpen(p, p.zone)) add2("altar", c.altar, !isDepth(p.zone) ? "Enter Tier I" : c.tier === cap ? "Replay Tier V" : "Ascend \xB7 Tier " + (c.tier + 1));
   return list;
 }
 function rewardAct(w, p, msg, ctx, go) {
@@ -10092,7 +11465,7 @@ function rewardAct(w, p, msg, ctx, go) {
   if (id === "chest") {
     const i = p.parcels.findIndex((a) => a.id === c.id);
     if (i < 0 || c.opened) return;
-    const baseline = grantTreasure(p, c.kind, c.ordinal) + (p.inv.solarCoin ? " \xB7 +10 bonus crystals" : "") + (p.inv.magmaCore ? " \xB7 +2 fire flasks" : "");
+    const baseline = grantTreasure(p, c.kind, c.ordinal) + claimBonus(p, c) + (p.inv.solarCoin ? " \xB7 +10 bonus crystals" : "") + (p.inv.magmaCore ? " \xB7 +2 fire flasks" : "");
     if (p.inv.magmaCore) p.inv.bomb = (p.inv.bomb || 0) + 2;
     if (p.inv.solarCoin) p.inv.crystal += 10;
     w.rewardCheckpoint = true;
@@ -10101,7 +11474,7 @@ function rewardAct(w, p, msg, ctx, go) {
     const result = rollPrize(p, c);
     p.parcels.splice(i, 1);
     Object.assign(c, { opened: true, openedAt: w.time, rarity: result.rarity });
-    p.raidLog = { ...c.stats, kind: c.kind, tier: c.tier, ...result, baseline };
+    p.raidLog = { ...c.stats, kind: c.kind, tier: c.tier, spoils: c.spoils, ...result, baseline };
     report(w, p, "chest", c, result);
     return "Added to the Codex \xB7 " + result.cards.map((a) => a.item).join(" + ");
   }
@@ -10136,9 +11509,14 @@ var ring = (p) => Number.isFinite(p.x + p.z) && hypot3(p.x, p.z + 2) <= 13;
 var distance4 = (a, b) => hypot3(b.x - a.x, b.z - a.z);
 var facing2 = (a, b) => atan23(b.x - a.x, b.z - a.z);
 var inside = (p) => p.zone === "arena" && ring(p) && !p.travel;
-var reach = (p) => p.job === "Ranger" ? 6.7 : p.job === "Mage" ? 5.6 : 2.83;
+var reach = (p) => p.job === "Ranger" ? 6.7 : p.job === "Mage" ? 5.6 : p.job === "Rogue_Hooded" ? 4.1 : 2.83;
 var slots2 = ["skill", "support", "ultimate"];
-var powers = { Knight: [19, 0, 33], Mage: [20, 16, 41], Barbarian: [25, 18, 38], Ranger: [18, 0, 29], Rogue: [19, 17, 49], Rogue_Hooded: [19, 17, 49] };
+var powers = { Knight: [17, 0, 30], Mage: [24, 18, 40], Barbarian: [22, 17, 35], Ranger: [18, 0, 29], Rogue: [22, 18, 43], Rogue_Hooded: [21, 17, 37] };
+var weapon = { Knight: [11, 13, 17], Mage: [11, 14, 18], Barbarian: [12, 15, 19], Ranger: [10, 13, 17], Rogue: [12, 15, 19], Rogue_Hooded: [11, 14, 18] };
+var cost = (p, n) => {
+  p.stamina = max5(0, p.stamina - n);
+  p.staminaDelay = 0.55;
+};
 var protectedFields = ["maxHp", "auto", "charge", "companion", "mount", "buff", "x", "z", "mode", "yaw", "zone"];
 function data(w) {
   if (!worlds2.has(w)) worlds2.set(w, { waiting: [], matches: /* @__PURE__ */ new Set(), pair: /* @__PURE__ */ new Map() });
@@ -10206,8 +11584,8 @@ function say(w, p, msg) {
 function arenaPeer(w, p) {
   const m = data(w).pair.get(p);
   if (!m) return [];
-  const { id, name, job, x, z, yaw, hp, maxHp, mode, level, moving, roll, attack, block, shield, hit, gear, outfit, look } = other(m, p);
-  return [{ id, name, job, x, z, yaw, hp, maxHp, mode, level, moving, roll, attack, block, shield, hit, gear, outfit, look: publicLook(look), zone: "arena" }];
+  const { id, name, job, x, z, yaw, hp, maxHp, mode, level, moving, roll, attack, block, shield, hit, gear, attire, outfit, look } = other(m, p);
+  return [{ id, name, job, x, z, yaw, hp, maxHp, mode, level, moving, roll, attack, block, shield, hit, gear, attire, outfit, look: publicLook(look), zone: "arena" }];
 }
 function finish2(m, winner, reason) {
   const d = data(m.world);
@@ -10236,13 +11614,13 @@ function arenaLeave(w, p, reason = "Opponent disconnected") {
 function start(w, a, b) {
   const training = !b;
   b ||= { name: "Orra \xB7 Sparring guide", id: -1, job: "Knight", gear: 0, level: 1, outfit: "", maxHp: 140 };
-  const m = { world: w, a, b, training, remaining: 3, state: "countdown", pending: /* @__PURE__ */ new Map(), think: 0.5, turn: 0 };
+  const m = { world: w, a, b, training, remaining: 3, state: "countdown", pending: /* @__PURE__ */ new Map(), buffer: /* @__PURE__ */ new Map(), think: 0.5, turn: 0 };
   const d = data(w);
   d.matches.add(m);
   members(m, (p) => d.pair.set(p, m));
   for (const p of [a, b]) {
     const rival = other(m, p);
-    p.maxHp = p.job === "Knight" ? 140 : 116;
+    p.maxHp = p.job === "Knight" ? 212 : 204;
     lobby(p);
     p.z = p === a ? 1 : -5;
     p.yaw = p === a ? Math.PI : 0;
@@ -10312,16 +11690,20 @@ function strike2(m, p, action) {
   if (action === "bomb" || action === "potion") return "Duels use class abilities only. No consumables.";
   if (p.stun > 0 || p.roll > 0 || p.cd[action] > 0) return;
   if (action === "block") {
+    if (!p.block && p.stamina < 12) return "Recover stamina to guard.";
     if (!p.block && !p.parryCD) {
       p.parry = 0.205;
       p.parryCD = 0.74;
     }
     m.pending.delete(p);
+    m.buffer.delete(p);
     p.attack = 0;
     p.block = true;
     return;
   }
   if (action === "roll") {
+    if (p.stamina < 28) return "Recover stamina to dodge.";
+    cost(p, 28);
     p.rollYaw = hypot3(p.dx || 0, p.dz || 0) > 0.01 ? atan23(p.dx || 0, p.dz || 0) : facing2(q, p);
     p.roll = 0.4;
     p.invuln = 0.34;
@@ -10330,16 +11712,21 @@ function strike2(m, p, action) {
     p.block = false;
     p.parry = 0;
     m.pending.delete(p);
+    m.buffer.delete(p);
     event2(m, p, "roll", { yaw: p.rollYaw });
     return;
   }
   const slot = slots2.indexOf(action);
   if (action !== "attack" && slot < 0) return;
-  if (p.block || slot < 0 && p.cd.attack > 0 || m.pending.has(p)) return;
+  if (p.block) return;
   const spell2 = abilities(p.job)[slot];
   const range3 = spell2?.range ?? reach(p);
   if (spell2?.damage !== 0 && distance4(p, q) > range3) return "Opponent out of range.";
   if (action === "ultimate" && p.charge < 100) return "Build 100 charge first.";
+  if (p.cd.attack > 0 || m.pending.has(p)) {
+    if (spell2) m.buffer.set(p, action);
+    return;
+  }
   p.yaw = facing2(p, q);
   p.attack = 0.37;
   p.cd.attack = spell2 ? 0.62 : 0.54;
@@ -10347,8 +11734,8 @@ function strike2(m, p, action) {
     p.cd[action] = spell2.cooldown;
     if (action === "ultimate") p.charge = 0;
     event2(m, p, "skill", { element: spell2.element, r: spell2.radius });
-    if (spell2.shield) p.shield = spell2.shield;
-    if (spell2.heal) heal2(m, p, Math.ceil(spell2.heal * 0.5));
+    if (spell2.shield) p.shield = max5(p.shield, spell2.shield * 0.5);
+    if (spell2.heal) heal2(m, p, Math.ceil(spell2.heal * 0.4));
     if (!spell2.damage) return;
   } else {
     const e = { yaw: p.yaw, combo: p.combo % 3 + 1 };
@@ -10357,12 +11744,13 @@ function strike2(m, p, action) {
   }
   m.pending.set(p, { slot, range: range3, t: spell2 ? 0.31 : 0.235, spell: spell2 });
 }
-function resolve(m, p, s) {
+function resolve(m, p, s, renew) {
   const q = other(m, p);
   if (!inside(p) || !inside(q) || q.invuln > 0 || distance4(p, q) > s.range + 0.18) return;
   if (q.block && q.parry > 0) {
     q.parry = 0;
     charge(q, 25);
+    q.stamina = min5(100, q.stamina + 18);
     p.stun = 0.55;
     p.combo = 0;
     p.attack = 0;
@@ -10372,7 +11760,7 @@ function resolve(m, p, s) {
   }
   const spell2 = s.spell;
   const combo = p.combo % 3 + 1;
-  let damage2 = spell2 ? powers[p.job][s.slot] : [0, 12, 14, 19][combo] + (p.job === "Barbarian" ? 2 : 0);
+  let damage2 = spell2 ? powers[p.job][s.slot] : weapon[p.job][combo - 1];
   if (spell2?.finisher) damage2 += 4 * p.combo + (q.hp / q.maxHp < 0.35 ? 7 : 0);
   if (!spell2) {
     p.combo = combo;
@@ -10384,9 +11772,13 @@ function resolve(m, p, s) {
     p.comboWindow = 4;
   }
   if (s.slot !== 2) charge(p, spell2 ? 16 : 12);
-  if (!spell2 && p.job === "Ranger" && p.hp > 0) heal2(m, p, 2);
+  if (!spell2 && p.job === "Ranger") renew.push(p);
   if (q.block) event2(m, q, "block", { yaw: q.yaw });
-  const amount2 = min5(q.hp, max5(1, round2(damage2 * (q.block ? 0.32 : 1) * (q.shield > 0 ? 0.5 : 1))));
+  const amount2 = min5(q.hp, max5(1, round2(damage2 * (q.block ? 0.32 : 1) * (q.shield > 0 ? 0.65 : 1))));
+  if (q.block) {
+    cost(q, 16);
+    if (!q.stamina) q.block = false;
+  }
   q.hp -= amount2;
   q.hit = 0.17;
   if (!q.block && (!spell2 && combo === 3 || s.slot === 2)) {
@@ -10453,12 +11845,22 @@ function advance2(m, dt, ctx) {
     for (const k in p.cd) p.cd[k] = max5(0, p.cd[k] - dt);
     if (!p.comboWindow) p.combo = 0;
     if (p.stun > 0) p.block = false;
+    p.staminaDelay = max5(0, p.staminaDelay - dt);
+    if (p.block) {
+      cost(p, dt * 8);
+      if (!p.stamina) p.block = false;
+    } else if (!p.staminaDelay) p.stamina = min5(100, p.stamina + 20 * dt);
     if (!p.roll) p.yaw = facing2(p, other(m, p));
     const speed = p.roll ? 10.4 : 0;
     if (speed || hypot3(p.vx, p.vz) > 0.02) {
       ctx.move(p, dt * (speed * sin3(p.rollYaw) + p.vx), dt * (speed * cos4(p.rollYaw) + p.vz));
       p.vx *= Math.exp(-dt * 10);
       p.vz *= Math.exp(-dt * 10);
+    }
+    if (m.buffer.has(p) && !p.cd.attack && !p.stun) {
+      const action = m.buffer.get(p);
+      m.buffer.delete(p);
+      strike2(m, p, action);
     }
     if (p.auto && distance4(p, other(m, p)) <= reach(p)) strike2(m, p, "attack");
   }
@@ -10475,7 +11877,9 @@ function advance2(m, dt, ctx) {
     m.pending.delete(p);
     if (!p.stun) ready.push([p, s]);
   }
-  for (const [p, s] of ready) resolve(m, p, s);
+  const renew = [];
+  for (const [p, s] of ready) resolve(m, p, s, renew);
+  for (const p of renew) if (p.hp > 0) heal2(m, p, 1);
   if (!a.hp || !b.hp || m.remaining < 1e-6) {
     const difference = a.hp / a.maxHp - b.hp / b.maxHp;
     finish2(m, difference === 0 ? null : difference > 0 ? a : b);
@@ -10514,9 +11918,9 @@ function pending(w, p) {
   return i && i.expires > w.time && w.players.includes(i.from) && !mates.has(i.from) && !mates.has(p) ? i.from : null;
 }
 function crewView(w, p) {
-  const q = mates.get(p), offer = pending(w, p);
+  const q = mates.get(p), offer2 = pending(w, p);
   if (q) return { mate: { ...card(q), zone: q.zone, hp: q.hp, maxHp: q.maxHp, heading: q.travel?.to } };
-  return offer ? { invite: card(offer) } : {};
+  return offer2 ? { invite: card(offer2) } : {};
 }
 function disband(w, p) {
   if (!p) return;
@@ -10541,7 +11945,7 @@ function crewAct(w, p, { id, item }) {
   }
   if (mate) {
     if (item !== "aid" || mate.id !== id) return "You already have a sailing partner.";
-    if (mate.zone !== p.zone || mate.travel || mate.hp <= 0 || Math.hypot(p.x - mate.x, p.z - mate.z) > 7) return "Move within 7 m of your partner.";
+    if (mate.zone !== p.zone || !sameEstate(w, p, mate) || mate.travel || mate.hp <= 0 || Math.hypot(p.x - mate.x, p.z - mate.z) > 7) return "Move within 7 m of your partner.";
     if (!p.inv.potion || p.cd.potion > 0 || mate.hp >= mate.maxHp) return "Check your tonics, cooldown and partner\u2019s health.";
     const amount2 = Math.min(35, mate.maxHp - mate.hp);
     p.inv.potion--;
@@ -10553,7 +11957,7 @@ function crewAct(w, p, { id, item }) {
     return "Tonic shared with " + mate.name;
   }
   const q = w.players.find((a) => a.id === id && a !== p);
-  if (!q || q.zone !== p.zone || q.travel || q.hp <= 0 || mates.has(q)) return "Meet an available player on the same shore.";
+  if (!q || q.zone !== p.zone || !sameEstate(w, p, q) || q.travel || q.hp <= 0 || mates.has(q)) return "Meet an available player on the same shore.";
   if (item === "accept") {
     if (pending(w, p) !== q) return "That invitation expired.";
     invitations.delete(p);
@@ -10575,7 +11979,7 @@ function crewAct(w, p, { id, item }) {
 var jobs = ["Knight", "Mage", "Ranger", "Barbarian", "Rogue", "Rogue_Hooded"];
 var labels = ["Bastion", "Arcanist", "Lifebinder", "Firebrand", "Nightblade", "Shade"];
 var dist4 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-var indoors = (id) => houses.some((h) => h.id === id);
+var indoors = (id) => !!atelier(id) || houses.some((h) => h.id === id);
 var isSafe = (p) => raiding(p) ? false : p.zone === "arena" ? arenaSafe(p) : ["sea", "harbor", "settlement"].includes(p.zone) || indoors(p.zone) || p.z > 15;
 var xpGoal = (p) => 60 + 40 * p.level;
 var voyage = 3.6;
@@ -10602,9 +12006,9 @@ function context(w) {
     boss: (p, m, stats) => victory(w, p, m, stats),
     move: (p, dx, dz) => move(w, p, dx, dz),
     emit: (e) => w.events.push(e),
-    progress(p, type, item, n = 1) {
+    progress(p, type, item, n = 1, tier = 1, elite = false) {
       const message = progress(p, type, item, n);
-      if (type === "kill") p.xp += (bossKinds.includes(item) ? 95 : 22) + (p.inv.deepEye ? 5 : 0);
+      if (type === "kill") p.xp += (bossKinds.includes(item) ? bountyXP(item, tier) : patrolXP(item, tier, elite)) + (p.inv.deepEye ? 5 : 0);
       return message;
     }
   };
@@ -10641,6 +12045,7 @@ function join(w, id, saved2, opts = {}) {
   if (!jobs.includes(p.job)) p.job = "Knight";
   delete p.harborFight;
   if (p.zone === "harbor") p.mode = "farm";
+  if (p.zone === "settlement" && Math.abs(p.x) <= 5.85 && p.z >= -22 && p.z < -15 && !valid(p.zone, p.x, p.z)) Object.assign(p, { x: 0, z: -16 });
   if (p.zone === "arena" || !Object.hasOwn(solids, p.zone) || !valid(p.zone, p.x, p.z) || !isSafe(p)) Object.assign(p, { zone: "harbor", x: 0, z: 5, mode: "farm" });
   p.maxHp = (p.job === "Knight" ? 140 : 100) + (p.level - 1) * 6;
   p.hp = Math.min(p.maxHp, p.hp > 0 ? p.hp : p.maxHp);
@@ -10652,6 +12057,7 @@ function join(w, id, saved2, opts = {}) {
   if (collidesDecor(p, p.x, p.z)) Object.assign(p, { x: 0, z: 5 });
   initFrontier(p);
   p.caveTiers = Object.fromEntries(tuning.depth.ports.map((port) => [port, unlockedTier(p, port)]));
+  fitAttire(p);
   initFleet(p);
   recoverChests(p);
   notice2(w, p, catchUpGarden(p, p.savedAt));
@@ -10682,7 +12088,7 @@ function snapshot(w, id) {
   if (!p) return null;
   const here = (a) => a.zone === p.zone;
   const encounter = (a) => here(a) && (p.zone !== "harbor" || raiding(p));
-  const players = p.zone === "arena" ? arenaPeer(w, p) : w.players.filter((q) => q !== p && here(q)).map(({ id: id2, look, hit, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, outfit, gear, travel, mount, zone, museumTitle }) => ({ museumTitle, id: id2, look: publicLook(look), hit, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, outfit, gear, travel, mount, zone }));
+  const players = p.zone === "arena" ? arenaPeer(w, p) : w.players.filter((q) => q !== p && here(q) && (sameEstate(w, p, q) || p.duel?.rival === q.id)).map(({ id: id2, look, hit, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, attire, outfit, gear, travel, mount, zone, museumTitle }) => ({ museumTitle, id: id2, look: publicLook(look), hit, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, attire, outfit, gear, travel, mount, zone }));
   if (p.zone === "sea") for (const remote of players) {
     const source = w.players.find((r) => r.id === remote.id);
     if (source) remote.fleet = fleetView(source);
@@ -10707,6 +12113,7 @@ function points(s) {
   const p = s.self;
   if (p.zone === "sea") return seaPoints(p);
   if (p.zone === "arena") return [];
+  if (atelier(p.zone)) return indoorPoints(atelier(p.zone));
   if (indoors(p.zone)) {
     const [action, name] = { home: ["decorate", "Decorate"], chalet: ["rest", "Warm by the fire"], manor: ["rest", "Rest"], library: ["lore", "Read the Accord"], inn: ["rest", "Have supper"], market: ["market", "Browse goods"], forge: ["craft", "Use forge"] }[p.zone];
     return [{ ...exit, action: "exit", name: "Leave house", range: 1.95, id: "out" }, { x: 0, z: -0.8, action, name, id: "inside", range: 3 }];
@@ -10716,8 +12123,9 @@ function points(s) {
   const list = [...extras, { ...dock, action: "ferry", name: "Board ferry", range: 3.3, id: "dock" }];
   if (p.zone === "gale") list.push(...siegePoints(s));
   list.push(...surveyPoints(s));
-  if (outports[p.zone]) list.push(...frontierPoints(s));
+  if (outports[p.zone]) list.push(...frontierPoints(s), ...districtsByPort[p.zone].map((h) => h.door));
   if (p.zone === "settlement") list.push(...settlementPoints(s));
+  if (p.zone === "harbor" && !raiding(p)) addDistrictPoints(list, p);
   if (p.zone === "harbor" && !raiding(p)) list.push(
     museum,
     ...wharves,
@@ -10756,11 +12164,11 @@ function command(w, id, msg) {
   if (p.duel && p.duel.state !== "fight" && msg.type !== "act") return;
   if (p.zone === "arena" && msg.type !== "act" && (p.arena?.state !== "fight" || p.stun > 0)) return;
   if (msg.type === "walk") {
-    const limit = p.zone === "sea" ? seaLimit : 40;
+    const limit = p.zone === "sea" ? seaLimit : p.zone === "harbor" ? capital.east : 40;
     if (!Number.isFinite(msg.x) || !Number.isFinite(msg.z) || Math.abs(msg.x) > limit || Math.abs(msg.z) > limit || w.time < (p.pathAt || 0)) return;
     p.pathAt = w.time + 0.15;
     const steps = path2(p, { x: msg.x, z: msg.z, range: Math.min(2, Math.max(0.3, Number(msg.range) || 0.3)) }, w.props.filter((q2) => q2.zone === p.zone));
-    if (steps.length) walks2.set(p, { steps, until: w.time + (p.zone === "sea" ? 45 : isDepth(p.zone) ? 32 : 17) });
+    if (steps.length) walks2.set(p, { steps, until: w.time + (p.zone === "sea" ? 45 : p.zone === "harbor" ? 76 : isDepth(p.zone) ? 32 : 17) });
     return;
   }
   if (msg.type === "move") {
@@ -10794,7 +12202,13 @@ function command(w, id, msg) {
   const toast = (msg2) => notice2(w, p, msg2);
   const ctx = context(w);
   const go = (zone, x, z) => relocate(w, p, zone, x, z);
-  if (a === "frontier") return toast(frontierAct(w, p, msg, ctx));
+  if (a === "frontier") return toast((atelier(p.zone) ? atelierAct : frontierAct)(w, p, msg, ctx));
+  if (a === "merch") {
+    const before = shopSerial(p), result = merchandiseAct(p, msg, ctx);
+    if (shopSerial(p) !== before) w.rewardCheckpoint = true;
+    return toast(result);
+  }
+  if (a === "district") return toast(districtAct(p, msg, go));
   if (a === "fleet") return toast(fleetAct(p, msg));
   if (a === "homestead") return toast(homesteadAct(p, msg, ctx));
   if (a === "depth" || a === "reward") {
@@ -10859,12 +12273,20 @@ function command(w, id, msg) {
   if (!q || dist4(p, q) > q.range + 0.2) return toast("Move closer to interact.");
   if (a === "survey") return toast(surveyAct(w, p, msg, ctx));
   if (a === "enter") {
-    relocate(w, p, key2, 0, 2.6);
+    relocate(w, p, key2, 0, atelier(key2) ? 1.9 : 2.6);
     progress(p, "enter", key2);
     emit3(w, p, "door");
     return;
   }
   if (a === "exit") {
+    const room = atelier(p.zone);
+    if (room) {
+      relocate(w, p, room.port, room.door.x, room.door.z);
+      p.yaw = 0;
+      if (room.index >= 4) p.invuln = Math.max(p.invuln || 0, 1.5);
+      emit3(w, p, "door");
+      return;
+    }
     const door = entrance(houses.find((h) => h.id === p.zone));
     relocate(w, p, "harbor", door.x, door.z + 0.7);
     p.yaw = 0;
@@ -10984,7 +12406,7 @@ function advance3(w, dt) {
       if (!p.attack && !p.block && !p.target) p.yaw = Math.atan2(p.dx, p.dz);
     }
     if (p.zone !== "arena" && isSafe(p) && !(p.zone === "sea" && p.startled > 0)) p.hp = Math.min(p.maxHp, p.hp + dt * 5);
-    while (p.xp >= xpGoal(p)) {
+    while (!p.arena && p.xp >= xpGoal(p)) {
       p.xp -= xpGoal(p);
       p.level++;
       p.maxHp += 6;
@@ -11007,7 +12429,8 @@ var outerPorts = [
   ["shoal", "Pearl Strand", 16, 8],
   ["mist", "Moonpine Isle", -4, -14],
   ["sun", "Sunspoke Cay", -40, -2],
-  ["frost", "Snowbell Reach", -10, -61]
+  ["frost", "Snowbell Reach", -10, -61],
+  ["willow", "Willowstead \xB7 Shared meadows", -31, 45]
 ].map(([id, port, x, z]) => ({ id, port, x, z, range: 3, action: "cross", name: "Dock \xB7 " + port }));
 
 // backend/mount.mjs
@@ -11466,6 +12889,8 @@ function createHost(config, store) {
       concurrencyLimit: 4
     }
   });
+  const economic = /* @__PURE__ */ new Set(["merch", "settle", "district", "frontier", "fleet", "homestead", "market", "craft"]);
+  const dirty = /* @__PURE__ */ new Set();
   let stopping = false, failed = false;
   function suspend(error) {
     if (failed) return;
@@ -11484,6 +12909,7 @@ function createHost(config, store) {
   function savePlayer(p) {
     store.sync?.(p);
     store.save(p.id, persist(p));
+    dirty.delete(p);
   }
   function exit2(peer, code = 1e3) {
     if (peer.closed) return;
@@ -11559,7 +12985,7 @@ function createHost(config, store) {
           return exit2(peer, 1007);
         }
         if (!peer.player) {
-          if (msg?.type !== "join") return exit2(peer, 1008);
+          if (msg?.type !== "join" || !config.bridge && msg.age18 !== true) return exit2(peer, 1008);
           const old = players.get(peer.owner);
           if (!old && players.size >= CAP) return exit2(peer, 4016);
           const selected = config.bridge?.select(peer, msg);
@@ -11599,7 +13025,10 @@ function createHost(config, store) {
         }
         const input = intent(msg);
         if (!input || input.type === "act" && ++acts > 24) return;
+        const prior = peer.player.actionAt;
         command(world, peer.player.id, input);
+        if (input.type === "act" && economic.has(input.action) && peer.player.actionAt !== prior)
+          dirty.add(peer.player);
       }));
     });
   }
@@ -11614,7 +13043,7 @@ function createHost(config, store) {
       }
       const state2 = snapshot(world, p.id);
       state2.online += config.away?.() || 0;
-      const message = { type: "state", state: state2, events: events.filter((e) => inView(e, p)) };
+      const message = { type: "state", state: state2, events: events.filter((e) => inView(e, p) && estateAudience(world, p, e)) };
       s.send(JSON.stringify(message, wireNumber));
     }
   }
@@ -11640,6 +13069,9 @@ function createHost(config, store) {
       delete world.duelCheckpoint;
       delete world.rewardCheckpoint;
     }
+    if (send && dirty.size) store.atomic(() => {
+      for (const p of dirty) savePlayer(p);
+    });
     if (send) broadcast();
   }
   function checkpoint() {
@@ -11764,8 +13196,8 @@ function mountAccord({
       const slots3 = Array(6).fill(null);
       for (const [i, id] of ids.entries()) {
         const key2 = saveKey(owner, id);
-        const profile = preview(owner, unified ? id : key2) ?? profileOf(read(id));
-        slots3[i] = { ...profile, binding: binding(key2) };
+        const profile2 = preview(owner, unified ? id : key2) ?? profileOf(read(id));
+        slots3[i] = { ...profile2, binding: binding(key2) };
       }
       return { portal: true, signedIn: true, mode, slot, slots: slots3, hero: slots3[slot - 1] };
     },

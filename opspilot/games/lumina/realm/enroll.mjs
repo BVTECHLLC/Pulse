@@ -44,7 +44,7 @@ export async function verifyWinter(base,origin,password,store,owner,sessionHash,
    throw Error('timeout')
  }
  try{
-   const account=await post('traveler',{username:privateName,password})
+   const account=await post('traveler',{username:privateName,password,age18:true})
    if(!cookie||account.player?.id!==owner)throw Error()
    hash=sessionHash(cookie.split('=')[1])
    headers.Cookie=cookie

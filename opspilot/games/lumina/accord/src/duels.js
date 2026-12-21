@@ -1,5 +1,6 @@
 // Challenges take place in the current scene. World HP, position, inventory
 // and auto-attack settings never serve as match currency or match rewards.
+import {sameEstate} from './estate.js'
 import {isOpenSea} from './sea.js'
 import {valid} from './navigation.js'
 import {depthFree} from './depth-plan.js'
@@ -48,7 +49,7 @@ function clear(d,i){
  d.pending.delete(i.b)
 }
 function current(w,i){
- return i&&i.expires>w.time&&[i.a,i.b].every(p=>w.players.includes(p)&&available(p)&&p.zone===i.zone)
+ return i&&i.expires>w.time&&sameEstate(w,i.a,i.b)&&[i.a,i.b].every(p=>w.players.includes(p)&&available(p)&&p.zone===i.zone)
 }
 export function duelView(w,p,players){
  const d=state(w),i=d.pending.get(p),m=d.pair.get(p)
@@ -93,6 +94,14 @@ function reset(m){
  m.remaining=2.5
  emit(m,m.a,'draw')
 }
+// Quick play uses identical fittings. In a series the harbor loans
+// equipment to keep opponents within one tier. A loan never enters a save.
+export function battleFittings(p,q,mode,training){
+ if(training)return p.id===-1?{armor:0,cannon:0}:fleetStats(p)
+ if(mode==='quick')return {armor:0,cannon:0}
+ const own=fleetStats(p),other=fleetStats(q)
+ return {armor:max(own.armor,other.armor-1),cannon:max(own.cannon,other.cannon-1)}
+}
 function begin(w,a,b,mode,stop){
  const naval=a.zone==='sea',training=!b,d=state(w)
  if(training){
@@ -104,10 +113,11 @@ function begin(w,a,b,mode,stop){
  const m={w,a,b,stop,training,naval,pair:[a,b],humans:training?[a]:[a,b],zone:a.zone,
     spawn:[{x:a.x,z:a.z},second],shots:[],round:1,sinks:new Map([[a,0],[b,0]])}
  for(const p of m.pair){
-   const q=opponent(m,p),maxHp=naval&&!(training&&p===b)?100+10*fleetStats(p).armor:100
+   const q=opponent(m,p),fit=naval?battleFittings(p,q,mode,training):null
+   const maxHp=naval?100+10*fit.armor:100
    origins.set(p,{x:p.x,z:p.z,mount:p.mount,mode:p.mode})
    p.mount=''
-   p.duel={naval,mode,training,opponent:q.name,rival:q.id,maxHp,wins:0,losses:0,
+   p.duel={naval,mode,training,fit,opponent:q.name,rival:q.id,maxHp,wins:0,losses:0,
       goal:mode==='quick'?1:2,result:''}
    d.pair.set(p,m)
  }
@@ -155,7 +165,7 @@ function respond(w,p,{id,item},stop){
  if(item==='train')return begin(w,p,null,'series',stop)
  if(item!=='quick'&&item!=='series')return
  const q=w.players.find(r=>r.id===id)
- if(!available(q)||q===p||q.zone!==p.zone||d.pending.has(q))return 'Meet a free rival in your area.'
+ if(!available(q)||q===p||q.zone!==p.zone||!sameEstate(w,p,q)||d.pending.has(q))return 'Meet a free rival in your area.'
  if((d.next.get(p)||0)>w.time)return 'Give your rivals a moment before asking again.'
  const offer={a:p,b:q,token:++d.token,zone:p.zone,mode:item,expires:w.time+25}
  d.pending.set(p,offer)
@@ -175,7 +185,7 @@ function shoot(m,p,burst,msg){
  const u=p.duel,q=opponent(m,p)
  // Aim is a bearing sampled once, never a homing target.
  const yaw=Number.isFinite(msg.x)&&Number.isFinite(msg.z)?facing(p,msg):facing(p,q)
- const tier=m.training&&p===m.b?0:fleetStats(p).cannon
+ const tier=u.fit.cannon
  u.aim=yaw
  u.reload=1.2
  if(burst)u.cooldown=4
@@ -199,14 +209,14 @@ function slash(m,p,burst){
  const ranged=p.job==='Ranger'||p.job==='Mage',range=ranged?6.5:burst?4.1:3.3
  if(!clearPath(p,q,range))return 'Move closer with a clear line of attack.'
  u.aim=p.yaw=facing(p,q)
- u.reload=burst?1.05:ranged?.85:.65
+ u.reload=burst?1.05:ranged?.76:.65
  if(burst)u.cooldown=4
  p.attack=.42
  const fx={yaw:p.yaw,combo:burst?3:1}
  if(ranged)Object.assign(fx,{bolt:p.job==='Ranger'?'bolt':'star',tx:q.x,tz:q.z,ty:1.1})
  emit(m,p,'attack',fx)
  if(burst)emit(m,p,'skill',{element:'storm',r:range})
- m.shots.push({who:p.id,delay:burst?.32:.18,range:range+.35,power:burst?34:ranged?18:21})
+ m.shots.push({who:p.id,delay:burst?.32:.18,range:range+.35,power:burst?34:ranged?20:21})
 }
 export function duelAct(w,p,msg,stop){
  const m=state(w).pair.get(p)

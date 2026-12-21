@@ -2,13 +2,23 @@
 
 The [Grand Voyage guide](docs/grand-voyage.md) covers the six new dungeons, controls, sailing hazards, chest odds, workshop and save recovery.
 
-Sign in at `/arcade/lumina/`, select one of your six travelers and press **Enter Lumina**. Each traveler resumes on their last coast. One traveler per account can be active at a time.
+Confirm you are 18 or older at `/arcade/lumina/`, sign in, select one of your six travelers and press **Enter Lumina**. Each traveler resumes on their last coast. One traveler per account can be active at a time.
 
 Choose **Journey → The Glasswake Isles** in Lumina Harbor for three new islands. Start with Orchid Wilds. Pair up with a nearby friend using **Crew** or G. The [field guide](docs/field-guide.md) has the raid, fishing and combat controls.
 
-In Lumina Harbor, open **Journey** to sail to **Nine Shores** or take the skiff to one of six island landings. Steer with WASD or touch, or plot a course on the chart. Stop and cast at a shoal. Watch for the bite, then reel in. Six species unlock the Moon elk. On the islands, choose **Lumina Harbor** to return to the dock. The crossing loads the destination scenery and controls automatically.
+In Lumina Harbor, open **Journey** to sail to **Nine Shores** or take the skiff to the Outer Isles and other charted landings. Steer with WASD or touch, or plot a course on the chart. Stop and cast at a shoal. Watch for the bite, then reel in. Six species unlock the Moon elk. On the islands, choose **Lumina Harbor** to return to the dock. The crossing loads the destination scenery and controls automatically.
 
 Ride a stag or wolf in Explore mode. The ferry reaches Willowstead and the battle ports. Press P in the harbor for an opt-in arena duel. The [field guide](docs/field-guide.md) covers combat. See [Willowstead](docs/willowstead.md) for the eight homestead lots. Your original district still has its own building positions, structures and vaults.
+
+## The Lantern Coast
+
+**Leaving Willowstead**. Tap **Free Sail** on the island toolbar or choose **Ferry → Free Sail**. Your skiff launches next to the island. Open the chart and choose Lumina Harbor to plot your return. If you prefer a direct crossing, pick the harbor from the ferry list.
+
+**Visiting a friend**. Join the same world while both players are online. Use the visitor board at Willowstead to find open islands. Only the owner can build, collect resources and set the featured trophy in the lodge. The shared meadows on Nine Shores have their own craft buildings.
+
+**Exploring the capital**. Open **Journey → Harbor districts**. Pick a district and follow the walking route to a trader. Deliver two orders to unlock that district’s riddle. Light its beacon for free return trips and a clue to the hidden cache.
+
+**Exploring the five towns**. Approach the door of a shop or watchtower and enter. Talk to the keeper, complete the two local tasks and look for a concealed reward. Collect all eight seals in a town for a furnishing.
 
 ## Cannon Tides
 
@@ -16,7 +26,7 @@ In Lumina Harbor press **F** to join the shared raid. Nine residents defend seve
 
 Visit the east pier or press **K** for quick duels and best-of-three matches. Both players must agree. On Nine Shores, press **V** to challenge a nearby traveler on foot. When sailing there, the Cannon battle shortcut takes you through the harbor and launches your skiff into open water.
 
-For naval combat, choose **Launch skiff** and open **Battle** to challenge another skiff or practice unranked. Steer with WASD or the stick, tap the water to lead a shot, or press Space to fire at your rival. X fires scattershot and Q braces. Sink the opposing boat twice to win a series.
+For naval combat, choose **Free Sail** and open **Battle** to challenge another skiff or practice unranked. Steer with WASD or the stick, tap the water to lead a shot, or press Space to fire at your rival. X fires scattershot and Q braces. Sink the opposing boat twice to win a series.
 
 Visit the west pier or press **Y** to change your hull, paint, cannon and armor. Three designs are free immediately. Earn the other five and upgrade equipment through play. For fishing, press **L**, aim and tap a spot in range, then reel with **L** when the float dips. Four and twelve catches extend the line. Chart the five offshore beacons from your skiff for crystals.
 
@@ -25,6 +35,8 @@ Visit the west pier or press **Y** to change your hull, paint, cannon and armor.
 The parent Node realm mounts `mount.mjs` and `dist/` at `/arcade/lumina/accord/`. These are built files. The published Docker image needs no package downloads. Both coast renderers use the same login and signed gateway. The server owns the roster, progress and destination.
 
 Read the [save and recovery notes](docs/multiplayer.md) before deployment. The unified database is `DATA_DIR/vesper.sqlite`. Retain the old Harbor database and the checked pre-merge snapshot on the persistent volume. Never run the split and unified versions as simultaneous writers.
+
+Production verifies a recovery copy at `DATA_DIR/snapshot-before-lantern-coast-v1/backup` before opening the realm. Check `/arcade/lumina/accord/health` for `expansion=lantern-coast-1`, `sharedProgress=true` and `coastSnapshot=true`. A missing or damaged copy inside an existing snapshot folder stops startup. Preserve both the active database and the backup before investigating any failure. Restore only into a separate directory and verify character slots and listings before switching writers.
 
 ## Rebuild
 

@@ -1,5 +1,6 @@
 // The original six entries are also used by the Nine Shores save bridge.
 // Trophy lengths, pier records and rare fish live in their own bounded journal.
+import {wears} from './merchandise.js'
 import {ports,hotspots,isOpenSea} from './sea.js'
 export const fish=[
  ['Bellfin',19,44,''],['Rose carp',31,88,'kelp'],['Pearl skate',54,148,'pearl'],
@@ -73,7 +74,7 @@ export function landFish(p,line,ctx,base,random=Math.random){
  const location=line.aimed?line:p
  const target=p.zone==='sea'&&tideAt(location)===line.tide?line.tide:undefined
  const log=p.angling??={best:{},attempts:{}}
- let kind=base,reward=perfect?2:0
+ let kind=base,reward=perfect?2+(wears(p,'angler')?.power||0):0
  if(perfect&&rareFish.includes(target)){
   const n=(log.attempts[target]||0)+1
   if(n>=4||random()<(p.sonar>0?.5:.25)){kind=target;reward+=12;log.attempts[target]=0}

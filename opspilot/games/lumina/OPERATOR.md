@@ -4,7 +4,7 @@
 
 **Status: CLOSED ALPHA BUILD — NOT YET APPROVED FOR AN UNSUPERVISED PUBLIC LAUNCH.**
 
-- Publish final terms, privacy policy, and a real abuse/deletion contact channel. Ask legal counsel to review age restrictions and all applicable child privacy requirements. The game is restricted to age 13+ and must not be presented as a child-safe service without additional work.
+- Publish final terms, privacy policy, and a real abuse/deletion contact channel. Ask legal counsel to review age restrictions and all applicable child privacy requirements. The game is restricted to age 18+ and must not be presented as a child-safe service without additional work.
 - Leave free-text chat OFF. Approved phrases are the only player messages in the default build. Even quick-chat needs real moderators to review context, repeated behavior, and potential coordinated harassment.
 - Assign moderators and an appeals process. At least once daily during a live alpha, inspect reports with `node admin.mjs reports`; handle threats promptly and do not publicly disclose reporters.
 - Establish an incident response workflow and abuse desk; configure host firewall, DDoS protection, rate limits, resource alerts, disk-space monitoring and patch cadence. This game is a single Node process with a SQLite database, not a horizontally scalable MMO backend.
@@ -33,7 +33,7 @@ Account moderation CLI updates the SQLite row; the game checks active sessions f
 
 ## Youth privacy and data
 
-Only age 13+ may register or preview. This is self-attestation, **not reliable age verification**. There is no COPPA parental consent, guardian account, age-appropriate default configuration by jurisdiction, or in-product account deletion workflow. Privacy/terms HTML are draft placeholders. Do not silently enable targeted ads, tracking, monetization, data sales, or unreviewed third-party assets.
+Only age 18+ may register or preview. This is self-attestation, **not reliable age verification**. There is no COPPA parental consent, guardian account, age-appropriate default configuration by jurisdiction, or in-product account deletion workflow. Privacy/terms HTML are draft placeholders. Do not silently enable targeted ads, tracking, monetization, data sales, or unreviewed third-party assets.
 
 Game database stores account identifiers, password-derived hash+salt, hashed sessions, in-game progress, and a player ID block list; reports contain reporter ID, accused ID, category and timestamp. Operational logs are minimal. Define/report your exact retention policy and ensure access/deletion request handling. Contact the operator through the BVTech site; do not publish employee personal contacts.
 

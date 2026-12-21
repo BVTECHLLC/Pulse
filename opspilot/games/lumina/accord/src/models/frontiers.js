@@ -11,7 +11,7 @@ import {star,garland,wreath} from './honeybell/winter.js'
 const {PI,sin,cos,abs}=Math,tau=2*PI
 const ink='#20223b',linen='#fff2d0',gold='#edb44c',brass='#bd7045',bark='#653d39'
 const pearl=[1.22,1.33,1.56],honey=[1.64,1.08,.39],red=[1.72,.23,.083]
-const themes={
+export const themes={
  rime:{wall:'#a7cee4',roof:'#26799b',trim:'#d7edff',slate:'#355379',light:[.39,1.42,1.69],path:'#9ac9d9'},
  cinder:{wall:'#7e4655',roof:'#b53b4d',trim:'#df9050',slate:'#42304d',light:[1.73,.51,.19],path:'#8c5a58'},
  falls:{wall:'#f4d896',roof:'#197362',trim:'#a6d66d',slate:'#254e4b',light:[.31,1.56,.93],path:'#a3ae76'},
@@ -118,6 +118,13 @@ function shop(w,t,q,index){
 }
 function tower(w,t,q){
  const g=w.f.at(q.x,q.z),h=q.z>0?5:8
+ // A real south door in every sentry tower, including the hollow figs.
+ const depth=t.id==='falls'?1.38:1.61
+ g.box(0,.019,depth-.24,1.26,1.97,.55,t.slate)
+ g.box(0,.068,depth+.054,.99,1.74,.082,t.roof)
+ g.jewel(.31,.85,depth+.135,.081,.126,gold)
+ g.jewel(0,1.41,depth+.143,.17,.472,t.light,4)
+ g.box(0,.039,depth+.29,1.42,.12,.41,t.trim)
  if(t.id==='falls'){
   g.spire(0,0,0,1.39,3.9,bark,.56,7)
   for(let j=0;j<7;j++){

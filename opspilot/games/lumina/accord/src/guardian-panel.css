@@ -1,0 +1,18 @@
+.hunt-book{overflow-wrap:anywhere}
+.hunt-overview,.hunt-advice,.hunt-award{display:flex;align-items:center;gap:12px}
+.hunt-overview{padding:18px;border:1px solid #dfc78980;border-radius:16px;color:#ffe6ab;background:radial-gradient(ellipse at 12% 120%,#53758877,transparent 60%),linear-gradient(115deg,#0e3949,#172941)}
+.hunt-overview b{font-family:Cinzel,Georgia,serif;font-size:18px}
+.hunt-book small{display:block;color:#ceddea;line-height:1.4}
+.hunt-book details{background:linear-gradient(105deg,#22415a77,#0c1f36af)}
+.hunt-book details[open]{border-color:var(--ink)}
+.hunt-book summary{min-height:64px;padding:9px 12px}
+.hunt-book summary span{min-width:0}
+.hunt-book summary:hover,.hunt-book summary:focus-visible{background:#91bcda18;border-radius:12px}
+.hunt-book article{line-height:1.4}
+.hunt-book article .row{margin:12px 0 0}
+.hunt-award{color:var(--ink);margin:8px 0;font-weight:800}
+.hunt-advice{padding:9px 10px;background:#060e204f;border-left:2px solid var(--ink);border-radius:4px 12px 12px 4px}
+.hunt-book svg{flex:none}
+.hunt-advice svg,.hunt-award svg{color:var(--ink)}
+.hunt-seal{width:42px;height:44px}
+@media (max-width:380px){.hunt-book summary{gap:7px}.hunt-seal{width:35px}.hunt-book summary small{font-size:12px}}

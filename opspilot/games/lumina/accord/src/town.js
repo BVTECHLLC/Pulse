@@ -24,7 +24,8 @@ const champions={
   ...Object.fromEntries(Object.values(expeditions).map(d=>[d.boss,d.name])),
   colossus:'Vaultheart',wyvern:'Cinderwing',breaker:'Riftbreaker',yule:'Briarhart'
 }
-const wards={
+import {guardianBook} from './guardian-book.js'
+export const wards={
   ...Object.fromEntries(Object.values(outports).map(d=>[d.boss,d.drops])),
   briar:{crystal:24,shard:1,honey:2,scale:3,potion:1},
   admiral:{crystal:36,shard:2,bomb:3,ore:3},
@@ -45,6 +46,7 @@ const forage={
 export const items={}
 for(const [id,name,sell] of [
   ...Object.values(expeditions).map(e=>[e.relic,e.title,0]),
+  ...entries(guardianBook).map(([kind,s])=>['crest_'+kind,s.rare+' · crest',0]),
   ['raidDust','Raid dust',0],
   ...entries(supplies).map(([key,s])=>[key,s.name,0]),
   ...entries(designs).map(([key,s])=>['stored_'+key,s.name+' · stored',0]),
@@ -102,6 +104,12 @@ export function initTown(p){
   p.inv??={crystal:20,potion:3,bomb:2}
   p.xp??=0
   p.bosses??={}
+  // Older saves tracked enemy kills before a separate trophy list existed.
+  // Read only verified boss names and never reissue a historical reward.
+  for(const kind of keys(wards)){
+    const n=p.counts?.['kill:'+kind]
+    if(Number.isSafeInteger(n)&&n>(p.bosses[kind]||0))p.bosses[kind]=n
+  }
   p.gear??=0
   if(!p.plots){
     p.plots=plots.map(emptyPlot)

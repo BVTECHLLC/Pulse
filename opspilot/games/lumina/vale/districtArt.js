@@ -1,5 +1,5 @@
 import {model} from './geometry.js'
-import {tile,dist} from './frontier.js'
+import {meadowWorks,tile,dist} from './frontier.js'
 const gold='#ffcc76',ink='#243348',flame=[1.8,.48,.13],glow=[1.2,1.35,.79],wood='#955537',pine='#23685e'
 const {sin,cos,PI}=Math
 const snow='#ebfaff',ice='#acddf2',berry='#ce2c4d',balls=[glow,'#df375f',[.53,1.7,1.36],gold]
@@ -77,6 +77,35 @@ function part(b,k){
    box(0,0,0,1.43,.84,.96,wood);box(0,.84,0,1.48,.18,1,ink)
    for(const s of [-1,1])box(s*.51,0,0,.13,1.05,1.06,gold)
    box(0,.58,.51,.28,.33,.11,gold)
+ }else if(k==='Apiary'){
+   for(const s of [-1,1])box(.47*s,0,0,.14,.42,.92,wood)
+   for(let j=0;j<4;j++)box(0,.38+j*.27,0,1.34,.24,1.15,j%2?gold:'#dd8843')
+   box(0,.54,.58,.64,.11,.05,ink)
+   cone(0,1.45,0,1.03,.66,pine,8,.1)
+   for(let j=0;j<7;j++)b.sphere(.68*sin(j*4),1.45+.57*sin(j),.71*cos(j*4),.055,glow,3,5)
+ }else if(k==='Glasshouse'){
+   box(0,0,0,1.8,.24,1.66,wood)
+   for(const x of [-.8,0,.8])for(const z of [-.74,.74])box(x,.23,z,.075,1.19,.075,'#427d84')
+   for(const x of [-.5,0,.5])for(const z of [-.41,.41]){
+     const h=.47+.21*sin(8*x+z)
+     cone(x,.24,z,.06,h,pine,5,.04);b.sphere(x,.27+h,z,.21,x?berry:gold,4,6)
+   }
+   box(0,1.31,0,1.83,.14,1.67,'#427d84')
+   cone(0,1.43,0,1.19,.7,ice,4,.24)
+   b.sphere(0,2.19,0,.13,gold,5,7)
+ }else if(k==='Kiln'){
+   for(let j=0;j<4;j++)cone(0,.37*j,0,.87-.09*j,.39,j%2?'#784554':'#a96157',9,.78-.09*j)
+   cone(0,1.46,0,.3,.71,ink,7,.34);cone(0,2.14,0,.42,.15,gold,7,.42)
+   box(0,.12,.73,.78,.64,.14,ink)
+   for(let j=-1;j<=1;j++)cone(.19*j,.13,.88,.14,j?.38:.56,j?flame:glow,6)
+ }else if(k==='Orrery'){
+   cone(0,0,0,.74,.29,ink,8,.55);cone(0,.25,0,.42,.74,gold,8,.18)
+   b.sphere(0,1.63,0,.34,[.3,1.4,1.7],7,10)
+   for(let j=0;j<28;j++){
+     const a=j*PI/14
+     b.sphere(.8*cos(a),1.63+.81*sin(a),.12*cos(a),.055,gold,3,5)
+     b.sphere(.63*cos(a),1.63-.34*cos(a),.77*sin(a),j%7?.047:.12,j%7?ice:glow,3,5)
+   }
  }else if(k==='Planter'){
    box(0,0,0,1.68,.33,1.68,wood);box(0,.33,0,1.5,.08,1.5,'#573435')
  }else if(['Fireplum','Moonpea','Sunmelon'].includes(k)){
@@ -84,6 +113,13 @@ function part(b,k){
      cone(.36*i,.4,.36*j,.23,.53,pine,6,.063)
      cone(.36*i,.8,.36*j,.12,.32,k==='Fireplum'?'#ff503a':k==='Moonpea'?'#af93ff':gold,8,.28)
    }
+ }else if(k.startsWith('Moth')){
+   const color=meadowWorks[k.slice(4)].hue
+   for(const s of [-1,1]){
+     b.sphere(.145*s,.12,0,.139,color,4,6)
+     b.sphere(.105*s,.03,-.12,.088,glow,4,6)
+   }
+   box(0,.046,0,.069,.08,.35,ink)
  }else if(k==='Hide')cone(0,0,0,.61,.3,wood,7,.21)
  else if(k==='Line')box(0,.04,12,116,.05,.18,[.3,1.35,1.4])
  else if(k==='Bomb'){cone(0,0,0,.18,.35,ink,10,.44);cone(0,.35,0,.44,.39,ink,10,.14);cone(0,.74,0,.07,.32,gold,6);cone(0,1,0,.13,.3,flame,5)}
@@ -230,6 +266,10 @@ export function districtPainter(mesh,figure){
      }
      const key=q.tree&&!q.hp?'Stump':q.carcass?'Hide':q.city?!q.hp?'Ruin':scene.until?'Burning':kind:kind
      put(key,x,0,y,q.turn?PI/2:0,kind==='Hare'?.6:1)
+     if(meadowWorks[kind]&&q.owner===me.id&&!low){
+       const path=t*.97+q.id
+       if(me.tasks.camp?.moths?.[kind])put('Moth'+kind,x+.77*cos(path),2.4+.18*sin(3*path),y+.6*sin(path),-path,.81+.17*cos(t*8))
+     }
      if(q.crop)put(q.crop,x,now>=q.at?0:.15,y,0,now>=q.at?1:.56)
      if(scene.until&&q.city&&!low)for(let i=0;i<3;i++){
        const h=(t*1.5+i*1.35)%4

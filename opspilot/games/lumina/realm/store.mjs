@@ -260,6 +260,16 @@ function initializeStore(db,lock) {
           || !Number.isSafeInteger(now) || !Number.isSafeInteger(expires) || expires<=now) return false;
       return sql.nonce.run(issuer,identityHash(issuer,jti),expires,now).changes===1;
     },
+    // Move a verified old session to the adult-only scope without changing
+    // its expiry, selected traveler, identity or any gameplay records.
+    confirmAdult(previous,next) {
+      return atomic(()=>{
+        const result=query('UPDATE sessions SET token_hash=? WHERE token_hash=? AND expires_at>?').run(next,previous,Date.now());
+        if(result.changes!==1)return false;
+        query('UPDATE character_selection SET token_hash=? WHERE token_hash=?').run(next,previous);
+        return true;
+      });
+    },
     issue(hash,id,expires,mode='local') {
       const result=sql.createSession.run(hash,expires,mode,id,mode);
       if (result.changes!==1) throw new Error('Session issuer does not match account');

@@ -1,0 +1,57 @@
+/* Component rules stay local to the exchange, the pack and item art. */
+.medal-art{
+ --ink:#ffd991;display:inline-grid;place-items:center;isolation:isolate;position:relative;
+ color:var(--ink);width:46px;height:46px;flex:none;border-radius:13px;
+ background:linear-gradient(145deg,#9af2eb18,#27233e33),#0a1a2e;
+ border:1px solid #d2e3fe31;box-shadow:inset 0 1px 5px #c6eeff12;
+}
+.medal-art:before{content:"";position:absolute;inset:2px;z-index:-1;background:radial-gradient(closest-side,var(--ink),transparent);opacity:.26}
+.medal-art>svg{max-width:100%;filter:drop-shadow(0 2px 1px #03101fc9)}
+.row .medal-art svg:first-child{color:var(--ink);width:26px;height:26px}
+.trader-top,.trader-category,.trader-links,.trader-balance{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.trader-top{margin-bottom:10px}
+.trader-balance{color:#9eefd9;font-size:15px}
+.trader-links{flex-wrap:wrap;gap:6px;margin:10px 0}
+.trader-top button,.trader-links button,.trader-category button,.trader-card button,.trader-tabs button{
+ min-height:44px;font:800 14px/1.24 Nunito,system-ui,sans-serif;border:1px solid #a7cce536;color:#dcf6ff;
+ padding:6px 11px;background:#8ad5ee0e;border-radius:11px;gap:6px;overflow-wrap:anywhere
+}
+.trader-category button{color:#a6ede4}
+.trader-links button{flex:1 1 auto}
+.trader-tabs,.trader-directory{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:14px}
+.trader-tabs button{padding:6px 5px;min-height:48px;font-size:13px}
+.trader-tabs button[aria-pressed=true]{background:linear-gradient(150deg,#23556b,#236060);color:#fff4cc;border-color:#86e5cd}
+.trader-directory{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.trader-directory button,.trader-card,.trader-inv>div{display:flex;justify-content:flex-start;align-items:center;padding:10px 8px;gap:9px;text-align:left;border:1px solid #8fbcd03d;background:linear-gradient(114deg,#45879a26,#5d559815);border-radius:13px;min-height:74px;font-size:14px;line-height:1.28}
+.trader-directory button:hover,.trader-links button:hover,.trader-top button:hover,.trader-tabs button:hover{background-color:#3c698150}
+.trader-directory small,.trader-card small,.trader-inv small{font-size:13px;line-height:1.35;margin:3px 0 0;color:#afccd9}
+.trader-directory span,.trader-card span,.trader-inv span{min-width:0;overflow-wrap:anywhere}
+.trader-inv>div,.trader-card{margin-bottom:7px}
+.trader-inv>div{min-height:56px;padding-block:7px}
+.trader-inv span,.trader-card span{flex:1}
+.trader-inv b,.trader-card>div>b{color:var(--gold)}
+.trader-inv .medal-art{width:38px;height:38px}
+.trader-card{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(76px,24%);padding-block:13px}
+.trader-card .trader-tier{font-size:11px;letter-spacing:.6px;color:#a0e8d9;text-transform:uppercase;margin-bottom:4px}
+.trader-card>div{text-align:center}
+.trader-card>div>b{display:flex;align-items:center;justify-content:center;gap:4px;margin-bottom:4px;font-size:13px}
+.trader-card>div button{width:100%;padding:6px;color:#aaf8e6;border-color:#5ac8bd70;background:#17565688}
+.trader-card button:disabled{background:#173047;border-color:#6d879e45;font-size:12px;opacity:1;color:#bad0df}
+.trader-card.wearing{border-color:#80ebd660;background:#22676733}
+.trader-card.review{border-color:#ffd5988a;background:#554c6c47}
+.trader-card.review>div button{color:#19283c;background:linear-gradient(#ffebbd,#ffcf8e)}
+.trader-card section{grid-column:1/-1;border-top:1px solid #ffffff25;padding-top:7px;color:#f7d7a0;font-size:13px}
+.trader-card section button{display:flex;margin-top:7px;width:100%}
+body[data-device="Tesla"] :is(.trader-tabs,.trader-card,.trader-top,.trader-links,.trader-category) button{min-height:52px}
+@media(max-width:425px){
+ .trader-tabs button{flex-direction:column;gap:3px}
+ .trader-directory button{padding:8px 6px;font-size:13px;gap:6px}
+ .trader-directory .medal-art,.trader-card .medal-art{width:36px;height:36px}
+ .trader-card{gap:6px}
+}
+@media(max-width:352px){
+ .trader-directory button{flex-direction:column;text-align:center}
+ .trader-card{grid-template-columns:1fr 78px}
+ .trader-card>span{grid-area:2/1}
+ .trader-card>div{grid-area:1/2/3}
+}

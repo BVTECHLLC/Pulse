@@ -90,7 +90,7 @@ The number 3 activates your selected power. Solar Flare is available immediately
 
 ## Play with a friend
 
-Use the character creation button with a fictional name and a unique test password. The account flow requires age 13+ self-attestation. Open the local URL in a second browser profile or a private window and make another account. Two normal tabs share the same session. The newest controller takes over. Test a shared boss, a trade, refresh, sign-out and login. Separate devices require an approved network setup. Password recovery is pending. Optional BVTech identity uses a separate mode described in [the portal contract](ops/PORTAL.md).
+Use the character creation button with a fictional name and a unique test password. The account flow requires age 18+ self-attestation. Open the local URL in a second browser profile or a private window and make another account. Two normal tabs share the same session. The newest controller takes over. Test a shared boss, a trade, refresh, sign-out and login. Separate devices require an approved network setup. Password recovery is pending. Optional BVTech identity uses a separate mode described in [the portal contract](ops/PORTAL.md).
 
 ## Local checks
 

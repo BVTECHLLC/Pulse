@@ -275,6 +275,21 @@ function body(w,q,index){
         t.jewel(0,h+3.12,0,.29,.8,light)
       }
     }else if(id==='gale'||id==='lagoon'||id==='orchid')haven(g,id)
+    else if(id==='settlement'){
+      // A weeping willow with lanterns marks the two paths to Willowstead.
+      g.spire(0,0,0,1.2,4.6,wood,.52,9)
+      for(let j=0;j<15;j++){
+        const t=g.rotate(tau*j/15),r=2.7+.66*sin(4*j),h=5.2+.74*cos(2*j)
+        t.rod([0,3,0],[0,h,r],.22,wood,.073)
+        t.jewel(0,h,r*.78,1.57,2.56,j%2?'#16635b':'#3a9569',8)
+        for(const s of [-1,1]){
+         const end=1.01+.93*(1+sin(j*2.1+s)),color=s>0?'#a4d373':'#53b880'
+         t.chain([[0,h,r],[s*.43,h+.21,r+.78],[s*.66,h-.8,r+1.33],[s*.71,end,r+1.17]],.097,color)
+         if(j%3===0&&s<0)lantern(t,s*.71,end-.22,r+1.17,.84)
+        }
+      }
+      g.jewel(0,5.6,0,3.47,3.21,'#257a62',10)
+    }
     else if(id==='harbor')beacon(g,false,styles[0])
     else if(id==='frost')lodge(g)
     else if(rock){
@@ -321,7 +336,7 @@ function body(w,q,index){
   }
 }
 function pier(w,p){
-  const harbor=p.id==='harbor',style=outports[p.id]?.hue||(p.id==='orchid'?'#ce2c74':p.id==='lagoon'?'#1fa4af':p.id==='gale'?'#b84739':harbor?teal:p.id==='frost'?'#64bddb':p.id==='ember'?'#a92837':'#7a4fb6')
+  const harbor=p.id==='harbor',style=p.id==='settlement'?'#137760':outports[p.id]?.hue||(p.id==='orchid'?'#ce2c74':p.id==='lagoon'?'#1fa4af':p.id==='gale'?'#b84739':harbor?teal:p.id==='frost'?'#64bddb':p.id==='ember'?'#a92837':'#7a4fb6')
   w.part(p.name+' landing',p.x,p.z,g=>{
     for(let i=0;i<13;i++){
       const d=-2.313-i*.371

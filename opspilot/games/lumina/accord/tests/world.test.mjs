@@ -1,3 +1,4 @@
+import {ateliers} from '../src/frontier-houses.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -10,7 +11,7 @@ import {npcList} from '../src/town.js'
 
 test('Every destination, interior activity and exit has a path from its spawn',()=>{
   const w=createWorld(),p=join(w,1)
-  assert.deepEqual(new Set(Object.keys(scenery)),new Set([...Object.keys(zones),...houses.map(h=>h.id)]))
+  assert.deepEqual(new Set(Object.keys(scenery)),new Set([...Object.keys(zones),...Object.keys(ateliers),...houses.map(h=>h.id)]))
   for(const zone in scenery){
     const z=zone==='harbor'?5:zones[zone]?18:2.6
     Object.assign(p,{zone,x:0,z})

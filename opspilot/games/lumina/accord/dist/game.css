@@ -580,6 +580,17 @@ body.touch #stats .meters strong{max-width:104px}
 .estate-place input[type=range]{min-width:0;flex:1;cursor:pointer;accent-color:#8aead8;margin:0;padding:0}
 .estate-place nav{margin:0}
 .estate .row{margin-top:8px}
+.willow-home{display:flex;align-items:center;gap:12px;padding:9px 14px;background:linear-gradient(120deg,#29686666,#14335888);border:1px solid #85ead24d;border-radius:14px}
+.willow-home svg{width:30%;max-width:116px}
+.willow-home div{min-width:0;overflow-wrap:anywhere}
+.willow-home b{font-size:18px;color:#ffe5a8;display:block;margin:3px 0;line-height:1.2}
+.willow-home small:first-child{color:#99f5df;font-size:11px;letter-spacing:.15em}
+.willow .willow-badge{width:42px;height:42px;flex-shrink:0;display:flex;justify-content:center;align-items:center;border-radius:12px;color:#9defdf;background:linear-gradient(155deg,#30656b,#16334c);border:1px solid #ffffff33}
+.willow .willow-badge svg{color:inherit}
+.willow button.row{overflow-wrap:anywhere}
+.willow button.row:disabled{opacity:.79}
+.willow nav button:not(.row){min-height:45px}
+body[data-device="Tesla"] .willow nav button:not(.row){font-size:16px;min-height:52px}
 
 .yard .keel{display:flex;align-items:center;border-radius:15px;background:radial-gradient(ellipse at 30% 100%,#207c8c,transparent 72%),linear-gradient(120deg,#36466d,#132439);border:1px solid #8ce6e948;gap:10px;padding:8px 12px}
 .yard .keel>svg{width:36%;height:auto;max-width:144px}
@@ -693,3 +704,176 @@ body.touch #stats .meters strong{max-width:104px}
 @media(orientation:landscape) and (max-height:535px){
  #panel #chart{display:block;width:min(100%,max(220px,calc(120dvh - 146px)));margin-inline:auto}
 }
+
+.workshop-seals{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.workshop-seals span{display:grid;place-items:center;aspect-ratio:1;max-width:40px;color:#90a5bb;background:#091e36;border:1px dashed #c9e2ff48;border-radius:50%}
+.workshop-seals .collected{color:#fff8d8;background:radial-gradient(ellipse at 50% 100%,var(--trade),#182a46 90%);border:1px solid #ffe7a5}
+.workshop-seals+p svg{vertical-align:middle;color:#ffde9e}
+
+/* Component rules stay local to the exchange, the pack and item art. */
+.medal-art{
+ --ink:#ffd991;display:inline-grid;place-items:center;isolation:isolate;position:relative;
+ color:var(--ink);width:46px;height:46px;flex:none;border-radius:13px;
+ background:linear-gradient(145deg,#9af2eb18,#27233e33),#0a1a2e;
+ border:1px solid #d2e3fe31;box-shadow:inset 0 1px 5px #c6eeff12;
+}
+.medal-art:before{content:"";position:absolute;inset:2px;z-index:-1;background:radial-gradient(closest-side,var(--ink),transparent);opacity:.26}
+.medal-art>svg{max-width:100%;filter:drop-shadow(0 2px 1px #03101fc9)}
+.row .medal-art svg:first-child{color:var(--ink);width:26px;height:26px}
+.trader-top,.trader-category,.trader-links,.trader-balance{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.trader-top{margin-bottom:10px}
+.trader-balance{color:#9eefd9;font-size:15px}
+.trader-links{flex-wrap:wrap;gap:6px;margin:10px 0}
+.trader-top button,.trader-links button,.trader-category button,.trader-card button,.trader-tabs button{
+ min-height:44px;font:800 14px/1.24 Nunito,system-ui,sans-serif;border:1px solid #a7cce536;color:#dcf6ff;
+ padding:6px 11px;background:#8ad5ee0e;border-radius:11px;gap:6px;overflow-wrap:anywhere
+}
+.trader-category button{color:#a6ede4}
+.trader-links button{flex:1 1 auto}
+.trader-tabs,.trader-directory{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:14px}
+.trader-tabs button{padding:6px 5px;min-height:48px;font-size:13px}
+.trader-tabs button[aria-pressed=true]{background:linear-gradient(150deg,#23556b,#236060);color:#fff4cc;border-color:#86e5cd}
+.trader-directory{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.trader-directory button,.trader-card,.trader-inv>div{display:flex;justify-content:flex-start;align-items:center;padding:10px 8px;gap:9px;text-align:left;border:1px solid #8fbcd03d;background:linear-gradient(114deg,#45879a26,#5d559815);border-radius:13px;min-height:74px;font-size:14px;line-height:1.28}
+.trader-directory button:hover,.trader-links button:hover,.trader-top button:hover,.trader-tabs button:hover{background-color:#3c698150}
+.trader-directory small,.trader-card small,.trader-inv small{font-size:13px;line-height:1.35;margin:3px 0 0;color:#afccd9}
+.trader-directory span,.trader-card span,.trader-inv span{min-width:0;overflow-wrap:anywhere}
+.trader-inv>div,.trader-card{margin-bottom:7px}
+.trader-inv>div{min-height:56px;padding-block:7px}
+.trader-inv span,.trader-card span{flex:1}
+.trader-inv b,.trader-card>div>b{color:var(--gold)}
+.trader-inv .medal-art{width:38px;height:38px}
+.trader-card{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(76px,24%);padding-block:13px}
+.trader-card .trader-tier{font-size:11px;letter-spacing:.6px;color:#a0e8d9;text-transform:uppercase;margin-bottom:4px}
+.trader-card>div{text-align:center}
+.trader-card>div>b{display:flex;align-items:center;justify-content:center;gap:4px;margin-bottom:4px;font-size:13px}
+.trader-card>div button{width:100%;padding:6px;color:#aaf8e6;border-color:#5ac8bd70;background:#17565688}
+.trader-card button:disabled{background:#173047;border-color:#6d879e45;font-size:12px;opacity:1;color:#bad0df}
+.trader-card.wearing{border-color:#80ebd660;background:#22676733}
+.trader-card.review{border-color:#ffd5988a;background:#554c6c47}
+.trader-card.review>div button{color:#19283c;background:linear-gradient(#ffebbd,#ffcf8e)}
+.trader-card section{grid-column:1/-1;border-top:1px solid #ffffff25;padding-top:7px;color:#f7d7a0;font-size:13px}
+.trader-card section button{display:flex;margin-top:7px;width:100%}
+body[data-device="Tesla"] :is(.trader-tabs,.trader-card,.trader-top,.trader-links,.trader-category) button{min-height:52px}
+@media(max-width:425px){
+ .trader-tabs button{flex-direction:column;gap:3px}
+ .trader-directory button{padding:8px 6px;font-size:13px;gap:6px}
+ .trader-directory .medal-art,.trader-card .medal-art{width:36px;height:36px}
+ .trader-card{gap:6px}
+}
+@media(max-width:352px){
+ .trader-directory button{flex-direction:column;text-align:center}
+ .trader-card{grid-template-columns:1fr 78px}
+ .trader-card>span{grid-area:2/1}
+ .trader-card>div{grid-area:1/2/3}
+}
+
+.ward-book{display:grid;gap:8px}
+.ward-book .row,.ward-book p,.ward-book h3{margin:0}
+.ward-book blockquote{margin:0;padding:11px 16px;border-left:3px solid #f4d98a;background:#071c2e99;border-radius:0 12px 12px 0;line-height:1.5}
+.ward-crest{position:relative;display:flex;align-items:center;gap:13px;padding:16px;overflow:hidden;border-radius:15px;background:linear-gradient(112deg,var(--tint),#14283f 88%);border:1px solid var(--edge)}
+.ward-crest strong{display:block;font:700 clamp(16px,4vw,22px)/1.24 Cinzel,serif;color:#ffe6b1}
+.ward-crest svg{flex:none;color:var(--edge)}
+.ward-crest small{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#fff}
+.ward-atlas{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;padding:10px;background:linear-gradient(#203c54,#056074);border-radius:16px}
+.ward-atlas button{position:relative;min-height:53px;padding:5px;display:flex;flex-direction:column;gap:2px;align-items:center;justify-content:center;color:white;border:1px solid #d8f4ff4d;border-radius:12px;background:linear-gradient(145deg,var(--tint),#132337)}
+.ward-atlas button:hover,.ward-atlas button:focus-visible,.ward-atlas button.here{outline:2px solid #ffe6b3;outline-offset:1px}
+.ward-atlas button svg{color:var(--edge)}
+.ward-atlas button.lit::after{content:'';position:absolute;right:5px;top:6px;width:6px;height:6px;background:#82ffee;box-shadow:0 0 8px #2ffffa;border-radius:50%}
+.ward-atlas button small{font-size:12px;line-height:1;color:white}
+
+/* The hull swings through a moving brass compass while the realm loads. */
+#crossing.passage{
+ isolation:isolate;
+ background:
+ radial-gradient(circle at 21px 45px,#f0faffaa .7px,transparent 1.4px) 0 0/153px 127px,
+ radial-gradient(circle at 81px 5px,#ffeab788 .9px,transparent 1.6px) 0 0/243px 181px,
+ radial-gradient(ellipse at 50% 36%,#135372ba,transparent 46%),
+ linear-gradient(#05102dec,#04264bc7 65%,#020f26ef),
+ url(./assets/harbor.webp) center/cover;
+ color:#fff1ce;font-size:clamp(24px,5.6vmin,62px)
+}
+#crossing.passage .voyager{
+ position:relative;display:grid;place-items:center;perspective:540px;transform-style:preserve-3d;
+ width:clamp(88px,28vmin,240px);aspect-ratio:1;margin:auto auto 5vmin;
+ background:radial-gradient(circle,#46eff439,transparent 60%)
+}
+#crossing.passage .voyager svg{
+ width:38%;height:38%;stroke-width:1.15;color:#fff4da;filter:drop-shadow(0 2px 8px #6ff9ff5c)
+}
+.voyager i{
+ position:absolute;inset:0;border-radius:50%;
+ border:1px solid #ffe5a4;box-shadow:0 0 13px #ffeecc24;
+ transform:rotateZ(var(--bearing)) rotateX(55deg) rotate(24deg)
+}
+.voyager i:first-child{--bearing:22deg}
+.voyager i:nth-child(2){--bearing:155deg;border-color:#b4feff}
+.voyager i:nth-child(3){--bearing:280deg}
+.voyager i:before,.voyager i:after{
+ position:absolute;content:'';width:5%;aspect-ratio:1;top:47.5%;left:-2.5%;
+ background:#fff0c1;box-shadow:0 0 10px #ffefa1;transform:rotate(45deg)
+}
+.voyager i:after{left:97.5%;background:#87fbfc;box-shadow:0 0 10px #87fbfc}
+#crossing.passage small{font:800 clamp(11px,1.8vmin,18px) Nunito,sans-serif;color:#a4f2ff;letter-spacing:.35em}
+#crossing.passage progress{width:min(240px,65vw);height:4px;display:block}
+@keyframes voyageOrbit{
+ from{transform:rotateZ(var(--bearing)) rotateX(55deg) rotate(0)}
+ to{transform:rotateZ(var(--bearing)) rotateX(55deg) rotate(360deg)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .voyager i{animation:voyageOrbit 10s linear infinite}
+ .voyager i:nth-child(2){animation-direction:reverse;animation-duration:16s}
+ .voyager i:nth-child(3){animation-delay:-4s}
+}
+#ageLine{
+ display:flex;gap:8px;align-items:center;justify-content:center;min-height:44px;
+ background:#071c36dd;color:#ffecd0;border-radius:10px;cursor:pointer;font-size:16px
+}
+#isAdult{accent-color:#73f0db;width:20px;height:20px}
+#heroTitle:has(#ageLine:not([hidden])) .launch{margin-top:2vh;gap:7px}
+@media(max-height:530px){
+ #heroTitle:has(#ageLine:not([hidden])) #crest{display:none}
+ #heroTitle:has(#ageLine:not([hidden])) .realm{font-size:12px}
+ #heroTitle:has(#ageLine:not([hidden])) h1{font-size:44px}
+ #heroTitle:has(#ageLine:not([hidden])) .launch button{min-height:44px;font-size:16px;padding:6px}
+ #heroTitle:has(#ageLine:not([hidden])) .launch{margin-top:6px;gap:5px}
+}
+
+.hunt-book{overflow-wrap:anywhere}
+.hunt-overview,.hunt-advice,.hunt-award{display:flex;align-items:center;gap:12px}
+.hunt-overview{padding:18px;border:1px solid #dfc78980;border-radius:16px;color:#ffe6ab;background:radial-gradient(ellipse at 12% 120%,#53758877,transparent 60%),linear-gradient(115deg,#0e3949,#172941)}
+.hunt-overview b{font-family:Cinzel,Georgia,serif;font-size:18px}
+.hunt-book small{display:block;color:#ceddea;line-height:1.4}
+.hunt-book details{background:linear-gradient(105deg,#22415a77,#0c1f36af)}
+.hunt-book details[open]{border-color:var(--ink)}
+.hunt-book summary{min-height:64px;padding:9px 12px}
+.hunt-book summary span{min-width:0}
+.hunt-book summary:hover,.hunt-book summary:focus-visible{background:#91bcda18;border-radius:12px}
+.hunt-book article{line-height:1.4}
+.hunt-book article .row{margin:12px 0 0}
+.hunt-award{color:var(--ink);margin:8px 0;font-weight:800}
+.hunt-advice{padding:9px 10px;background:#060e204f;border-left:2px solid var(--ink);border-radius:4px 12px 12px 4px}
+.hunt-book svg{flex:none}
+.hunt-advice svg,.hunt-award svg{color:var(--ink)}
+.hunt-seal{width:42px;height:44px}
+@media (max-width:380px){.hunt-book summary{gap:7px}.hunt-seal{width:35px}.hunt-book summary small{font-size:12px}}
+
+#panel>header{position:relative;background:linear-gradient(104deg,#25415c,#162942 86%);border-bottom-color:#e5ce8a54}
+#panel>header:after{content:"";position:absolute;left:22px;bottom:-1px;width:36%;height:1px;background:linear-gradient(90deg,#ffd998,#ffd99800)}
+#panel main>h3{display:flex;align-items:center;gap:9px}
+#panel main>h3:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,#e5cb824f,transparent)}
+#panel main>.row:not(:disabled):focus-visible,.ferry-lines button:focus-visible{outline:2px solid #9df6ef;outline-offset:1px}
+#panel main>.row[data-go=boat]{background:radial-gradient(ellipse at 14% 100%,#208c9080,transparent 70%),linear-gradient(110deg,#104660,#153b59 80%);border:1px solid #7be2dc94;box-shadow:inset 0 1px #a2f3fc2b,0 5px 18px #00162c66;gap:10px;padding:8px 12px 8px 5px}
+#panel main>.row[data-go=boat]:is(:focus-visible,:hover){border-color:#ffde99;background-color:#1c5677}
+#panel main>.row[data-go=boat]>span{font-family:Cinzel,Georgia,serif;font-weight:700;font-size:21px;color:#ffedbd}
+#panel main>.row[data-go=boat] small{font:700 14px/1.3 'Nunito Sans',sans-serif;color:#d6f7ff;margin-top:1px}
+#panel .row svg.helm-art{width:clamp(63px,21vw,88px);height:auto;flex:none;filter:drop-shadow(0 3px 4px #00183365)}
+#panel .ferry-lines{width:100%;max-width:100%;min-width:0;border-radius:14px;min-height:193px;background:radial-gradient(ellipse at 50% 46%,#337b8b,#14455e 58%,#102943)}
+#panel .ferry-lines button{width:18%;max-width:68px;min-height:48px;flex-direction:column;border-radius:12px;gap:2px;line-height:1.1;padding:3px 0;font:800 clamp(10px,2.9vw,13px)/1.1 'Nunito Sans',sans-serif}
+#panel .ferry-lines button:not(.here){background:#10273eeb;color:#fff3d8;border-color:#9bd0db80}
+#panel .ferry-lines button:not(.here) svg{color:var(--port,#98e5df);width:18px;height:18px}
+#panel .ferry-lines button.here{opacity:1;color:#10273e}
+#panel .ferry-lines button:not(.here):hover{background:#1d5166;border-color:#ffe2ab}
+#panel main>.row:is([data-go=willow],[data-go=settle],[data-go=willowgo-lodge],[data-go=ward-list],[data-go=shipyard],[data-go=challenges],[data-go=dock],[data-go=raids],[data-go=homestead],[data-go=boutique])>svg:first-child{border-radius:13px;width:42px;height:42px;padding:8px;border:1px solid #ffdf963d;background:linear-gradient(145deg,#366683,#1a3956);box-shadow:inset 0 1px #e4f9ff2e}
+#panel main>.row:is([data-go=willow],[data-go=settle],[data-go=homestead])>svg:first-child{color:#b7efc6;background:linear-gradient(145deg,#317865,#1b4149)}
+#panel main>.row:is([data-go=raids],[data-go=challenges])>svg:first-child{color:#ffdfb1;background:linear-gradient(145deg,#944d63,#4d3255)}

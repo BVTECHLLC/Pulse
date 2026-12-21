@@ -177,16 +177,16 @@ async def _mail_login(request: Request, db=Depends(get_db)) -> Response:
     try:
         if request.url.path.endswith("/start"):
             email = data.get("email")
-            if (set(data) - {"email", "age13", "pow", "hp_url"} or data.get("age13") is not True
+            if (set(data) - {"email", "age18", "pow", "hp_url"} or data.get("age18") is not True
                     or not isinstance(email, str) or not email.strip() or len(email) > 254
                     or any(not isinstance(data.get(k, ""), str) for k in ("hp_url", "pow"))):
-                return _mail_problem(400, "Enter your email and confirm you are at least 13.")
+                return _mail_problem(400, "Enter your email and confirm you are at least 18.")
             ok, reason = captcha.guard(data, email=email.strip())
             if not ok:
                 return _mail_problem(400, reason)
             challenge = await run_in_threadpool(lumina_email.request_code, db, email, ip)
             return JSONResponse({"ok": True, "challenge": challenge}, headers={"Cache-Control": "no-store"})
-        if set(data) != {"challenge", "code"}:
+        if set(data) != {"challenge", "code", "age18"} or data.get("age18") is not True:
             return _mail_problem(400, "Check the code and try again.")
         sub = await run_in_threadpool(lumina_email.verify_code, data["challenge"], data["code"], ip)
     except lumina_email.ChallengeError as exc:

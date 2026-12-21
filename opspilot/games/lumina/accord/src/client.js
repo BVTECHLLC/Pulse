@@ -61,6 +61,11 @@ class Game{
  }
  start(opts){
   if(this.running||this.opening||this.departing)return
+  if(!this.portal&&!$('isAdult').checked){
+   $('status').textContent='Lumina is for players aged 18 and older.'
+   $('isAdult').focus()
+   return
+  }
   this.opening=true
   const binding=this.slots?.[this.slot-1]?.binding
   this.opts=this.portal?{...opts,slot:this.slot,...(binding?{binding}:{})}:opts
@@ -140,7 +145,7 @@ class Game{
   let terminal=0
   const socket=this.socket=new WebSocket(url)
   const wait=setTimeout(()=>{if(this.socket===socket)socket.close()},15000)
-  socket.onopen=()=>{if(this.socket===socket)this.send({type:'join',...this.opts})}
+  socket.onopen=()=>{if(this.socket===socket)this.send({type:'join',...this.opts,...(this.portal?{}:{age18:$('isAdult').checked})})}
   socket.onmessage=({data})=>{
    if(this.socket!==socket||terminal)return
    const packet=JSON.parse(data)
@@ -167,10 +172,13 @@ class Game{
   if(this.portal){
    const url=new URL(location.href)
    if(url.searchParams.get('shore')==='harbor'){
+    const helm=url.searchParams.get('helm')==='free'
+    url.searchParams.delete('helm')
+    if(helm&&this.state.self.zone==='harbor')this.act('boat','dock')
     try{
      const launch=Number(sessionStorage.getItem('lumina.cannonPass'))>Date.now()
      sessionStorage.removeItem('lumina.cannonPass')
-     if(launch&&this.state.self.zone==='harbor'){
+     if(!helm&&launch&&this.state.self.zone==='harbor'){
       this.openSeaMenuUntil=performance.now()+10000
       this.act('boat','dock')
      }
@@ -266,7 +274,7 @@ class Game{
   this.goal={...q,activate,area:p.zone};this.dx=this.dz=0;this.lastMove=0
   this.send({type:'walk',x:q.x,z:q.z,range:q.action==='plot'?.63:q.range||.35})
   this.walkStarted=this.world?this.world.time*1000:performance.now()
-  this.until=this.walkStarted+(p.zone==='sea'?45000:isDepth(p.zone)?33000:18000)
+  this.until=this.walkStarted+(p.zone==='sea'?45000:p.zone==='harbor'?77000:isDepth(p.zone)?33000:18000)
   this.hasMoved=true
  }
  reset(){
@@ -502,7 +510,13 @@ class Game{
    this.state=snapshot(this.world,1);this.queue.push(...drain(this.world))
    if(now-this.lastSave>3500){this.checkpoint();this.lastSave=now}
   }
-  this.view.frame(this.state,dt,this.goal)
+  // Keep live input, receipts and menu refreshes independent of scenery.
+  // Limit background rendering while a safe player reads a panel on touch.
+  const resting=this.ui.modal&&this.profile.touch&&this.state.self.mode==='farm'&&!this.state.self.duel&&!this.state.self.travel&&!this.state.self.moving
+  if(!resting||this.profile.changed||this.view.id!==this.state.self.zone||now>=(this.nextBackdrop||0)){
+   this.view.frame(this.state,dt,this.goal)
+   this.nextBackdrop=now+(this.profile.software?550:100)
+  }
   for(const e of this.queue){
    if(e.type==='notice'){if(this.ui.modal!=='talk'||e.msg?.length<65)toast(e.msg)}
    else{this.view.event(e);if(e.type==='phase')toast(e.name+' · Phase '+e.phase)}

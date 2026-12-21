@@ -40,7 +40,7 @@ test('Portal roster and Accord share sign-in. Legacy saves survive restart and s
     assert.equal(result.headers.has('set-cookie'),false);
     await result.arrayBuffer();
   }
-  const signed=await f.request('api/portal',subject,'',{});
+  const signed=await f.request('api/portal',subject,'',{age18:true});
   assert.equal(signed.data.characters.length,2);
   const key=signed.cookie;
   const who=async(sub=subject)=>(await f.request('accord/api/me',sub,key)).data;
@@ -96,7 +96,7 @@ test('Portal roster and Accord share sign-in. Legacy saves survive restart and s
   }finally{verify.close();}
   await f.start();
   assert.equal(digest(),manifest.sha256,'The first backup must survive restart unchanged');
-  const again=await f.request('api/portal',subject,'',{});
+  const again=await f.request('api/portal',subject,'',{age18:true});
   const restored=await f.accord(subject,again.cookie,1);
   const p=(await event(restored)).state.self;
   assert.equal(p.job,'Ranger');assert.equal(p.inv.crystal,90);assert.equal(p.id,current.id);
@@ -110,7 +110,7 @@ test('Game-only email sign-in reaches the same mounted route without a Portal ac
   const pending=await f.request('api/portal',subject,'',{});
   assert.equal(pending.data.needsCharacter,true);
   assert.equal((await f.request('accord/api/me',null,pending.cookie)).data.signedIn,false);
-  const ready=await f.request('api/portal',null,pending.cookie,{email:true,username:'Winterfern',age13:true,job:3});
+  const ready=await f.request('api/portal',null,pending.cookie,{email:true,username:'Winterfern',age18:true,job:3});
   const current=(await f.request('accord/api/me',null,ready.cookie)).data;
   assert.equal(current.signedIn,true);
   assert.equal(current.mode,'mail');

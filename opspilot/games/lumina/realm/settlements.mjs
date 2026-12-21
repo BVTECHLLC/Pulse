@@ -1,5 +1,5 @@
 import {districts,worldMaps} from '../vale/archipelago.js'
-import {cycle,parts,crops,arms,risky,dist,tile,obstructed,town,targets,patrol} from '../vale/frontier.js'
+import {meadowWorks,cycle,parts,crops,arms,risky,dist,tile,obstructed,town,targets,patrol} from '../vale/frontier.js'
 const within=(p,q,r)=>dist(p,q)<=r
 const occupied=(q,pos,r)=>Math.hypot((q.hx??q.x)-pos.x,(q.hy??q.y)-pos.y)<r
 // Budget a full cabin for sixteen builders. Keep the shared layout within
@@ -102,7 +102,7 @@ export function settlements(world,online,store,save,travel,halt,maxHp,tell){
    if(!Object.hasOwn(districts,z)||!p.farm)return
    const m=refresh(z,now),a=state(p),raid=risky(p),people=players(z)
    const pack=p.tasks.tides??={bag:{'Star seed':2,'Sun seed':1},book:[]}
-   const b=pack.bag,add=(k,n)=>b[k]=(b[k]||0)+n
+   const b=pack.bag,add=(k,n=1)=>b[k]=(b[k]||0)+n
    const near=m.items.filter(q=>within(p,q,3.4)).sort((l,r)=>dist(p,l)-dist(p,r))
    const own=near.find(q=>q.owner===p.id&&q.id===key)
    if(op==='cabin'){
@@ -118,6 +118,7 @@ export function settlements(world,online,store,save,travel,halt,maxHp,tell){
      }
      tell(p,'Cabin raised • leave through the south gate.')
    }else if(op==='build'&&typeof key==='string'&&Object.hasOwn(parts,key)){
+     if(meadowWorks[key]&&z!=='willow')return tell(p,'These workshops belong in Willowstead.')
      const pos=tile(p),{x,y}=pos,[cost,hp]=parts[key]
      if(y>8||y< -64||Math.abs(x)>54||Math.abs(x)<3||Math.abs(x)<15&&y<1&&y> -30)return tell(p,'Build on the outer meadows or the green strip south of town.')
      if(a.wood<cost)return tell(p,'Chop a pine for more timber.')
@@ -128,6 +129,23 @@ export function settlements(world,online,store,save,travel,halt,maxHp,tell){
      a.wood-=cost
      m.items.push({...pos,id:++m.serial,kind:key,hp,max:hp,owner:p.id,ownerName:p.name,turn:Math.abs(p.faceX)>Math.abs(p.faceY),stock:0})
      tell(p,key+' placed • '+a.wood+' timber left')
+   }else if(op==='work'&&z==='willow'&&own&&Object.hasOwn(meadowWorks,own.kind)){
+     const k=own.kind,plan=meadowWorks[k],ready=a.craftAt??={}
+     if(now<(ready[k]||0))return tell(p,'This workshop is cooling down.')
+     const price={Apiary:['wood',1],Glasshouse:['meals',1],Kiln:['wood',2],Orrery:['scrap',3]}[k]
+     if(a[price[0]]<price[1])return tell(p,'Bring '+plan.cost+' to the '+k+'.')
+     a[price[0]]-=price[1]
+     ready[k]=now+plan.seconds*1000
+     if(k==='Apiary')a.meals+=2
+     if(k==='Glasshouse')add('Starbloom',2)
+     if(k==='Kiln')a.scrap+=3
+     if(k==='Orrery')add('Prism')
+     const book=a.moths??={}
+     const fresh=!book[k]
+     book[k]=true
+     const complete=fresh&&Object.keys(meadowWorks).every(name=>book[name])
+     if(complete){add('Prism',2);a.wood+=10}
+     tell(p,plan.yield+(fresh?' • '+plan.moth+' found':'')+(complete?' • Lantern keeper! +10 timber and 2 Prisms':''),'loot')
    }else if(op==='remove'&&own&&!own.stock&&!own.crop){
      m.items.splice(m.items.indexOf(own),1);a.wood+=parts[own.kind][0]
    }else if(op==='repair'&&own&&own.hp<own.max&&a.wood){a.wood--;own.hp=own.max}

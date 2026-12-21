@@ -1,3 +1,4 @@
+import {shoreVictory,shoreBook} from '../vale/shoreBook.js';
 import {randomInt} from 'node:crypto';
 import {settlements} from './settlements.mjs'
 import {risky} from '../vale/frontier.js'
@@ -24,6 +25,9 @@ const comboNow = (p,now) => p.comboUntil>now?p.combo:0;
 const chargeKey = p => p.zone==='arena'?'duelCharge':'charge';
 const chargeNow = p => p[chargeKey(p)]||0;
 const gainCharge = (p,n) => { p[chargeKey(p)] = Math.min(100,chargeNow(p)+n); };
+// Preserve world HP on the character. Convert each Halo Court attack
+// and heal to a fraction of its recipient's level-one health pool.
+const duelUnits=(p,n)=>Math.round(n*maxHp(p)/role(p).hp);
 const xpNeeded = p => 100 + (p.level - 1) * (p.coast?40:35);
 const canStand = (p,x,y) => sailing(p)?channel(x,y):walkable(x,y,p.zone) && passGate(x,y,p.zone,p.keys);
 const keyName = n => GUARDIANS.find(k=>k.tier===n)?.key || 'Keystone';
@@ -168,7 +172,7 @@ function privateView(p,now) {
     essence=0,shard=0,potion=3,kills=0,drake=0,golem=0,crafting=0,contract=-1,spellAt=0,healAt=0} = p;
   const h=p.atlas?.harbor;
   const harbor=h?{zone:h.zone||'harbor',quests:Object.keys(h.claims||{}).length,
-    bosses:Object.keys(h.bosses||{}).length,town:h.town||0}:undefined;
+    bosses:Object.keys(h.bosses||{}).filter(k=>!Object.hasOwn(shoreBook,k)).length,town:h.town||0}:undefined;
   return {...publicView(p,now),coast:p.coast||'harbor',harbor,faceX:p.faceX,faceY:p.faceY,bite:p.cast,...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
     charge:chargeNow(p),combo:comboNow(p,now),classAt:classAt(p),canClass:canClass(p,now),
     skillAAt:p.skillAAt||0,skillBAt:p.skillBAt||0,ultimateAt:p.ultimateAt||0,
@@ -393,7 +397,7 @@ export function createRealm(store,away=()=>0) {
     // Only an authenticated skiff arrival can consume this one-shot landing.
     if (action==='land') {
       if (item!==p.arrivalPort || !p.skiffArrival || now>p.skiffArrival || typeof item!=='string' ||
-          !['harbor','bloom','shoal','mist','sun','frost'].includes(item)) return;
+          !['harbor','bloom','shoal','mist','sun','frost','willow'].includes(item)) return;
       p.skiffArrival=0;
       if (p.zone==='arena'||risky(p)||classAt(p)>now||!p.farm) return tell(p,'Reach safety before landing.');
       if (!Object.hasOwn(islands,p.zone)) p.trail={zone:p.zone,x:p.x,y:p.y};
@@ -549,6 +553,7 @@ export function createRealm(store,away=()=>0) {
       items.push('Obsidian');
     }
     if (boss) {
+      items.push(...shoreVictory(ally,m.id,randomInt(100)));
       if (boss.scale) {
         ally.scale+=boss.scale;
         items.push('+'+boss.scale+' scale');
@@ -689,7 +694,7 @@ export function createRealm(store,away=()=>0) {
       }
       if (!skill.heal) continue;
       const wounds=q.wounds;
-      const gain=restore(q,duel?Math.ceil(skill.heal/2):skill.heal,now);
+      const gain=restore(q,duel?duelUnits(q,Math.ceil(skill.heal/2)):skill.heal,now);
       if (!gain) continue;
       restored+=gain;
       if (q!==p) {
@@ -718,7 +723,7 @@ export function createRealm(store,away=()=>0) {
       n+=comboNow(p,now)*(duel?4:12);
       if (fraction<.35) n+=duel?7:24;
     }
-    return duel?mitigate(q,n,now):n;
+    return duel?duelUnits(q,mitigate(q,n,now)):n;
   }
 
   function cast(p,now,action,flare,slot,skill,target,landed,restored) {
@@ -744,7 +749,7 @@ export function createRealm(store,away=()=>0) {
         p.comboUntil=now+6000;
       }
     }
-    if (p.job===3 && basic && landed) restore(p,duel?2:4,now);
+    if (p.job===3 && basic && landed) restore(p,duel?duelUnits(p,2):4,now);
     save(p);
   }
 
@@ -847,6 +852,7 @@ export function createRealm(store,away=()=>0) {
   }
 
   function consume(p,now) {
+    if (inRing(p)) return tell(p,'Tonics are disabled inside the duel ring.');
     if (now < p.healAt) return;
     if (!p.potion) return tell(p,'Out of potions. Visit Pip or Sella in Dawnwell.');
     if (p.hp===maxHp(p)) return tell(p,'Already at full health.');

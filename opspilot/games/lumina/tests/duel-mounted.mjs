@@ -15,7 +15,7 @@ test('Portal launch, two-party sea challenge and restart restore each record ind
   for(const [i,sub] of users.entries())legacy.linkPortal(issuer,sub,['Aster','Birch'][i],randomBytes(64),randomBytes(24),0,Date.now(),{job:1})
  } finally{legacy.close()}
  const enter=async sub=>{
-  const auth=await f.request('api/portal',sub,'',{})
+  const auth=await f.request('api/portal',sub,'',{age18:true})
   const ws=await f.accord(sub,auth.cookie,1)
   const {state:s}=await event(ws)
   return {ws,s}

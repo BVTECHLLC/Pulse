@@ -1,5 +1,5 @@
 // Online only. The browser talks directly to OpsPilot on the same origin.
-// Lumina receives a fresh empty POST after sign-in, never a Portal credential.
+// Lumina receives a fresh age confirmation after sign-in, never a Portal credential.
 const gameLink=()=>location.protocol==='https:'&&location.pathname==='/arcade/lumina/'
 
 // Only a previously joined, disconnected player may need a cookie refresh.
@@ -186,7 +186,7 @@ export function createMailGate(page,verified,portalLogin){
    pending?.abort()
    pending=null
    form.hidden=true
-   age.checked=false
+   age.checked=el('age').checked
    address.value=el('mailTrap').value=''
    stage()
  }
@@ -219,7 +219,7 @@ export function createMailGate(page,verified,portalLogin){
    try{
      let body
      if(confirm){
-       body={challenge,code:digits.value}
+       body={challenge,code:digits.value,age18:age.checked}
        digits.value=''
      }else{
        const check=await prepare()
@@ -230,7 +230,7 @@ export function createMailGate(page,verified,portalLogin){
        }
        const pow=await check.token()
        if(!pow||request.signal.aborted||pending!==request)throw Error()
-       body={email:address.value.trim(),age13:true,hp_url:el('mailTrap').value,pow}
+       body={email:address.value.trim(),age18:true,hp_url:el('mailTrap').value,pow}
        hint('Sending your code…')
      }
      const response=await fetch('./api/email/'+(confirm?'verify':'start'),{
@@ -283,6 +283,7 @@ export function createMailGate(page,verified,portalLogin){
  return function open(){
    if(!gameLink()){say('Open Lumina on the secure BVTech site to sign in.');return}
    page('identity')
+   age.checked=el('age').checked
    form.hidden=false
    stage()
    el('modeLabel').textContent='Traveler sign-in'

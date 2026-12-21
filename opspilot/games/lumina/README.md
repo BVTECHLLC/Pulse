@@ -8,7 +8,7 @@ The retained Signal-199X documentation below describes the separate original pro
 
 # SIGNAL 199X — v3.0 / THE POLYGON FREQUENCY
 
-An original family-friendly-leaning (currently **13+ only**) browser multiplayer retro-tech RPG. Real-time shared overworld, 3D low-poly WebGL2 renderer with **automatic 2D fallback**, persistent accounts and equipment, co-op adventures, server-side loot, cozy housing, friendly opt-in PvP, and arcade diversions. Art and story are original: **no EarthBound, Pokémon, Warcraft, or other games' characters/maps/audio were copied.**
+An original adults-only (**18+**) browser multiplayer retro-tech RPG. Real-time shared overworld, 3D low-poly WebGL2 renderer with **automatic 2D fallback**, persistent accounts and equipment, co-op adventures, server-side loot, cozy housing, friendly opt-in PvP, and arcade diversions. Art and story are original: **no EarthBound, Pokémon, Warcraft, or other games' characters/maps/audio were copied.**
 
 > **Release status: PLAYABLE ALPHA.** This is a substantial prototype and source-code base, not a production-certified public MMO and not a recreation of the feature depth or graphics of a commercial title. Three.js is not needed; the WebGL2 scene is built with included original code. The 3D renderer has static-code checks but **was not verified in the restricted browser environment** (headless Chromium would not grant WebGL2, and navigation was blocked). Always run through a real browser before publishing.
 
@@ -18,7 +18,7 @@ Requires Node.js **22.13+** (Node 24 recommended for a deployment), current Chro
 
 - Windows: extract ZIP, run `START-WINDOWS.bat`.
 - Linux/macOS: run `sh START-LINUX-MAC.sh`.
-- Visit `http://localhost:3000`, confirm you are at least 13, create a character or select unsaved guest mode.
+- Visit `http://localhost:3000`, confirm you are at least 18, create a character or select unsaved guest mode.
 - For friends: deploy the same Node service behind HTTPS/WSS using the included `deploy/` scripts. Do **not** expose HTTP or WebSockets publicly without TLS.
 
 **Controls:** WASD/arrow keys = move; left mouse drag on world = orbit 3D camera; mouse wheel = zoom; Space = attack; F = Echo Burst; R = Heartwave team heal; E = interact; H = healing drink; I = bag; M = map; O = settings; 1–4 = friendly emotes; Q = field guide. Mobile touch controls remain available. Set Graphics Mode = 2D in Settings for low-end devices.
@@ -57,7 +57,7 @@ Requires Node.js **22.13+** (Node 24 recommended for a deployment), current Chro
 
 ## SECURITY AND PUBLIC HOSTING
 
-Read `OPERATOR.md`, `SAFETY.md`, `deploy/nginx.conf`, `deploy/signal199x.service`, and `deploy/backup.sh` **before** going public. The app defaults to listen on `127.0.0.1:3000`; proxy over Nginx HTTPS, disable public ports 3000, set environment/permissions, rotate secret material, have human moderation, and review child protection and privacy obligations. Age 13+ checkbox is self-attestation, not age verification. Quick chat is on; free-text chat is disabled by default. No payment processor or purchases in v3.
+Read `OPERATOR.md`, `SAFETY.md`, `deploy/nginx.conf`, `deploy/signal199x.service`, and `deploy/backup.sh` **before** going public. The app defaults to listen on `127.0.0.1:3000`; proxy over Nginx HTTPS, disable public ports 3000, set environment/permissions, rotate secret material, have human moderation, and review child protection and privacy obligations. Age 18+ checkbox is self-attestation, not age verification. Quick chat is on; free-text chat is disabled by default. No payment processor or purchases in v3.
 
 Game can run at `game.bvtech.org`; **it is NOT integrated** with `portal.bvtech.org` account identities. Reusing the portal's login would need a properly designed, server-side SSO/auth integration (not shared passwords or browser local-storage tokens).
 
