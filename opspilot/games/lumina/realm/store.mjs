@@ -11,6 +11,10 @@ import {CLASSES} from '../vale/classes.js';
 const identityPart = s => typeof s==='string' && /^[\x20-\x7e]{1,255}$/.test(s);
 const identityHash = (issuer,value) => createHash('sha256').update(issuer).update('\0').update(value).digest('hex');
 
+const retiredIssuer='urn:lumina:game-only:v1';
+const retiredSubject='b8a8b8026beb46380fe2224b8ecbed2b563a9ae5c8cf68cca0e54b490fc23e2a';
+export const reservedName=name=>identityHash(retiredIssuer,name.toLowerCase())==='901013cd4195e66a48e4ba37d83670e4be001ce7e547917c60b1f300c2fa1dfe';
+
 export function openStore(dir) {
   mkdirSync(dir, {recursive:true, mode:0o700});
   // OS-managed lock released even on abrupt exit. Separate from the world DB
@@ -100,6 +104,9 @@ function initializeStore(db,lock) {
       SELECT id,mission_state,updated_at FROM players
       WHERE json_type(mission_state,'$.luminaAtlas.harbor')='object'
         AND COALESCE(json_extract(mission_state,'$.luminaAtlas.harbor.saveVersion'),1)=1;
+    CREATE TABLE IF NOT EXISTS retired_player_ids (
+      id INTEGER PRIMARY KEY
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS character_slots (
       owner_id INTEGER NOT NULL REFERENCES players(id),
       slot INTEGER NOT NULL CHECK(slot BETWEEN 2 AND 6),
@@ -115,8 +122,9 @@ function initializeStore(db,lock) {
     ) STRICT;
   `));
   const sql = {
-    add: query(`INSERT INTO players(username,password_hash,salt,palette,created_at,updated_at,hero,hair,skin,job,hp,mission_state)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(username) DO NOTHING RETURNING id`),
+    add: query(`INSERT INTO players(id,username,password_hash,salt,palette,created_at,updated_at,hero,hair,skin,job,hp,mission_state)
+      VALUES (1+max(coalesce((SELECT max(id) FROM players),0),coalesce((SELECT max(id) FROM retired_player_ids),0)),
+              ?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(username) DO NOTHING RETURNING id`),
     byName: query(`SELECT id,password_hash,salt FROM players WHERE username=?
       AND NOT EXISTS (SELECT 1 FROM character_slots WHERE character_id=players.id)
       AND NOT EXISTS (SELECT 1 FROM portal_identities WHERE player_id=players.id)`),
@@ -183,6 +191,7 @@ function initializeStore(db,lock) {
       VALUES(?,?,?,?,?,?,?,?,?)`)
   };
   function create(name,hash,salt,palette,now,look={}) {
+    if(reservedName(name))return;
     const {hero=0,hair=0,skin=0,job=0}=look;
     if (!Number.isInteger(job) || !CLASSES[job]) throw new RangeError('Invalid character class');
     const state={outfit:cosmetics(look),...(kinOf(look)===1?{vivian:true}:{})};
@@ -194,6 +203,34 @@ function initializeStore(db,lock) {
   }
   return {
     atomic,
+    // Match the immutable issuer + subject, never a partial name or display
+    // name. Keep unrelated trade receipts even if their listing is retired.
+    retireGameOnly(){
+      return atomic(()=>{
+        const owner=sql.linked.get(retiredIssuer,retiredSubject)?.player_id;
+        if(owner===undefined)return 0;
+        const ids=[owner,...sql.slots.all(owner).map(s=>s.character_id)];
+        if(query('SELECT 1 FROM character_slots WHERE character_id=?').get(owner)
+           ||ids.slice(1).some(id=>sql.isPortal.get(id)||sql.slots.all(id).length))
+          throw Error('Inconsistent roster ownership');
+        query('DELETE FROM sessions WHERE player_id=?').run(owner);
+        query('DELETE FROM character_slots WHERE owner_id=?').run(owner);
+        query('DELETE FROM portal_identities WHERE issuer=? AND subject_hash=? AND player_id=?')
+          .run(retiredIssuer,retiredSubject,owner);
+        for(const id of ids){
+          query('INSERT OR IGNORE INTO retired_player_ids(id) VALUES (?)').run(id);
+          query('DELETE FROM sessions WHERE player_id=?').run(id);
+          query('DELETE FROM voyage_before_v2 WHERE id=?').run(id);
+          for(const table of ['hits','rewards','field_rewards','trade_log'])
+            query('DELETE FROM '+table+' WHERE player_id=?').run(id);
+          query('UPDATE trade_log SET listing_id=NULL WHERE listing_id IN (SELECT id FROM listings WHERE seller_id=? OR buyer_id=?)').run(id,id);
+          query('DELETE FROM listings WHERE seller_id=? OR buyer_id=?').run(id,id);
+          if(query('DELETE FROM players WHERE id=?').run(id).changes!==1)throw Error('Unknown character');
+        }
+        if(query('PRAGMA foreign_key_check').get())throw Error('Inconsistent realm references');
+        return ids.length;
+      });
+    },
     // The marker and all roster changes commit together. On restoration an
     // already merged backup is self-contained, even without the extinct DB.
     united:()=>!!query("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='lumina_union_v1'").get(),
@@ -235,14 +272,10 @@ function initializeStore(db,lock) {
         JSON.stringify(cosmetics(look)),JSON.stringify(kinOf(look)===1),id);
     },
     account: name => sql.byName.get(name),
-    privateCredential: id=>query('SELECT id,password_hash,salt FROM players WHERE id=?').get(id),
-    resetPrivate(id,hash,salt) {
-      db.prepare('DELETE FROM sessions WHERE player_id=?').run(id);
-      db.prepare('UPDATE players SET password_hash=?,salt=? WHERE id=?').run(hash,salt,id);
-    },
     portalId,
     isPortal: id => !!sql.isPortal.get(id),
     linkPortal(issuer,subject,name,hash,salt,palette,now,appearance) {
+      if(issuer===retiredIssuer)return;
       if (!identityPart(issuer) || !identityPart(subject)) return undefined;
       function register() {
         const existing=portalId(issuer,subject);

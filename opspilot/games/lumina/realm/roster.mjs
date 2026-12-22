@@ -1,5 +1,5 @@
 import {safeUsername} from '../moderation.mjs';
-import {privateName} from './private-player.mjs';
+import {reservedName} from './store.mjs';
 
 // Use the owner for authentication, and the active character for play.
 export const activeId = current => current.character_id ?? current.player_id;
@@ -40,7 +40,7 @@ export function roster(store,realm,current,body,characterLook,replaceController)
     if (op==='create') {
       if (ids.length>=6) return failure(409,'All six traveler slots are in use.');
       const name=typeof username==='string'?username.trim():'';
-      if (!/^[a-zA-Z0-9_]{3,16}$/.test(name)||!safeUsername(name)||name.toLowerCase()===privateName.toLowerCase())
+      if (!/^[a-zA-Z0-9_]{3,16}$/.test(name)||!safeUsername(name)||reservedName(name))
         return failure(400,'Choose another name with 3–16 letters, digits or underscores.');
       const fresh=store.atomic(()=>{
         const added=store.addCharacter(owner,name,look);

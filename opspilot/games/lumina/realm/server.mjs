@@ -1,17 +1,15 @@
 import {version as gameVersion} from '../vale/release.js';
 import {confluence} from './confluence.mjs';
 import {roster, activeId, closeRoster} from './roster.mjs';
-import {enroll,verifyWinter} from './enroll.mjs'
 // Realm of Lumina sidecar. Direct adaptation of Signal 199X's Node HTTP, scrypt,
 // cookie-session and WebSocket flow. Never opens the original Signal database.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import {promisify} from 'node:util';
-import {readFile,stat} from 'node:fs/promises';
+import {readFile,stat,rm} from 'node:fs/promises';
 import {gzip} from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {privateName,privateIssuer,privateMode,cost} from './private-player.mjs';
 import {safeUsername} from '../moderation.mjs';
 import {TITLE,HEROES} from '../vale/luminaConfig.js';
 import {detailLimits,kinOf} from '../vale/kin.js';
@@ -63,7 +61,7 @@ const cookieName = portal ? 'vw_portal' : 'vw_session';
 const lifetime = portal ? 8*3600 : 7*86400;
 const store = openStore(dataPath);
 const mailIssuer='urn:lumina:mail:v1',mailMode='portal:'+mailIssuer;
-if(portal?.issuer===privateIssuer || portal?.issuer===mailIssuer)throw Error('Reserved issuer');
+if(portal?.issuer==='urn:lumina:game-only:v1' || portal?.issuer===mailIssuer)throw Error('Reserved issuer');
 // A verified inbox without a character can finish signup for ten minutes.
 // These tickets cannot play, use a roster, or outlive the realm process.
 const pendingMail=new Map(), signupLifetime=600;
@@ -75,18 +73,6 @@ function pendingSubject(token) {
 function mailSession(token,legacy=false) {
   return portal && token && findSession(token,mailMode,legacy);
 }
-let verification,firstSignIn
-if(portal&&production&&origin==='https://portal.bvtech.org'&&!store.portalId(privateIssuer,privateName)){
-  try{firstSignIn=enroll(dataPath,store)}catch{log('winter_setup_unavailable')}
-}
-const privateId=portal&&secure&&store.portalId(privateIssuer,privateName);
-const credential=privateId&&store.privateCredential(privateId);
-const enabled=credential&&credential.password_hash.some(byte=>byte!==0);
-const privateSession=(token,legacy=false)=>{
-  if(!enabled||!token)return null;
-  const current=findSession(token,privateMode,legacy);
-  return current?.player_id===privateId?current:null;
-};
 let accord,unified;
 const realm = createRealm(store,()=>accord?.size()||0);
 const recent = new Map();
@@ -122,7 +108,7 @@ const cookie = req => {
 };
 const session = (req,legacy=false) => {
   const token=cookie(req);
-  const player=privateSession(token,legacy) || mailSession(token,legacy);
+  const player=mailSession(token,legacy);
   if(player)return player;
   const subject = portal?.subject(req,store);
   if (portal && (!subject || subject.startsWith('mail:'))) return null;
@@ -136,6 +122,12 @@ const accordBase=base+'accord/';
 try{
   const api=await import('../accord/mount.mjs');
   unified=await confluence({dir:dataPath,store,api,snapshot:production||env.LUMINA_SNAPSHOT==='1'});
+  // Complete any pending legacy import before removing its sole game-only
+  // identity. No listener, socket or character controller is active yet.
+  if(portal){
+    store.retireGameOnly();
+    await rm(path.join(dataPath,'winter-enrollment.pem'),{force:true});
+  }
   accord=api.mountAccord({
     base:accordBase,dist:fileURLToPath(new URL('../accord/dist/',import.meta.url)),
     origin:secure?origin:'',dataDir:path.resolve(dataPath,'accord'),unified,away:realm.size,
@@ -144,7 +136,7 @@ try{
       if(!current)return null;
       const id=activeId(current),accountId=current.player_id;
       const token=cookie(req);
-      const auth=privateSession(token)?privateMode:mailSession(token)?mailMode:mode;
+      const auth=mailSession(token)?mailMode:mode;
       return {accountId,id,expires:current.expires_at,mode:auth===mailMode?'mail':'portal',
         valid(){
           const live=store.session(tokenHash(token),auth);
@@ -287,19 +279,18 @@ async function authorize(req,res,route) {
   if (!allow(req,'post',90)) return fail(res,429,'Please slow down.');
   if (route === 'api/logout') {
     // Permit revocation even if the upstream sign-in has already expired.
-    const token=cookie(req), guest=privateSession(token), mail=mailSession(token);
-    const current=guest||mail||(token&&store.session(tokenHash(token),mode));
+    const token=cookie(req), mail=mailSession(token);
+    const current=mail||(token&&store.session(tokenHash(token),mode));
     if(token){
       pendingMail.delete(tokenHash(token));
-      store.revoke(tokenHash(token),guest?privateMode:mail?mailMode:mode);
+      store.revoke(tokenHash(token),mail?mailMode:mode);
     }
     if (current) {accord?.disconnect(current.player_id); realm.controller(activeId(current))?.close(4003);}
     setCookie(res,'');
     return json(res,200,{ok:true});
   }
   const signup = route === 'api/register';
-  const privateLogin=enabled&&route==='api/traveler';
-  if (portal && !privateLogin && route!=='api/portal') return fail(res,403,'Portal sign-in required.');
+  if (portal && route!=='api/portal') return fail(res,403,'Portal sign-in required.');
   if (!portal && !signup && route !== 'api/portal' && route !== 'api/login') return fail(res,404,'Unknown route.');
   if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json')
     return fail(res,415,'Expected JSON.');
@@ -322,22 +313,6 @@ async function authorize(req,res,route) {
   if(!portal&&route==='api/portal')return fail(res,404,'Unknown route.');
   if (!allow(req,signup?'register':'login',signup?10:20,signup?3600000:60000))
     return fail(res,429,'Too many attempts. Try again later.');
-  if(privateLogin){
-    if(!allow(req,'traveler',5,300000)||!allow(req,'private-total',25,300000,true)||hashing>=2)return fail(res,429,'Please try later.');
-    const denied=()=>fail(res,401,'Check your game sign-in.');
-    if(body.username!==privateName||typeof body.password!=='string'||body.password.length<12||
-       body.password.length>128||body.age18!==true||Object.keys(body).length!==3)return denied();
-    hashing++;
-    let check;
-    try{check=await scrypt(body.password,credential.salt,64,cost)}finally{hashing--}
-    if(stopping||res.destroyed)return res.end();
-    if(!crypto.timingSafeEqual(check,credential.password_hash))return denied();
-    const token=crypto.randomBytes(32).toString('hex');
-    store.issue(tokenHash(token),privateId,Date.now()+lifetime*1000,privateMode);
-    accord?.disconnect(privateId);
-    closeRoster(store,realm,privateId,replaceController);
-    return signedIn(res,token,privateId);
-  }
   if (portal) return enterPortal(req,res,body);
   const name = typeof body.username === 'string' ? body.username.trim() : '';
   const pass = body.password;
@@ -459,14 +434,13 @@ async function handler(req,res) {
   const route = url.slice(base.length);
   if (req.method === 'POST' && route.startsWith('api/')) return authorize(req,res,route);
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res,405,'Method not allowed.');
-  if(route==='api/winter-check' && verification)return json(res,200,verification);
-  if (route === 'health') return json(res,200,{ok:true,gameVersion});
+  if (route === 'health') return json(res,200,{ok:true,gameVersion,...(portal?{accessPolicy:'verified-v2'}:{})});
   if (route === 'api/me') {
     if (!allow(req,'me',180)) return fail(res,429,'Please slow down.');
-    if (pendingSubject(cookie(req))) return json(res,200,{player:null,portal:true,email:true,needsCharacter:true,...(enabled?{traveler:true}:{})});
+    if (pendingSubject(cookie(req))) return json(res,200,{player:null,portal:true,email:true,needsCharacter:true});
     const current = session(req,true);
     if(current?.needsAge)return json(res,200,{player:null,needsAge:true,...(portal?{portal:true}:{})});
-    return json(res,200,{player:current ? realm.me(activeId(current)) : null,...(current?{characters:gallery(current.player_id)}:{}),...(portal?{portal:true}:{}),...(enabled?{traveler:true}:{})});
+    return json(res,200,{player:current ? realm.me(activeId(current)) : null,...(current?{characters:gallery(current.player_id)}:{}),...(portal?{portal:true}:{})});
   }
   const file = route || 'index.html';
   const type = mime.get(path.extname(file));
@@ -541,17 +515,4 @@ function stop() {
 for (const sig of ['SIGINT','SIGTERM']) process.on(sig,stop);
 server.listen(port,host,()=>{
   log('realm_ready',{title:TITLE,port,base,limit:16,accord:!!accord});
-  if(firstSignIn&&enabled){
-    const run=async()=>{
-      const results=[]
-      for(const endpoint of [origin+base,'http://127.0.0.1:'+port+base]){
-        if(stopping)break
-        if(await verifyWinter(endpoint,origin,firstSignIn,store,privateId,tokenHash,result=>{
-          results.push(result)
-          verification={results}
-        }))break
-      }
-    }
-    setTimeout(()=>run().catch(()=>log('winter_check_failed')).finally(()=>{firstSignIn=undefined}),12000).unref()
-  }
 });

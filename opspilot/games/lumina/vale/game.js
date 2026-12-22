@@ -373,8 +373,9 @@ function chooseSaved(p,characters){
  text('savedHp',p.hp+' / '+p.maxHp)
  text('savedKeys',p.prime?'Complete':p.keys+' / 4 keystones')
 }
-let mailPending=false,privateAllowed=false
+let mailPending=false
 function auth(signup){
+ if(portal&&!signup)return
  if(portal){
    el('password').disabled=signup
    el('password').required=!signup
@@ -409,7 +410,7 @@ function clearEmailSession(){
  if(!mailPending)return
  mailPending=false
  text('beginLabel','Sign in to Lumina')
- show('signin',privateAllowed)
+ show('signin',false)
 }
 async function changeAccount(){
  if(joining)return
@@ -443,8 +444,7 @@ async function enterPortal(rechecked=false){
    chooseSaved(result.player,result.characters)
  }catch(e){accessError(e,rechecked)}
 }
-function usePortal(allowPrivate=false){
- privateAllowed=allowPrivate
+function usePortal(){
  portal=true
  el('begin').querySelector('span').textContent='Sign in to Lumina'
  for(const id of ['swap','signin'])show(id,false)
@@ -526,10 +526,10 @@ el('gate').onsubmit=async ev=>{
  text('message','Opening the gate…')
  try{
    const input={username:el('username').value.trim(),age18:el('age').checked}
-   if(!portal||!register)input.password=el('password').value
+   if(!portal)input.password=el('password').value
    if(register&&mailPending)input.email=true
    if(register)Object.assign(input,selection())
-   const result=await api(portal?(register?'portal':'traveler'):register?'register':'login',input)
+   const result=await api(portal?'portal':register?'register':'login',input)
    el('password').value=''
    if(register){clearEmailSession();chooseSaved(result.player,result.characters)}
    else chooseSaved(result.player,result.characters)
@@ -1622,8 +1622,7 @@ async function boot(){
      }
    }
    if(current.portal){
-     usePortal(!!current.traveler)
-     if(current.traveler){text('signin','Private game sign-in');show('signin',true)}
+     usePortal()
    }
    locking(false)
    if(inbound&&current.player&&status==='landing'&&!epoch){

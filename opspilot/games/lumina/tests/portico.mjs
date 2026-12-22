@@ -310,19 +310,13 @@ test('a new game tab displaces the previous controller without a reconnect race'
  assert.deepEqual(s.paths,[])
 })
 
-test('private login sends credentials only to Lumina and clears them before Portal setup',async()=>{
- const f=fake([200,result],[200,{needsCharacter:true}])
+test('portal mode hides and disables credentials and sends only an age confirmation',async()=>{
+ const f=fake([200,{needsCharacter:true}])
  f.d.signin.onclick()
- f.d.username.value='Meow69420'
- f.d.password.value=secret
- await f.d.gate.onsubmit(submit())
- assert.equal(f.requests[0].path,main+'api/traveler')
- assert.equal(f.requests[0].body.password,secret)
- assert.equal(f.d.password.value,'')
- await f.enterPortal()
  assert.equal(f.d.password.disabled,true)
- assert.equal(f.requests[1].path,main+'api/portal')
- assert.deepEqual(f.requests[1].body,{age18:true})
+ await f.enterPortal()
+ assert.equal(f.requests[0].path,main+'api/portal')
+ assert.deepEqual(f.requests[0].body,{age18:true})
 })
 
 const challenge=[200,{ok:true,challenge:'opaque-id'}]

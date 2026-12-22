@@ -252,40 +252,41 @@ test('mail saves are isolated from Portal, survive restart and use a revocable g
   active.close();
 });
 
-test('private player is provisioned offline, isolated, revocable and game only',async t=>{
- const {spawnSync}=await import('node:child_process')
- const f=await fixture(t)
- const username='Meow69420',password=randomBytes(22).toString('hex')
- const provision=action=>spawnSync(process.execPath,['ops/private-player.mjs',action],{
-   cwd:new URL('../',import.meta.url),env:{...process.env,DATA_DIR:f.data},input:password
- })
- const login=(body={username,password})=>f.request('api/traveler',{age18:true,...body})
- await f.start()
- assert.equal((await login()).status,403)
- await f.stop()
- assert.equal(provision('create').status,0)
- assert.notEqual(provision('create').status,0)
- await f.start()
- assert.equal((await login({username:'SomeoneElse',password})).status,401)
- assert.equal((await login({username,password:password+'x'})).status,401)
- assert.equal((await login({username,password,role:'admin'})).status,401)
- const a=await login()
- assert.equal(a.data.player.name,username)
- assert.ok(a.secure)
- assert.equal((await f.request('api/portal',{},'',a.cookie)).status,401)
- assert.equal((await f.request('api/me',null,'',a.cookie)).data.player.name,username)
- const ws=await f.socket('',a.cookie)
- ws.close()
- await f.request('api/logout',{},'',a.cookie)
- assert.equal(await f.rejectUpgrade('',a.cookie),401)
- const b=await login()
- assert.equal(b.status,200)
- assert.equal((await login()).status,429)
- await f.stop()
- assert.equal(provision('disable').status,0)
- await f.start()
- assert.equal((await login()).status,403)
- assert.equal(await f.rejectUpgrade('',b.cookie),401)
+test('only the retired game-only identity is removed, along with its sessions and slots',async t=>{
+ const {openStore}=await import('../realm/store.mjs');
+ const {DatabaseSync}=await import('node:sqlite');
+ const {join}=await import('node:path');
+ const f=await fixture(t), issuer='urn:lumina:game-only:v1';
+ const db=openStore(f.data);
+ const add=name=>db.create(name,randomBytes(64),randomBytes(24),1,Date.now());
+ const unrelated=add('Other69'),owner=add('OldTraveler');
+ const alt=db.addCharacter(owner,'OldCaptain',{palette:1});
+ db.close();
+ const sql=new DatabaseSync(join(f.data,'vesper.sqlite'));
+ sql.prepare('INSERT INTO portal_identities VALUES(?,?,?,?)').run(issuer,'b8a8b8026beb46380fe2224b8ecbed2b563a9ae5c8cf68cca0e54b490fc23e2a',owner,Date.now());
+ sql.prepare("INSERT INTO listings(seller_id,item,qty,price,created_at) VALUES(?,'ore',1,5,1)").run(alt);
+ sql.prepare("INSERT INTO trade_log VALUES(?,'receipt','sale',1,'ore',1,5,5,1)").run(unrelated);
+ sql.close();
+ const before=openStore(f.data);
+ before.issue('a'.repeat(64),owner,Date.now()+60000,'portal:'+issuer);
+ before.chooseCharacter(owner,alt);
+ before.issue('b'.repeat(64),unrelated,Date.now()+60000,'local');
+ before.close();
+ await f.start();
+ assert.equal((await f.request('api/traveler',{age18:true})).status,403);
+ assert.equal((await f.request('api/me',null)).data.traveler,undefined);
+ await f.stop();
+ const after=openStore(f.data);
+ assert.equal(after.retireGameOnly(),0);
+ assert.deepEqual(after.travelers().map(p=>p.id),[unrelated]);
+ assert.equal(after.session('b'.repeat(64),'local').player_id,unrelated);
+ assert.ok(!after.session('a'.repeat(64),'portal:'+issuer));
+ assert.ok(after.create('NextHero',randomBytes(64),randomBytes(24),1,Date.now())>alt);
+ after.close();
+ const check=new DatabaseSync(join(f.data,'vesper.sqlite'),{readOnly:true});
+ assert.equal(check.prepare('SELECT listing_id FROM trade_log WHERE player_id=?').get(unrelated).listing_id,null);
+ assert.equal(check.prepare('PRAGMA foreign_key_check').get(),undefined);
+ check.close();
 })
 
 test('an existing session must confirm 18+ before either coast and keeps the selected traveler',async t=>{
