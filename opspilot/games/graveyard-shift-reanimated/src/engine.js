@@ -5,6 +5,7 @@ import {CHARACTERS,MAPS,WEAPONS,PASSIVES,EVOLUTIONS,MUTATORS,RELICS,SKINS,DIFFIC
 import {profile} from './profile.js';
 import {EnemyBatch} from './enemy-batch.js';
 import {Eclipse} from './eclipse.js';
+import {frameSlices,pixelLimit} from './timing.js';
 import {BUDGETS,graphicsPreset,enemyScale,enemyRadius,spawnPlan,comboMultiplier,safeDelta} from './balance.js';
 import {buildWorldV3} from './world-v3.js';
 import {CHEST_REWARDS} from './v3-content.js';
@@ -63,7 +64,7 @@ function makeGroundTexture(type){
 }
 export class GraveyardEngine {
  constructor(canvas,events={}){
-  this.canvas=canvas;this.events=events;this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+  this.canvas=canvas;this.events=events;this.renderer=new THREE.WebGLRenderer({canvas,antialias:graphicsPreset(profile.settings.graphics??.5)==='high',alpha:false,powerPreference:'high-performance'});
   this.preset=graphicsPreset(profile.settings.graphics??.5);this.budget=BUDGETS[this.preset];this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.budget.dpr));this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.55;
   this.renderer.shadowMap.enabled=false;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.scene=new THREE.Scene();this.scene.background=new THREE.Color(0x101925);this.scene.fog=new THREE.FogExp2(0x101925,.017);
   this.camera=new THREE.PerspectiveCamera(52,window.innerWidth/Math.max(1,window.innerHeight),.1,200);this.camera.position.set(14,24,19);this.camera.lookAt(0,0,0);
@@ -91,8 +92,14 @@ export class GraveyardEngine {
    try {const data=await this.loader.loadAsync(ASSET_BASE+url);this.models[name]=data;}catch(e){console.warn('Model unavailable; fallback enabled',name,e);}
   }));this.events.assets?.(Object.keys(this.models).length);return this.models;
  }
- _setupBloom(){try{const w=window.innerWidth,h=window.innerHeight;const mob=/Mobi|Android|iPhone|iPad|iPod|Silk/i.test(navigator.userAgent||'');this.composer=new EffectComposer(this.renderer);this.composer.addPass(new RenderPass(this.scene,this.camera));this.bloomPass=new UnrealBloomPass(new THREE.Vector2(w,h),mob?.42:.55,.55,.82);this.composer.addPass(this.bloomPass);this.composer.addPass(new OutputPass());this.composer.setSize(w,h);}catch(err){this.composer=null;this.useBloom=false;}}
- resize(){const w=window.innerWidth,h=window.innerHeight;this.renderer.setSize(w,h,false);if(this.composer){this.composer.setSize(w,h);this.bloomPass?.setSize(w,h);}const width=13.2;if(this.camera.isPerspectiveCamera){this.camera.aspect=w/Math.max(1,h);}else{this.camera.left=-width;this.camera.right=width;this.camera.top=width*h/w;this.camera.bottom=-width*h/w;}this.camera.updateProjectionMatrix();}
+ _setupBloom(){try{const w=window.innerWidth,h=window.innerHeight;const mob=/Mobi|Android|iPhone|iPad|iPod|Silk/i.test(navigator.userAgent||'');this.composer=new EffectComposer(this.renderer);this.composer.addPass(new RenderPass(this.scene,this.camera));this.bloomPass=new UnrealBloomPass(new THREE.Vector2(w,h),mob?.42:.55,.55,.82);this.composer.addPass(this.bloomPass);this.composer.addPass(new OutputPass());this.composer.setPixelRatio(Math.min(1,this.renderer.getPixelRatio()));this.composer.setSize(w,h);}catch(err){this.composer=null;this.useBloom=false;}}
+ resize(){
+  const w=window.innerWidth,h=window.innerHeight;
+  this.pausedFrame=false;
+  this.limit=pixelLimit(this.preset,w,h,devicePixelRatio||1);
+  const dpr=Math.min(this.limit,this.safeRatio||Infinity);
+  if(dpr!==this.renderer.getPixelRatio())this.renderer.setPixelRatio(dpr);
+  this.renderer.setSize(w,h,false);if(this.composer){this.composer.setPixelRatio(Math.min(1,this.renderer.getPixelRatio()));this.composer.setSize(w,h);}const width=13.2;if(this.camera.isPerspectiveCamera){this.camera.aspect=w/Math.max(1,h);}else{this.camera.left=-width;this.camera.right=width;this.camera.top=width*h/w;this.camera.bottom=-width*h/w;}this.camera.updateProjectionMatrix();}
  disposeGenerated(root){if(!root)return;root.traverse?.(obj=>{if(!obj.isMesh)return;if(obj.geometry&&!([sphere,boxgeo,ico,cyl].includes(obj.geometry)))obj.geometry.dispose();if(Array.isArray(obj.material))obj.material.forEach(m=>m.dispose());else obj.material?.dispose();});}
 
  clearWorld(){
@@ -249,11 +256,16 @@ export class GraveyardEngine {
   for(const fl of this.arenaPillars||[]){fl.flame.scale.y=.8+Math.sin(this.elapsed*9+fl.phase)*.22;fl.light.intensity=2.3+Math.sin(this.elapsed*11+fl.phase)*.8;}
   if(this.portal){const pr=this.portal;pr.ring.rotation.z+=dt*1.6;pr.inner.rotation.z-=dt*2.3;pr.inner.material.opacity=.72+Math.sin(this.elapsed*4)*.2;pr.light.intensity=3.4+Math.sin(this.elapsed*5)*1.1;pr.group.position.y=1.5+Math.sin(this.elapsed*1.8)*.14;}
  }
- makeMenuWorld(){this.status='menu';this.clearWorld();this.portal=null;this.arenaPillars=[];this.finalBoss=null;this.finalBossSpawned=false;this.buildFloor(MAPS[0]);buildWorldV3(this,MAPS[0]);this.buildDecor(MAPS[0]);this.buildHalloween(MAPS[0]);this.menuAvatar=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.5,.8,4,8),material(0x839f91));body.position.y=.95;this.menuAvatar.add(body);this.world.add(this.menuAvatar);
+ makeMenuWorld(){this.status='menu';this.clearWorld();this.portal=null;this.arenaPillars=[];this.finalBoss=null;this.finalBossSpawned=false;this.buildFloor(MAPS[0]);buildWorldV3(this,MAPS[0]);this.buildDecor(MAPS[0]);this.buildHalloween(MAPS[0]);this.world.traverse(o=>{if(o.isPointLight)o.visible=false});this.menuAvatar=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.5,.8,4,8),material(0x839f91));body.position.y=.95;this.menuAvatar.add(body);this.world.add(this.menuAvatar);
   this.loading?.then(()=>{if(this.status!=='menu')return;const hero=this.makePlayerMesh(CHARACTERS[0],'default');this.world.remove(this.menuAvatar);this.menuAvatar=hero;this.world.add(hero);});}
  async start({character='warden',skin='default',map='cemetery',mutator='standard',relic='nightfall',boon=null,weapon=null,difficulty='normal',mode='survival'}={}){
   const char=CHARACTERS.find(c=>c.id===character)||CHARACTERS[0],setting=MAPS.find(m=>m.id===map)||MAPS[0];
-  await this.loading;this.status='initializing';this.clearWorld();this.preset=graphicsPreset(profile.settings.graphics??.5);this.budget=BUDGETS[this.preset];this.currentEnemyCap=this.budget.enemies;this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.budget.dpr));this.renderer.shadowMap.enabled=profile.settings.shadows===true&&this.preset==='high';this.useBloom=this.preset!=='low'&&profile.settings.particles!==false;if(this.useBloom&&!this.composer)this._setupBloom();this.resize();
+  await this.loading;this.status='initializing';this.clearWorld();this.preset=graphicsPreset(profile.settings.graphics??.5);this.budget=BUDGETS[this.preset];this.currentEnemyCap=this.budget.enemies;this.renderer.shadowMap.enabled=profile.settings.shadows===true&&this.preset==='high';this.useBloom=false;
+  // Defer the HDR pass until actual play has headroom. Keep the last safe
+  // scale across retries in the same tab, without altering the saved preset.
+  this.canBloom=this.preset!=='low'&&profile.settings.particles!==false;
+  this.fpsWindow=0;this.fpsFrames=0;this.warmup=1;this.steady=0;
+  this.resize();
   this.scene.background.set(setting.color);this.scene.fog.color.set(setting.fog);this.buildFloor(setting);buildWorldV3(this,setting);this.buildDecor(setting);this.buildHalloween(setting);this.enemyBatch=new EnemyBatch(this.world,this.budget.enemies);
   this.hero=this.makePlayerMesh(char,skin);this.world.add(this.hero);this.attachWeapon(weapon||char.weapon);this.hero.position.set(0,.01,0);
   this.animMixer=new THREE.AnimationMixer(this.hero);this.animations={};this.animCurrent=null;
@@ -273,13 +285,16 @@ export class GraveyardEngine {
   else if(boon==='seer'){this.rerolls+=2;this.banishes+=1;}
   else if(boon==='fortune')this.boonReward=1.35;
   else if(boon==='arsenal'){const opts=WEAPONS.filter(w=>w.id!==char.weapon);const pick=opts[Math.floor(Math.random()*opts.length)];if(pick)this.weapons[pick.id]={level:1,next:0,evolved:false};}
-  // V11: pre-compile every shader now so the first frames — and the first boss,
-  // which reuses these same materials — pop in without a hitch.
-  try{this.renderer.compile(this.scene,this.camera);}catch{}
+
   this.status='playing';this.runMap=map;
   this.events.start?.(char);this.events.toast?.(this.mode==='dungeon'?`THE DESCENT BEGINS · ${char.name.toUpperCase()}`:`THE NIGHT BEGINS · ${char.name.toUpperCase()}`);
   if(this.mode==='dungeon')this._startChamber(1);else this._populateHazards(setting,4);
   if(mode==='eclipse')this.eclipse=new Eclipse(this);
+  // Keep the light count stable as pickups spawn. The hero has a separate
+  // moving light in the scene, and the stones and beacons remain emissive.
+  if(this.preset!=='high')this.world.traverse(o=>{if(o.isPointLight)o.visible=false;});
+  try{this.renderer.compile(this.scene,this.camera);}catch{}
+  this.clock.getDelta();
  }
 
  pause(){if(this.status!=='playing')return;this.keys.clear();this.moveStick(0,0);this.status='paused';this.events.pause?.();}
@@ -451,7 +466,7 @@ export class GraveyardEngine {
    const RC=[0x5db7ff,0xb569ff,0xffb54d,0x8ffff0][value]||0x5db7ff;
    const gem=new THREE.Mesh(octa,new THREE.MeshStandardMaterial({color:RC,emissive:RC,emissiveIntensity:1.2,roughness:.18,metalness:.35}));
    gem.scale.setScalar(.34+value*.08);gem.position.set(pos.x,.6,pos.z);this.world.add(gem);
-   let light=null;if(value>=2){light=new THREE.PointLight(RC,value>=3?3.6:2.2,8);light.position.set(pos.x,1.2,pos.z);this.world.add(light);}
+   let light=null;if(value>=2&&this.preset==='high'){light=new THREE.PointLight(RC,value>=3?3.6:2.2,8);light.position.set(pos.x,1.2,pos.z);this.world.add(light);}
    this.pickups.push({mesh:gem,pos:gem.position,type:'relic',value,tier:value,age:0,light});
    return;
   }
@@ -719,18 +734,48 @@ export class GraveyardEngine {
  animate(){
   const rawDelta=this.clock.getDelta(),dt=safeDelta(rawDelta);this.frameCount++;
   if(document.hidden)return;
-  if(this.status==='menu'&&document.documentElement.hasAttribute('data-breach')&&document.querySelector('.breach-home'))return;
-  this.fpsWindow+=Math.min(.25,rawDelta);this.fpsFrames++;
-  if(this.fpsWindow>=2){this.fps=Math.round(this.fpsFrames/this.fpsWindow);this.fpsWindow=0;this.fpsFrames=0;
-   if(this.status==='playing'&&this.fps<30&&this.useBloom){this.useBloom=false;this.events.toast?.('PERFORMANCE MODE · BLOOM OFF');}
-   if(this.status==='playing'&&this.fps<38){
-    this.currentEnemyCap=Math.max(70,Math.floor(this.currentEnemyCap*.88));
-    const ratio=this.renderer.getPixelRatio();
-    if(this.fps<25&&ratio>.78){this.renderer.setPixelRatio(Math.max(.75,ratio*.82));this.resize();}
+  // Breach menus use dedicated key art. A paused world can reuse its last
+  // frame until the viewport changes or the game resumes.
+  if(this.status==='menu'&&document.documentElement.hasAttribute('data-breach'))return;
+  if(this.status==='paused'&&this.pausedFrame)return;
+  this.pausedFrame=this.status==='paused';
+  if(this.status==='playing'){
+   if(this.warmup>0)this.warmup--;
+   else {
+    this.fpsWindow+=Math.min(1,rawDelta);this.fpsFrames++;
+    if(this.fpsWindow>=1&&this.fpsFrames>=2){
+     this.fps=Math.round(this.fpsFrames/this.fpsWindow);this.fpsWindow=0;this.fpsFrames=0;
+     let ratio=this.renderer.getPixelRatio(),next=ratio;
+     if(this.fps<34){
+      this.steady=0;this.canBloom=false;
+      if(this.useBloom)this.useBloom=false;
+      else if(this.fps<28)next=Math.min(ratio,Math.max(.36,ratio*(this.fps<12 ? .59 : .84)));
+      this.currentEnemyCap=Math.max(70,Math.floor(this.currentEnemyCap*.88));
+     }else if(this.fps>54){
+      this.currentEnemyCap=Math.min(this.budget.enemies,this.currentEnemyCap+5);
+      if(++this.steady>=3){
+       if(ratio<this.limit-.01)next=Math.min(this.limit,ratio*1.1);
+       else if(this.canBloom&&!this.useBloom){this.useBloom=true;this.canBloom=false;if(!this.composer)this._setupBloom();}
+       this.steady=0;
+      }
+     }else this.steady=0;
+     if(next!==ratio){this.safeRatio=next;this.resize();}
+    }
    }
-   else if(this.status==='playing'&&this.fps>55)this.currentEnemyCap=Math.min(this.budget.enemies,this.currentEnemyCap+5);
   }
   if(this.status==='menu'){this.elapsed+=dt;if(this.menuAvatar)this.menuAvatar.rotation.y+=dt*.2;this.camera.position.set(14+Math.sin(this.elapsed*.13)*1.8,24,19+Math.cos(this.elapsed*.13)*1.8);this.camera.lookAt(0,0,0);}
+  if(this.status==='playing'){
+   // Keep collision steps bounded even when rendering at 8–24 FPS.
+   const frame=frameSlices(rawDelta);
+   for(let i=0;i<frame.steps&&this.status==='playing';i++)this._simulate(frame.dt);
+  }
+  this._animAmbience(dt);
+  if(this.partnerMesh&&this.partnerTarget){this.partnerMesh.position.lerp(this.partnerTarget,Math.min(1,dt*11));this.partnerMesh.rotation.y+=dt*.3;}
+  if(this.useBloom&&this.composer)this.composer.render();else this.renderer.render(this.scene,this.camera);
+ }
+ _buildRadar(){const p=this.player;if(!p)return null;const px=p.pos.x,pz=p.pos.z,R=42;const en=[];for(const e of this.enemies){if(e.dead||e.boss)continue;const dx=e.mesh.position.x-px,dz=e.mesh.position.z-pz;if(dx*dx+dz*dz<R*R){en.push([Math.round(dx),Math.round(dz)]);if(en.length>=40)break;}}
+  return {r:R,en,pa:this.partner?[Math.round((this.partner.x||0)-px),Math.round((this.partner.z||0)-pz)]:null,bo:this.finalBoss&&!this.finalBoss.dead?[Math.round(this.finalBoss.mesh.position.x-px),Math.round(this.finalBoss.mesh.position.z-pz)]:null,po:this.portal?[Math.round(this.portal.x-px),Math.round(this.portal.z-pz)]:null};}
+ _simulate(dt){
   if(this.status==='playing'){
    this.elapsed+=dt;this.comboClock=Math.max(0,this.comboClock-dt);if(this.comboClock===0)this.combo=0;
    if(this.mode==='dungeon'){
@@ -761,12 +806,7 @@ export class GraveyardEngine {
    this.uiClock+=dt;if(this.uiClock>.13){this.uiClock=0;this.events.tick?.(this.snapshot());}
   }
   if(this.status==='playing'){for(const ch of this.chests){ch.age+=dt;ch.mesh.rotation.y+=dt*.24;ch.mesh.position.y=.08+Math.sin(ch.age*2)*.055;ch.ring.rotation.z+=dt*.22;}}
-  this._animAmbience(dt);
-  if(this.partnerMesh&&this.partnerTarget){this.partnerMesh.position.lerp(this.partnerTarget,Math.min(1,dt*11));this.partnerMesh.rotation.y+=dt*.3;}
-  if(this.useBloom&&this.composer)this.composer.render();else this.renderer.render(this.scene,this.camera);
  }
- _buildRadar(){const p=this.player;if(!p)return null;const px=p.pos.x,pz=p.pos.z,R=42;const en=[];for(const e of this.enemies){if(e.dead||e.boss)continue;const dx=e.mesh.position.x-px,dz=e.mesh.position.z-pz;if(dx*dx+dz*dz<R*R){en.push([Math.round(dx),Math.round(dz)]);if(en.length>=40)break;}}
-  return {r:R,en,pa:this.partner?[Math.round((this.partner.x||0)-px),Math.round((this.partner.z||0)-pz)]:null,bo:this.finalBoss&&!this.finalBoss.dead?[Math.round(this.finalBoss.mesh.position.x-px),Math.round(this.finalBoss.mesh.position.z-pz)]:null,po:this.portal?[Math.round(this.portal.x-px),Math.round(this.portal.z-pz)]:null};}
  snapshot(){const p=this.player;return {hp:p.hp,maxHp:p.maxHp,frenzy:p.frenzy||0,xp:this.xp,required:this.required,level:this.level,kills:this.kills,coins:this.coins,souls:this.souls,time:this.elapsed,wave:this.wave,weapons:this.weapons,passives:this.passives,enemies:this.enemies.length,dashCooldown:p.dashCooldown,novaCooldown:p.novaCooldown,combo:this.combo,blessing:p.blessing,shrine:!!this.focusedShrine,chest:!!this.closestChest,height:Math.round(p.y*10)/10,jumpReady:p.grounded&&p.jumpCooldown<=0,chests:this.chests.length,rush:this.rush,contract:this.contracts?.[this.contractIndex]||null,fps:this.fps,quality:this.preset,finalBoss:this.finalBoss&&!this.finalBoss.dead?{hp:Math.max(0,this.finalBoss.hp),maxHp:this.finalBoss.maxHp,name:'THE GRAVEKEEPER'}:null,portal:!!this.portal,partner:this.partner?{hp:this.partner.hp,mh:this.partner.mh,lv:this.partner.lv,al:this.partner.al,k:this.partner.k||0}:null,coopKills:this.partner?(this.kills+(this.partner.k||0)):null,overtime:!!this.overtime,mode:this.mode,depth:this.depth||1,chamberLeft:this.mode==='dungeon'?this.aliveEnemies():0,descend:!!this.portal?.descend,eclipse:this.eclipse?.snapshot(),radar:this._buildRadar()};}
  destroy(){this.renderer.setAnimationLoop(null);this.renderer.dispose();}
 }
