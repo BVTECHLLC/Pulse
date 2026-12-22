@@ -220,7 +220,9 @@ async def _lumina_proxy(path: str, request: Request,
     if path in ("ws", "accord/ws"):  # the WebSocket is handled by the ws route, never proxied here
         return Response(status_code=426, content="Upgrade Required")
 
-    if (request.method == "POST" and path in ("api/traveler", "api/portal", "api/logout")
+    if path == "api/traveler":
+        return Response(status_code=403)
+    if (request.method == "POST" and path in ("api/portal", "api/logout")
             and request.headers.get("origin") != PUBLIC_ORIGIN):
         return Response(status_code=403)
     full_path = BASE + path                      # exact path the realm will see
