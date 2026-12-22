@@ -233,7 +233,10 @@ def _osm_address(tags: dict) -> str | None:
 class OverpassClient:
     """Free OpenStreetMap business finder, PlacesClient-compatible (no key)."""
 
-    ENDPOINT = "https://overpass-api.de/api/interpreter"
+    # This instance explicitly permits small commercial projects. No failover
+    # rotation, no contacts sent to the index, and no retries on HTTP 4xx.
+    ENDPOINT = "https://overpass.private.coffee/api/interpreter"
+    PROVIDER = "Private.coffee"
     # Center, east/west and four staggered neighbors. Seven is coprime
     # to the four- and five-day suburban rotations and the sector cycle.
     TILES = ((0, 0), (0, 2), (0, -2), (2, 1), (-2, -1), (2, -1), (-2, 1))
@@ -1122,18 +1125,26 @@ def _reserve_window(db, local, slot):
     old_slot = int(cfg.get("window_index", -1))
     same = day == today and old_slot == slot
     retry = same and cfg.get("attempt") == 1 and cfg.get("retry_after")
+    # One transition lookup for a legacy timeout. Never replay a completed
+    # search, a refusal or any previously reserved new-provider window.
+    previous = cfg.get("last_result") or {}
+    transition = (same and not cfg.get("directory_source") and cfg.get("attempt")==2
+                  and previous.get("directory_detail")=="timeout"
+                  and previous.get("reason")=="directory_unavailable"
+                  and previous.get("started_at")==cfg.get("window_started"))
     if ((row and not row.enabled) or day > today
             or (day == today and (old_slot > slot or cfg.get("declined")))
-            or (same and (not retry or local < datetime.fromisoformat(retry)))
+            or (same and not transition and (not retry or local < datetime.fromisoformat(retry)))
             or (cfg.get("window_started") and
                 local < datetime.fromisoformat(cfg["window_started"]) + timedelta(minutes=15))):
         db.commit()
         return False
     secure_config.upsert_platform(db, _PROVIDER, "Texas business review", "Growth", {
         "window_day": today, "window_index": slot, "window_started": local.isoformat(),
-        "attempt": 2 if retry else 1, "declined": False,
+        "attempt": 3 if transition else 2 if retry else 1, "declined": False,
+        "directory_source": OverpassClient.PROVIDER,
         "daily_windows": cfg.get("daily_windows", {}) if day == today else {},
-        "retry_after": None if retry else (local + timedelta(minutes=20)).isoformat()})
+        "retry_after": None if retry or transition else (local + timedelta(minutes=20)).isoformat()})
     return True
 
 
@@ -1153,7 +1164,8 @@ def _finish_window(db, local, slot, outcome):
     receipt = dict(outcome, started_at=local.isoformat(), attempt=cfg["attempt"])
     daily = dict(cfg.get("daily_windows") or {})
     previous = daily.get(str(slot)) or {}
-    if cfg["attempt"] == 2 and previous.get("directory_detail"):
+    receipt["directory_source"] = OverpassClient.PROVIDER
+    if cfg["attempt"] >= 2 and previous.get("directory_detail"):
         receipt["previous_directory_detail"] = previous["directory_detail"]
     daily[str(slot)] = receipt
     secure_config.upsert_platform(db, _PROVIDER, "Texas business review", "Growth", {

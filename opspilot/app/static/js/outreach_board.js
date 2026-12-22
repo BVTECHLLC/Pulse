@@ -364,7 +364,7 @@ function procurement(p,feed){
   chip(head,styles[feed.state]||'Status unknown',feed.state==='current'?'good ob-led':'warn ob-led');
   const meta=box(panel,'ob-chips');
   add(meta,'b',fmt(items.length)+(items.length===1?' notice':' notices'));
-  if(Number.isFinite(feed.feed_count))sub(meta,'· '+fmt(feed.feed_count)+(feed.feed_count===1?' feed':' feeds'));
+  if(Number.isFinite(feed.feed_count))sub(meta,'· '+fmt(feed.feed_count)+' from USAC');
   sub(meta,feed.checked_at?'· Checked '+time(feed.checked_at):'· No check recorded');
   sub(panel,'No automatic submissions. Verify that each bid is still open and check the official deadline and instructions. USAC listings may omit the deadline.');
   if(!items.length){
@@ -493,6 +493,8 @@ function reviewStats(p,d){
     if(d.retry)sub(l,'Retry scheduled · '+time(d.retry));
     if(r.time_budget_reached)sub(l,'The daily time limit was reached.');
   }else sub(l,'Waiting for the first recorded search.');
+  if(r.directory_source)sub(l,'Directory provider · '+r.directory_source);
+  if(r.previous_directory_detail)sub(l,'Previous attempt · '+phrase(r.previous_directory_detail));
   if(typeof r.directory_detail==='string'&&r.directory_detail.trim())sub(l,'Directory · '+phrase(r.directory_detail));
   title(b,'Why listings were excluded');
   const bars=box(b,'ob-bars');
@@ -585,6 +587,9 @@ export async function mount(panel,api,post){
   if(param.get('tab')==='outreach'&&Object.hasOwn(views,param.get('view')))active=param.get('view');
   for(const [k,v] of Object.entries(views))buttons[k]=btn(tabs,v,()=>select(k),'ob-tab');
   const out=box(panel,'ob-col');out.setAttribute('aria-live','polite');
+  const credits=box(panel,'ob-sub ob-line');
+  link(credits,'Directory data © OpenStreetMap contributors','https://www.openstreetmap.org/copyright');
+  link(credits,'Overpass by Private.coffee','https://overpass.private.coffee/');
   const refresh=btn(tools,'Refresh',()=>load());
   const open=(k='',m='')=>select('crm',k,m);
   function select(v,k='',m=''){
