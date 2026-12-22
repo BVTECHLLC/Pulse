@@ -154,3 +154,10 @@ html[data-screen=hud] #app #brand{display:none}
 }
 @media(min-width:801px) and (max-width:920px) and (min-height:501px){#hud .hud-top{left:44%}}
 @media(max-width:350px) and (max-height:620px) and (orientation:portrait){#hud #pauseGame{left:20%}}
+
+/* Home has its own illustrated cover. Keep the garage and driver preview
+   evenly lit, shading only the spin controls below the kart. */
+html[data-screen=menu] #vignette{display:none}
+#menu:is([data-page=drivers],[data-page=garage]) .showcase:before{background:linear-gradient(0deg,#05132bf2,transparent 23%)}
+#menu .spinBar strong{color:white;text-shadow:0 1px 5px #06132d,0 0 12px #06132d}
+#menu .spinBar button{background:#061633df}
