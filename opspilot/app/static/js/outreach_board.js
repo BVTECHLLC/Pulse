@@ -353,6 +353,54 @@ function googleReceipt(p,r){
       link(card,'Open Google listing ↗',u.href);
   }catch{}
 }
+const bidHosts=new Set(['publicdata.usac.org','opendata.usac.org','yesprep.ionwave.net','erate.esc12.net','nisd.bonfirehub.com']);
+const dueTime=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+function procurement(p,feed){
+  if(!feed)return;
+  const items=Array.isArray(feed.items)?feed.items.filter(r=>r&&typeof r.title==='string'):[];
+  const panel=box(p,'ob-box ob-col ob-bids'),head=box(panel,'ob-line');
+  title(head,'Formal bids · no campaign email');
+  const styles={current:'Current',partial:'Partial results',unavailable:'Sources unavailable',pending:'Check pending'};
+  chip(head,styles[feed.state]||'Status unknown',feed.state==='current'?'good ob-led':'warn ob-led');
+  const meta=box(panel,'ob-chips');
+  add(meta,'b',fmt(items.length)+(items.length===1?' notice':' notices'));
+  if(Number.isFinite(feed.feed_count))sub(meta,'· '+fmt(feed.feed_count)+(feed.feed_count===1?' feed':' feeds'));
+  sub(meta,feed.checked_at?'· Checked '+time(feed.checked_at):'· No check recorded');
+  sub(panel,'No automatic submissions. Verify that each bid is still open and check the official deadline and instructions. USAC listings may omit the deadline.');
+  if(!items.length){
+    sub(panel,feed.state==='current'?'No matching notices in this check.':'No notices available to display.');
+    return;
+  }
+  function notices(parent,rows){
+    const grid=box(parent,'ob-bid-grid');
+    for(const row of rows){
+      const item=add(grid,'article',null,'ob-bid');
+      const top=box(item,'ob-line');
+      label(top,row.city||'City unknown');
+      if(row.source)sub(top,row.source);
+      add(item,'strong',row.title||'Untitled notice');
+      if(row.scope)sub(item,row.scope);
+      const footer=box(item,'ob-bid-footer'),due=Date.parse(row.due);
+      if(Number.isFinite(due)){
+        const passed=due<Date.now();
+        add(footer,'span',(passed?'Past deadline · ':'Due ')+dueTime.format(due)+' CT',passed?'warn':'');
+      }else add(footer,'span','Deadline unknown · Verify notice','ob-bid-unknown');
+      try{
+        const u=new URL(row.url);
+        if(bidHosts.has(u.hostname)&&!u.port)link(footer,'Official notice ↗',u.href);
+      }catch{}
+      const official=footer.querySelector('a');
+      if(official)official.setAttribute('aria-label','Official notice for '+row.title+' (opens in new tab)');
+      else sub(footer,'Official link unavailable');
+    }
+  }
+  notices(panel,items.slice(0,6));
+  if(items.length>6){
+    const extra=add(panel,'details');
+    add(extra,'summary',fmt(items.length-6)+(items.length===7?' more notice':' more notices'));
+    notices(extra,items.slice(6));
+  }
+}
 function scheduleSearches(p,i){
   if(!i.windows?.length)return;
   const card=box(p,'ob-box ob-col'),head=box(card,'ob-line'),runs=i.today||[];
@@ -410,7 +458,6 @@ function intakeStats(p,d,open){
   if(!i){sub(c,'Discovery status unavailable. Refresh to check the latest search.');return}
   chip(head,i.enabled?'Discovery enabled':'Discovery paused',i.enabled?'good ob-led':'warn ob-led');
   sub(c,'Daily from 8 a.m. Central · '+fmt(i.coverage?.length??i.markets)+' service markets · '+fmt(i.sectors)+' sectors.');
-  scheduleSearches(p,i);
   const stats=box(c,'ob-chips');
   chip(stats,fmt(i.qualified)+' verified requests');
   chip(stats,fmt(i.pending)+' pending recheck',i.pending?'good':'');
@@ -446,6 +493,7 @@ function reviewStats(p,d){
     if(d.retry)sub(l,'Retry scheduled · '+time(d.retry));
     if(r.time_budget_reached)sub(l,'The daily time limit was reached.');
   }else sub(l,'Waiting for the first recorded search.');
+  if(typeof r.directory_detail==='string'&&r.directory_detail.trim())sub(l,'Directory · '+phrase(r.directory_detail));
   title(b,'Why listings were excluded');
   const bars=box(b,'ob-bars');
   const rejected=Object.entries(r.rejected||{}).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
@@ -574,7 +622,10 @@ export async function mount(panel,api,post){
       if(active==='home')overview(p,data,open,select);
       if(active==='crm')forms(p,data,post,open,kind,market);
       if(active==='review'){
-        intakeStats(p,data,open);reviewStats(p,data);
+        intakeStats(p,data,open);
+        procurement(p,data.procurement);
+        if(data.intake)scheduleSearches(p,data.intake);
+        reviewStats(p,data);
         const [mod,review]=await Promise.all([import(parts.href),api(root+'review?offset='+offset)]);
         if(!live())return;
         if(!review?.business){sub(p,'Manual review records unavailable. Refresh to retry.');return}

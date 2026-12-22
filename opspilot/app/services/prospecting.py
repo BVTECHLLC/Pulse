@@ -234,6 +234,9 @@ class OverpassClient:
     """Free OpenStreetMap business finder, PlacesClient-compatible (no key)."""
 
     ENDPOINT = "https://overpass-api.de/api/interpreter"
+    # Center, east/west and four staggered neighbors. Seven is coprime
+    # to the four- and five-day suburban rotations and the sector cycle.
+    TILES = ((0, 0), (0, 2), (0, -2), (2, 1), (-2, -1), (2, -1), (-2, 1))
 
     def __init__(self, endpoint: str | None = None, *, sectors=(), cycle=0):
         self.endpoint = endpoint or self.ENDPOINT
@@ -242,8 +245,10 @@ class OverpassClient:
         self.cycle = cycle
         self.stats = Counter()
         self.regional = False
+        self.directory_detail = None
 
     def _post(self, query: str) -> dict:
+        self.directory_detail = None
         body = parse.urlencode({"data": query}).encode()
         req = urlrequest.Request(self.endpoint, data=body, headers={
             "User-Agent": "BVTech-Pulse/1.0 (+https://bvtech.org)",
@@ -252,14 +257,37 @@ class OverpassClient:
             with urlrequest.urlopen(req, timeout=15) as r:
                 data = json.loads(r.read(1_000_000))
         except HTTPError as exc:
-            if exc.code < 500 and exc.code != 408:
+            self.directory_detail = f"http_{exc.code}" if 100 <= exc.code <= 599 else "http"
+            if exc.code < 500:
                 raise DirectoryDeclined("Directory declined the request") from None
             raise DirectoryUnavailable("Directory unavailable") from None
-        except (OSError, ValueError, http.client.HTTPException):
+        except (ValueError, http.client.IncompleteRead):
+            self.directory_detail = "partial"
+            raise DirectoryUnavailable("Incomplete directory response") from None
+        except (OSError, http.client.HTTPException) as exc:
+            self.directory_detail = ("timeout" if isinstance(getattr(exc, "reason", exc), TimeoutError)
+                                     else "network")
             raise DirectoryUnavailable("Directory unavailable") from None
-        if not isinstance(data, dict) or data.get("remark") or not isinstance(data.get("elements"), list):
+        remark = data.get("remark") if isinstance(data, dict) else None
+        if remark or not isinstance(data, dict) or not isinstance(data.get("elements"), list):
+            self.directory_detail = ("timeout" if re.search(r"time(?:d ?out|out)", str(remark), re.I)
+                                     else "partial")
             raise DirectoryUnavailable("Incomplete directory response")
         return data
+
+    def _regional_query(self, selectors, lat, lng):
+        # One ~8.5 km square per window. Restrict the indexed industry
+        # lookups spatially, then test exact URL keys on that small set.
+        tile = self.cycle % len(self.TILES)
+        self.stats["tile"] = tile
+        north, east = self.TILES[tile]
+        y, x = lat + north * .038, lng + east * .044
+        bounds = f"{y-.038:.5f},{x-.044:.5f},{y+.038:.5f},{x+.044:.5f}"
+        listings = "".join(f'{typ}{sel}["name"]({bounds});'
+                           for sel in selectors for typ in ("node", "way"))
+        sites = "".join(f'{typ}.listings["{key}"];'
+                        for typ in ("node", "way") for key in ("website", "contact:website", "url"))
+        return f"[out:json][timeout:12];({listings})->.listings;({sites});out tags 80;"
 
     def text_search(self, query: str, lat: float, lng: float, radius: int) -> list[dict]:
         sectors = self.sectors or (query,)
@@ -268,10 +296,13 @@ class OverpassClient:
         # One request, using only fixed selectors. Filter unusable listings
         # at source before the result cap rather than after the first ten.
         selectors = dict.fromkeys(s for topic in sectors for s in OSM_SELECTORS[topic])
-        blocks = [f'{typ}{sel}["name"][~"^(website|contact:website|url)$"~"."]'
-                  f'(around:{int(radius)},{lat},{lng});'
-                  for sel in selectors for typ in ("node", "way")]
-        q = f"[out:json][timeout:12];({''.join(blocks)});out tags 80;"
+        if self.regional:
+            q = self._regional_query(selectors, lat, lng)
+        else:
+            blocks = [f'{typ}{sel}["name"][~"^(website|contact:website|url)$"~"."]'
+                      f'(around:{int(radius)},{lat},{lng});'
+                      for sel in selectors for typ in ("node", "way")]
+            q = f"[out:json][timeout:12];({''.join(blocks)});out tags 80;"
         data = self._post(q)
         results: list[dict] = []
         self.stats["raw_listings"] = len(data["elements"])
@@ -1076,7 +1107,8 @@ def _window_plan(local):
              "engineering firm", "manufacturing company", "architecture firm")
     sectors = tuple(dict.fromkeys([industries[(offset+n) % len(industries)] for n in range(4)]
                                   + [focus[(day+slot+n) % len(focus)] for n in range(2)]))
-    return slot, plan, sectors, day % 8
+    # The second visits to Houston and Austin cover a different tile.
+    return slot, plan, sectors, day + (3 if slot in (4, 10) else 0)
 
 
 def _reserve_window(db, local, slot):
@@ -1120,6 +1152,9 @@ def _finish_window(db, local, slot, outcome):
             retry = delay.isoformat()
     receipt = dict(outcome, started_at=local.isoformat(), attempt=cfg["attempt"])
     daily = dict(cfg.get("daily_windows") or {})
+    previous = daily.get(str(slot)) or {}
+    if cfg["attempt"] == 2 and previous.get("directory_detail"):
+        receipt["previous_directory_detail"] = previous["directory_detail"]
     daily[str(slot)] = receipt
     secure_config.upsert_platform(db, _PROVIDER, "Texas business review", "Growth", {
         "last_result": receipt, "daily_windows": daily, "retry_after": retry,
@@ -1148,6 +1183,9 @@ def _discover_window(db, local):
     except Exception:
         db.rollback()
         reason = "discovery_failed"
+    if reason in ("directory_declined", "directory_unavailable"):
+        outcome["directory_detail"] = client.directory_detail or "network"
+        outcome["directory"] = dict(client.stats)
     outcome.update(ran=True, reason=reason, **plan,
                    industry=", ".join(_INDUSTRY_BY_QUERY[q]["industry"] for q in sectors))
     _finish_window(db, local, slot, outcome)

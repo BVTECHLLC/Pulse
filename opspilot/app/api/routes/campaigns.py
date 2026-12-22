@@ -10,7 +10,7 @@ import json
 from urllib import error
 from urllib import request as urlrequest
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -147,9 +147,11 @@ from ...services import outbound as outbound_svc
 
 
 @router.get("/outbound/status")
-def outbound_status(db: Session = Depends(get_db),
+def outbound_status(response: Response, db: Session = Depends(get_db),
                     user: User = Depends(require_roles(Role.OWNER))):
     """One card: config, transport, lead counts, and today's would-be batch."""
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Cookie, Authorization"
     from ...models import CrmContact
     cfg = outbound_svc.get_config(db)
     send_fn, transport = outbound_svc.resolve_send_fn(db)

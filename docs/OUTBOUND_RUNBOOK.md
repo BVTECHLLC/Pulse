@@ -30,3 +30,7 @@ For publication failures, inspect the source commit, CI and public page before i
 ## Weekly Google posts
 
 Use the business profile connection in Settings. Confirm the original web app credentials are present and the intended listing is selected. Reconnect if prompted. Monday opens the weekly window and missed posts can catch up later that week. Check the provider receipt before retrying an uncertain write. A processing or rejected post is not a live post.
+
+## Formal bids
+
+Client discovery also shows public requests separately from the CRM. The production scheduler checks the USAC Form 470 datasets once per Central day after 8 a.m. A feed outage leaves the last dated results available with a partial status. Only organization, project, city and scope data are used. The four individually verified notices expire at their stated deadlines. Other recently posted notices can appear for up to 42 days. Always open the official record to check for changes, required credentials and the exact submission route. A posting date is never a bid deadline. The feed does not send outreach, register a vendor or submit a proposal. Set PULSE_PROCUREMENT=off to stop these lookups.

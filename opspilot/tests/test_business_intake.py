@@ -361,8 +361,65 @@ class RegionalSearch(unittest.TestCase):
         self.db = self.enterContext(Session(engine, autoflush=False, expire_on_commit=False))
         # December Central time is UTC-6. 08:00 is the first Houston window.
         self.start = NOW.replace(hour=14)
+        self.transport = p.OverpassClient._post
         self.post = self.enterContext(patch.object(p.OverpassClient, "_post",
                                       return_value={"elements": []}))
+
+    def test_regional_tiles_and_indexed_site_keys(self):
+        coordinates = set()
+        for day in range(7):
+            start = self.start+timedelta(days=day)
+            report = b.automate(self.db, start)
+            query = self.post.call_args.args[0]
+            self.assertNotIn("around:", query)
+            self.assertNotIn("~", query)
+            self.assertIn('node.listings["website"];', query)
+            self.assertIn('way.listings["contact:website"];', query)
+            self.assertIn('way.listings["url"];', query)
+            self.assertTrue(query.endswith("out tags 80;"))
+            box = query.split('["name"](', 1)[1].split(')', 1)[0]
+            south, west, north, east = map(float, box.split(","))
+            self.assertAlmostEqual(north-south, .076)
+            self.assertAlmostEqual(east-west, .088)
+            coordinates.add(box)
+            second = b.automate(self.db, start+timedelta(hours=3))
+            self.assertNotEqual(report["directory"]["tile"], second["directory"]["tile"])
+        self.assertEqual(len(coordinates),7)
+        self.assertEqual(self.post.call_count,14)
+
+    def test_directory_failure_receipts_are_sanitized(self):
+        from urllib.error import URLError, HTTPError
+        private = "private@fixturelaw.com"
+        cases = [(URLError(TimeoutError(private)), "timeout"), (OSError(private), "network"),
+                 (b'{"remark":"Query timed out", "elements":[]}', "timeout"),
+                 (b'{"remark":"out of memory", "elements":[]}', "partial"),
+                 (b'{"elements":[', "partial"),
+                 (HTTPError("https://example.com", 504, private, {}, None), "http_504"),
+                 (HTTPError("https://example.com", 429, private, {}, None), "http_429")]
+        with patch.object(p.OverpassClient, "_post", self.transport), patch.object(p.urlrequest, "urlopen") as send:
+            for day, (failure, detail) in enumerate(cases):
+                start = self.start+timedelta(days=day)
+                response = send.return_value.__enter__.return_value
+                send.side_effect = failure if isinstance(failure, Exception) else None
+                response.read.return_value = failure
+                result = b.automate(self.db, start)
+                self.assertEqual(result["directory_detail"],detail)
+                self.assertNotIn(private, json.dumps(result))
+                self.assertFalse(b.automate(self.db, start+timedelta(minutes=19))["ran"])
+                send.side_effect = None
+                response.read.return_value = b'{"elements":[]}'
+                retry = b.automate(self.db, start+timedelta(minutes=20))
+                if detail == "http_429":
+                    self.assertEqual(result["reason"],"directory_declined")
+                    self.assertFalse(retry["ran"])
+                    self.assertFalse(b.automate(self.db, start+timedelta(hours=2))["ran"])
+                    continue
+                self.assertEqual(retry["reason"],"review_complete")
+                self.assertEqual(retry["directory"]["tile"],result["directory"]["tile"])
+                with patch.object(b, "_utc", return_value=start):
+                    receipt = b.snapshot(self.db)["today"][0]
+                self.assertEqual(receipt["previous_directory_detail"],detail)
+        self.assertEqual(send.call_count, 2*len(cases)-1)
 
     def test_local_schedule_and_city_mapping(self):
         from collections import Counter
