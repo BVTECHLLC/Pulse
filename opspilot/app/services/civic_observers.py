@@ -25,7 +25,6 @@ BODY = (
     "Participation is voluntary. I’m asking observers to remain neutral, follow "
     "courtroom rules, refrain from recording and take no part in the proceedings. Please do not contact "
     "jurors, parties, witnesses, the court or its staff on my behalf.\n\n"
-    "Guide and county calendar links: https://jordanpolasek.com/observe/\n\n"
     "No response is needed to decline. To stop future invitations, reply STOP.\n\n"
     "Thank you,\nJordan Polasek"
 )
