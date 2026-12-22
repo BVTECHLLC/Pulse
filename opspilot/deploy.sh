@@ -3,7 +3,7 @@
 #
 # Converges the running app to the latest main: it redeploys whenever new commits
 # exist OR the running version != the committed version (so a half-failed deploy
-# self-heals on the next run instead of wedging). Rebuilds ONLY the api service
+# self-heals on the next run instead of wedging). Rebuilds the API and changed game services
 # (never the proxy/db), logs every step, and never `set -e`-aborts mid-way.
 #
 # One-time install of the 2-minute poller (run as root on the server):
@@ -82,15 +82,38 @@ PYSV
 }
 RUN_VER=$(served_ver); [ -n "$RUN_VER" ] || RUN_VER=$(ver)
 
-if [ "${OPSPILOT_FORCE:-0}" != "1" ] && [ "$LOCAL" = "$REMOTE" ] && [ -n "$RUN_VER" ] && [ "$RUN_VER" = "$REPO_VER" ]; then
-  exit 0   # already serving the committed version — nothing to do (OPSPILOT_FORCE=1 overrides)
-fi
-
 # v1.150: don't re-smoke a commit we already rejected — a failing push would
 # otherwise rebuild + re-test every 2 minutes forever. Wait for a NEW push.
 FAILED_SHA_FILE="/var/tmp/opspilot-smoke-failed-sha"
 if [ "${OPSPILOT_FORCE:-0}" != "1" ] && [ "${OPSPILOT_SKIP_SMOKE:-0}" != "1" ] && [ "$(cat "$FAILED_SHA_FILE" 2>/dev/null)" = "$REMOTE" ]; then
   exit 0   # this exact commit already failed the smoke gate; nothing to do (OPSPILOT_FORCE=1 overrides)
+fi
+
+# The client is a bind mount, but the race service runs a separate image.
+# Reconcile it even on the first tick after an older deploy script pulls this file.
+sync_volt(){
+  [ -f games/volt-rush/server/race.js ] || return 0
+  local revision stamp=/var/tmp/opspilot-volt-live expected
+  revision=$(git ls-tree -r HEAD -- games/volt-rush/{server,src/shared,Dockerfile,.dockerignore,package.json,package-lock.json} | git hash-object --stdin) || return 1
+  expected=$(sed -n 's/^export const NET_PROTOCOL=\([0-9]*\);.*/\1/p' games/volt-rush/src/shared/sim.js)
+  [ -n "$expected" ] || return 1
+  if [ "$(cat "$stamp" 2>/dev/null)" = "$revision" ]; then return 0; fi
+  log "Deploying Volt Rush race service for protocol $expected"
+  docker compose up -d --build --no-deps volt-rush 2>&1 | tail -5 || return 1
+  for _ in {1..12}; do
+    if docker compose exec -T volt-rush node -e "fetch('http://127.0.0.1:3108/kart/health',{signal:AbortSignal.timeout(2500)}).then(r=>r.json()).then(h=>process.exit(h.ok && h.protocol===$expected ? 0 : 1)).catch(()=>process.exit(1))"; then
+      printf '%s\n' "$revision" > "$stamp"
+      log "Volt Rush ready"
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+if [ "${OPSPILOT_FORCE:-0}" != "1" ] && [ "$LOCAL" = "$REMOTE" ] && [ -n "$RUN_VER" ] && [ "$RUN_VER" = "$REPO_VER" ]; then
+  sync_volt || { log "Volt Rush deploy incomplete, will retry"; exit 1; }
+  exit 0   # already serving the committed version — nothing to do (OPSPILOT_FORCE=1 overrides)
 fi
 
 log "DEPLOY: git ${LOCAL:0:8}->${REMOTE:0:8} | running=${RUN_VER:-none} repo=${REPO_VER:-?}"
@@ -187,6 +210,8 @@ finally:
 PYNOTE
   exit 1   # <-- turns the GitHub "Deploy to production" job RED instead of a green lie
 fi
+
+sync_volt || { log "Volt Rush deploy incomplete, will retry"; exit 1; }
 
 # v1.124: bust Cloudflare's edge cache on every real deploy. The portal and
 # bvtech.org both sit behind Cloudflare, whose edge kept serving OLD /kart/,

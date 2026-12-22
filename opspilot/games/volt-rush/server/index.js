@@ -3,200 +3,253 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {WebSocketServer,WebSocket} from 'ws';
-import {createTrack,TRACKS} from '../src/shared/tracks.js';
-import {createKart,inputForAI,stepKart,simulatePickups,stepGates,activateItem,hitKart,resolveKartCollisions,stepObstacles,rankings,LAPS,RACERS,ITEM_GATES,NET_PROTOCOL} from '../src/shared/sim.js';
+import {NET_PROTOCOL} from '../src/shared/sim.js';
+import {LIMIT,REJOIN_MS,DT,newRoom,addPlayer,editPlayer,expireSeats,listings,resetGrid,
+  snapshot,stepRoom,validTrack} from './race.js';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const DIST=path.join(ROOT,'dist');
 const PORT=Number(process.env.PORT)||3108;
 const MAX_ROOMS=80,MAX_CLIENTS=150;
-const rooms=new Map(), peers=new Map(), ipCounts=new Map();
-const cleanName=v=>String(v||'Guest').replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,16)||'Guest';
-const randCode=()=>Array.from({length:5},()=> 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random()*32)]).join('');
-const json=(ws,data)=>{if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));};
-const publicKart=(k)=>({id:k.id,name:k.name,avatar:k.avatar,color:k.color,x:+k.x.toFixed(3),z:+k.z.toFixed(3),heading:+k.heading.toFixed(3),speed:+k.speed.toFixed(2),steer:+k.steer.toFixed(2),s:+k.s.toFixed(2),progress:+k.progress.toFixed(2),laps:k.laps,completed:k.completed,finishTime:k.finishTime,boostTimer:k.boostTimer,shieldTimer:k.shieldTimer,spinTimer:k.spinTimer,driftCharge:k.driftCharge,drifting:k.drifting,item:k.item,overdriveTimer:k.overdriveTimer,itemSerial:k.itemSerial,useSerial:k.useSerial,usedItem:k.usedItem,hitSerial:k.hitSerial,ai:k.ai,emote:k.emoteTimer>0?k.emote:''});
-const state=r=>({type:'state',room:r.code,track:r.trackId,host:r.host,phase:r.phase,countdown:r.phase==='countdown'?Math.max(0,(r.countdownEnd-Date.now())/1000):0,seconds:r.seconds,laps:LAPS,players:r.players.map(publicKart),obstacles:r.obstacles,gates:r.gateTimers?r.gateTimers.map(t=>+t.toFixed(2)):[],finishSeconds:r.finishSeconds});
-function broadcast(r,payload){for(const id of r.connections){const ws=peers.get(id)?.ws;if(ws)json(ws,payload);}}
-function roster(r){broadcast(r,state(r));}
-const mkToken=()=>Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,10);
-function createRoom(ws,id,msg){
-  if(rooms.size>=MAX_ROOMS)return json(ws,{type:'error',message:'The arcade is busy. Please try again.'});
-  let code;do{code=randCode()}while(rooms.has(code));
-  const trackId=TRACKS[msg.track]?msg.track:'coast',track=createTrack(trackId);
-  const host=createKart(id,cleanName(msg.name),Number(msg.avatar)||0,Number(msg.color)||0,0,track);host.token=mkToken();
-  const r={code,trackId,track,host:id,phase:'lobby',connections:new Set([id]),players:[host],inputs:new Map(),seconds:0,countdownEnd:0,finishSeconds:0,obstacles:[],gateTimers:ITEM_GATES.map(()=>0),lastActive:Date.now(),tick:0};
-  rooms.set(code,r);const peer=peers.get(id);peer.room=code;peer.token=host.token;
-  json(ws,{type:'joined',id,room:code,token:host.token});roster(r);
+const parseCode=v=>typeof v==='string'?v.toUpperCase().trim():'';
+function send(ws,msg){
+  if(ws.readyState!==WebSocket.OPEN)return;
+  if(ws.bufferedAmount>1024*1024){ws.terminate();return;}
+  ws.send(typeof msg==='string'?msg:JSON.stringify(msg));
 }
-function joinRoom(ws,id,msg){
-  const code=String(msg.room||'').toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,5),r=rooms.get(code);
-  if(!r)return json(ws,{type:'error',message:'Room not found. Check the five-character code.'});
-  if(r.phase!=='lobby')return json(ws,{type:'error',message:'This race has started. Ask the host for the next round.'});
-  if(r.connections.size>=8)return json(ws,{type:'error',message:'That race room is full.'});
-  r.connections.add(id);const k=createKart(id,cleanName(msg.name),Number(msg.avatar)||0,Number(msg.color)||0,r.players.length,r.track);
-  k.token=mkToken();r.players.push(k);const pj=peers.get(id);pj.room=code;pj.token=k.token;
-  json(ws,{type:'joined',id,room:code,token:k.token});roster(r);
-}
-// Reclaim a kart that dropped mid-race (mobile tab suspended, network blip) without
-// ending its run: the kart kept racing under AI while gone; hand control back.
-function rejoinRoom(ws,id,msg){
-  const code=String(msg.room||'').toUpperCase().replace(/[^A-Z2-9]/g,'').slice(0,5),r=rooms.get(code);
-  const token=String(msg.token||'').slice(0,40);
-  if(!r||!token)return json(ws,{type:'error',message:'That race has ended. Starting a fresh room.'});
-  const k=r.players.find(p=>p.token===token);
-  if(!k)return json(ws,{type:'error',message:'Could not rejoin that race — it may have finished.'});
-  const oldId=k.id;
-  if(oldId!==id){                 // adopt the kart's original id so other players see no change
-    const prev=peers.get(oldId);
-    if(prev&&prev.ws&&prev.ws!==ws){try{prev.ws.close();}catch(e){}}
-    peers.delete(id);             // drop the throwaway id this socket connected with
-    ws._pid=oldId;peers.set(oldId,{ws,room:code,input:{},lastMsg:0,token});
-  }else{const pk=peers.get(id);if(pk){pk.room=code;pk.token=token;}}
-  k.disconnected=false;k.dcAt=0;if(!msg.wasBot)k.ai=false;
-  r.connections.add(oldId);r.lastActive=Date.now();
-  json(ws,{type:'joined',id:oldId,room:code,token});roster(r);
-}
-function resetGrid(r){
-  r.track=createTrack(r.trackId);r.obstacles=[];r.seconds=0;r.finishSeconds=0;r.gateTimers=ITEM_GATES.map(()=>0);
-  r.players=r.players.filter(k=>!k.ai&&!k.disconnected).map((k,i)=>{const nk=createKart(k.id,k.name,k.avatar,k.color,i,r.track);nk.token=k.token;return nk;});
-  const wanted=8-r.players.length;
-  for(let i=0;i<wanted;i++){
-    let a=(i+2)%RACERS.length;const k=createKart('bot'+i,RACERS[a].name+' AI',a,(i+3)%6,r.players.length,r.track);
-    k.ai=true;r.players.push(k);
+const fail=(ws,message)=>send(ws,{type:'error',message});
+
+// Each instance owns its timers, connections and physics. Tests use a loopback
+// port and the same tick loop with a controlled clock.
+export function createVoltServer({clock=Date.now,manual=false}={}){
+  const rooms=new Map(), peers=new Map(), ipCounts=new Map();
+  let nextId=1;
+  function broadcast(r,now=clock()){
+    if(!r.connections.size)return;
+    const packet=JSON.stringify(snapshot(r,now));
+    for(const id of r.connections){
+      const peer=peers.get(id);
+      if(peer?.room===r.code)send(peer.ws,packet);
+    }
   }
-  r.inputs.clear();
-}
-function startRace(r){if(r.phase!=='lobby')return;resetGrid(r);r.phase='countdown';r.countdownEnd=Date.now()+3500;broadcast(r,state(r));}
-function leaveRoom(id){
-  const peer=peers.get(id);if(!peer?.room)return;
-  const r=rooms.get(peer.room);peer.room=null;if(!r)return;
-  r.connections.delete(id);r.players=r.players.filter(k=>k.id!==id);r.inputs.delete(id);
-  if(!r.connections.size && !r.players.some(k=>!k.ai&&!k.disconnected)){rooms.delete(r.code);return;}
-  if(r.host===id)r.host=[...r.connections][0]||r.host;r.lastActive=Date.now();roster(r);
-}
-// A socket dropped (mobile tab suspended, network blip). Mid-race we KEEP the kart —
-// AI drives it and it can be reclaimed by token for a grace window — so one player's
-// hiccup never nukes everyone's race. In lobby/finished we just remove them.
-function dropConnection(id){
-  const peer=peers.get(id);if(!peer?.room){return;}
-  const r=rooms.get(peer.room);if(!r){return;}
-  const k=r.players.find(p=>p.id===id);
-  if((r.phase==='racing'||r.phase==='countdown')&&k&&k.token){
-    k.disconnected=true;k.ai=true;k.dcAt=Date.now();
+  let priorDirectory='';
+  function updateDirectory(){
+    const packet=JSON.stringify({type:'rooms',rooms:listings(rooms)});
+    if(packet===priorDirectory)return;
+    priorDirectory=packet;
+    for(const peer of peers.values())if(peer.browsing)send(peer.ws,packet);
+  }
+  function connect(peer,r,k){
+    const now=clock();
+    peer.room=r.code;peer.browsing=false;
+    k.disconnected=false;k.ai=false;k.dcAt=0;
+    // A player can reclaim a kart that crossed the line while under AI control.
+    if(k.completed&&r.phase==='racing'&&!r.finishSeconds)r.finishSeconds=r.seconds;
+    r.lastActive=now;r.inputs.delete(k.id);r.connections.add(k.id);
+    if(!r.connections.has(r.host))r.host=k.id;
+    send(peer.ws,{type:'joined',id:k.id,room:r.code,token:k.token,public:r.public});
+    broadcast(r,now);updateDirectory();
+  }
+  function leave(peer,dropped=false){
+    const r=rooms.get(peer.room),id=peer.ws._pid;
+    peer.room=null;
+    if(!r)return;
     r.connections.delete(id);r.inputs.delete(id);
-    if(r.host===id)r.host=[...r.connections][0]||r.host;
-    r.lastActive=Date.now();roster(r);return;
+    const k=r.players.find(k=>k.id===id);
+    if(k){
+      if(dropped||r.phase!=='lobby'){
+        k.disconnected=true;k.ai=true;k.dcAt=clock();
+        if(!dropped)k.token=null;
+      }else r.players.splice(r.players.indexOf(k),1);
+    }
+    if(r.host===id)r.host=r.connections.values().next().value??null;
+    if(!r.players.some(p=>p.token))rooms.delete(r.code);
+    else broadcast(r);
+    updateDirectory();
   }
-  leaveRoom(id);
-}
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2'};
-const app=http.createServer((req,res)=>{
-  const url=new URL(req.url||'/',`http://${req.headers.host||'localhost'}`);
-  if(url.pathname==='/kart/health'){res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});return res.end(JSON.stringify({ok:true,rooms:rooms.size,connections:peers.size,uptime:Math.round(process.uptime())}));}
-  if(!url.pathname.startsWith('/kart')){res.writeHead(404);return res.end('Not found');}
-  let sub=url.pathname.slice('/kart'.length);
-  if(!sub||sub==='/')sub='/index.html';
-  let file=path.resolve(DIST,'.'+decodeURIComponent(sub));
-  if(!file.startsWith(DIST+path.sep)){res.writeHead(403);return res.end('Forbidden');}
-  if(!fs.existsSync(file)||!fs.statSync(file).isFile()){
-    if(!sub.includes('.'))file=path.join(DIST,'index.html');
-    else {res.writeHead(404);return res.end('Not found');}
+  function rejoin(peer,msg){
+    const ws=peer.ws,r=rooms.get(parseCode(msg.room));
+    const k=typeof msg.token==='string'&&msg.token&&r?.players.find(p=>p.token===msg.token);
+    if(!k||(k.disconnected&&clock()-k.dcAt>=REJOIN_MS))
+      return fail(ws,'Could not rejoin that race. The seat may have expired.');
+    if(peer.room&&peer.room!==r.code)leave(peer);
+    if(peer.room&&ws._pid!==k.id)return fail(ws,'Leave this room before reclaiming another seat.');
+    // The old tab can close *after* its replacement is driving. Install the
+    // new owner first, then ignore all late messages and closes on the old one.
+    const old=peers.get(k.id);
+    peers.delete(ws._pid);ws._pid=k.id;peers.set(k.id,peer);
+    if(old&&old!==peer)old.ws.close(4001,'Seat reclaimed');
+    connect(peer,r,k);
   }
-  if(!fs.existsSync(file)){res.writeHead(503);return res.end('Run npm run build first.');}
-  res.writeHead(200,{'content-type':types[path.extname(file)]||'application/octet-stream',
-    'cache-control':file.includes('/assets/')?'public,max-age=31536000,immutable':'no-cache',
-    'x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin'});
-  fs.createReadStream(file).pipe(res);
-});
-const wss=new WebSocketServer({noServer:true,maxPayload:800,perMessageDeflate:false});
-app.on('upgrade',(req,socket,head)=>{
-  let pathname;try{pathname=new URL(req.url||'/',`http://${req.headers.host}`).pathname;}catch{socket.destroy();return;}
-  if(pathname!=='/kart/ws'||peers.size>=MAX_CLIENTS){socket.destroy();return;}
-  // Same-site browser Origin enforcement. Explicit override for controlled reverse-proxy setups.
-  const origin=req.headers.origin,host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim();
-  if(origin){try{if(new URL(origin).host!==host && process.env.ALLOW_CROSS_ORIGIN!=='true' && !(process.env.NODE_ENV!=='production' && ['localhost','127.0.0.1'].includes(new URL(origin).hostname))){socket.destroy();return;}}catch{socket.destroy();return;}}
-  const ip=String(req.headers['x-real-ip']||req.socket.remoteAddress||'unknown').slice(0,100);
-  if((ipCounts.get(ip)||0)>=6){socket.destroy();return;}
-  wss.handleUpgrade(req,socket,head,ws=>{ws.ip=ip;wss.emit('connection',ws,req);});
-});
-let nextId=1;
-wss.on('connection',ws=>{
-  const pid='p'+(nextId++).toString(36);ws._pid=pid;peers.set(pid,{ws,room:null,input:{},lastMsg:0,token:null});ipCounts.set(ws.ip,(ipCounts.get(ws.ip)||0)+1);
-  ws.isAlive=true;ws._warned=false;ws.on('pong',()=>{ws.isAlive=true;ws._warned=false;});json(ws,{type:'welcome',id:pid,protocol:NET_PROTOCOL});
-  ws.on('message',buf=>{
-    let msg;try{msg=JSON.parse(String(buf));}catch{return;}
-    if(typeof msg!=='object'||!msg||typeof msg.type!=='string')return;
-    const id=ws._pid;const peer=peers.get(id);if(!peer)return;
-    const now=Date.now();if(msg.type==='input'){
-      if(now-peer.lastMsg<22)return;peer.lastMsg=now;
-      const r=rooms.get(peer.room);if(!r||r.phase!=='racing')return;
-      r.lastActive=now;
-      r.inputs.set(id,{gas:!!msg.gas,brake:!!msg.brake,drift:!!msg.drift,
-        steer:Math.max(-1,Math.min(1,Number.isFinite(msg.steer)?msg.steer:0)),item:!!msg.item});
-      return;
+  function enter(peer,msg){
+    const ws=peer.ws,now=clock();
+    let r;
+    if(msg.type==='join'){
+      r=rooms.get(parseCode(msg.room));
+      if(!r)return fail(ws,'Room not found. Check the five-character code.');
+      if(r.phase!=='lobby')return fail(ws,'This race has started. Ask the host for the next round.');
+      if(r.connections.size>=LIMIT)return fail(ws,'That race room is full.');
     }
-    if(msg.type==='rejoin'){rejoinRoom(ws,id,msg);return;}
-    if(['create','join'].includes(msg.type)){
-      if(msg.protocol!==NET_PROTOCOL){json(ws,{type:'error',message:'A game update is available. Refresh VOLT RUSH on both devices.'});return;}
-      if(peer.room)leaveRoom(id);
-      if(msg.type==='create')createRoom(ws,id,msg);else joinRoom(ws,id,msg);
-      return;
+    if(msg.type==='quick'){
+      const first=listings(rooms)[0];
+      if(first)r=rooms.get(first.room);
     }
-    const r=rooms.get(peer.room);if(!r)return;
-    if(msg.type==='leave'){leaveRoom(id);json(ws,{type:'left'});}
-    else if(msg.type==='track'&&id===r.host&&r.phase==='lobby'&&TRACKS[msg.track]){r.trackId=msg.track;r.track=createTrack(msg.track);roster(r);}
-    else if(msg.type==='start'&&id===r.host)startRace(r);
-    else if(msg.type==='rematch'&&id===r.host&&r.phase==='finished'){
-      r.phase='lobby';r.players=r.players.filter(k=>!k.ai&&!k.disconnected);roster(r);
+    if(peer.room&&r?.code===peer.room){
+      const existing=r.players.find(k=>k.id===ws._pid);
+      if(existing)return connect(peer,r,existing);
     }
-    else if(msg.type==='emote'){
+    if(!r&&rooms.size>=MAX_ROOMS)return fail(ws,'The arcade is busy. Please try again.');
+    if(peer.room)leave(peer);
+    if(!r)r=newRoom(rooms,msg,now);
+    const k=addPlayer(r,ws._pid,msg);
+    if(!k)return fail(ws,'That race room is full.');
+    connect(peer,r,k);
+  }
+  function message(ws,buf,binary){
+    const id=ws._pid,peer=peers.get(id);
+    if(binary||peer?.ws!==ws)return;
+    let msg;
+    try{msg=JSON.parse(buf.toString());}catch{return;}
+    if(!msg||typeof msg.type!=='string')return;
+    const now=clock(),r=rooms.get(peer.room);
+    if(msg.type==='input'){
+      if(!r||r.phase!=='racing'||now-peer.lastInput<22)return;
       const k=r.players.find(k=>k.id===id);
-      if(k&&['gg','wow','nice'].includes(msg.emote)){k.emote=msg.emote;k.emoteTimer=2;}
+      if(!k||k.completed)return;
+      peer.lastInput=now;r.lastActive=now;
+      // A quick tap must survive a following input frame before the physics tick.
+      const previous=r.inputs.get(id);
+      r.inputs.set(id,{at:now,gas:msg.gas===true,brake:msg.brake===true,drift:msg.drift===true,
+        steer:Number.isFinite(msg.steer)?Math.max(-1,Math.min(1,msg.steer)):0,
+        item:msg.item===true||!!(previous?.item&&now-previous.at<=750)});
+      return;
     }
+    if(now-peer.windowStart>=1000){peer.windowStart=now;peer.requests=0;}
+    if(++peer.requests>24){ws.close(1008,'Too many lobby requests');return;}
+    if(msg.type==='list'){
+      peer.browsing=!peer.room;
+      return send(ws,{type:'rooms',rooms:listings(rooms)});
+    }
+    if(msg.type==='leave'){leave(peer);return send(ws,{type:'left'});}
+    if(['create','join','quick','rejoin'].includes(msg.type)){
+      if(msg.protocol!==NET_PROTOCOL)return fail(ws,'A game update is available. Refresh VOLT RUSH on both devices.');
+      if(msg.type==='rejoin')return rejoin(peer,msg);
+      return enter(peer,msg);
+    }
+    if(!r)return;
+    r.lastActive=now;
+    if(msg.type==='emote'){
+      const k=r.players.find(k=>k.id===id);
+      if(k&&r.phase==='racing'&&!k.completed&&['gg','wow','nice'].includes(msg.emote)){
+        k.emote=msg.emote;k.emoteTimer=2;
+      }
+      return;
+    }
+    if(msg.type==='kit'&&r.phase==='lobby')editPlayer(r,id,msg);
+    else if(id!==r.host)return;
+    else if(msg.type==='track'&&r.phase==='lobby'&&validTrack(msg.track)){
+      r.trackId=msg.track;resetGrid(r,false,now);
+    }else if(msg.type==='start'&&r.phase==='lobby')resetGrid(r,true,now);
+    else if(msg.type==='rematch'&&r.phase==='finished')resetGrid(r,false,now);
+    else return;
+    broadcast(r,now);updateDirectory();
+  }
+  const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json','.webmanifest':'application/manifest+json','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2','.ttf':'font/ttf','.webp':'image/webp'};
+  const app=http.createServer((req,res)=>{
+    let url;
+    try{url=new URL(req.url||'/','http://localhost');}catch{res.writeHead(400);return res.end();}
+    if(url.pathname==='/kart/health'){res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});return res.end(JSON.stringify({ok:true,build:"world-tour-1",protocol:NET_PROTOCOL,rooms:rooms.size,connections:peers.size,uptime:Math.round(process.uptime())}));}
+    if(url.pathname!=='/kart'&&!url.pathname.startsWith('/kart/')){res.writeHead(404);return res.end('Not found');}
+    let sub=url.pathname.slice('/kart'.length);
+    if(!sub||sub==='/')sub='/index.html';
+    let file;
+    try{file=path.resolve(DIST,'.'+decodeURIComponent(sub));}catch{res.writeHead(400);return res.end();}
+    if(file.includes('\0')){res.writeHead(400);return res.end();}
+    if(!file.startsWith(DIST+path.sep)){res.writeHead(403);return res.end('Forbidden');}
+    if(!fs.existsSync(file)||!fs.statSync(file).isFile()){
+      if(!sub.includes('.'))file=path.join(DIST,'index.html');
+      else {res.writeHead(404);return res.end('Not found');}
+    }
+    if(!fs.existsSync(file)){res.writeHead(503);return res.end('Run npm run build first.');}
+    res.writeHead(200,{'content-type':types[path.extname(file)]||'application/octet-stream',
+      'cache-control':file.includes('/assets/')?'public,max-age=31536000,immutable':'no-cache',
+      'x-content-type-options':'nosniff','referrer-policy':'strict-origin-when-cross-origin'});
+    fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   });
-  ws.on('close',()=>{const cid=ws._pid;dropConnection(cid);peers.delete(cid);ipCounts.set(ws.ip,Math.max(0,(ipCounts.get(ws.ip)||1)-1));});
-  ws.on('error',()=>{});
-});
-// Fixed timestep to avoid fast machines producing faster karts; no player-supplied position data.
-let last=Date.now(),acc=0;
-setInterval(()=>{
-  const now=Date.now(),frame=Math.min(.15,(now-last)/1000);last=now;acc+=frame;
-  while(acc>=1/30){
-    for(const r of rooms.values()){
-      if(r.phase==='countdown'&&now>=r.countdownEnd){r.phase='racing';r.seconds=0;broadcast(r,state(r));}
-      if(r.phase!=='racing')continue;
-      const dt=1/30;r.seconds+=dt;stepGates(r.gateTimers,dt);
-      for(const k of r.players){
-        const input=k.ai?inputForAI(k,r.track,r.seconds,r.players):r.inputs.get(k.id)||{};
-        stepKart(k,input,dt,r.track);
-        simulatePickups(k,r.track,r.seconds,Math.random,r.players,r.gateTimers);
-        if(input.item) {activateItem(k,r.players,r.seconds,r.obstacles);if(!k.ai)r.inputs.set(k.id,{...input,item:false});}
-        if(k.ai&&k.item&&Math.random()<.007)activateItem(k,r.players,r.seconds,r.obstacles);
-        if(k.completed&&!k.finishTime)k.finishTime=r.seconds;
+  const wss=new WebSocketServer({noServer:true,maxPayload:800,perMessageDeflate:false});
+  app.on('upgrade',(req,socket,head)=>{
+    let pathname;try{pathname=new URL(req.url||'/',`http://${req.headers.host}`).pathname;}catch{socket.destroy();return;}
+    if(pathname!=='/kart/ws'||peers.size>=MAX_CLIENTS){socket.destroy();return;}
+    // Same-site browser Origin enforcement. Explicit override for controlled reverse-proxy setups.
+    const origin=req.headers.origin,host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim();
+    if(origin){try{if(new URL(origin).host!==host && process.env.ALLOW_CROSS_ORIGIN!=='true' && !(process.env.NODE_ENV!=='production' && ['localhost','127.0.0.1'].includes(new URL(origin).hostname))){socket.destroy();return;}}catch{socket.destroy();return;}}
+    const ip=String(req.headers['x-real-ip']||req.socket.remoteAddress||'unknown').slice(0,100);
+    // Allow an eight-person room and a reconnect per seat on the same Wi-Fi.
+    if((ipCounts.get(ip)||0)>=16){socket.destroy();return;}
+    wss.handleUpgrade(req,socket,head,ws=>{ws.ip=ip;wss.emit('connection',ws,req);});
+  });
+  wss.on('connection',ws=>{
+    const pid='p'+(nextId++).toString(36);
+    ws._pid=pid;ws.isAlive=true;
+    peers.set(pid,{ws,room:null,browsing:false,lastInput:-Infinity,windowStart:clock(),requests:0});
+    ipCounts.set(ws.ip,(ipCounts.get(ws.ip)||0)+1);
+    ws.on('pong',()=>{ws.isAlive=true;ws._warned=false;});
+    ws.on('message',(buf,binary)=>message(ws,buf,binary));
+    ws.on('error',()=>{});
+    ws.on('close',()=>{
+      const peer=peers.get(ws._pid);
+      if(peer?.ws===ws){leave(peer,true);peers.delete(ws._pid);}
+      const left=(ipCounts.get(ws.ip)||1)-1;
+      if(left)ipCounts.set(ws.ip,left);else ipCounts.delete(ws.ip);
+    });
+    send(ws,{type:'welcome',id:pid,protocol:NET_PROTOCOL});
+  });
+
+  let last=clock(),acc=0,lastSweep=last;
+  function tick(){
+    const now=clock();
+    acc+=Math.max(0,Math.min(.15,(now-last)/1000));last=now;
+    if(now-lastSweep>=1000){
+      lastSweep=now;
+      for(const [code,r] of rooms){
+        if(expireSeats(r,now)){rooms.delete(code);continue;}
+        if(now-r.lastActive>12*60*60*1000){
+          for(const id of r.connections)peers.get(id)?.ws.close(4000,'Room expired');
+          rooms.delete(code);
+        }
       }
-      resolveKartCollisions(r.players);
-      r.obstacles=stepObstacles(r.obstacles,r.players,dt);
-      if(!r.finishSeconds&&r.players.some(k=>k.completed))r.finishSeconds=r.seconds;
-      if((r.finishSeconds&&r.seconds-r.finishSeconds>24)||r.players.every(k=>k.completed)||r.seconds>450){
-        r.phase='finished';broadcast(r,state(r));
-      }
+      updateDirectory();
     }
-    acc-=1/30;
+    while(acc>=DT){
+      for(const r of rooms.values()){
+        if(r.phase!=='countdown'&&r.phase!=='racing')continue;
+        const before=r.phase;
+        stepRoom(r,now);
+        if((++r.tick%2===0||before!==r.phase)&&r.connections.size)broadcast(r,now);
+      }
+      acc-=DT;
+    }
   }
-  for(const r of rooms.values())if(r.phase==='racing'&&++r.tick%2===0)broadcast(r,state(r));   // 15 Hz snapshots: smoother interpolation
-},1000/30);
-setInterval(()=>{
-  // Tolerate one missed pong before terminating, so a briefly-backgrounded mobile tab is not killed.
-  for(const client of wss.clients){
-    if(!client.isAlive){if(client._warned){client.terminate();continue;}client._warned=true;}
-    else client._warned=false;
-    client.isAlive=false;try{client.ping();}catch(e){}
+  function heartbeat(){
+    for(const client of wss.clients){
+      if(!client.isAlive){
+        if(client._warned){client.terminate();continue;}
+        client._warned=true;
+      }
+      client.isAlive=false;
+      if(client.readyState===WebSocket.OPEN)client.ping();
+    }
   }
-  const nowT=Date.now();
-  for(const [code,r] of rooms){
-    if(r.players){const before=r.players.length;r.players=r.players.filter(k=>!(k.disconnected&&nowT-(k.dcAt||0)>90000));if(r.players.length!==before)roster(r);}
-    const liveHumans=r.players.some(k=>!k.ai&&!k.disconnected);
-    if((!r.connections.size&&!liveHumans&&nowT-r.lastActive>90000)||!r.players.length||nowT-r.lastActive>12*60*60*1000)rooms.delete(code);
-  }
-},30000).unref();
-app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log(`VOLT RUSH ready: port ${PORT}`));
+  const loop=manual?null:setInterval(tick,1000/30);
+  const keepAlive=setInterval(heartbeat,30000).unref();
+  app.once('close',()=>{clearInterval(loop);clearInterval(keepAlive);wss.close();});
+  return {app,rooms,tick,close(){
+    for(const client of wss.clients)client.terminate();
+    return new Promise(resolve=>app.close(resolve));
+  }};
+}
+
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+  const {app}=createVoltServer();
+  app.listen(PORT,process.env.HOST||'0.0.0.0',()=>console.log(`VOLT RUSH ready: port ${app.address().port}`));
+}

@@ -31,9 +31,9 @@ test('steering moves to the correct side of the chase camera',()=>{
   assert.ok(left.delta>0,`Left command must turn counter-clockwise in chase view`);
 });
 
-test('circuits are 20–24 units wide, have safe line edges',()=>{
+test('circuits are 20–26 units wide, have safe line edges',()=>{
   for(const [id,t] of Object.entries(TRACKS)){
-    assert.ok(t.width>=20&&t.width<=24,`${id} width ${t.width}`);
+    assert.ok(t.width>=20&&t.width<=26,`${id} width ${t.width}`);
     const track=createTrack(id);
     for(let i=0;i<track.samples.length;i+=12){
       const p=track.samples[i];assert.ok(Number.isFinite(p.x)&&Number.isFinite(p.z));

@@ -8,7 +8,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 COPY server ./server
-COPY src ./src
+COPY src/shared ./src/shared
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3108 ALLOW_CROSS_ORIGIN=true
 EXPOSE 3108
 # Lightweight liveness check against the server's own health endpoint.

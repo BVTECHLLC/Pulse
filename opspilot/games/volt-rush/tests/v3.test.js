@@ -8,9 +8,9 @@ import {interpolateSnapshot} from '../src/shared/network.js';
 const DT=1/30;
 const all=Object.keys(TRACKS);
 
-test('V3 includes six original circuits with sensible widths and loops',()=>{
-  assert.equal(all.length,6);
-  for(const id of all){const t=createTrack(id);assert.ok(t.width>=22&&t.width<=25);assert.ok(t.length>500);
+test('World tour includes twelve original circuits with sensible widths and loops',()=>{
+  assert.equal(all.length,12);
+  for(const id of all){const t=createTrack(id);assert.ok(t.width>=21&&t.width<=26);assert.ok(t.length>500);
     for(let n=0;n<48;n++){const pt=t.sample(t.length*n/48);assert.ok(Number.isFinite(pt.x+pt.z));}
   }
 });
@@ -49,8 +49,8 @@ test('pickup gates reliably award on first lap across the ENTIRE road',()=>{
 });
 
 test('new item selection includes eight types, catch-up influences rare boost chance',()=>{
-  assert.equal(ITEMS.length,8);
-  assert.equal(new Set(ITEMS).size,8);
+  assert.equal(ITEMS.length,10);
+  assert.equal(new Set(ITEMS).size,10);
   const first=Array.from({length:1000},(_,i)=>rollItem(1,8,()=>i/1000));
   const last=Array.from({length:1000},(_,i)=>rollItem(8,8,()=>i/1000));
   assert.ok(last.filter(x=>x==='overdrive').length>first.filter(x=>x==='overdrive').length);
@@ -112,7 +112,7 @@ test('all six circuits finish with AI, collisions, and pickups enabled',()=>{
 });
 
 test('protocol guard rejects stale clients, Node binds to Docker network',()=>{
-  assert.equal(NET_PROTOCOL,4);
+  assert.equal(NET_PROTOCOL,6);
   const server=readFileSync(new URL('../server/index.js',import.meta.url),'utf8');
   assert.ok(server.includes('msg.protocol!==NET_PROTOCOL'));
   assert.ok(server.includes("process.env.HOST||'0.0.0.0'"));

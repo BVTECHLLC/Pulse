@@ -135,7 +135,7 @@ async def security_headers(request: Request, call_next):
         "script-src 'self' 'unsafe-inline'"
         + (" 'wasm-unsafe-eval'" if _game_path else "")
         + "; worker-src 'self' blob:; "
-        + ("connect-src 'self' wss://portal.bvtech.org; " if request.url.path.startswith("/arcade/lumina/") else "")
+        + ("connect-src 'self' wss://portal.bvtech.org; " if request.url.path.startswith(("/arcade/lumina/", "/kart/")) else "")
         + "frame-src 'self' blob:; frame-ancestors " + (parent or "'none'")
     )
     # Game HTML (directory index / *.html) must always revalidate so a new deploy
