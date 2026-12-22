@@ -50,6 +50,11 @@ _HEAD_FIELDS = re.compile(
 
 
 def _game_document(path: str, body: bytes) -> bytes:
+    if path == "/kart/":
+        # Native clients load only the game's own assets. Keep the ES module
+        # and host bridge executable without a separate edge loader script.
+        body = body.replace(b'<script type="module"', b'<script data-cfasync="false" type="module"')
+        body = body.replace(b"<script>", b'<script data-cfasync="false">')
     name, description = _COPY[path]
     title = escape(name) + " | BVTech Arcade"
     desc = escape(description)
