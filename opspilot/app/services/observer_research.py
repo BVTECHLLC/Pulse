@@ -344,7 +344,7 @@ def _request_osm(areas, deadline, *, cycle=0):
     budget = min(10, deadline - time.monotonic())
     if budget <= 0:
         raise TimeoutError()
-    with httpx.stream("POST", "https://overpass-api.de/api/interpreter", data={"data": query},
+    with httpx.stream("POST", prospecting.OverpassClient.ENDPOINT, data={"data": query},
                       headers={"User-Agent": "BVTech-Pulse/2.0 (+https://bvtech.org)",
                                "Accept-Encoding": "identity"}, follow_redirects=False,
                       trust_env=False, timeout=budget) as response:
@@ -646,7 +646,13 @@ def discover_daily(db, now, *, fetch=None):
     conn = secure_config.get_platform(db, PROVIDER)
     cfg = (conn.config or {}) if conn else {}
     prior = _saved(conn)
-    retry = cfg.get("day") == day
+    # Once on upgrade, fill missing regional coverage of an older directory.
+    # Only check new institutions. Preserve historical rows and contact holds.
+    expand = (cfg.get("day") == day and prior.get("status") in {"complete","partial"}
+              and not prior.get("scheduled_cities") and not cfg.get("directory_source")
+              and prior.get("checked_at") and not prior.get("retry_at")
+              and datetime.fromisoformat(prior["checked_at"]) <= now - timedelta(hours=1))
+    retry = cfg.get("day") == day and not expand
     if (conn and not conn.enabled) or cfg.get("day", "") > day or (
             retry and (not prior.get("retry_at") or stamp < prior["retry_at"])):
         db.commit()
@@ -657,6 +663,7 @@ def discover_daily(db, now, *, fetch=None):
     def save(data):
         secure_config.upsert_platform(db, PROVIDER, "Institutional research", "System", {
             "day": day, "cycle": cycle + 1, "started_at": stamp,
+            "directory_source": prospecting.OverpassClient.PROVIDER,
             _FIELD: json.dumps(data, separators=(",", ":"))})
 
     save(dict(prior, status="running", retry_at=retry_at))
@@ -673,6 +680,8 @@ def discover_daily(db, now, *, fetch=None):
     for seed in candidates:
         name, url, city, category = seed
         domain = _domain(url)
+        if (expand and domain in previous):
+            continue
         if (not _clean_url(url) or not _institution(name) or domain in domains
                 or _key(name) in names or city not in _CITIES or _org_key({"source_url": url}) in blocked):
             continue

@@ -365,6 +365,25 @@ class RegionalSearch(unittest.TestCase):
         self.post = self.enterContext(patch.object(p.OverpassClient, "_post",
                                       return_value={"elements": []}))
 
+    def test_one_provider_transition_after_exhausted_timeout_only(self):
+        from app.services import secure_config
+        start=self.start
+        instant=start.astimezone(b._CENTRAL).isoformat()
+        def seed(reason):
+            secure_config.upsert_platform(self.db,p._PROVIDER,"Search","Growth",{
+                "window_day":start.date().isoformat(),"window_index":0,"attempt":2,
+                "window_started":instant,"last_result":{"directory_detail":reason,
+                "reason":"directory_unavailable","started_at":instant}})
+        seed("http_403")
+        self.assertFalse(b.automate(self.db,start+timedelta(minutes=20))["ran"])
+        seed("timeout")
+        self.assertFalse(b.automate(self.db,start+timedelta(minutes=14))["ran"])
+        self.assertTrue(b.automate(self.db,start+timedelta(minutes=16))["ran"])
+        self.assertFalse(b.automate(self.db,start+timedelta(minutes=37))["ran"])
+        self.assertEqual(self.post.call_count,1)
+        self.assertEqual(p.OverpassClient.ENDPOINT, "https://overpass.private.coffee/api/interpreter")
+        self.assertEqual(b.snapshot(self.db)["last_result"]["directory_source"],"Private.coffee")
+
     def test_regional_tiles_and_indexed_site_keys(self):
         coordinates = set()
         for day in range(7):

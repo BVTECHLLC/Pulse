@@ -99,7 +99,7 @@ class PublicEvidence(TestCase):
             response.iter_raw.return_value = [json.dumps({"elements": [osm()]*125}).encode()]
             deadline = research.time.monotonic() + 45
             self.assertEqual(len(research._request_osm("Seguin", deadline)), 120)
-            self.assertEqual(stream.call_args.args, ("POST", "https://overpass-api.de/api/interpreter"))
+            self.assertEqual(stream.call_args.args, ("POST", "https://overpass.private.coffee/api/interpreter"))
             self.assertFalse(stream.call_args.kwargs["follow_redirects"])
             self.assertFalse(stream.call_args.kwargs["trust_env"])
             self.assertLessEqual(stream.call_args.kwargs["timeout"], 10)
@@ -154,6 +154,25 @@ class DailyResearch(TestCase):
 
     def run_day(self, now=NOW):
         return research.discover_daily(self.db, now, fetch=self.fetch)
+
+    def test_expansion_of_legacy_coverage_is_once_only_and_skips_known_sites(self):
+        self.run_day()
+        conn = secure_config.get_platform(self.db, research.PROVIDER)
+        old = research._saved(conn)
+        old.pop("scheduled_cities")
+        old["status"]="partial"
+        old["checked_at"]=(NOW-timedelta(hours=2)).isoformat()
+        old["retry_at"]=None
+        conn.config = {k:v for k,v in conn.config.items() if k!="directory_source"}
+        self.db.commit()
+        secure_config.upsert_platform(self.db,research.PROVIDER,"Research","System",
+            {research._FIELD:json.dumps(old)})
+        self.fetch.reset_mock()
+        self.assertTrue(self.run_day()["ran"])
+        self.assertFalse(self.run_day()["ran"])
+        self.assertEqual(self.osm.call_count,2)
+        self.assertFalse(any(c.args[0]==SITE for c in self.fetch.call_args_list))
+        self.assertEqual(research.snapshot(self.db,NOW)["matched"],1)
 
     def test_leases_duplicate_domains_encrypted_only_read_and_fresh_recheck(self):
         data = self.run_day()
