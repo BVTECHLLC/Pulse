@@ -206,8 +206,12 @@ def snapshot(db, now=None):
     raw = desk.config if desk else {}
     health = scheduler.telemetry(db, now)
     recent = historical.pop("_recent", 0)
-    from . import procurement
-    overview = dict(procurement=procurement.snapshot(db, now), now=now.isoformat(), health=health, mode=mode,
+    from . import procurement, trade_sources
+    try:
+        trade = trade_sources.snapshot(db, now)
+    except (ValueError, TypeError, AttributeError, KeyError):
+        trade = {"status": "unavailable", "sources": []}
+    overview = dict(trade_programs=trade, procurement=procurement.snapshot(db, now), now=now.isoformat(), health=health, mode=mode,
         configured=bool(config["sender"] and config["physical_address"]),
         enabled=not config.get("paused") and (mode == "live" or mode == "portal" and config["enabled"]),
         in_window=outbound.during_business_hours(now, scheduled=True), guard=gate,

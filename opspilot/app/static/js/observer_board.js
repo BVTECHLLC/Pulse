@@ -92,18 +92,67 @@ function health(p,data){
     !enabled?'Invitations are paused.':!current?'Check the mailbox before interpreting replies.':
     remaining===0?'No sends remaining.':'Only eligible invitations can proceed.');
   const snapshot=data.research;
-  if(snapshot){
+  if(snapshot&&typeof snapshot==='object'){
     const review=box(p,'oc-review');
     const last=box(review,'ob-line');add(last,'b','Program research');
-    add(last,'span',phrase(snapshot.status||'pending'),'ob-tag');
-    const tally=box(review,'oc-tally');
-    for(const [key,title] of [['checked','Checked'],['matched','Intake'],['failed','Unavailable'],['expired','Expired']]){
-      const tile=box(tally,'');add(tile,'strong',count(snapshot[key]));note(tile,title);
+    const state=snapshot.status||'pending', run=snapshot.pages;
+    const known=n=>Number.isSafeInteger(n)&&n>=0;
+    const total=n=>known(n)?count(n):'—';
+    const recent=known(run?.sites_reached)&&known(snapshot.evaluated);
+    add(last,'span',phrase(state),'ob-tag'+(state==='complete'?' good':['unavailable','partial'].includes(state)?' warn':''));
+    if(recent){
+      add(review,'div',state==='running'?'Previous run':'Latest run','ob-cap');
+      const tally=box(review,'oc-tally');
+      for(const [n,title] of [[snapshot.evaluated,'Sites checked'],[run.sites_reached,'Reached'],
+        [run.new_organizations,'New records'],[run.explicit_intake,'Intake found']]){
+        const tile=box(tally,'');add(tile,'strong',total(n));note(tile,title);
+      }
+      const areas=[['San Antonio area',run.checked_metro,'#67cdff'],
+        ['Guadalupe area',run.checked_county,'#69eabf'],['Other areas',run.checked_nearby,'#bea9ff']];
+      if(snapshot.evaluated>0&&areas.every(([,n])=>known(n))&&
+         areas.reduce((sum,[,n])=>sum+n,0)===snapshot.evaluated){
+        const bar=box(review,'oc-segments'),legend=box(review,'oc-legend');
+        bar.setAttribute('aria-hidden','true');
+        for(const [area,n,ink] of areas){
+          if(n){const band=box(bar,'');band.style.flex=String(n);band.style.background=ink}
+          add(legend,'span',area+' '+count(n)).style.setProperty('--oc-color',ink);
+        }
+      }
+      const details=add(review,'details',null,'oc-details');
+      const feeds=known(run.feeds_checked)&&known(run.feeds_ok)?
+        ' · '+count(run.feeds_ok)+' of '+count(run.feeds_checked)+' sources available':'';
+      add(details,'summary','Search details'+feeds);
+      const facts=box(details,'ob-copy');
+      const metric=(key,title,single)=>known(run[key])?
+        count(run[key])+' '+(run[key]===1&&single?single:title):'';
+      const row=(...items)=>{const message=items.filter(Boolean).join(' · ');if(message)note(facts,message)};
+      row(run.map_available===0?'Map unavailable':metric('map_listed','map listings','map listing'),
+        metric('directory_candidates','partner listings','partner listing'),
+        metric('catalog_candidates','saved sources','saved source'));
+      row(metric('pages_reviewed','pages read','page read'),metric('deeper_pages','two or more links deep'),
+        metric('sites_unavailable','sites unavailable','site unavailable'));
+      row(metric('excluded','organizations excluded','organization excluded'),
+        metric('feeds_skipped','sources skipped','source skipped'));
+      row(...[['disallowed','pages disallowed','page disallowed'],['robots_unavailable','crawl rules unavailable'],
+        ['rate_limited','rate limits','rate limit'],['timeout','timeouts','timeout'],['http_error','HTTP errors','HTTP error']]
+        .map(([key,title,single])=>run[key]>0&&metric(key,title,single)));
+      note(facts,'Listings may overlap. New records include organizations awaiting a website check.');
+    }else if(known(snapshot.evaluated)){
+      note(review,(state==='running'?'Previous run':'Latest run')+' · '+count(snapshot.evaluated)+
+        ' sites checked. Detailed counts were not recorded.');
+    }else{
+      note(review,checked_at?'Only earlier records are available.':'No recorded search yet.');
     }
-    note(review,'A matching program must accept independent observer requests for this area. A listing alone stays in research.');
+    if(known(snapshot.evaluated)||snapshot.discovered>0||snapshot.checked>0){
+      const currentCounts=[['checked','checked'],['matched','verified intake'],['unreviewed','awaiting review'],
+        ['expired','expired'],...(!recent?[['failed','unavailable']]:[])].filter(([key])=>known(snapshot[key]));
+      if(currentCounts.length)note(review,'Current records · '+
+        currentCounts.map(([key,title])=>count(snapshot[key])+' '+title).join(' · '));
+    }
+    note(review,'A listing alone stays in research. Invitations require verified intake or an opt-in.');
   }
   const checks=box(p,'oc-checks');
-  for(const [name,at,ok] of [['Discovery check',checked_at,!!checked_at],
+  for(const [name,at,ok] of [['Discovery check',checked_at,!!checked_at&&snapshot?.status==='complete'],
     [current?'Mail sync current':'Mail sync incomplete',last_mail_check,current]]){
     const line=box(checks,'');
     add(line,'b',name,'ob-led '+(ok?'good':'warn'));note(line,stamp(at));

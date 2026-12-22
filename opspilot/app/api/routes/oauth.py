@@ -11,6 +11,7 @@ leaves the server."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
@@ -23,7 +24,7 @@ from ...core.deps import require_roles
 from ...core.security import random_token
 from pydantic import BaseModel
 
-from ...models import OAuthState, OAuthToken, Role, User
+from ...models import IntegrationConnection, OAuthState, OAuthToken, Role, User
 from ...services import audit, crypto, oauth, secure_config
 from .auth import issue_session
 
@@ -31,6 +32,11 @@ router = APIRouter(prefix="/api/oauth", tags=["oauth"])
 _s = get_settings()
 
 _STATE_TTL = timedelta(minutes=10)
+_GBP_VAULT = {"google_gbp": "gbp", "google_gbp_personal": "gbp_personal"}
+_GBP_SCOPE = "https://www.googleapis.com/auth/business.manage"
+_GBP_ERRORS = {"invalid_client", "invalid_grant", "access_denied", "redirect_uri_mismatch",
+               "missing_refresh_token", "insufficient_scope", "app_changed", "state_expired",
+               "save_failed", "exchange_failed"}
 
 
 def _ip(req: Request) -> str:
@@ -45,6 +51,16 @@ def _base_url(request: Request) -> str:
 
 def _redirect_uri(request: Request, provider: str) -> str:
     return f"{_base_url(request)}/api/oauth/{provider}/callback"
+
+
+def _gbp_target(provider: str) -> str:
+    return f"/dashboard?tab=settings&panel={_GBP_VAULT[provider]}"
+
+
+def _gbp_binding(provider: str, app_id: str) -> str:
+    # Keep the app identity in the existing server-side OAuth state. The
+    # callback rebuilds a fixed destination and never echoes this marker.
+    return _gbp_target(provider) + "&app=" + sha256(app_id.encode()).hexdigest()
 
 
 # --------------------------------------------------------------------------- #
@@ -305,6 +321,8 @@ def _start(request: Request, db: Session, provider: str, purpose: str,
     oauth.sync_connect_providers(db)
     if not oauth.get_provider(provider):
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Provider '{provider}' is not configured")
+    if purpose == "connect" and provider in _GBP_VAULT:
+        next_url = _gbp_binding(provider, oauth.get_provider(provider)["client_id"])
     verifier = oauth.gen_verifier()
     state = random_token(24)
     redirect_uri = _redirect_uri(request, provider)
@@ -355,7 +373,8 @@ def connect(provider: str, request: Request, db: Session = Depends(get_db),
 
 
 def _consume_state(db: Session, provider: str, state: str) -> OAuthState:
-    row = db.get(OAuthState, state)
+    row = (db.get(OAuthState, state, with_for_update=True)
+           if provider in _GBP_VAULT else db.get(OAuthState, state))
     if not row or row.provider != provider:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid OAuth state")
     created = row.created_at
@@ -367,10 +386,92 @@ def _consume_state(db: Session, provider: str, state: str) -> OAuthState:
     return row
 
 
+def _gbp_callback(db: Session, request: Request, provider: str, state: str, code: str, error: str):
+    """Persist both copies of the same grant and the success audit atomically."""
+    from ...services.env_credentials import clean_value
+
+    target = _gbp_target(provider)
+    uid = None
+
+    def fail(reason):
+        db.rollback()
+        # Provider descriptions, echoed parameters and database exceptions may
+        # contain tokens. Only fixed error codes can enter audit or redirects.
+        reason = reason if isinstance(reason, str) and reason in _GBP_ERRORS else "exchange_failed"
+        try:
+            audit.record(db, action="oauth.connect_failed", actor_user_id=uid, ip=_ip(request),
+                         success=False, detail=f"provider={provider} error={reason}")
+        except Exception:
+            db.rollback()
+        return RedirectResponse(f"{target}&oauth_provider={provider}&oauth_error={reason}", status_code=302)
+
+    try:
+        st = _consume_state(db, provider, state)
+        if st.purpose != "connect" or not st.user_id:
+            return fail("state_expired")
+        uid, binding = st.user_id, st.next_url
+        redirect, verifier = st.redirect_uri, st.code_verifier
+        db.delete(st)
+        db.commit()
+    except HTTPException:
+        return fail("state_expired")
+    except Exception:
+        return fail("save_failed")
+    if error:
+        return fail(error)
+    if not code:
+        return fail("exchange_failed")
+
+    try:
+        oauth.sync_connect_providers(db)
+        app = oauth.get_provider(provider)
+        if not app or binding != _gbp_binding(provider, app["client_id"]):
+            return fail("app_changed")
+        db.commit()  # release the read transaction during the exchange
+        grant = oauth.exchange_code(provider, code=code, code_verifier=verifier, redirect_uri=redirect)
+    except Exception as exc:
+        return fail(getattr(exc, "error", None))
+    if not isinstance(grant, dict) or not isinstance(grant.get("access_token"), str) or not grant["access_token"].strip():
+        return fail("exchange_failed")
+    refresh = grant.get("refresh_token")
+    if not isinstance(refresh, str) or not refresh.strip():
+        return fail("missing_refresh_token")
+    # OAuth permits omitting scope only if it matches the requested scope.
+    scopes = grant.get("scope", _GBP_SCOPE)
+    if not isinstance(scopes, str) or _GBP_SCOPE not in scopes.split():
+        return fail("insufficient_scope")
+    try:
+        actor = db.get(User, uid, populate_existing=True)
+        if not actor or not actor.is_active or actor.role not in (Role.OWNER, Role.TECH):
+            return fail("access_denied")
+        conn = (db.query(IntegrationConnection)
+                .filter(IntegrationConnection.provider == _GBP_VAULT[provider],
+                        IntegrationConnection.client_id.is_(None))
+                .order_by(IntegrationConnection.id.asc()).populate_existing().with_for_update().first())
+        cfg = dict(conn.config or {}) if conn else {}
+        if (not conn or not conn.enabled or clean_value(cfg.get("client_id")) != app["client_id"]
+                or clean_value(secure_config.get_secret(cfg, "client_secret")) != app["client_secret"]):
+            return fail("app_changed")
+        cfg.pop("needs_reauth", None)
+        conn.config = secure_config.encrypt_config(
+            {"refresh_token": refresh, "reconnect_required": False}, previous=cfg)
+        if secure_config.get_secret(conn.config, "refresh_token") != refresh:
+            return fail("save_failed")
+        db.add(_token_row(provider, dict(grant, scope=_GBP_SCOPE), user_id=uid, email=None))
+        # audit.record commits both the vault and the OAuthToken row.
+        audit.record(db, action="oauth.connected", actor_user_id=uid, target_type="oauth_token",
+                     ip=_ip(request), detail=f"provider={provider}")
+    except Exception:
+        return fail("save_failed")
+    return RedirectResponse(f"{target}&oauth_connected={provider}", status_code=302)
+
+
 @router.get("/{provider}/callback")
 def callback(provider: str, request: Request, response: Response,
              state: str = "", code: str = "", error: str = "",
              db: Session = Depends(get_db)):
+    if provider in _GBP_VAULT:
+        return _gbp_callback(db, request, provider, state, code, error)
     if error:
         safe = "".join(ch for ch in error if ch.isalnum() or ch in "_-")[:60]
         # v1.185: a failed integration CONNECT (LinkedIn/Google/...) goes back to
@@ -553,22 +654,6 @@ def callback(provider: str, request: Request, response: Response,
             if realm:
                 secure_config.upsert_platform(db, "quickbooks", "QuickBooks Online", "Accounting",
                                               {"realm_id": realm})
-        elif provider == "google_gbp":
-            # The Google Business poster reads the "gbp" vault entry — copy the
-            # refresh token there so connecting once makes posting work (you still
-            # set account_name + location_name in Settings → Google Business).
-            rt = tok.get("refresh_token")
-            if rt:
-                secure_config.upsert_platform(db, "gbp", "Google Business Profile", "Marketing",
-                                              {"refresh_token": rt, "reconnect_required": False})
-        elif provider == "google_gbp_personal":
-            # Personal Google Business listing → its own vault entry so the two
-            # listings post independently. (v1.144)
-            rt = tok.get("refresh_token")
-            if rt:
-                secure_config.upsert_platform(db, "gbp_personal",
-                                              "Google Business Profile (Personal)", "Marketing",
-                                              {"refresh_token": rt, "reconnect_required": False})
     except Exception:
         pass
     audit.record(db, action="oauth.connected", actor_user_id=uid, actor_email=email,
@@ -581,20 +666,25 @@ def callback(provider: str, request: Request, response: Response,
     return RedirectResponse(dest, status_code=302)
 
 
-def _store_token(db: Session, provider: str, tok: dict, *, user_id: int | None,
-                 email: str | None, client_id: int | None = None) -> OAuthToken:
+def _token_row(provider: str, tok: dict, *, user_id: int | None,
+               email: str | None, client_id: int | None = None) -> OAuthToken:
     expires_at = None
     if tok.get("expires_in"):
         try:
             expires_at = datetime.now(timezone.utc) + timedelta(seconds=int(tok["expires_in"]))
         except Exception:
             expires_at = None
-    row = OAuthToken(
+    return OAuthToken(
         provider=provider, user_id=user_id, client_id=client_id, account_email=email,
         access_token_enc=crypto.encrypt(tok["access_token"]),
         refresh_token_enc=crypto.encrypt(tok["refresh_token"]) if tok.get("refresh_token") else None,
         scope=tok.get("scope"), expires_at=expires_at,
     )
+
+
+def _store_token(db: Session, provider: str, tok: dict, *, user_id: int | None,
+                 email: str | None, client_id: int | None = None) -> OAuthToken:
+    row = _token_row(provider, tok, user_id=user_id, email=email, client_id=client_id)
     db.add(row)
     db.commit()
     # A fresh connection lifts the delivery circuit-breaker: queued posts for

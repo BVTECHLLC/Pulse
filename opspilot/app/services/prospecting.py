@@ -17,6 +17,7 @@ import socket
 import ssl
 import time
 import unicodedata
+import zlib
 from urllib.robotparser import RobotFileParser
 from urllib.error import HTTPError
 from urllib import parse
@@ -237,6 +238,7 @@ class OverpassClient:
     # rotation, no contacts sent to the index, and no retries on HTTP 4xx.
     ENDPOINT = "https://overpass.private.coffee/api/interpreter"
     PROVIDER = "Private.coffee"
+    MAX_BYTES = 1_000_000
     # Center, east/west and four staggered neighbors. Seven is coprime
     # to the four- and five-day suburban rotations and the sector cycle.
     TILES = ((0, 0), (0, 2), (0, -2), (2, 1), (-2, -1), (2, -1), (-2, 1))
@@ -249,34 +251,97 @@ class OverpassClient:
         self.stats = Counter()
         self.regional = False
         self.directory_detail = None
+        self.directory_diagnostic = None
+        self.compact = False
+
+    def _invalid(self, reason, *, detail="partial", declined=False):
+        # Never publish upstream bodies, HTTP headers, URLs or exception text.
+        self.directory_diagnostic, self.directory_detail = reason, detail
+        if declined:
+            raise DirectoryDeclined("Directory declined the request") from None
+        raise DirectoryUnavailable("Incomplete directory response") from None
+
+    def _decode(self, raw, encoding):
+        self.stats["wire_bytes"] = len(raw)
+        if len(raw) > self.MAX_BYTES:
+            self._invalid("wire_limit")
+        if encoding in ("gzip", "x-gzip"):
+            try:
+                stream = zlib.decompressobj(zlib.MAX_WBITS + 16)
+                raw = stream.decompress(raw, self.MAX_BYTES + 1)
+            except zlib.error:
+                self._invalid("invalid_gzip")
+            if len(raw) > self.MAX_BYTES:
+                self._invalid("decoded_limit")
+            if not stream.eof or stream.unused_data:
+                self._invalid("incomplete_gzip")
+            self.stats["gzip"] = 1
+        elif encoding not in ("", "identity"):
+            self._invalid("unexpected_encoding")
+        if not raw.strip():
+            self._invalid("empty_body")
+        if raw.lstrip().startswith(b"<"):
+            # A challenge or HTML landing page is never map data. Do not
+            # retry the request or switch to another endpoint.
+            self._invalid("unexpected_markup", declined=True)
+        try:
+            data = json.loads(raw)
+        except (ValueError, RecursionError):
+            self._invalid("incomplete_json" if not raw.rstrip().endswith(b"}") else "invalid_json")
+        if not isinstance(data, dict):
+            self._invalid("unexpected_document")
+        if data.get("remark") or data.get("error"):
+            reason = str(data.get("remark") or data.get("error"))[:2048].lower()
+            if re.search(r"rate.limit|too many requests|access denied|forbidden|quota", reason):
+                self._invalid("provider_refusal", declined=True)
+            if re.search(r"time(?:d ?out|out)", reason):
+                self._invalid("query_timeout", detail="timeout")
+            if "memory" in reason:
+                self._invalid("query_memory")
+            if "parse error" in reason or "syntax error" in reason:
+                self._invalid("query_syntax", declined=True)
+            self._invalid("provider_remark")
+        if not isinstance(data.get("elements"), list):
+            self._invalid("missing_elements")
+        if len(data["elements"]) > 80:
+            self._invalid("unexpected_row_count")
+        return data
 
     def _post(self, query: str) -> dict:
-        self.directory_detail = None
+        self.directory_detail = self.directory_diagnostic = None
         body = parse.urlencode({"data": query}).encode()
         req = urlrequest.Request(self.endpoint, data=body, headers={
             "User-Agent": "BVTech-Pulse/1.0 (+https://bvtech.org)",
+            "Accept": "application/json", "Accept-Encoding": "gzip, identity",
             "Content-Type": "application/x-www-form-urlencoded"})
+        started = time.monotonic()
         try:
             with urlrequest.urlopen(req, timeout=15) as r:
-                data = json.loads(r.read(1_000_000))
+                encoding = r.getheader("Content-Encoding", "")
+                encoding = encoding.strip().lower() if isinstance(encoding, str) else ""
+                if r.status == 206:
+                    self._invalid("partial_http")
+                length = r.getheader("Content-Length")
+                raw = r.read(self.MAX_BYTES + 1)
+                if isinstance(length, str) and length.isdecimal() and len(length) <= 10:
+                    if len(raw) < min(int(length), self.MAX_BYTES + 1):
+                        self._invalid("short_body")
+                return self._decode(raw, encoding)
         except HTTPError as exc:
             self.directory_detail = f"http_{exc.code}" if 100 <= exc.code <= 599 else "http"
+            self.directory_diagnostic = "provider_refusal" if exc.code < 500 else "server_error"
+            exc.close()
             if exc.code < 500:
                 raise DirectoryDeclined("Directory declined the request") from None
             raise DirectoryUnavailable("Directory unavailable") from None
-        except (ValueError, http.client.IncompleteRead):
-            self.directory_detail = "partial"
-            raise DirectoryUnavailable("Incomplete directory response") from None
+        except http.client.IncompleteRead:
+            self._invalid("short_body")
         except (OSError, http.client.HTTPException) as exc:
-            self.directory_detail = ("timeout" if isinstance(getattr(exc, "reason", exc), TimeoutError)
-                                     else "network")
-            raise DirectoryUnavailable("Directory unavailable") from None
-        remark = data.get("remark") if isinstance(data, dict) else None
-        if remark or not isinstance(data, dict) or not isinstance(data.get("elements"), list):
-            self.directory_detail = ("timeout" if re.search(r"time(?:d ?out|out)", str(remark), re.I)
-                                     else "partial")
-            raise DirectoryUnavailable("Incomplete directory response")
-        return data
+            if isinstance(getattr(exc, "reason", exc), TimeoutError):
+                self._invalid("transport_timeout", detail="timeout")
+            self._invalid("connection_failed", detail="network")
+        finally:
+            self.stats["elapsed_ms"] = int((time.monotonic() - started) * 1000)
 
     def _regional_query(self, selectors, lat, lng):
         # One ~8.5 km square per window. Restrict the indexed industry
@@ -286,11 +351,18 @@ class OverpassClient:
         north, east = self.TILES[tile]
         y, x = lat + north * .038, lng + east * .044
         bounds = f"{y-.038:.5f},{x-.044:.5f},{y+.038:.5f},{x+.044:.5f}"
-        listings = "".join(f'{typ}{sel}["name"]({bounds});'
-                           for sel in selectors for typ in ("node", "way"))
+        # Keep both map object types. nw avoids repeating coordinates and tag
+        # predicates for every node/way pair. Request a modest server budget.
+        listings = "".join(f'nw{sel}["name"]({bounds});' for sel in selectors)
+        settings = "[out:json][timeout:12][maxsize:134217728];"
+        if self.compact:
+            # A scheduled retry keeps the same markets and categories but
+            # skips the six second-stage searches and filters sites locally.
+            self.stats["compact_retry"] = 1
+            return f"{settings}({listings});out tags 80;"
         sites = "".join(f'{typ}.listings["{key}"];'
                         for typ in ("node", "way") for key in ("website", "contact:website", "url"))
-        return f"[out:json][timeout:12];({listings})->.listings;({sites});out tags 80;"
+        return f"{settings}({listings})->.listings;({sites});out tags 80;"
 
     def text_search(self, query: str, lat: float, lng: float, radius: int) -> list[dict]:
         sectors = self.sectors or (query,)
@@ -310,6 +382,12 @@ class OverpassClient:
         results: list[dict] = []
         self.stats["raw_listings"] = len(data["elements"])
         for el in data.get("elements", []):
+            if (not isinstance(el, dict) or el.get("type") not in ("node","way")
+                    or not re.fullmatch(r"[0-9]{1,20}", str(el.get("id", "")))
+                    or not isinstance(el.get("tags"), dict)
+                    or not all(isinstance(value, str) for value in el["tags"].values())):
+                self.stats["invalid_listing"] += 1
+                continue
             tags = el.get("tags") or {}
             name = (tags.get("name") or "").strip()
             if not name:
@@ -317,7 +395,10 @@ class OverpassClient:
                 continue
             website = _osm_clean_url(tags.get("website") or tags.get("contact:website")
                                      or tags.get("url"))
-            if not website or any(tags.get(k) for k in (
+            if not website:
+                self.stats["no_website"] += 1
+                continue
+            if any(tags.get(k) for k in (
                     "brand", "brand:wikidata", "operator:wikidata", "franchise",
                     "disused", "abandoned", "end_date")):
                 self.stats["chain_or_inactive"] += 1
@@ -455,7 +536,9 @@ _AGENT = "BVTech-Pulse"
 
 def _canonical_target(host, path, location):
     """One exact HTTPS canonicalization. Never accept untrusted paths or query strings."""
-    if not location or len(location) > 512 or not _domain_of(host):
+    # PublicPages independently enforces the program's education policy on
+    # each hop, including a same-domain canonical redirect for a university.
+    if not location or len(location) > 512 or not _domain_of(host, allow_education=True):
         return ""
     base = host.removeprefix("www.")
     choices = {path, path + "/" if not path.endswith("/") else path}
@@ -912,7 +995,7 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
     seen = _crm_keys(db)
     db.commit()  # Release the read transaction during network I/O.
     attempted, rejected, pending = set(), Counter(), []
-    screening, origins = Counter(), Counter()
+    screening, origins, intake_stats = Counter(), Counter(), Counter()
     count = 0
     for place in results:
         if count >= max(0, min(max_results, 60)) or time.monotonic() >= deadline:
@@ -951,6 +1034,8 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
             continue
         intake = business_intake.Invitation(intake_at) if intake_at else None
         result = _review(place, details, assigned, query, fetch, intake=intake)
+        if intake:
+            intake_stats.update(getattr(intake, "stats", {}))
         if intake and (not isinstance(result, str) or intake.unsafe):
             screening[intake.reason()] += 1
         if isinstance(result, str):
@@ -1008,7 +1093,7 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
             "qualified": qualified, "held": created - qualified, "services": dict(services),
             "pages": dict(pages.stats), "time_budget_reached": time.monotonic() >= deadline,
             "directory": dict(client.stats) if isinstance(getattr(client, "stats", None), Counter) else {},
-            "screening": dict(screening), "created_by_market": dict(origins),
+            "screening": dict(screening), "created_by_market": dict(origins), "intake_stats":dict(intake_stats),
             "skipped_existing": rejected["existing"], "rejected": dict(rejected), "samples": samples}
 
 
@@ -1167,6 +1252,8 @@ def _finish_window(db, local, slot, outcome):
     receipt["directory_source"] = OverpassClient.PROVIDER
     if cfg["attempt"] >= 2 and previous.get("directory_detail"):
         receipt["previous_directory_detail"] = previous["directory_detail"]
+        if previous.get("directory_diagnostic"):
+            receipt["previous_directory_diagnostic"] = previous["directory_diagnostic"]
     daily[str(slot)] = receipt
     secure_config.upsert_platform(db, _PROVIDER, "Texas business review", "Growth", {
         "last_result": receipt, "daily_windows": daily, "retry_after": retry,
@@ -1179,6 +1266,10 @@ def _discover_window(db, local):
         return {"ran": False, "reason": "already_reserved_or_disabled"}
     client = OverpassClient()
     client.sectors, client.cycle, client.regional = sectors, page, True
+    from . import secure_config
+    claim = secure_config.get_platform(db, _PROVIDER)
+    client.compact = bool(claim and claim.config.get("attempt") == 2)
+    db.commit()
     outcome = {}
     try:
         outcome = run(db, client, plan["market"], sectors[0], max_results=WINDOW_LIMIT,
@@ -1197,6 +1288,8 @@ def _discover_window(db, local):
         reason = "discovery_failed"
     if reason in ("directory_declined", "directory_unavailable"):
         outcome["directory_detail"] = client.directory_detail or "network"
+        if client.directory_diagnostic:
+            outcome["directory_diagnostic"] = client.directory_diagnostic
         outcome["directory"] = dict(client.stats)
     outcome.update(ran=True, reason=reason, **plan,
                    industry=", ".join(_INDUSTRY_BY_QUERY[q]["industry"] for q in sectors))
