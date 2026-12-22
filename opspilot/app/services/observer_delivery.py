@@ -239,8 +239,7 @@ def _reserve(db, candidate, now, mx):
         state["prior"][guard.fingerprint(address)] = "reserved"
         for host in (address.partition("@")[2], civic._organization_domain(address.partition("@")[2])):
             state["domains"][guard.fingerprint(host)] = True
-        state["attempts"] = [s for s in state["attempts"]
-                             if datetime.fromisoformat(s) > now - timedelta(days=1)] + [stamp]
+        guard.record_attempt(state, address, now, "observer")
         row["reserved_at"] = stamp
         _transition(row, "reserved", "check_sent_items_before_any_action", now)
         _stage(db, rows)
@@ -258,6 +257,8 @@ def _receipt(db, key, kind, reason):
     _transition(row, kind, reason, guard._now())
     _stage(db, rows)
     db.commit()
+    if kind == "accepted":
+        guard.accepted(db, row["email"], datetime.fromisoformat(row["reserved_at"]))
     return _result(reason, True)
 
 
@@ -301,7 +302,9 @@ def tick(db, now=None):
         if not source or suppression.normalize(source[1]) != MAILBOX:
             return _result("no_transport")
         graph = source[0]
-        gate = guard.refresh(db, graph, MAILBOX, now)
+        from . import scheduler
+        gate = (guard.status(db, now) if scheduler.history_running()
+                else guard.refresh(db, graph, MAILBOX, now))
         if not gate["ready"]:
             return _result(gate["reason"])
         address = row["email"]

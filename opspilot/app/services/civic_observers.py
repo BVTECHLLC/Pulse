@@ -18,7 +18,7 @@ SUBJECT = "Independent trial observers in Guadalupe County · April 26, 2027"
 BODY = (
     "Hello,\n\n"
     "Does your program arrange independent observers for a public trial in Seguin, Texas? "
-    "The published calendar lists that week for jury trials. "
+    "The jury calendar lists Monday morning at 8:30 a.m. Central. "
     "The proceeding and public access are subject to confirmation.\n\n"
 
     "If so, could you share your intake process and any deadlines?\n\n"

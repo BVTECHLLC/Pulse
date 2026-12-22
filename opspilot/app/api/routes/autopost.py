@@ -100,7 +100,9 @@ def doctor(post: int = 0, db: Session = Depends(get_db),
     # post. The verdict used to read "LinkedIn is READY and posts daily" while
     # LinkedIn had been paused (and silent) for months.
     li_ready = ready.get("linkedin") and not paused.get("linkedin")
-    gb_ready = ready.get("google_business") and not paused.get("google_business")
+    from ...services import google_week
+    google = google_week.status(db)
+    gb_ready = ready.get("google_business") and not google["blocker"]
     li_status = autopost.linkedin_connection_status(db)
     li_tokens = [{"source": c["source"],
                   "issued": c["issued_at"].date().isoformat() if c["issued_at"] else "unknown",
@@ -117,10 +119,7 @@ def doctor(post: int = 0, db: Session = Depends(get_db),
     elif li_ready and gb_ready:
         verdict = "All connected — LinkedIn + Google are ready. Add ?post=1 to this URL to fire one now."
     elif li_ready and not gb_ready:
-        miss = [k for k, v in gb_fields.items() if not v]
-        verdict = (f"LinkedIn is READY and posts daily. Google Business still needs: "
-                   f"{', '.join(miss) or 'connect + pick location'}. "
-                   f"Add ?post=1 to post to LinkedIn right now.")
+        verdict = "LinkedIn is configured. " + (google["blocker"] or "Check the Google listing.")
     elif not li_tok:
         verdict = ("LinkedIn has no token yet — open Settings → LinkedIn tile → click Connect "
                    "(one-click OAuth). Pasting only the Client ID/Secret is not enough; the "
@@ -146,7 +145,7 @@ def doctor(post: int = 0, db: Session = Depends(get_db),
         "linkedin": {"token": li_tok, "person_urn": li_urn,
                      "days_left": li_status.get("days_left"),
                      "using": li_status.get("source"), "tokens": li_tokens},
-        "google_business": gb_fields,
+        "google_business": gb_fields, "google_status": google,
         "queue": dict(Counter(p.status for p in q)),
         "last_delivered": {
             "linkedin": str(autopost._last_posted_channel(db, "linkedin")),

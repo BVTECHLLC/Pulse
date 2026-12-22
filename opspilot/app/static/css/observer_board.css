@@ -107,3 +107,13 @@
   .oc-chart .oc-name {font-size:14px}
   .oc-board .oc-pager {gap:8px}
 }
+.oc-board .oc-toggle {flex-wrap:wrap}
+.oc-board .oc-search-key::before {border:1px dashed #9cc9df!important}
+.oc-board .oc-search-city {fill:#afd5eb}
+.oc-board .oc-review {display:grid;gap:10px;padding-top:13px;border-top:var(--hair)}
+.oc-tally {display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(85px,100%),1fr))}
+.oc-tally>div {border:var(--hair);border-radius:9px;padding:9px;background:#0c1b30}
+.oc-tally>div .ob-sub {font-size:11px}
+@container observer (max-width:440px){
+  .oc-board .oc-toggle {display:grid;width:100%;grid-template-columns:1fr 1fr}
+}

@@ -101,6 +101,8 @@ def _inventory(db, now):
         info = people[addr]
         if kind == "sent":
             info["touches"] += 1
+            if event.created_at and now-timedelta(days=1) < _utc(event.created_at) <= now:
+                info["_recent"] = info.get("_recent",0) + 1
         info["flags"].add("opt_out" if kind == "stop" else kind)
         if event.created_at:
             stamp = _utc(event.created_at).isoformat()
@@ -159,7 +161,39 @@ def _inventory(db, now):
             markets[key].update(flags)
             markets[key]["total"] += 1
         info["flags"] = sorted(flags)
+    historical["_recent"] = sum(item.pop("_recent",0) for item in people.values())
     return people, counts, markets, days, historical
+
+
+def diagnostics(gate, now, *, enabled, configured, eligible, sent, observer=False, search=None):
+    """Distinguish capacity from permission, sync progress and directory availability."""
+    local = now.astimezone(CT)
+    reason = gate.get("reason")
+    notes = []
+    if not enabled:
+        notes.append("Delivery is paused.")
+    if not configured:
+        notes.append("Complete the sender and postal address.")
+    if not eligible:
+        notes.append("No observer invitations queued." if observer else "No eligible business addresses.")
+    if search:
+        search_reason = search.get("reason","")
+        if search_reason in ("directory_unavailable","directory_declined","discovery_failed","sites_unavailable"):
+            notes.append("Search issue: " + search_reason.replace("_"," ") + ".")
+    elif not observer:
+        notes.append("No completed local search recorded yet.")
+    if reason in {"missing_history","stale_history","incomplete_history","history_unavailable"}:
+        detail = gate.get("sync_reason") or "awaiting full scan"
+        notes.append(f'Microsoft 365 history incomplete ({detail.replace("_"," ")}). '
+                     f'{gate.get("pages_read",0):,} pages and {gate.get("messages_read",0):,} messages read.')
+    elif reason:
+        notes.append("Mailbox hold: " + reason.replace("_"," ") + ".")
+    if not 9 <= local.hour < 18:
+        notes.append("Sending hours are 9 a.m. to 6 p.m. Central.")
+    if not notes:
+        notes.append("Ready for scheduled eligibility and address checks.")
+    return dict(reason=reason or ("no_eligible_contacts" if not eligible else ""),
+                detail=" ".join(notes),sent_24h=sent,next_check=gate.get("retry_at"))
 
 
 def snapshot(db, now=None):
@@ -171,6 +205,7 @@ def snapshot(db, now=None):
     desk = secure_config.get_platform(db, "prospect_review")
     raw = desk.config if desk else {}
     health = scheduler.telemetry(db, now)
+    recent = historical.pop("_recent", 0)
     overview = dict(now=now.isoformat(), health=health, mode=mode,
         configured=bool(config["sender"] and config["physical_address"]),
         enabled=not config.get("paused") and (mode == "live" or mode == "portal" and config["enabled"]),
@@ -182,6 +217,12 @@ def snapshot(db, now=None):
         markets=[{"id":k, **{key: prospecting.MARKETS[k][key] for key in ("lat","lng","name")},
                   **v} for k, v in sorted(markets.items(), key=lambda pair:-pair[1]["total"])],
         days=[dict(date=d, **v) for d, v in days.items()])
+    eligible = any(set(i["flags"]) & {"approved","opt_in","invited"} and
+                   not set(i["flags"]) & {"prior","blocked","sent","unconfirmed","bounce","reply"} and
+                   (not i["market"] or prospecting.in_service_area(i["market"])) for i in people.values())
+    overview["diagnostics"] = diagnostics(gate, now, enabled=overview["enabled"],
+        configured=overview["configured"], eligible=eligible, sent=recent,
+        search=overview["intake"]["last_result"])
     return overview
 
 

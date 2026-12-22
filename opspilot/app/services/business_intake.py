@@ -18,15 +18,16 @@ from zoneinfo import ZoneInfo
 from . import crypto, outreach_guard, prospecting as p, secure_config
 
 TAG = "outreach:invited"
-MAX_DAILY = outreach_guard.DAILY
+MAX_DAILY = p.WINDOW_LIMIT * 12
 VALID_HOURS = 24
 _CENTRAL = ZoneInfo("America/Chicago")
 _ROLES = {"procurement", "purchasing", "vendor", "vendors", "supplier", "suppliers",
-          "sourcing", "vendorrelations", "supplierrelations", "bids"}
+          "sourcing", "vendorrelations", "supplierrelations", "bids",
+          "itprocurement", "estimating", "estimators", "subcontractors", "tradepartners"}
 _SERVICES = {
     "managed IT support": r"(?:managed IT(?: services?| support)?|managed technology services|IT support|IT services?)",
     "Microsoft 365": r"(?:(?:Microsoft|Office) 365|M365)(?: migration| support| services?)?",
-    "structured cabling": r"(?:(?:structured|network|data|cat[ -]?6a?) cabling|cable installation)",
+    "structured cabling": r"(?:(?:structured|network|data|low[- ]voltage|cat[ -]?6a?) cabling|cable installation)",
     "backup and recovery": r"(?:(?:cloud|data) backups?|backup (?:and|&) (?:disaster )?recovery)",
     "business networking": r"(?:(?:business |office |wireless )?network (?:installation|support|services)|"
                            r"(?:business |office )?wi-?fi installation)",
@@ -61,11 +62,13 @@ _OTHER_DATE = re.compile(rf"\b(?:deadline|due (?:by|on|date)|until|before \d|"
                          rf"{_MONTH} \d{{1,2}}|\d{{1,2}}/\d{{1,2}}|20\d\d)\b", re.I)
 # Match complete, bounded instructions. A coincidental product name, hiring page,
 # workflow indicator, footer or separate procurement link is insufficient.
-_VENDOR = r"(?:providers?|vendors?|contractors?|suppliers?|service providers?|partners?)"
+_VENDOR = r"(?:providers?|vendors?|(?:sub)?contractors?|suppliers?|service providers?|partners?)"
 _INQUIRY = r"(?:inquiries|enquiries|introductions|questions)"
 _PARTY = rf"(?:(?:new |qualified |local |interested )?(?:SERVICE {_VENDOR}|{_VENDOR} (?:for|of) SERVICE))"
 _SEND = (rf"(?:please )?(?:(?:e-?mail|contact|reach out to)(?: us)?(?: at)?|"
-         rf"(?:send|submit|direct) (?:your )?{_INQUIRY} (?:to|by email to))[: ]+CHANNEL")
+         rf"(?:send|submit|direct) (?:your |all )?(?:vendor |supplier )?{_INQUIRY} "
+         rf"(?:to|by email to)|(?:e-?mail|contact) (?:our )?(?:procurement|estimating|"
+         rf"purchasing|sourcing) (?:team|department|office) at)[: ]+CHANNEL")
 _LINK = rf"[,.:;! -]+(?:(?:for )?(?:vendor )?{_INQUIRY}[,: ]+)?"
 _INVITE = re.compile(
     rf"(?:we (?:currently )?(?:invite|welcome|encourage) (?:{_INQUIRY} from )?{_PARTY}(?: to)?|"
@@ -73,7 +76,9 @@ _INVITE = re.compile(
     rf"(?:if you (?:provide|offer|are a provider of)|to offer) SERVICE|"
     rf"(?:for )?(?:vendor|provider|supplier) {_INQUIRY} (?:for|about|regarding) SERVICE|"
     rf"(?:for )?(?:SERVICE (?:vendor|provider|supplier) {_INQUIRY}|{_INQUIRY} from {_PARTY})|"
-    rf"we (?:welcome|accept) (?:new )?SERVICE vendor {_INQUIRY}){_LINK}{_SEND}[.!]?", re.I)
+    rf"{_PARTY} (?:invited to|welcome to)|"
+    rf"we (?:welcome|accept|are accepting) (?:new )?(?:SERVICE vendor {_INQUIRY}|"
+    rf"(?:vendor |supplier )?{_INQUIRY} (?:about|for|regarding) SERVICE)){_LINK}{_SEND}[.!]?", re.I)
 _REQUEST = re.compile(
     rf"(?:we(?: are|['’]re) (?:currently )?(?:seeking|looking for) (?:an? |new |qualified )?"
     rf"(?:{_PARTY}|SERVICE)|we (?:currently )?need (?:an? )?(?:{_PARTY}|SERVICE))"
@@ -165,7 +170,11 @@ def _match(text, targets, host, today):
             category = "provider request"
         else:
             continue
-        if addr[1].lower() == "bids" and not re.search(_INQUIRY, text, re.I):
+        role = addr[1].lower()
+        if role == "bids" and not re.search(_INQUIRY, text, re.I):
+            return None
+        if role in {"estimating", "estimators", "subcontractors", "tradepartners"} and (
+                service != "structured cabling" or not re.search(_INQUIRY, text, re.I)):
             return None
         return {"service": service, "category": category, "email": email,
                 "deadline": deadline.isoformat() if deadline else None,
@@ -179,12 +188,21 @@ class Invitation:
         self.now = _utc(now)
         self.found = {}
         self.unsafe = False
+        self.exclusion = ""
+
+    def reason(self):
+        if self.unsafe:
+            return self.exclusion or "restricted_terms"
+        if not self.found:
+            return "no_explicit_invitation"
+        return "ambiguous_invitations" if len(self.found) > 1 else "explicit_invitation"
 
     def pages(self, origin, host, fetch):
         def checked(url):
             body = fetch(url)
             if not body:
                 self.unsafe = True
+                self.exclusion = "page_unavailable"
             return body
 
         for url, page, text in p._company_pages(origin, host, checked, parser=_Page):
@@ -205,6 +223,7 @@ class Invitation:
                     remainder = remainder.replace(block, "")
             if _OTHER_DATE.search(remainder):
                 self.unsafe = True
+                self.exclusion = "unclear_dates"
 
     def result(self):
         if self.unsafe or len(self.found) != 1:
@@ -280,7 +299,8 @@ def eligible(db, contact, now=None):
     """Offline evidence check. Called within the transport's history guard too."""
     try:
         if (contact.status != "prospect" or contact.client_id is not None
-                or contact.do_not_contact or contact.last_touch_at):
+                or contact.do_not_contact or contact.last_touch_at
+                or not p.in_service_area(contact.market)):
             return False
         notes = _verified_notes(contact)
         return bool(notes and _fresh(notes, _utc(now)) and _enabled(db))
@@ -295,9 +315,9 @@ def recheck(db, contact, now):
     try:
         original = _details(contact)
         invitation = Invitation(now)
-        pages = p.PublicPages(deadline=time.monotonic() + 12)
+        pages = p.PublicPages(deadline=time.monotonic() + 12, canonical=True)
         def fetch(url):
-            return p._FETCH_PAGE(url, crawler=pages, timeout=4)
+            return p._FETCH_PAGE(url, crawler=pages, timeout=4, max_bytes=550_000)
         host = p._domain_of(contact.website)
         for _, _, text in invitation.pages(contact.website, host, fetch):
             if p._NO_SALES.search(text) or p._LARGE.search(text):
@@ -313,14 +333,24 @@ def recheck(db, contact, now):
 
 
 def automate(db, now):
-    """Same daily lease and retry as the manual research path. Never sends."""
+    """Scheduled research only. Actual delivery stays in the shared mail guard."""
     return {"qualified": 0, "held": 0, "services": {}, **p.discover_daily(db, now, automatic=True)}
 
 
 def snapshot(db):
     row = secure_config.get_platform(db, p._PROVIDER)
-    result = ((row.config or {}).get("last_result") if row else None) or {}
+    config = (row.config if row else None) or {}
+    result = config.get("last_result") or {}
     now = _utc()
+    local = now.astimezone(_CENTRAL)
+    windows = p.daily_windows(local.date())
+    sizes = Counter(window["region"] for window in windows)
+    coverage = [dict(id=m, region=region, windows=sizes[region],
+                     **{k: p.MARKETS[m][k] for k in ("name", "lat", "lng")})
+                for region, group in p.REGIONS.items() for m in group]
+    completed = config.get("daily_windows") or {}
+    today = ([completed[str(i)] for i in range(len(windows)) if str(i) in completed]
+             if config.get("window_day") == local.date().isoformat() else [])
     services = Counter()
     active, expired = [], 0
     for contact in db.query(p.CrmContact).filter(p.CrmContact.source == "scrape").yield_per(250):
@@ -340,6 +370,7 @@ def snapshot(db):
             "expired": expired, "held": result.get("held", 0), "services": dict(services),
             "blocked": len(active) - pending,
             "last_result": result, "max_daily": MAX_DAILY, "valid_hours": VALID_HOURS,
-            "markets": len(p.MARKETS), "sectors": len(p.OSM_SELECTORS) - 1,
+            "coverage": coverage, "windows": windows, "today": today,
+            "markets": len(p.AUTOMATIC_MARKETS), "sectors": len(p.OSM_SELECTORS) - 1,
             "rules": ["Explicit IT invitation on the company site", "Published procurement address",
                       "One inquiry per organization", "Verify the request again before sending"]}

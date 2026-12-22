@@ -1376,6 +1376,7 @@ def _newest_skeleton(cfg: dict, style: str) -> str | None:
     tree = _HTTP("GET", f"{_proj_url(cfg)}/repository/tree?ref={cfg['branch']}&per_page=100",
                  cfg["token"])
     dirs = [t["path"] for t in tree if t.get("type") == "tree"
+            and t["path"] != "observe"
             and not t["path"].startswith((".", "_", "assets", "static", "css", "js", "img"))]
     for d in sorted(dirs, reverse=True):
         if cfg.get("_jp_build") and (d in {"blog", "work", "resume", "topics", "private", "scripts"}
@@ -1937,6 +1938,7 @@ def _list_post_paths(cfg: dict, style: str) -> list[str]:
                        and not t["path"].endswith("index.html")], reverse=True)
     tree = _tree_all(cfg)
     dirs = [t["path"] for t in tree if t.get("type") == "tree"
+            and t["path"] != "observe"
             and not t["path"].startswith((".", "_", "assets", "static", "css", "js",
                                           "img", "images", "fonts", "blog", "book",
                                           "cdn-cgi", "functions"))]

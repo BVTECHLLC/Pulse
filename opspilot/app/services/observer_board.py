@@ -237,7 +237,17 @@ def snapshot(db, now=None):
         reason = "directory_paused"
     rows = sorted(out.values(), key=lambda x: max(x[k] or "" for k in
         ("reply_at","bounce_at","stop_at","sent_at","discovered_at")), reverse=True)
-    return dict(event=dict(date=mail.EVENT_DATE.isoformat(), location="Guadalupe County, Texas",
+    from .outreach_board import diagnostics
+    monitor = {key:research.get(key) for key in ("status","checked","matched","failed","expired",
+            "scheduled_cities","evaluated","discovered","unreviewed","reasons","pages")}
+    coverage = [{"city":name, "lat":coords[0], "lng":coords[1]}
+                for name,coords in observer_research._CITIES.items()]
+    tracked = sum(bool(row["sent_at"]) and now-timedelta(days=1)<datetime.fromisoformat(row["sent_at"])<=now
+                  for row in rows)
+    details = diagnostics(gate,now,enabled=not reason,configured=True,eligible=counts["queued"],
+                          sent=tracked,observer=True)
+    return dict(coverage=coverage,research=monitor,guard=gate,diagnostics=details,
+        event=dict(date=mail.EVENT_DATE.isoformat(), location="Guadalupe County, Texas",
         days_left=max(0,(mail.EVENT_DATE-day).days),closed=day>=mail.EVENT_DATE), now=now.isoformat(),
         mailbox=mail.MAILBOX, active=active, enabled=not reason, reason=reason or gate["reason"] or
         ("outside_send_window" if not 9<=now.astimezone(mail._CT).hour<18 else ""),

@@ -339,6 +339,9 @@ def platform_status(db: Session = Depends(get_db),
         conn = secure_config.get_platform(db, spec["key"])
         cfg = (conn.config if conn else None) or {}
         ok = secure_config.configured(cfg, spec["required"]) if spec["required"] else bool(conn)
+        if spec["key"] == "gbp":
+            from ...services import autopost
+            ok = autopost._gbp_poster_from(db, "gbp") is not None
         if ok:
             connected += 1
         out.append({"key": spec["key"], "name": spec["name"], "category": spec["category"],

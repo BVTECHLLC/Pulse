@@ -119,7 +119,7 @@ class Intake(unittest.TestCase):
         self.assertFalse(b.eligible(self.db, contact, NOW - timedelta(seconds=1)))
         self.assertFalse(b.eligible(self.db, contact, NOW + timedelta(hours=24)))
         self.assertTrue(b.recheck(self.db, contact, NOW))
-        self.assertFalse(b.automate(self.db, NOW + timedelta(hours=1))["ran"])
+        self.assertFalse(b.automate(self.db, NOW + timedelta(minutes=15))["ran"])
         self.post.assert_called_once()
         self.assertEqual(self.fetch.call_count, 4)
         with patch.object(b, "_utc", return_value=NOW):
@@ -204,9 +204,10 @@ class Intake(unittest.TestCase):
             rows.append(dict(self.listing, id=i, tags=dict(self.listing["tags"], website=domain, name=name)))
         self.post.return_value = {"elements": [*rows, dict(rows[0], id=11)]}
         report = self.discover()
-        self.assertEqual(report["qualified"], b.MAX_DAILY)
+        self.assertEqual(report["qualified"], 9)
         self.assertEqual(report["created"], 9)
-        self.assertEqual(report["review"], 9 - b.MAX_DAILY)
+        self.assertEqual(report["review"], 0)
+        self.assertGreaterEqual(report["skipped_existing"],1)
 
     def sender(self, now=NOW):
         from unittest.mock import MagicMock
@@ -275,6 +276,9 @@ class Intake(unittest.TestCase):
 
     def test_weekend_only_on_schedule_for_request_or_optin(self):
         when = NOW - timedelta(days=1)
+        # The weekend slot rotates away from law to veterinary clinics.
+        self.listing["tags"].update(name="Fixture Veterinary", amenity="veterinary")
+        self.pages[ORIGIN] = HOME.replace("Fixture Law", "Fixture Veterinary").replace("law firm", "veterinary clinic")
         self.pages[ORIGIN + "/suppliers"] = (
             "We are seeking a structured cabling provider. Email procurement@fixturelaw.com by January 6, 2027.")
         self.assertEqual(b.automate(self.db, when)["qualified"], 1)
@@ -345,3 +349,123 @@ class Intake(unittest.TestCase):
         self.assertEqual((result["sent"], result["held"]), (0, 1))
         self.assertEqual(len(guard._read(self.db)["attempts"]), 1)
         self.graph.send_mail.assert_not_called()
+
+
+class RegionalSearch(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, {"PULSE_PROSPECT": "on"}))
+        self.enterContext(patch("socket.socket.connect", side_effect=AssertionError("offline")))
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        Base.metadata.create_all(engine)
+        self.db = self.enterContext(Session(engine, autoflush=False, expire_on_commit=False))
+        # December Central time is UTC-6. 08:00 is the first Houston window.
+        self.start = NOW.replace(hour=14)
+        self.post = self.enterContext(patch.object(p.OverpassClient, "_post",
+                                      return_value={"elements": []}))
+
+    def test_local_schedule_and_city_mapping(self):
+        from collections import Counter
+        zones = set()
+        for offset in range(30):
+            midnight = (self.start + timedelta(days=offset)).date()
+            rows = p.daily_windows(midnight)
+            self.assertEqual(Counter(row["region"] for row in rows),
+                             {"houston": 7, "austin": 3, "san_antonio": 2})
+            self.assertEqual([row["hour"]*60+row["minute"] for row in rows],
+                             list(range(480, 976, 45)))
+            keys = {row["market"] for row in rows}
+            self.assertTrue({"houston", "sugar_land", "richmond", "austin", "san_antonio"} <= keys)
+            zones.update(keys)
+        self.assertEqual(zones, set(p.AUTOMATIC_MARKETS))
+        self.assertFalse(zones & {"dallas", "fort_worth", "arlington", "denton", "dallas_plano"})
+        self.assertTrue(all(p.in_service_area(p.MARKETS[k]["name"]) for k in zones))
+        self.assertFalse(p.in_service_area("Dallas"))
+
+    def test_windows_nonoverlap_no_replay_disabled_and_day_rollover(self):
+        start = self.start
+        self.assertFalse(b.automate(self.db, start-timedelta(minutes=1))["ran"])
+        for slot in range(12):
+            now = start + timedelta(minutes=slot*45)
+            report = b.automate(self.db, now)
+            self.assertTrue(report["ran"])
+            self.assertEqual(report["market"], p.daily_windows(start.date())[slot]["market"])
+            self.assertFalse(b.automate(self.db, now+timedelta(minutes=25))["ran"])
+        late = start + timedelta(hours=12)
+        self.assertFalse(b.automate(self.db, late)["ran"])
+        self.assertEqual(self.post.call_count, 12)
+        with patch.object(b, "_utc", return_value=late):
+            board = b.snapshot(self.db)
+        self.assertEqual(len(board["today"]),12)
+        self.assertEqual(len(board["coverage"]),len(p.AUTOMATIC_MARKETS))
+        self.assertTrue(all(record["directory"]["raw_listings"] == 0 for record in board["today"]))
+        next_day = late+timedelta(days=1)
+        self.assertTrue(b.automate(self.db, next_day)["ran"])
+        self.assertEqual(self.post.call_count,13)
+        with patch.object(b, "_utc", return_value=next_day):
+            self.assertEqual(len(b.snapshot(self.db)["today"]),1)
+
+    def test_one_directory_retry_and_honor_decline(self):
+        self.post.side_effect = [p.DirectoryUnavailable(), p.DirectoryUnavailable(),
+                                 p.DirectoryDeclined(), {"elements":[]}]
+        def run(delta):
+            return b.automate(self.db, self.start+timedelta(minutes=delta))
+        self.assertEqual(run(0)["reason"],"directory_unavailable")
+        self.assertFalse(run(19)["ran"])
+        self.assertEqual(run(20)["reason"],"directory_unavailable")
+        self.assertFalse(run(40)["ran"])
+        self.assertEqual(run(45)["reason"],"directory_declined")
+        self.assertFalse(run(270)["ran"])
+        self.assertTrue(run(1440)["ran"])
+        self.assertEqual(self.post.call_count,4)
+
+    def test_short_name_and_suburban_location_verified_at_source(self):
+        main = "https://fixturelaw.com"
+        home = ('<h1>Fixture PLLC</h1> Locally owned law firm in Sugar Land, TX 77478.'
+                '<a href="/business/contracting-opportunities/">Procurement</a>')
+        supplier = main + "/business/contracting-opportunities/"
+        page = "We welcome inquiries from low-voltage cabling subcontractors. Contact our estimating team at estimating@fixturelaw.com."
+        pages = {main:home, supplier:page}
+        tags = {"name":"Fixture PLLC", "office":"lawyer", "addr:city":"Sugar Land",
+                "addr:state":"TX", "website":main}
+        self.post.return_value = {"elements":[
+            {"type":"node", "id":66, "tags":tags},
+            {"type":"node", "id":67, "tags":dict(tags, name="Other Law", **{"addr:city":"Dallas"})}]}
+        with patch.object(p, "_FETCH_PAGE", side_effect=lambda url,**kw: pages.get(url, "")) as fetch:
+            report = b.automate(self.db, self.start)
+        self.assertEqual(report["qualified"], 1,report)
+        self.assertEqual(report["screening"], {"explicit_invitation":1})
+        self.assertEqual(report["created_by_market"], {"sugar_land":1})
+        self.assertEqual(report["rejected"]["outside_market"],1)
+        self.assertEqual(fetch.call_count,2)
+        row = self.db.query(p.CrmContact).one()
+        self.assertEqual(row.market,"sugar_land")
+        self.assertEqual(row.email,"estimating@fixturelaw.com")
+        self.assertTrue(b.eligible(self.db,row,self.start))
+        with patch.object(b,"_utc",return_value=self.start):
+            self.assertNotIn("fixture",json.dumps(b.snapshot(self.db)).lower())
+
+    def test_canonical_websites_revalidate_crawl_policy(self):
+        import time
+        apex = "https://firmdemo.com"
+        www = "https://www.firmdemo.com/"
+        for wrong in ("https://other.com/", "http://www.firmdemo.com/", "https://www.firmdemo.com/admin",
+                      "https://www.firmdemo.com/?id=5", "https://firmdemo.com@localhost/"):
+            self.assertFalse(p._canonical_target("firmdemo.com","/",wrong))
+        for robots, expected in [("User-agent: *\nDisallow: /",""), ("User-agent: *\nAllow: /","Welcome")]:
+            sequence = [(404,""),(301,www),(200,robots),(200,"Welcome")]
+            with patch.object(p,"_get_public",side_effect=sequence) as get:
+                pages = p.PublicPages(deadline=time.monotonic()+10, canonical=True)
+                self.assertEqual(pages(apex),expected)
+                self.assertEqual(get.call_count,4 if expected else 3)
+                self.assertEqual(get.call_args_list[2].args[:2],("www.firmdemo.com","/robots.txt"))
+
+    def test_query_disallow_never_loosens_other_robots_rules(self):
+        import time
+        robots = "User-agent: *\nDisallow: /*?*\nDisallow: /staff*"
+        with patch.object(p, "_get_public", side_effect=[(200, robots), (200, "Allowed")]) as get:
+            fetch = p.PublicPages(deadline=time.monotonic()+8, canonical=True)
+            self.assertFalse(fetch("https://firmdemo.com/search?q=email"))
+            self.assertFalse(fetch("https://firmdemo.com/staff-list"))
+            self.assertEqual(fetch("https://firmdemo.com/"), "Allowed")
+            self.assertEqual(get.call_count, 2)

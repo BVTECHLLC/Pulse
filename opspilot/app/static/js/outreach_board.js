@@ -76,41 +76,154 @@ function dayChart(p,days){
   const details=add(p,'details');add(details,'summary','Daily totals');
   for(const d of days)sub(details,d.date+' · '+tracks.map(([k,t])=>t+' '+(d[k]||0)).join(' · '));
 }
-function geography(p,markets,open){
-  title(p,'Texas coverage');
-  sub(p,'Choose a market to open its CRM records.');
-  const grid=box(p,'ob-map');
-  const m=svg(grid,'svg',{viewBox:'0 0 352 300',role:'group','aria-label':'Texas service markets. Positions are approximate city centers.'});
-  const defs=svg(m,'defs');
-  const grad=svg(defs,'linearGradient',{id:'ob-land',x1:0,y1:0,x2:1,y2:1});
-  for(const [offset,color] of [['0%','#2f4d88'],['60%','#1c4371'],['100%','#105b70']])svg(grad,'stop',{offset,'stop-color':color});
-  const project=(lo,la)=>[16+(lo+106.65)*24.7,12+(36.60-la)*24.6];
-  // Simplified Texas border in geographic coordinates. No street addresses or tile services.
-  const border=[[-106.52,31.78],[-106.46,32],[-103.05,32],[-103.04,36.5],[-100,36.5],[-100,34.56],[-99.7,34.4],[-99.2,34.21],[-98.9,34.21],[-98.63,34.16],[-98.13,34.15],[-97.95,33.89],[-97.58,33.92],[-97.4,33.81],[-97.14,33.9],[-96.92,33.94],[-96.65,33.82],[-96.35,33.7],[-96.12,33.84],[-95.82,33.85],[-95.59,33.91],[-95.28,33.87],[-94.91,33.66],[-94.49,33.64],[-94.04,33.56],[-94.04,31.99],[-93.6,31.34],[-93.52,30.98],[-93.73,30.37],[-93.71,30.03],[-93.84,29.69],[-94.68,29.45],[-94.97,29.6],[-94.8,29.28],[-95.2,29.05],[-96.1,28.67],[-96.72,28.4],[-97.14,27.88],[-97.38,27.12],[-97.28,26.38],[-97.14,25.96],[-97.56,25.91],[-98.2,26.1],[-98.82,26.36],[-99.21,26.54],[-99.5,27.46],[-99.88,27.8],[-100.52,28.67],[-100.77,29.17],[-101.25,29.6],[-101.93,29.8],[-102.4,29.76],[-102.78,29.19],[-103.14,28.98],[-103.8,29.29],[-104.53,29.68],[-104.85,30.44],[-105.55,31.01],[-106.52,31.78]];
-  const path='M'+border.map(q=>project(...q).join(',')).join('L')+'Z';
-  svg(m,'path',{d:path,transform:'translate(0 6)',fill:'#0a1b36',stroke:'#416893'});
-  svg(m,'path',{d:path,fill:'url(#ob-land)',stroke:'#7daedb','stroke-width':1.4});
-  const clip=svg(defs,'clipPath',{id:'ob-clip'});svg(clip,'path',{d:path});
-  const mesh=svg(m,'g',{'clip-path':'url(#ob-clip)',stroke:'#81d4ff','stroke-opacity':.14});
-  for(let i=0;i<360;i+=19)svg(mesh,'path',{d:'M'+i+' 0v300 M0 '+i+'h352'});
-  const cities=box(grid,'ob-cities');
-  const selected=add(p,'div','Market centers · '+fmt(markets.length)+' mapped','ob-sub');
-  selected.setAttribute('aria-live','polite');
-  for(const r of markets){
-    const [x,y]=project(r.lng,r.lat);
-    const words=r.name+' · '+r.total+' addresses · '+(r.sent||0)+' emailed · '+(r.blocked||0)+' blocked';
-    const g=svg(m,'g',{role:'button',tabindex:0,'aria-label':words,class:'ob-point',transform:'translate('+x+' '+y+')'});
-    svg(g,'title',{},words);
-    const radius=Math.min(12,4+Math.sqrt(r.total)*.5);
-    svg(g,'circle',{r:radius+5,fill:'#77e8ff',opacity:.21});
-    svg(g,'circle',{r:radius,fill:'#63e7eb',stroke:'#c5fcfa','stroke-width':1.3});
-    const go=()=>open('',r.id);
-    const b=btn(cities,r.name,go,'ob-city');add(b,'b',fmt(r.total));
-    g.onclick=go;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
-    g.onfocus=g.onmouseenter=b.onfocus=b.onmouseenter=()=>selected.textContent=words;
-  }
-  if(!markets.length)sub(cities,'No mapped contacts yet.');
+const border=[[-106.52,31.78],[-106.46,32],[-103.05,32],[-103.04,36.5],[-100,36.5],[-100,34.56],[-99.7,34.4],[-99.2,34.21],[-98.9,34.21],[-98.63,34.16],[-98.13,34.15],[-97.95,33.89],[-97.58,33.92],[-97.4,33.81],[-97.14,33.9],[-96.92,33.94],[-96.65,33.82],[-96.35,33.7],[-96.12,33.84],[-95.82,33.85],[-95.59,33.91],[-95.28,33.87],[-94.91,33.66],[-94.49,33.64],[-94.04,33.56],[-94.04,31.99],[-93.6,31.34],[-93.52,30.98],[-93.73,30.37],[-93.71,30.03],[-93.84,29.69],[-94.68,29.45],[-94.97,29.6],[-94.8,29.28],[-95.2,29.05],[-96.1,28.67],[-96.72,28.4],[-97.14,27.88],[-97.38,27.12],[-97.28,26.38],[-97.14,25.96],[-97.56,25.91],[-98.2,26.1],[-98.82,26.36],[-99.21,26.54],[-99.5,27.46],[-99.88,27.8],[-100.52,28.67],[-100.77,29.17],[-101.25,29.6],[-101.93,29.8],[-102.4,29.76],[-102.78,29.19],[-103.14,28.98],[-103.8,29.29],[-104.53,29.68],[-104.85,30.44],[-105.55,31.01],[-106.52,31.78]];
+const regions=[['houston','Houston'],['austin','Austin'],['san_antonio','San Antonio']];
+const sum=(rows,k)=>rows.reduce((n,r)=>n+(Number.isFinite(r[k])?r[k]:0),0);
+function serviceMarkets(d){
+  const current=new Map(d.markets.map(r=>[r.id,r]));
+  const areas=(d.intake?.coverage||[]).filter(r=>Number.isFinite(r.lat)&&Number.isFinite(r.lng));
+  return areas.map(r=>({...current.get(r.id),...r,total:current.get(r.id)?.total||0}));
 }
+function diagnostics(p,d,action){
+  const g=d.guard||{},diag=d.diagnostics||{},civic=!!d.event;
+  const sent=diag.sent_24h;
+  const gate=box(p,'ob-box ob-checkpoint'),area=box(gate,'ob-reason');
+  const issue=diag.detail||(!d.enabled?'Sending paused':!civic&&!d.configured?'Sender or postal address missing':
+    d.reason||g.reason?phrase(d.reason||g.reason):civic&&!d.counts.queued?'No invitations queued':
+    !civic&&!d.intake?.pending?'No verified requests pending recheck':'Awaiting scheduled checks');
+  label(area,(civic?'Observer':'Business')+' delivery  /  Last 24 hours');
+  add(area,'b',Number.isFinite(sent)?fmt(sent)+(sent===1?' send recorded':' sends recorded'):'Delivery checks');
+  sub(area,issue);
+  if(diag.next_check)sub(area,'Next check · '+time(diag.next_check));
+  if(action)btn(area,'Inspect discovery',action);
+  const cap=box(gate,'ob-capacity');
+  const h=box(cap,'ob-line');label(h,'Shared mailbox');
+  const left=g.remaining??d.remaining,limit=g.daily_limit??d.daily_limit;
+  add(h,'strong',fmt(left)+' / '+fmt(limit)+' left');
+  if(Number.isFinite(left)&&limit>0){
+    const bar=box(cap,'ob-meter');
+    box(bar,'').style.width=Math.min(100,Math.max(0,100*left/limit))+'%';
+  }
+  sub(cap,'Rolling 24 hours'+(Number.isFinite(g.gap_minutes)?' · '+fmt(g.gap_minutes)+' min between attempts':'')+
+    (Number.isFinite(g.ceiling)?' · Ceiling '+fmt(g.ceiling):''));
+  if(g.ramp_reason||Number.isFinite(g.clean_attempts))sub(cap,[g.ramp_reason&&phrase(g.ramp_reason),
+    Number.isFinite(g.clean_attempts)&&fmt(g.clean_attempts)+' clean attempts'].filter(Boolean).join(' · '));
+}
+function geography(p,d,open){
+  const markets=d.markets,coverage=serviceMarkets(d),i=d.intake||{},windows=i.windows||[],runs=i.today||[];
+  const head=box(p,'ob-line');title(head,'Texas coverage');
+  const modes=box(head,'ob-modes');
+  let active=coverage.length?'focus':'state';
+  const tabs=new Map();
+  for(const [key,name] of [['focus','Service area'],['state','CRM history']]){
+    const b=btn(modes,name,()=>{active=key;draw()},'ob-mode');
+    if(key==='focus'&&!coverage.length)b.disabled=true;
+    tabs.set(key,b);
+  }
+  const list=box(p,'ob-regions');
+  const keys=new Set(coverage.map(x=>x.id));
+  const groups=regions.map(([id,name])=>{
+    const rows=coverage.filter(r=>r.region===id);
+    if(!rows.length)return null;
+    const center=rows.find(r=>r.id===id)||rows[0];
+    const slots=windows.length?windows.filter(w=>w.region===id).length:center.windows;
+    const b=btn(list,'',()=>{active=active===id?'focus':id;draw()},'ob-region');
+    tabs.set(id,b);add(b,'b',name);add(b,'span',fmt(slots)+' scheduled');
+    add(b,'small',fmt(sum(rows,'total'))+' in CRM');
+    return {...center,id,name,rows,total:sum(rows,'total'),sent:sum(rows,'sent'),blocked:sum(rows,'blocked')};
+  }).filter(Boolean);
+  list.hidden=!groups.length;
+  const canvas=box(p,'ob-cartogram'),hint=sub(p,'');
+  hint.setAttribute('aria-live','polite');
+  const links=box(p,'ob-markets');
+  const tags=box(p,'ob-line');
+  const outside=markets.filter(m=>!keys.has(m.id));
+  sub(tags,coverage.length?fmt(sum(outside,'total'))+' CRM addresses outside the search area.':'Current search coverage unavailable.');
+  if(coverage.length&&outside.length)btn(tags,'Show history',()=>{active='state';draw()});
+  function draw(){
+    for(const [key,b] of tabs)b.setAttribute('aria-pressed',String(active===key));
+    canvas.replaceChildren();links.replaceChildren();
+    const focus=active==='focus',state=active==='state';
+    const region=groups.find(g=>g.id===active);
+    const rows=focus?groups:state?markets:region?.rows||[];
+    const W=460,H=242;
+    const m=svg(canvas,'svg',{viewBox:'0 0 '+W+' '+H,role:'group','aria-label':state?'Texas CRM records by market':focus?'Priority service areas. Choose a region to zoom.':region.name+' metro markets'});
+    const defs=svg(m,'defs');
+    const grad=svg(defs,'linearGradient',{id:'ob-land',x1:0,y1:0,x2:1,y2:1});
+    for(const [offset,color] of [['0%','#243b68'],['60%','#113956'],['100%','#0d4751']])svg(grad,'stop',{offset,'stop-color':color});
+    let lon=state?-100.05:-96.98,lat=state?31.2:29.76,scale=state ? .29 : 1.61;
+    if(region){
+      const xs=rows.map(r=>r.lng),ys=rows.map(r=>r.lat);
+      lon=(Math.min(...xs)+Math.max(...xs))/2;lat=(Math.min(...ys)+Math.max(...ys))/2;
+      scale=Math.min(5.2,5/(Math.max(...xs)-Math.min(...xs)),2/(Math.max(...ys)-Math.min(...ys)));
+    }
+    const project=(lo,la)=>[W/2+(lo-lon)*69.1*scale*Math.cos(lat*Math.PI/180),H/2+(lat-la)*69.1*scale];
+    const path='M'+border.map(q=>project(...q).join(',')).join('L')+'Z';
+    svg(m,'path',{d:path,transform:'translate(0 5)',fill:'#07162c',stroke:'#28537b'});
+    svg(m,'path',{d:path,fill:'url(#ob-land)',stroke:'#669ac3','stroke-width':1.4});
+    const mesh=svg(m,'g',{stroke:'#b6e7fe','stroke-opacity':.085});
+    for(let v=0;v<W;v+=25)svg(mesh,'path',{d:'M'+v+' 0v'+H+' M0 '+v+'h'+W});
+    const miles=state?200:focus?40:10;
+    svg(m,'path',{d:'M17 222v4h'+miles*scale+'v-4',stroke:'#bbdbff',fill:'none','stroke-width':2});
+    svg(m,'text',{x:16,y:215,class:'ob-geolabel'},'≈ '+miles+' mi');
+    svg(m,'text',{x:16,y:22,class:'ob-geolabel'},(state?'ALL CRM MARKETS':focus?'DAILY SEARCHES':region.name.toUpperCase()));
+    svg(m,'path',{d:'M439 10l-6 16 6-4 6 4Z',fill:'#b2cce5'});
+    if(focus||region){
+      const mid=region?[W/2,H/2]:project(groups[0].lng,groups[0].lat);
+      for(const r of [24,49,75])svg(m,'circle',{cx:mid[0],cy:mid[1],r,fill:'#9ae6ff','fill-opacity':.027,stroke:'#8ae7f9','stroke-opacity':.27,'stroke-dasharray':'3 5'});
+    }
+    const pins=[],areas=[[0,0,165,31],[0,192,95,H],[420,0,W,36]];
+    const overlaps=([l,t,r,b])=>areas.some(([x1,y1,x2,y2])=>l<x2&&r>x1&&t<y2&&b>y1);
+    for(const r of rows){
+      const [xx,yy]=project(r.lng,r.lat);
+      let x=xx,y=yy;
+      const radius=focus?12:state?6:8;
+      for(let n=0;n<121;n++){
+        const delta=n===0?0:(1+Math.floor((n-1)/16))*24;
+        const a=n*Math.PI/8+Math.atan2(yy-H/2,xx-W/2);
+        const u=xx+Math.cos(a)*delta,v=yy+Math.sin(a)*delta;
+        const frame=[u-radius-4,v-radius-4,u+radius+4,v+radius+4];
+        if(frame[0]<0||frame[1]<0||frame[2]>W||frame[3]>H||overlaps(frame))continue;
+        x=u;y=v;
+        if(n){svg(m,'path',{d:'M'+xx+' '+yy+'L'+x+' '+y,stroke:'#95cde1'});svg(m,'circle',{cx:xx,cy:yy,r:2,fill:'#baf2ff'})}
+        break;
+      }
+      areas.push([x-radius-4,y-radius-4,x+radius+4,y+radius+4]);
+      pins.push({r,x,y,radius});
+    }
+    hint.textContent=focus?'Select a metro to zoom in. The schedule counts planned searches for today.':
+      state?'Full CRM history · Muted points are outside the current search area.':'Market centers · Open a city to inspect contact records.';
+    const initial=hint.textContent;
+    if(!rows.length)hint.textContent='No mapped contacts yet.';
+    for(const {r,x,y,radius} of pins){
+      const recent=runs.filter(e=>focus?e.region===r.id:e.market===r.id);
+      const copy=r.name+' · '+fmt(r.total)+' addresses · '+fmt(r.sent||0)+' emailed · '+fmt(r.blocked||0)+' blocked'+
+        (recent.length?' · '+fmt(sum(recent,'qualified'))+' verified today':'');
+      const color=state&&!keys.has(r.id)?'#acbad7':focus&&r.id==='houston'?'#69f2ce':'#87dafa';
+      const point=svg(m,'g',{role:'button',tabindex:0,'aria-label':copy,class:'ob-point',transform:'translate('+x+' '+y+')'});
+      svg(point,'title',{},copy);
+      svg(point,'circle',{r:radius+5,fill:color,opacity:.19});
+      svg(point,'circle',{r:radius,fill:r.total?color:'#0e2541',stroke:color,'stroke-width':2});
+      if(focus)svg(point,'text',{x:0,y:4,'text-anchor':'middle','font-size':11,'font-weight':700,fill:r.total?'#09223a':color},regions.findIndex(([id])=>id===r.id)+1);
+      const size=r.name.length*(focus?9.1:8.1)+7;
+      for(const [l,t] of [[x+radius+7,y-10],[x-radius-7-size,y-10],[x-size/2,y-radius-26],[x-size/2,y+radius+6]]){
+        if(l<2||l+size>W-2||t<2||t+20>H-2||overlaps([l,t,l+size,t+20]))continue;
+        areas.push([l,t,l+size,t+20]);
+        svg(point,'text',{x:l-x+2,y:t-y+15,class:'ob-geoname'+(focus?' focus':'')},r.name);break;
+      }
+      const go=()=>{if(focus){active=r.id;draw()}else open('',r.id)};
+      point.onclick=go;point.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}};
+      const b=focus?tabs.get(r.id):btn(links,r.name,go,'ob-city');
+      if(!focus)add(b,'b',fmt(r.total));
+      b.title=copy;
+      point.onfocus=point.onmouseenter=()=>hint.textContent=copy;
+      point.onblur=point.onmouseleave=()=>hint.textContent=initial;
+    }
+    links.hidden=focus;
+  }
+  draw();
+}
+
 function overview(p,d,open,select){
   const n=d.counts,h=d.health,g=d.guard;
   const ks=box(p,'ob-kpis');
@@ -118,8 +231,20 @@ function overview(p,d,open,select){
   kpi(ks,n.invited,'Verified requests',fmt(d.intake?.pending)+' pending recheck',()=>open('invited'),'var(--ice)');
   kpi(ks,n.reply,'Replied','Review conversations',()=>open('reply'),'var(--mint)');
   kpi(ks,n.blocked,'Do not contact',n.opt_out+' opt-outs · '+n.bounce+' bounces',()=>open('blocked'),'var(--rose)');
+  diagnostics(p,d,()=>select('review'));
   const a=box(p,'ob-split');
-  geography(box(a),d.markets,open);dayChart(box(a),d.days);
+  geography(box(a),d,open);
+  const activity=box(a);dayChart(activity,d.days);
+  const runs=d.intake?.today||[];
+  const latest=box(activity,'ob-today');
+  label(latest,'Discovery today');
+  if(!runs.length)sub(latest,'No completed searches recorded today.');
+  else for(const [key,name] of regions){
+    const log=runs.filter(r=>r.region===key);
+    const line=box(latest,'ob-line');add(line,'b',name);
+    sub(line,log.length?fmt(sum(log,'evaluated'))+' checked · '+fmt(sum(log,'qualified'))+' verified':'No receipt yet');
+  }
+  btn(latest,'See search schedule',()=>select('review'));
   const funnel=box(p);
   const head=box(funnel,'ob-line');title(head,'Business outreach');chip(head,fmt(g.attempts_24h)+' / '+g.daily_limit+' attempts · rolling 24h');
   const flow=box(funnel,'ob-flow');
@@ -143,7 +268,7 @@ function overview(p,d,open,select){
   const badges=box(mb,'ob-chips');
   chip(badges,reason,g.ready&&d.enabled&&d.in_window&&d.configured?'good':'warn');
   chip(badges,'Mailbox check · '+time(g.checked_at));
-  sub(mb,'Verified requests and opt-ins can run daily from 9 a.m. to 6 p.m. Central. The shared mailbox waits at least 15 minutes between attempts.');
+  sub(mb,'Verified requests and opt-ins can run daily from 9 a.m. to 6 p.m. Central. The shared mailbox uses the current pacing rules above.');
   link(mb,'Open the public opt-out page','https://bvtech.org/optout/');
   title(sc,'Automatic scheduler');
   const line=box(sc,'ob-chips');
@@ -162,7 +287,8 @@ function forms(p,d,post,open,initialKind,initialMarket){
     c.value=v||'';return c;
   }
   const kind=choose('Contact status',Object.entries(names).map(([k,v])=>[k==='total'?'':k,v+' · '+fmt(d.counts[k])]),initialKind);
-  const market=choose('Market',[['','All markets'],...d.markets.map(m=>[m.id,m.name])],initialMarket);
+  const options=new Map([...serviceMarkets(d),...d.markets].map(m=>[m.id,m.name]));
+  const market=choose('Market',[['','All markets'],...options],initialMarket);
   add(f,'button','Search','ob-btn').type='submit';
   const status=sub(p,'Loading contacts…');status.setAttribute('role','status');
   const rows=box(p,'ob-entries'),pager=box(p,'ob-actions');
@@ -202,12 +328,64 @@ function forms(p,d,post,open,initialKind,initialMarket){
   }
   f.onsubmit=e=>{e.preventDefault();load()};kind.onchange=market.onchange=()=>load();load();
 }
+const googleStatus={disabled:'Posting off',missing_credentials:'Connection needed',select_location:'Select a location',needs_reauth:'Reconnect Google',permission:'Access required',rate_limited:'Rate limited',unconfirmed:'Sending unconfirmed',processing:'Google is processing',rejected:'Rejected by Google',live:'Live on Google',ready:'Ready',queued:'Queued',unavailable:'Status unavailable',accepted:'Accepted by Google'};
+function googleReceipt(p,r){
+  const state=r.google_state||'unavailable';
+  const card=box(p,'ob-box ob-google');
+  const header=box(card,'ob-line'),brand=box(header,'ob-flag');
+  add(brand,'span','G','ob-logo');title(brand,'Google Business Profile');
+  chip(header,googleStatus[state]||phrase(state),['live','queued','ready'].includes(state)?'good ob-led':'warn ob-led');
+  const timing=box(card,'ob-google-meta');
+  for(const [key,v] of [['Weekly schedule',r.cadence],['Last provider check',time(r.checked_at)],['Next window',r.next_at?time(r.next_at):'No scheduled time']]){
+    const panel=box(timing,'');label(panel,key);add(panel,'strong',v||'Unavailable');
+  }
+  if(r.blocker)add(card,'div',r.blocker,'warn');
+  if(['unconfirmed','processing','accepted'].includes(state))sub(card,'Public visibility is unconfirmed. Check the listing before retrying.');
+  const events=box(card,'ob-chips');
+  if(Number.isFinite(r.queued))chip(events,fmt(r.queued)+' waiting');
+  if(r.renew_at)chip(events,'Authorization expires · '+time(r.renew_at));
+  if(r.evidence)chip(events,(evidence[r.evidence]||phrase(r.evidence))+(r.last_at?' · '+time(r.last_at):''));
+  if(r.last_title)sub(card,'Last record · '+r.last_title);
+  if(r.next_title)sub(card,'Upcoming · '+r.next_title);
+  try{
+    const u=new URL(r.public_url);
+    if((u.hostname==='google.com'||u.hostname.endsWith('.google.com')||u.hostname==='maps.app.goo.gl')&&!u.port)
+      link(card,'Open Google listing ↗',u.href);
+  }catch{}
+}
+function scheduleSearches(p,i){
+  if(!i.windows?.length)return;
+  const card=box(p,'ob-box ob-col'),head=box(card,'ob-line'),runs=i.today||[];
+  title(head,'Today’s searches');chip(head,fmt(i.windows.length)+' scheduled · Central time');
+  const labels=new Map(i.coverage?.map(x=>[x.id,x.name]));
+  const grid=box(card,'ob-slots');
+  for(const slot of i.windows){
+    const item=box(grid,'ob-slot');
+    const h=Number(slot.hour),m=String(slot.minute).padStart(2,'0');
+    add(item,'span',(h%12||12)+':'+m+(h>=12?' PM':' AM'),'ob-cap');
+    add(item,'b',labels.get(slot.market)||phrase(slot.market));
+    sub(item,regions.find(([key])=>key===slot.region)?.[1]+' area');
+  }
+  const line=box(card,'ob-line');
+  title(line,'Search results');chip(line,fmt(runs.length)+' recorded');
+  if(!runs.length)sub(card,'No receipts recorded for today yet.');
+  for(const row of [...runs].sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))){
+    const item=box(card,'ob-search-log'),when=box(item,'');
+    add(when,'b',labels.get(row.market)||phrase(row.market));sub(when,time(row.started_at));
+    sub(item,fmt(row.found)+' found · '+fmt(row.evaluated)+' checked · '+fmt(row.created)+' added · '+fmt(row.qualified)+' verified');
+    chip(item,phrase(row.reason),row.reason==='review_complete'?'good':'');
+  }
+}
+
 function posts(p,d){
   const head=box(p,'ob-line');
   title(head,'Publishing calendar');btn(head,'Open publishing tools',()=>window.tab('content'));
   sub(p,'Upcoming times are projections in Central time. A commit, submission or provider receipt does not establish public visibility.');
+  const google=d.channels.find(r=>r.key==='gbp');
+  if(google)googleReceipt(p,google);
   const cards=box(p,'ob-sites');
   for(const r of d.channels){
+    if(r===google)continue;
     const c=box(cards),a=box(c,'ob-line'),brand=box(a,'ob-flag');
     add(brand,'span',logos[r.key],'ob-logo');add(brand,'b',r.name);
     chip(a,phrase(r.state),r.state==='blocked'?'warn':['queued','scheduled'].includes(r.state)?'good':'');
@@ -231,7 +409,8 @@ function intakeStats(p,d,open){
   title(head,'Automatic client discovery');
   if(!i){sub(c,'Discovery status unavailable. Refresh to check the latest search.');return}
   chip(head,i.enabled?'Discovery enabled':'Discovery paused',i.enabled?'good ob-led':'warn ob-led');
-  sub(c,'Daily after 8 a.m. Central · Rotation across '+fmt(i.markets)+' markets and '+fmt(i.sectors)+' sectors.');
+  sub(c,'Daily from 8 a.m. Central · '+fmt(i.coverage?.length??i.markets)+' service markets · '+fmt(i.sectors)+' sectors.');
+  scheduleSearches(p,i);
   const stats=box(c,'ob-chips');
   chip(stats,fmt(i.qualified)+' verified requests');
   chip(stats,fmt(i.pending)+' pending recheck',i.pending?'good':'');
@@ -275,7 +454,11 @@ function reviewStats(p,d){
     const row=box(bars,'');add(row,'span',phrase(why));add(row,'b',fmt(n));
     add(row,'i').style.setProperty('--w',Math.round(100*n/rejected[0][1])+'%');
   }
-  if(r.pages){const details=add(b,'details');add(details,'summary','Source checks');for(const [k,v] of Object.entries(r.pages))sub(details,phrase(k)+' · '+v)}
+  for(const [name,info] of [['Source checks',r.pages],['Screening',r.screening],['Directory',r.directory]]){
+    if(!info||typeof info!=='object')continue;
+    const details=add(b,'details');add(details,'summary',name);
+    for(const [k,v] of Object.entries(info))if(['boolean','number','string'].includes(typeof v))sub(details,phrase(k)+' · '+v);
+  }
 }
 function programs(p,board,observer,api,post,reload){
   const settings=box(p),header=box(settings,'ob-line'),actions=box(header,'ob-actions');
@@ -303,7 +486,7 @@ function programs(p,board,observer,api,post,reload){
     e=>change(e.currentTarget,'automation',{active:!board.active},board.active?
       'Pause new and queued observer invitations? Existing history stays available.':
       'Resume automatic invitations for eligible organizations? A verified intake channel or recorded opt-in is required.',notice));
-  link(header,'Public observer information ↗','https://portal.bvtech.org/observe/');
+  link(header,'Public observer information ↗','https://jordanpolasek.com/observe/');
   sub(settings,'Research runs daily after 9 a.m. Central. Eligible organizations can receive one invitation automatically through a verified request channel or a recorded opt-in. No automatic follow-ups.');
   const expanded=add(settings,'details',null,'ob-review');
   add(expanded,'summary','Invitation queue, cancellations & permissions · '+fmt(board.counts.queued)+' queued');
@@ -337,6 +520,7 @@ function programs(p,board,observer,api,post,reload){
       mod.value.observers(box(details,'ob-review'),review.value.observers,post,reload);
     }else{sub(details,'Permission directory unavailable. Close and reopen to retry.');fetched=false}
   };
+  diagnostics(p,board);
   observer.render(p,board,post,reload);
 }
 export async function mount(panel,api,post){
@@ -360,6 +544,7 @@ export async function mount(panel,api,post){
     // Keep dashboard links shareable without adding names or search text to the URL.
     try{history.replaceState(history.state,'','?tab=outreach&view='+v)}catch{}
     load();
+    if(tabs.getBoundingClientRect().top<0)tabs.scrollIntoView({block:'start'});
   }
   async function load(){
     const run=++seq;refresh.disabled=true;

@@ -216,6 +216,7 @@ def _oauth_refresh_for(db: Session, vault_key: str) -> str | None:
         from ..models import OAuthToken
         from . import crypto
         row = (db.query(OAuthToken).filter(OAuthToken.provider == prov,
+                                           OAuthToken.client_id.is_(None),
                                            OAuthToken.refresh_token_enc.isnot(None))
                .order_by(OAuthToken.id.desc()).first())
         return crypto.decrypt(row.refresh_token_enc) if row else None
@@ -394,20 +395,21 @@ def _gbp_poster_from(db: Session, vault_key: str):
     """Google Business poster for a given vault entry ("gbp" = business listing,
     "gbp_personal" = personal listing): callable(text, url, image) -> ref, or
     None if that connection isn't fully configured. Publishes a localPost."""
-    from . import gbp
-    conn = secure_config.get_platform(db, vault_key)
-    cfg = (conn.config if conn else None) or {}
-    cid = _usable(secure_config.get_secret(cfg, "client_id") or cfg.get("client_id"))
-    csec = _usable(secure_config.get_secret(cfg, "client_secret"))
-    rt = _usable(secure_config.get_secret(cfg, "refresh_token")) or _oauth_refresh_for(db, vault_key)
-    acct, locn = _usable(cfg.get("account_name")), _usable(cfg.get("location_name"))
-    if not (cid and csec and rt and acct and locn):
+    from . import google_week, gbp
+    try:
+        client = google_week.client(db, vault_key)
+    except gbp.GBPError:
         return None
-    client = gbp.GBPClient(str(cid), str(csec), str(rt), str(acct), str(locn))
 
     def _post(text, url, image=None):
         res = client.create_post(text, url or None, image_url=(image or None))
-        return res.get("name") or "localPost"
+        ref = client.ref(res)
+        if res.get("state") != "LIVE":
+            raise gbp.GBPError("Missing provider acknowledgement")
+        return ref
+
+    if vault_key == "gbp":
+        _post.google_client = client
     return _post
 
 
@@ -420,39 +422,22 @@ def _gbp_personal_poster(db: Session):
 
 
 def gbp_autoconfig(db: Session, vault_key: str = "gbp") -> tuple[str, str] | None:
-    """v1.159 Google self-config: when GBP has OAuth creds (client_id/secret/
-    refresh_token) but the painful account_name/location_name strings are still
-    blank, fetch them from the Business Profile API and store them — so the
-    operator never has to hunt for 'accounts/123 / locations/456'. Returns the
-    (account_name, location_name) in use, or None. USER-INITIATED ONLY (the
-    doctor's ?post=1): it makes an outbound Google call, so it must never run on
-    the hot per-tick readiness path. Safe to call repeatedly."""
-    from . import gbp as _gbp
-    conn = secure_config.get_platform(db, vault_key)
-    cfg = (conn.config if conn else None) or {}
-    if _usable(cfg.get("account_name")) and _usable(cfg.get("location_name")):
-        return (str(cfg["account_name"]), str(cfg["location_name"]))
-    cid = _usable(secure_config.get_secret(cfg, "client_id") or cfg.get("client_id"))
-    csec = _usable(secure_config.get_secret(cfg, "client_secret"))
-    rt = _usable(secure_config.get_secret(cfg, "refresh_token")) or _oauth_refresh_for(db, vault_key)
-    if not (cid and csec and rt):
-        return None
+    """Operator doctor. Never guess the location from the first API result."""
+    from . import google_week
     try:
-        locs = _gbp.GBPClient(str(cid), str(csec), str(rt), "", "").list_locations()
-    except Exception:  # noqa: BLE001 — API not enabled/approved, or token dead
-        return None
-    if not locs:
-        return None
-    first = locs[0]
-    acct, locn = first.get("account"), first.get("location")
-    if not (acct and locn):
-        return None
-    try:
+        c = google_week.client(db, vault_key, need_location=False)
+        if c.account_name and c.location_name:
+            c._parent()
+            return c.account_name, c.location_name
+        if vault_key != "gbp":
+            return None
+        acct, locn = google_week.choose(c, c.list_locations())
         secure_config.upsert_platform(db, vault_key, "Google Business Profile", "Marketing",
                                       {"account_name": acct, "location_name": locn})
-    except Exception:  # noqa: BLE001
-        pass
-    return (str(acct), str(locn))
+        return acct, locn
+    except Exception:
+        db.rollback()
+        return None
 
 
 def _poster_for(db: Session, channel: str):
@@ -617,7 +602,9 @@ def _last_posted_channel(db: Session, channel: str) -> datetime | None:
 def _channel_gap_hours(cfg: dict, channel: str) -> int:
     # Both Google listings (business + personal) are weekly-gated so neither is
     # ever spammed; everything else (LinkedIn) is daily.
-    if channel in ("google_business", "google_business_personal"):
+    if channel == "google_business":
+        return max(168, cfg["gbp_gap_hours"])
+    if channel == "google_business_personal":
         return cfg["gbp_gap_hours"]
     return cfg["gap_hours"]
 
@@ -666,6 +653,10 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str], *,
         if editorial_only and p.created_by_user_id and not operator_queue:
             continue  # An editorial heartbeat does not authorize staff drafts.
         if pch & want:
+            if editorial_only and pch == {"google_business"} and not p.created_by_user_id:
+                from . import google_week
+                if not sf or google_week.week(sf) != google_week.week(now):
+                    continue  # Content Autopilot refreshes old drafts before delivery.
             if editorial_only and "linkedin" in pch and not (operator_queue and p.created_by_user_id):
                 from . import publication_week
                 from .jp_site import biz_now
@@ -787,6 +778,7 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
 
     channels = [c for c in (post.channels or ["linkedin"]) if c in CHANNELS] or ["linkedin"]
     results, any_ok, any_err, any_ready = {}, False, False, False
+    from . import google_week
     uncertain = False
     for ch in dict.fromkeys(channels):
         # Circuit breaker: a channel with a known-dead token is PAUSED — the
@@ -802,13 +794,25 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
             continue
         any_ready = True
         try:
-            ref = fn(post.body, post.link or "", post.image_url or None)
+            google_client = getattr(fn, "__dict__", {}).get("google_client")
+            if scheduled and google_client and channels == [google_week.CHANNEL]:
+                ref = google_week.submit(db, now, google_client, post)
+            else:
+                ref = fn(post.body, post.link or "", post.image_url or None)
             if not ref:
                 raise RuntimeError("missing provider acknowledgement")
             results[ch] = str(ref)[:160]
             any_ok = True
             _mark_channel_posted(db, ch, now)   # per-channel cadence clock
             clear_reauth(db, _REAUTH_PROVIDER.get(ch, ""))   # success proves auth is good
+        except google_week.Deferred as wait:
+            pending = google_week._record(db).get("pending")
+            post.status = ("publishing" if pending and pending["row"] == post.id else
+                           "failed" if wait.state == "rejected" else "queued")
+            post.result = str(wait)
+            db.commit()
+            return {"ok": False, "ready": True, "post_id": post.id, "skipped": True,
+                    "result": str(wait), "channels": {ch: str(wait)}, "reason": str(wait)}
         except Exception as e:  # noqa: BLE001 — record + surface, never crash the tick
             msg = str(e)
             if _is_auth_error(msg) or _is_permission_error(msg):
@@ -945,6 +949,10 @@ def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | Non
     day = content.biz_now(now).date()
     weekly = editorial.in_effect(day)
     release = content.get_config(db) if weekly else None
+    if weekly and posters is None and "google_business" in due:
+        from . import google_week
+        if google_week.held(db, now):
+            due.remove("google_business")
     if weekly and not operator_queue:
         if not release["enabled"]:
             return []

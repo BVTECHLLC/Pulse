@@ -73,11 +73,11 @@ function introduction(parent,data){
   const line=box(date,'ob-chips');
   add(line,'b',valid?day.format(new Date(ev.date)):'Date pending');
   if(left)add(line,'span',left,'ob-tag');
-  note(date,'Posted jury week only. Confirm the date before attending.');
+  note(date,'Jury week begins at 8:30 a.m. Central. Confirm the specific proceeding, time and access before traveling.');
   source(date,calendar,'County calendar ↗');
 }
 function health(p,data){
-  const {enabled,reason,checked_at,last_mail_check,mail_current,daily_limit,remaining}=data;
+  const {enabled,reason,checked_at,last_mail_check,mail_current,remaining}=data;
   const closed=data.event?.closed;
   const current=Boolean(mail_current&&last_mail_check);
   const clear=enabled&&!reason&&!closed&&current&&remaining>0;
@@ -91,11 +91,16 @@ function health(p,data){
   note(sender,closed?'The invitation period has closed.':reason?describe(reason):
     !enabled?'Invitations are paused.':!current?'Check the mailbox before interpreting replies.':
     remaining===0?'No sends remaining.':'Only eligible invitations can proceed.');
-  const capacity=box(p,'ob-line');
-  add(capacity,'span','Shared daily limit remaining');add(capacity,'strong',count(remaining)+' / '+count(daily_limit));
-  if(daily_limit>0&&Number.isFinite(remaining)){
-    const track=box(p,'oc-track');
-    box(track).style.width=Math.max(0,Math.min(100,100*remaining/daily_limit))+'%';
+  const snapshot=data.research;
+  if(snapshot){
+    const review=box(p,'oc-review');
+    const last=box(review,'ob-line');add(last,'b','Program research');
+    add(last,'span',phrase(snapshot.status||'pending'),'ob-tag');
+    const tally=box(review,'oc-tally');
+    for(const [key,title] of [['checked','Checked'],['matched','Intake'],['failed','Unavailable'],['expired','Expired']]){
+      const tile=box(tally,'');add(tile,'strong',count(snapshot[key]));note(tile,title);
+    }
+    note(review,'A matching program must accept independent observer requests for this area. A listing alone stays in research.');
   }
   const checks=box(p,'oc-checks');
   for(const [name,at,ok] of [['Discovery check',checked_at,!!checked_at],
@@ -152,50 +157,54 @@ function cityGroups(rows){
 function projection(local){
   // Equirectangular projection with a local standard parallel. One pixel
   // scale for both axes keeps the county's distance rings meaningful.
-  const [lon,lat]=local?county:[-100.05,31.2],scale=local?1.34:.39;
+  const [lon,lat,scale]=local==='sa'?[-98.434,29.525,12]:
+    local==='county'?[-98.043,29.575,8.1]:local==='central'?[-98.15,29.68,3.05]:[-100.05,31.2,.39];
   return {scale,xy:(x,y)=>[width/2+(x-lon)*69.1*scale*Math.cos(lat*Math.PI/180),height/2+(lat-y)*69.1*scale]};
 }
 function visible([x,y]){return x>16&&x<width-16&&y>15&&y<height-15}
 function drawMap(parent,local,cities,selected,choose,hint){
   const {xy,scale}=projection(local);
+  const state=local==='state',metro=local==='sa';
+  const description={sa:'San Antonio',county:'Guadalupe area',central:'Central Texas',state:'Statewide'}[local];
   parent.replaceChildren();
   const map=svg(parent,'svg',{viewBox:'0 0 '+width+' '+height,role:'group',
-    'aria-label':(local?'Central Texas':'Texas')+' organization locations. Choose a marker or use the city filter.'});
+    'aria-label':description+' organization locations. Choose a marker or use the city filter.'});
   const path='M'+border.map(([lon,lat])=>xy(lon,lat).map(v=>v.toFixed(1)).join(',')).join('L')+'Z';
   svg(map,'path',{d:path,transform:'translate(0 5)',fill:'#0b182f',stroke:'#265378'});
   svg(map,'path',{d:path,fill:'#12365a',stroke:'#6094b7','stroke-width':1.4});
   const mesh=svg(map,'g',{stroke:'#98dcff','stroke-opacity':.10});
-  for(let i=-110;i<=-90;i+=local ? 0.5 : 1){
-    const [x]=xy(i,0);svg(mesh,'path',{d:'M'+x+' 0v'+height});
+  const spacing=Math.max(23,Math.min(36,scale*3));
+  for(let i=spacing;i<width;i+=spacing){
+    const x=i;svg(mesh,'path',{d:'M'+x+' 0v'+height});
   }
-  for(let j=24;j<=38;j+=local ? 0.5 : 1){
-    const [,y]=xy(0,j);svg(mesh,'path',{d:'M0 '+y+'h'+width});
+  for(let j=spacing;j<height;j+=spacing){
+    const y=j;svg(mesh,'path',{d:'M0 '+y+'h'+width});
   }
-  const [cx,cy]=xy(...county);
+  const [cx,cy]=xy(...(metro?[-98.494,29.424]:county));
   const rings=svg(map,'g',{transform:'translate('+cx+' '+cy+')'});
-  for(const miles of local?[100,50,25]:[300,150]){
+  for(const miles of metro?[15,10,5]:state?[300,150]:local==='county'?[20,10,5]:[50,25,10]){
     svg(rings,'circle',{r:miles*scale,fill:'#49e7ff','fill-opacity':.035,stroke:'#73dafa',
       'stroke-dasharray':'3 5','stroke-opacity':.4});
   }
-  svg(rings,'path',{d:'M0 -8L8 0L0 8L-8 0Z',fill:'#ffd683',stroke:'#594934','stroke-width':2});
-  svg(map,'text',{x:16,y:22,class:'oc-axis'},local?'CENTRAL TEXAS':'TEXAS');
+  if(!metro)svg(rings,'path',{d:'M0 -8L8 0L0 8L-8 0Z',fill:'#ffd683',stroke:'#594934','stroke-width':2});
+  svg(map,'text',{x:16,y:22,class:'oc-axis'},description.toUpperCase());
   svg(map,'text',{x:width-19,y:22,'text-anchor':'middle',class:'oc-axis'},'N');
   svg(map,'path',{d:'M471 29l-5 14 5-3 5 3Z',fill:'#abd6f5'});
-  const miles=local?50:150;
+  const miles=metro?5:state?150:local==='county'?8:20;
   svg(map,'path',{d:'M16 304v5h'+miles*scale+'v-5',stroke:'#94c9ea',fill:'none','stroke-width':2});
   svg(map,'text',{x:16,y:297,class:'oc-axis'},'≈ '+miles+' mi');
-  const pins=cities.map(entry=>({...entry,at:xy(entry.lng,entry.lat)})).filter(pin=>visible(pin.at));
+  const pins=cities.filter(c=>!state&&local!=='central'||c.total).map(entry=>({...entry,at:xy(entry.lng,entry.lat)})).filter(pin=>visible(pin.at));
   // Keep names clear of other labels and points. Every city remains available
   // in the select even when close neighbors cannot both fit at state scale.
   const areas=[[0,0,148,27],[445,0,width,48],[0,280,90,height],[cx-8,cy-8,cx+8,cy+8]];
   // Offset crowded badges with short leaders to the projected city centers.
-  const taken=[[cx,cy]];
+  const taken=metro?[]:[[cx,cy]];
   for(const pin of pins){
     const [u,v]=pin.at;
     for(let i=0;i<80;i++){
       const r=i?34+15*Math.floor((i-1)/12):0,angle=(i-1)*Math.PI/6+Math.atan2(v-cy,u-cx);
       const x=u+r*Math.cos(angle),y=v+r*Math.sin(angle);
-      if(!visible([x,y])||taken.some(([a,b])=>Math.hypot(x-a,y-b)<31))continue;
+      if(!visible([x,y])||areas.slice(0,3).some(([a,b,c,d])=>x>a-14&&x<c+14&&y>b-14&&y<d+14)||taken.some(([a,b])=>Math.hypot(x-a,y-b)<31))continue;
       if(i){
         svg(map,'path',{d:'M'+u+' '+v+'L'+x+' '+y,stroke:'#aed9f5','stroke-width':1.4,opacity:.8});
         svg(map,'circle',{cx:u,cy:v,r:2.5,fill:'#f5fbff'});
@@ -214,8 +223,8 @@ function drawMap(parent,local,cities,selected,choose,hint){
       svg(map,'text',{x:l+3,y:t+14,class:'oc-name '+cls},text);return;
     }
   }
-  caption('Guadalupe Co.',cx,cy,'oc-county');
-  for(const {city,at:[x,y]} of pins)caption(city,x,y,'oc-mapped');
+  if(!metro)caption('Guadalupe Co.',cx,cy,'oc-county');
+  for(const {city,at:[x,y],total} of pins)caption(city,x,y,total?'oc-mapped':'oc-search-city');
   for(const [name,lon,lat] of references){
     const at=xy(lon,lat),[x,y]=at;
     if(!visible(at)||pins.some(p=>p.city.toLowerCase()===name.toLowerCase()||
@@ -225,12 +234,12 @@ function drawMap(parent,local,cities,selected,choose,hint){
   }
   for(const city of pins.reverse()){
     const [x,y]=city.at;
-    const info=city.city+' · '+Object.entries(city.kinds).map(([key,n])=>count(n)+' '+groups[key][0].toLowerCase()).join(' · ');
+    const info=city.city+' · '+(city.total?Object.entries(city.kinds).map(([key,n])=>count(n)+' '+groups[key][0].toLowerCase()).join(' · '):'Search area · 0 CRM records');
     const pin=svg(map,'g',{class:'oc-pin',role:'button',tabindex:0,'aria-label':info,
       'aria-pressed':String(city.city===selected),transform:'translate('+x+' '+y+')'});
     svg(pin,'title',{},info);
     svg(pin,'circle',{r:15,class:'oc-halo'});
-    svg(pin,'circle',{r:10,fill:'#091c31'});
+    svg(pin,'circle',{r:10,fill:'#091c31',stroke:city.total?'none':'#9cc9df','stroke-dasharray':'3 3'});
     let start=0;
     for(const [key,n] of Object.entries(city.kinds)){
       const pct=100*n/city.total;
@@ -246,15 +255,25 @@ function drawMap(parent,local,cities,selected,choose,hint){
   }
   return pins.length;
 }
-function geography(p,rows,choose){
+function geography(p,rows,coverage,choose){
   const head=box(p,'ob-line');add(head,'h3','Organization map');
   const toggle=box(head,'oc-toggle');
   const cities=cityGroups(rows),mapped=cities.reduce((n,c)=>n+c.total,0);
-  let local=cities.every(c=>visible(projection(true).xy(c.lng,c.lat))),selected=null;
-  const regional=button(toggle,'Central Texas',()=>{local=true;draw()},'');
-  const state=button(toggle,'Statewide',()=>{local=false;draw()},'');
+  const records=cities.length;
+  const known=new Set(cities.map(r=>r.city));
+  for(const center of coverage){
+    const city=locationOf(center);
+    if(city&&!known.has(city)){cities.push({...center,city,total:0,kinds:{}});known.add(city)}
+  }
+  cities.sort((a,b)=>Number(b.city==='San Antonio')-Number(a.city==='San Antonio')||b.total-a.total||a.city.localeCompare(b.city));
+  let local='sa',selected=null;
+  const modes=new Map();
+  for(const [key,name] of [['sa','San Antonio'],['county','Guadalupe'],['central','Central Texas'],['state','Statewide']]){
+    modes.set(key,button(toggle,name,()=>{local=key;draw()},''));
+  }
   const area=box(p,'oc-chart'),hint=note(p,''),legend=box(p,'oc-legend');
-  add(legend,'span','◆ County center','oc-key');
+  const center=add(legend,'span','◆ County center','oc-key');
+  const search=add(legend,'span','Search area · No records','oc-search-key');
   for(const key of Object.keys(groups)){
     if(!cities.some(c=>c.kinds[key]))continue;
     const tag=add(legend,'span',groups[key][0]);
@@ -268,10 +287,12 @@ function geography(p,rows,choose){
     add(b,'strong',count(total));places.set(key,b);
   }
   function draw(){
-    regional.setAttribute('aria-pressed',String(local));state.setAttribute('aria-pressed',String(!local));
+    for(const [key,b] of modes)b.setAttribute('aria-pressed',String(local===key));
+    center.hidden=local==='sa';
+    search.hidden=!['sa','county'].includes(local)||!cities.some(c=>!c.total&&visible(projection(local).xy(c.lng,c.lat)));
     const here=drawMap(area,local,cities,selected,choose,hint);
-    hint.dataset.summary=here?count(here)+' of '+count(cities.length)+' city centers in view · Choose a city to filter the CRM.':
-      cities.length?'No mapped cities in this view. Select Statewide to see all cities.':'No mapped records. City centers appear once location data is available.';
+    hint.dataset.summary=here?count(here)+' centers in view · '+count(records)+' cities with CRM records overall. Select a city to filter the directory.':
+      records?'No mapped cities in this view. Select Statewide to see recorded cities.':'No mapped records. New programs appear at city level.';
     hint.textContent=hint.dataset.summary;
     for(const [key,b] of places)b.setAttribute('aria-pressed',String(key===selected));
   }
@@ -279,7 +300,9 @@ function geography(p,rows,choose){
   return city=>{
     selected=city;
     const match=cities.find(c=>c.city===city);
-    if(match&&!visible(projection(local).xy(match.lng,match.lat)))local=false;
+    if(match&&!visible(projection(local).xy(match.lng,match.lat))){
+      local=['sa','county','central','state'].find(k=>visible(projection(k).xy(match.lng,match.lat)))||'state';
+    }
     draw();
     hint.textContent=city===null?hint.dataset.summary:'CRM filter · '+(city||'Unmapped')+' · Select All to include every location.';
   };
@@ -328,6 +351,7 @@ export function render(panel,data,post,reload){
     note(root,'Observer records unavailable. Refresh to check the directory.');return;
   }
   const {rows,counts}=data;
+  const coverage=Array.isArray(data.coverage)?data.coverage:[];
   introduction(root,data);
   const split=box(root,'oc-split');
   const map=box(split,'ob-box oc-map');
@@ -353,7 +377,7 @@ export function render(panel,data,post,reload){
   const selected=add(tools,'select');
   selected.setAttribute('aria-label','Filter by city');
   selected.add(new Option('All cities',''));
-  for(const c of cityGroups(rows).sort((a,b)=>a.city.localeCompare(b.city)))selected.add(new Option(c.city,c.city));
+  for(const city of [...new Set([...rows,...coverage].map(locationOf).filter(Boolean))].sort())selected.add(new Option(city,city));
   selected.add(new Option('Unmapped','*'));
   const reset=button(tools,'Clear filters',()=>{status='all';q.value='';changeCity(null)});
   const summary=box(crm,'ob-line');
@@ -364,7 +388,7 @@ export function render(panel,data,post,reload){
   const prior=button(pager,'Previous',()=>changePage(-1));
   const pages=note(pager,'');
   const next=button(pager,'Next',()=>changePage(1));
-  const sync=geography(map,rows,changeCity);
+  const sync=geography(map,rows,coverage,changeCity);
   function changeCity(value){
     city=value;
     selected.value=value===null?'':value||'*';

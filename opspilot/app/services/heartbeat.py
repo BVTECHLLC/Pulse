@@ -368,8 +368,9 @@ def run_all(db: Session, now: datetime | None = None, *, automatic: bool = False
     replies = {"ran": False, "reason": "manual_check"}
     if automatic:
         try:
-            from . import observer_responses
-            replies = observer_responses.refresh(db, datetime.now(timezone.utc))
+            from . import observer_responses, scheduler
+            replies = (observer_responses.snapshot(db) if scheduler.history_running()
+                       else observer_responses.refresh(db, datetime.now(timezone.utc)))
         except Exception:
             failed("observer_responses")
             replies = {"ran": False, "reason": "unavailable"}

@@ -343,6 +343,12 @@ def health(response: _HealthResponse = None):
             })
     except Exception:
         out["autopilot"]["publishing_unavailable"] = True
+    try:
+        from .services import google_week
+        with SessionLocal() as db:
+            out["autopilot"]["google_state"] = google_week.status(db)["google_state"]
+    except Exception:
+        out["autopilot"]["google_state"] = "unavailable"
     return out
 
 

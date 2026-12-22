@@ -138,6 +138,7 @@ class DailyResearch(TestCase):
         self.enterContext(patch("socket.socket.connect", side_effect=AssertionError("Offline")))
         self.clock = self.enterContext(patch.object(guard, "_now", return_value=NOW))
         self.mx = self.enterContext(patch.object(deliverability, "_MX_FN", return_value=True))
+        self.native_request = research._request_osm
         self.osm = self.enterContext(patch.object(research, "_request_osm",
                                               return_value=[osm(), osm(), osm(website="https://www.samplewatch.org/")]))
         self.engine = create_engine("sqlite://")
@@ -242,3 +243,71 @@ class DailyResearch(TestCase):
         self.assertFalse(self.run_day(NOW+timedelta(minutes=120))["ran"])
         self.assertEqual(self.osm.call_count, 2)
         self.assertNotIn("PRIVATE", json.dumps(research.snapshot(self.db)))
+
+    def test_daily_corridor_queries_changes_sectors_within_one_request(self):
+        for day in range(11):
+            areas = research._areas(day)
+            self.assertEqual(areas[:2], ("San Antonio", "Seguin"))
+            self.assertIn(areas[2],research._COUNTY)
+            self.assertIn(areas[3],research._NEARBY)
+        self.assertEqual(len({research._areas(i)[3] for i in range(11)}),11)
+        with patch.object(research.httpx, "stream") as stream:
+            response = stream.return_value.__enter__.return_value
+            response.status_code = 200
+            response.headers = {}
+            response.iter_raw.return_value = [b'{"elements":[]}']
+            for day in range(2):
+                areas = research._areas(day)
+                self.native_request(areas, research.time.monotonic()+35, cycle=day)
+                query = stream.call_args.kwargs["data"]["data"]
+                self.assertEqual(query.count("out tags"),4)
+                self.assertIn("29.569,-97.965",query)
+                self.assertEqual("29.424,-98.494" in query,day==0)
+            self.assertEqual(stream.call_count,2)
+
+    def test_local_sites_outweigh_neighbors_and_carry_over_safely(self):
+        listings = []
+        for city, key in (("San Antonio","san"),("Seguin","seg"),("San Marcos","mar")):
+            for i in range(30):
+                listings.append(osm(name=f"{city} Community Church {i}", website=f"{key}{i}.org",
+                                    **{"addr:city":city.lower(),"amenity":"place_of_worship"}))
+        self.osm.return_value = listings
+        self.run_day()
+        data = research.snapshot(self.db)
+        self.assertEqual(data["evaluated"],36)
+        self.assertEqual(data["scheduled_cities"][:2],["San Antonio","Seguin"])
+        self.assertGreater(data["unreviewed"],30)
+        self.assertEqual(data["unreviewed"],data["reasons"]["listed"])
+        checked = [r["city"] for r in data["sources"] if r["status"]!="listed"]
+        self.assertGreater(checked.count("San Antonio"),checked.count("Seguin"))
+        self.assertGreater(checked.count("Seguin"),checked.count("San Marcos"))
+        waiting = {r["source_url"] for r in data["sources"] if r["status"]=="listed"}
+        self.assertFalse(any("email" in r for r in data["sources"] if r["status"]=="listed"))
+        self.osm.return_value = []
+        self.fetch.reset_mock()
+        self.run_day(NOW+timedelta(days=1))
+        self.assertTrue(waiting & {c.args[0] for c in self.fetch.call_args_list})
+
+    def test_dnd_skips_crawl_and_cutoff_prohibits_discovery(self):
+        with patch.object(observer_board, "exclusions", return_value={
+                observer_board._org_key({"source_url":SITE}): {}}):
+            self.run_day()
+            self.assertNotIn(SITE, [c.args[0] for c in self.fetch.call_args_list])
+        self.fetch.reset_mock()
+        self.osm.reset_mock()
+        self.assertEqual(self.run_day(datetime(2027,4,26,16,tzinfo=timezone.utc))["reason"],"event_closed")
+        self.fetch.assert_not_called()
+        self.osm.assert_not_called()
+
+    def test_service_scope_and_direct_instructions(self):
+        phrases = ["Our team accepts requests for an independent trial observer anywhere in Texas.",
+                   "We arrange neutral trial observation in Guadalupe County, Texas. To request an observer,",
+                   "Our program offers impartial trial monitoring for public trials across Texas. To make a request,"]
+        for phrase in phrases:
+            request = phrase + " Please email our intake team at " + ADDRESS + "."
+            for test,expected in ((request,ADDRESS),(request.replace("email","call"),None),
+                    (request.replace("Texas","Utah"),None),(request.replace("intake team","unrelated group"),None),
+                    (request.replace(ADDRESS,"person@samplewatch.org"),None)):
+                with self.subTest(test):
+                    page = research._Page(PAGE.replace(REQUEST,test))
+                    self.assertEqual(research._intake(page,NAME,SITE)[0],expected)

@@ -5,6 +5,8 @@ address is a channel for the specified request only, not subscription consent.
 """
 from __future__ import annotations
 
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from itertools import zip_longest
@@ -27,7 +29,7 @@ _LOCK = 61382223
 _CT = ZoneInfo("America/Chicago")
 _DAY = timedelta(days=1)
 _MAX_ROWS = 750
-_BATCH = 16
+_BATCH = 36
 INTAKE_ROLES = frozenset({
     "courtwatch", "courtobservers", "observers", "trialwatch", "trialobservers", "monitoring",
     "intake", "requests", "programs", "office", "contact", "info", "outreach", "community",
@@ -38,26 +40,60 @@ INTAKE_ROLES = frozenset({
 _CITIES = {"Seguin": (29.569, -97.965), "New Braunfels": (29.703, -98.125),
            "San Antonio": (29.424, -98.494), "San Marcos": (29.883, -97.942),
            "Austin": (30.267, -97.743), "Schertz": (29.553, -98.269),
-           "Cibolo": (29.562, -98.227), "Marion": (29.572, -98.140)}
+           "Cibolo": (29.562, -98.227), "Marion": (29.572, -98.140),
+           "Converse": (29.518, -98.316), "Universal City": (29.548, -98.291),
+           "Live Oak": (29.565, -98.336), "Selma": (29.585, -98.306),
+           "Alamo Heights": (29.485, -98.466), "Kirby": (29.463, -98.386),
+           "Leon Valley": (29.495, -98.618), "Windcrest": (29.515, -98.380),
+           "Kyle": (29.989, -97.877),
+           "Buda": (30.085, -97.840), "Luling": (29.681, -97.648),
+           "Geronimo": (29.666, -97.966), "Kingsbury": (29.648, -97.830),
+           "McQueeney": (29.592, -98.033), "New Berlin": (29.465, -98.099),
+           "La Vernia": (29.357, -98.115), "Gonzales": (29.501, -97.452),
+           "Floresville": (29.134, -98.157), "Lockhart": (29.884, -97.671),
+           "Boerne": (29.794, -98.732), "Bulverde": (29.743, -98.454),
+           "Canyon Lake": (29.876, -98.262)}
+_METRO = ("San Antonio", "Alamo Heights", "Leon Valley", "Windcrest", "Live Oak",
+          "Converse", "Universal City", "Kirby", "Selma")
+_COUNTY = ("Seguin", "Schertz", "Cibolo", "Marion", "Geronimo", "Kingsbury",
+           "McQueeney", "New Berlin", "New Braunfels")
+_NEARBY = ("San Marcos", "La Vernia", "Luling", "Gonzales", "Bulverde",
+           "Floresville", "Kyle", "Canyon Lake", "Lockhart", "Boerne", "Buda")
+# Sweep different portions of the metro each day. Keep the public map at city
+# precision regardless of which sampling circle supplied a candidate.
+_SECTORS = ((0, 0), (.12, -.09), (.08, .12), (-.06, .10), (0, -.17),
+            (.16, .01), (-.09, -.05), (.14, -.19), (.07, -.05), (.02, .06))
+
+
+def _areas(cycle):
+    return ("San Antonio", "Seguin", _COUNTY[1 + cycle % (len(_COUNTY)-1)],
+            _NEARBY[cycle % len(_NEARBY)])
+
+
 _MINISTRY, _CIVIC, _JUSTICE = "Community ministry", "Civic services", "Justice programs"
 # One public partner directory per category per day. These pages supply
 # institutional links only. They cannot themselves supply a qualifying inbox.
 _DIRECTORIES = {
     _CIVIC: ("https://uwcgtx.org/how-we-help/", "https://www.emanuelslutheranchurch.com/partners"),
-    _MINISTRY: ("https://uusat.org/social-justice/",
-                "https://www.trinitychurchofaustin.org/partner-groups/"),
+    _MINISTRY: ("https://uusat.org/social-justice/", "https://www.kchl.org/church_directory"),
     _JUSTICE: ("https://texaslawhelp.org/directory/legal-resource/proyecto-de-derechos-civiles-de-texas",
                "https://texaslawhelp.org/directory/texas-appleseed"),
 }
 # Organization-level fallback and cross-reference for directory links
 # displaying just a URL. Never treat any of these as an invitation.
 _PROGRAMS = (
+    ("First Presbyterian Church of San Antonio", "https://www.fpcsanantonio.org/local", "San Antonio", _MINISTRY),
+    ("Travis Park United Methodist Church", "https://travispark.org/about/", "San Antonio", _MINISTRY),
+    ("Faith Lutheran Church", "https://faithseguin.org/", "Seguin", _MINISTRY),
+    ("First Baptist Church of San Antonio", "https://fbcsa.org/", "San Antonio", _MINISTRY),
+    ("ACT4SA", "https://act4sa.org/", "San Antonio", _JUSTICE),
+    ("Christian Assistance Ministry", "https://christianassistanceministry.org/", "San Antonio", _CIVIC),
     ("St. Andrew’s Episcopal Church", "https://www.standrewseguin.org/outreach/", "Seguin", _MINISTRY),
     ("Texas Civil Rights Project", "https://txcivilrights.org/", "Austin", _JUSTICE),
     ("Austin Justice Coalition", "https://austinjustice.org/justice-access-support-initiative/", "Austin", _JUSTICE),
     ("Emanuel’s Lutheran Church", "https://www.emanuelslutheranchurch.com/", "Seguin", _MINISTRY),
     ("Texas Appleseed", "https://www.texasappleseed.org/", "Austin", _JUSTICE),
-    ("Interfaith San Antonio Alliance", "https://www.interfaithsaa.org/", "San Antonio", _MINISTRY),
+    ("Interfaith San Antonio Alliance", "https://interfaithsaa.org/", "San Antonio", _MINISTRY),
     ("VOCES Network", "https://www.vocesnetwork.org/get-involved", "San Antonio", _JUSTICE),
     ("First Unitarian Universalist Church San Antonio", "https://uusat.org/", "San Antonio", _MINISTRY),
     ("Christian Cupboard of Seguin", "https://www.christiancupboardofseguin.org/", "Seguin", _CIVIC),
@@ -66,7 +102,8 @@ _PROGRAMS = (
 _ORG = re.compile(r"\b(?:church|congregation|ministry|ministries|interfaith|association|coalition|"
                   r"foundation|center|justice|civil rights|court ?watch|court observers?|coalition|"
                   r"community services|alliance|network|society|university|volunteers|institute|"
-                  r"league|community outreach|united way|christian cupboard|texas appleseed)\b", re.I)
+                  r"league|community outreach|united way|christian cupboard|texas appleseed|act4sa|"
+                  r"parish|chapel|fellowship|iglesia|ministerios|baptist|lutheran|episcopal|methodist|presbyterian)\b", re.I)
 _EXCLUDE = re.compile(r"\b(?:government|police|sheriff|city of|state of|judge|judicial|judiciary|"
                       r"marshal|constable|prosecutor|district|court house|courthouse|county court|"
                       r"law firm|lawyers?|attorneys?|clerk|public defender|department|municipal|"
@@ -76,23 +113,32 @@ _EXCLUDE = re.compile(r"\b(?:government|police|sheriff|city of|state of|judge|ju
 _ALLOWED_PATH = re.compile(
     r"(?:/(?:about|contact|programs?|social-justice|outreach|get-involved|community|legal|"
     r"justice-access-support-initiative|ministries|community-outreach|services|justice|"
-    r"court-?watch|trial-?watch|(?:court|trial)-(?:monitoring|observation|observers)|"
-    r"intake|request(?:-an?-observer)?)){0,3}/?", re.I)
+    r"trial-?watch|(?:court|trial)-(?:monitoring|observation|observers)|"
+    r"intake|request(?:-an?-observer)?|local|social-action|outreach-ministries|community-services|"
+    r"get-help|how-we-help|missions|local-missions|social-concerns|church-ministries|public-trials|"
+    r"court-?watch(?:ers)?|court-observer-program|request-(?:court|trial)-(?:observers?|observation|monitoring)|"
+    r"request-a-court-observer|request-a-trial-observer|courtroom-observation|court-watching|trial-monitoring-program|"
+    r"contact-us|contactus|our-work|our-programs|justice-ministries|advocacy|peace-and-justice)){0,3}"
+    r"(?:\.html?)?/?", re.I)
 _REQUEST = re.compile(
-    r"\b(?:(?:we (?:currently )?(?:welcome|accept|are accepting)|submit|send) (?:your )?"
-    r"requests? (?:for|to) |(?:to |you can )?request (?:an? |our )?)"
+    r"\b(?:(?:we (?:currently )?(?:welcome|accept|are accepting)|"
+    r"our (?:team|program|office) (?:currently )?(?:welcomes|accepts|is accepting)|"
+    r"submit|send) (?:your )?"
+    r"requests? (?:for|to) (?:an? |our )?|(?:to |you can |you may )?request (?:an? |our )?)"
     r"(?:(?:independent|neutral|impartial|public|criminal|jury|courtroom) ){0,5}"
     r"(?:(?:trial|court|courtroom) (?:watchers?|observers?|observation|monitoring|monitors?)"
     r"|(?:observe|monitor) (?:a |your )?(?:public |criminal |jury ){0,3}trials?)\b", re.I)
 _AREA = re.compile(r"\b(?:guadalupe county(?:,? (?:tx|texas))?|seg[uü]in,? (?:tx|texas)|"
                    r"throughout texas|across (?:all of )?texas|all texas counties|"
-                   r"statewide in texas|all 254 texas counties)\b", re.I)
+                   r"statewide in texas|all 254 texas counties|all counties in texas|any texas county|anywhere in texas|"
+                   r"the state of texas|all of texas)\b", re.I)
 # A generic inbox in a neighboring sentence may be for a different purpose.
 # Every word between the request and the address must have an expected role.
 _SCOPE = (r"(?: (?:for|of|to observe) (?:public |criminal |jury ){0,3}trials?)?"
-          r" (?:(?:in|for|serving) )?" + _AREA.pattern)
-_DIRECTION = (r"(?:please )?(?:e-?mail|by e-?mailing|write to|contact|send (?:your )?requests? to)"
-              r"(?: us| our (?:team|program|office)| (?:your )?requests? to)?(?: at)?[\s:,-]*")
+          r" (?:(?:in|for|serving|anywhere in) )?" + _AREA.pattern)
+_DIRECTION = (r"(?:please )?(?:e-?mail|by e-?mailing|write to|contact|send (?:your )?requests? to|"
+              r"submit (?:your )?requests? (?:by e-?mail )?to)"
+              r"(?: us| our (?:team|program|office|intake team)| (?:your )?requests? to)?(?: at)?[\s:,-]*")
 _BRIDGE = re.compile(_SCOPE + r"(?:[.,:!]? " + _DIRECTION + r"| (?:at|to|via e-?mail at) )", re.I)
 _EMAIL_FIRST = re.compile(_SCOPE + r"[.!]?", re.I)
 _NEGATIVE = re.compile(
@@ -105,6 +151,14 @@ _NEGATIVE = re.compile(
     r"endorse|advocate for|support (?:a |the )?(?:defendant|prosecution)|contact (?:a |the )?"
     r"(?:court|judge|prosecutor|witness)|20[0-9]{2})\b", re.I)
 _EMAIL = re.compile(r"(?<![\w.+-])[a-z0-9.%_+-]+@[a-z0-9.-]+\.[a-z]{2,}\b", re.I)
+# Some programs first describe what they do, then give exact instructions in
+# the same paragraph. Match the entire passage, never stitch adjacent blocks.
+_SERVICE_REQUEST = re.compile(
+    r"(?:we (?:provide|offer|arrange)|our (?:team|program) (?:provides|offers|arranges)) "
+    r"(?:independent|impartial|neutral) (?:public |criminal |jury )?"
+    r"trial (?:observation|monitoring|observers|monitors)" + _SCOPE +
+    r"[.!] (?:to request (?:an? |our )?(?:(?:trial|court) )?(?:observer|monitor|observation|monitoring),? |"
+    r"to (?:make|submit) a request,? )" + _DIRECTION + _EMAIL.pattern + r"[.!]?", re.I)
 _EXCLUDED_DOMAINS = {"aclutx.org", "wordpress.org", "youtube.com", "x.com", "twitter.com",
                      "dropbox.com", "bsky.app", "instagram.com", "tiktok.com", "facebook.org"}
 
@@ -122,9 +176,11 @@ def _domain(url):
     return prospecting._domain_of(url, allow_education=True)
 
 
-def _clean_url(url):
+def _clean_url(url, *, listed=False):
     if not isinstance(url, str) or len(url) > 240 or "?" in url or "#" in url:
         return None
+    if listed and re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,24}(?:/[a-z0-9./-]*)?", url, re.I):
+        url = "https://" + url
     url = re.sub("^http://", "https://", url, flags=re.I)
     domain = _domain(url)
     if (not domain or not url.startswith("https://") or not civic._allowed_domain(domain)
@@ -134,7 +190,7 @@ def _clean_url(url):
             or re.search("courthouse|sheriff|judiciary|police|courtsof|districtcourt", domain)):
         return None
     parts = urlsplit(url)
-    if not _ALLOWED_PATH.fullmatch(parts.path):
+    if not _ALLOWED_PATH.fullmatch(parts.path) or parts.path.startswith("/."):
         return None
     return "https://" + parts.hostname + (parts.path or "/")
 
@@ -215,7 +271,8 @@ def _intake(page, name, url):
     brands = {_key(s) for brand in page.brand for s in re.split(r"[|•:–—]|\s+-\s+", brand)}
     if not _institution(name) or _key(name) not in brands:
         return None, "The organization’s identity could not be confirmed on this page."
-    if any(_EXCLUDE.search(t) for t in page.brand):
+    if any(_EXCLUDE.search(t) for title in page.brand for t in re.split(r"[|•:–—]|\s+-\s+", title)
+           if t.strip().casefold() not in ("contact", "contact us")):
         return None, "This institution is outside the research scope."
     if not any(civic._TOPIC.search(t) or _REQUEST.search(t) for t in page.blocks):
         return None, "No public trial observation program found on the pages checked."
@@ -224,6 +281,7 @@ def _intake(page, name, url):
            for s in page.blocks):
         return None, "The page restricts incoming requests."
     found = set()
+    possible = False
     for block in page.blocks:
         if len(block) > 650 or civic._WRONG_SCOPE.search(block) or _NEGATIVE.search(block):
             continue
@@ -231,8 +289,11 @@ def _intake(page, name, url):
             continue
         invitation = _REQUEST.search(block)
         emails = set(_EMAIL.findall(block.lower()))
-        if (not invitation or len(emails) != 1 or
-                not re.search(r"\b(?:neutral|independent|impartial)\b", invitation.group(), re.I)):
+        if invitation and re.search(r"\b(?:neutral|independent|impartial)\b", invitation.group(), re.I):
+            possible = True
+        else:
+            invitation = None
+        if len(emails) != 1:
             continue
         email = emails.pop()
         local, _, host = email.partition("@")
@@ -240,6 +301,11 @@ def _intake(page, name, url):
             continue
         # A nearby generic email address, separate campaign or volunteer signup
         # is insufficient. Require an explicit email direction for this request.
+        if _SERVICE_REQUEST.fullmatch(block):
+            found.add(email)
+            continue
+        if not invitation:
+            continue
         where = block.lower().index(email)
         if where >= invitation.end():
             bridge = block[invitation.end():where]
@@ -254,17 +320,27 @@ def _intake(page, name, url):
             found.add(email)
     if len(found) == 1:
         return found.pop(), "Official page invites requests for independent trial observation covering Guadalupe County."
+    if possible:
+        return None, "Local observation requests mentioned. Could not verify a single authorized inbox."
     return None, "No explicit local trial observation invitation with one matching intake inbox."
 
 
-def _request_osm(city, deadline):
-    """Single small region query to a fixed public API. No result controls the endpoint."""
-    lat, lng = _CITIES[city]
-    query = ('[out:json][timeout:8];(' + ''.join(
-        f'nwr{selector}["name"][~"^(website|contact:website)$"~"."](around:18000,{lat},{lng});'
-        for selector in ('["office"~"^(ngo|association|charity|foundation)$"]',
-                         '["amenity"~"^(community_centre|place_of_worship|university)$"]')) +
-        ');out tags 120;')
+def _request_osm(areas, deadline, *, cycle=0):
+    """One bounded query. Separate result caps prevent the first location crowding out the rest."""
+    if isinstance(areas, str):
+        areas = (areas,)
+    query = "[out:json][timeout:8];"
+    for city, cap in zip(areas, (120, 56, 40, 32)):
+        lat, lng = _CITIES[city]
+        if city == "San Antonio":
+            dy, dx = _SECTORS[cycle % len(_SECTORS)]
+            lat, lng = round(lat+dy, 4), round(lng+dx, 4)
+        radius = 10000 if city == "San Antonio" else 12500
+        query += "(" + "".join(
+            f'nwr{selector}["name"][~"^(website|contact:website|url)$"~"."](around:{radius},{lat},{lng});'
+            for selector in ('["office"~"^(ngo|association|charity|foundation)$"]',
+                             '["amenity"~"^(community_centre|place_of_worship|university)$"]'))
+        query += f");out tags {cap};"
     budget = min(10, deadline - time.monotonic())
     if budget <= 0:
         raise TimeoutError()
@@ -272,7 +348,7 @@ def _request_osm(city, deadline):
                       headers={"User-Agent": "BVTech-Pulse/2.0 (+https://bvtech.org)",
                                "Accept-Encoding": "identity"}, follow_redirects=False,
                       trust_env=False, timeout=budget) as response:
-        if response.status_code != 200 or response.headers.get("Content-Encoding"):
+        if response.status_code != 200 or response.headers.get("Content-Encoding") not in (None, "", "identity"):
             raise ValueError("Map source unavailable.")
         body = bytearray()
         for chunk in response.iter_raw():
@@ -282,7 +358,10 @@ def _request_osm(city, deadline):
     data = json.loads(body)
     if data.get("remark") or not isinstance(data.get("elements"), list):
         raise ValueError("Partial directory response.")
-    return data["elements"][:120]
+    return data["elements"][:sum((120, 56, 40, 32)[:len(areas)])]
+
+
+_CITY_NAMES = {name.casefold(): name for name in _CITIES}
 
 
 def _osm_rows(elements):
@@ -290,7 +369,16 @@ def _osm_rows(elements):
         tags = item.get("tags") if isinstance(item, dict) else None
         if not isinstance(tags, dict) or not all(isinstance(v, str) for v in tags.values()):
             continue
-        city, name = tags.get("addr:city"), tags.get("name")
+        raw_city = (tags.get("addr:city") or tags.get("is_in:city") or "").strip()
+        city = _CITY_NAMES.get(raw_city.casefold())
+        # Unknown localities cannot establish geographic scope for a request.
+        if not raw_city:
+            postal = tags.get("addr:postcode","").strip()
+            if re.fullmatch(r"782[0-9]{2}(?:-[0-9]{4})?", postal):
+                city = "San Antonio"
+            elif postal == "78155":
+                city = "Seguin"
+        name = tags.get("name")
         if (city not in _CITIES or not _institution(name)
                 or tags.get("addr:state", "TX").upper() not in {"TEXAS", "TX"}
                 or tags.get("addr:country", "US").upper() not in {"US", "USA"}
@@ -301,7 +389,8 @@ def _osm_rows(elements):
         if (tags.get("office") not in {"ngo", "association", "charity", "foundation"}
                 and tags.get("amenity") not in {"place_of_worship", "community_centre", "university"}):
             continue
-        url = _clean_url(tags.get("website") or tags.get("contact:website"))
+        url = _clean_url(tags.get("website") or tags.get("contact:website") or tags.get("url"),
+                         listed=True)
         if url:
             category = (_MINISTRY if tags.get("amenity") == "place_of_worship" else
                         _JUSTICE if re.search(r"justice|court|civil rights", name, re.I) else _CIVIC)
@@ -318,8 +407,11 @@ def _partners(page, directory, category):
             name, city, sub = known[_domain(url)]
             yield (name, url, city, sub)
         elif _institution(label):
-            # Only use a city explicitly identified in this organization's name.
+            # Use the named city, or a local church directory as an approximate region.
             city = next((c for c in _CITIES if re.search(r"\b"+c+r"\b", label, re.I)), None)
+            if (not city and _domain(directory) == "kchl.org" and
+                    re.search(r"\b(?:church|chapel|baptist|fellowship|iglesia)\b",label,re.I)):
+                city = "San Antonio"  # Local directory coverage, approximate metro pin.
             if city:
                 yield (label, url, city, category)
 
@@ -333,15 +425,17 @@ def _cycle(values, n):
 
 
 def _candidates(fetch, prior, cycle, deadline):
-    city = _cycle(_CITIES, cycle)[0]
+    areas = _areas(cycle)
     feeds, groups = [], []
     try:
-        listings = list(_osm_rows(_request_osm(city, deadline)))
-        feeds.append({"source": "OpenStreetMap", "city": city, "ok": True, "found": len(listings)})
-        groups.extend(_cycle((r for r in listings if r[3] == k), cycle // len(_CITIES) * 3)
+        raw = _request_osm(areas, deadline, cycle=cycle)
+        listings = list(_osm_rows(raw))
+        feeds.append({"source": "OpenStreetMap", "city": areas[0], "ok": True,
+                      "found": len(listings), "listed": len(raw)})
+        groups.extend(_cycle((r for r in listings if r[3] == k), cycle * 3)
                       for k in (_JUSTICE, _MINISTRY, _CIVIC))
     except Exception:
-        feeds.append({"source": "OpenStreetMap", "city": city, "ok": False, "found": 0})
+        feeds.append({"source": "OpenStreetMap", "city": areas[0], "ok": False, "found": 0})
     for category, directories in _DIRECTORIES.items():
         url = _cycle(directories, cycle)[0]
         try:
@@ -352,15 +446,41 @@ def _candidates(fetch, prior, cycle, deadline):
             feeds.append({"source": url, "ok": bool(page.links), "found": len(group)})
         except Exception:
             feeds.append({"source": url, "ok": False, "found": 0})
-    groups.append(_cycle(_PROGRAMS, cycle * 3)[:4])
+    groups.append(_cycle(_PROGRAMS, cycle * 5))
+    # Retain unvisited institutions between sampling windows. They carry no
+    # mailbox. A full visit to the official site is still required.
+    groups.append([(r["organization"], r["source_url"], r["city"], r["category"])
+                   for r in prior if r["status"] == "listed"])
     refresh = [(r["organization"], r["source_url"], r["city"], r["category"])
                for r in prior if r["status"] == "intake"]
-    stream = _cycle(refresh, cycle * 3)[:3]
-    stream.extend(item for turn in zip_longest(*groups) for item in turn if item)
-    visited = {_domain(r["source_url"]): r["checked_at"] for r in prior if r["status"] != "intake"}
-    # New or least recently checked institutions first. Do not spend the entire
-    # day on the first city, first denomination or a single directory.
-    stream.sort(key=lambda item: visited.get(_domain(item[1]), ""))
+    # Prioritize fresh request checks, then the oldest waiting listings.
+    # Rotate through new sites before revisiting already inspected programs.
+    def priority(row):
+        if row["status"] == "intake":
+            return (0, "")
+        if row["status"] == "listed":
+            return (1, row.get("first_seen") or "")
+        return (3, row.get("checked_at") or "")
+    visited = {_domain(r["source_url"]): priority(r) for r in prior}
+    combined = [r for turn in zip_longest(*groups) for r in turn if r]
+    lanes = [[], [], []]
+    seen = set()
+    for item in combined:
+        host = _domain(item[1])
+        if host in seen:
+            continue
+        seen.add(host)
+        lane = 0 if item[2] in _METRO else 1 if item[2] in _COUNTY else 2
+        lanes[lane].append(item)
+    for lane in lanes:
+        lane.sort(key=lambda item: visited.get(_domain(item[1]), (2, "")))
+    # Reserve the largest share for San Antonio. Empty slots flow immediately
+    # to the other regions. A previously invited intake gets a fresh visit.
+    stream = _cycle(refresh, cycle * 3)[:4]
+    while any(lanes):
+        for index in (0, 1, 0, 2, 0, 1, 0):
+            if lanes[index]:
+                stream.append(lanes[index].pop(0))
     return stream, feeds
 
 
@@ -371,6 +491,11 @@ def _inspect(seed, fetch, now, deadline):
                lat=lat, lng=lng, category=category, checked_at=now.isoformat(),
                expires_at=(now + _DAY).isoformat(), evidence="The organization page could not be verified.")
     urls = [start]
+    # If a saved deep link has gone away, look for its public replacement
+    # only on the same organization and origin.
+    origin = "https://" + urlsplit(start).netloc + "/"
+    if origin != start:
+        urls.append(origin)
     for url in urls:
         if time.monotonic() >= deadline:
             break
@@ -389,16 +514,23 @@ def _inspect(seed, fetch, now, deadline):
                 row.update(source_url=url, status="intake", evidence=reason, email=email)
             return row
         row.update(status="no_intake", evidence=reason, source_url=url)
-        if url == start:
+        if url in (start, origin):
             links = []
             for href, _ in page.links:
-                target = _clean_url(urljoin(start, href))
+                try:
+                    target = _clean_url(urljoin(url, href))
+                except ValueError:
+                    # An invalid URL on one public page must not discard the batch.
+                    continue
                 if (target and target != start and urlsplit(target).netloc == urlsplit(start).netloc
-                        and re.search(r"court|trial|observ|monitor|justice|program|outreach|ministries",
+                        and re.search(r"court|trial|observ|monitor|justice|program|outreach|ministries"
+                                      r"|missions|get-help|intake|contact|our-work",
                                       urlsplit(target).path, re.I)):
                     links.append(target)
-            links.sort(key=lambda link: not bool(re.search("court|trial|monitor|observ", link)))
-            urls.extend(list(dict.fromkeys(links))[:2])
+            links = list(dict.fromkeys(u for u in links if u not in urls))
+            links.sort(key=lambda u: (not bool(re.search("court|trial|monitor|observ", u, re.I)),
+                                      bool(re.search("contact", u, re.I))))
+            urls.extend(links[:max(0,4-len(urls))])
     return row
 
 
@@ -427,6 +559,10 @@ def _filter(db, rows, now):
     output = []
     for original in rows:
         row = dict(original)
+        if row["status"] == "listed":
+            row.pop("email", None)
+            output.append(row)
+            continue
         if not (datetime.fromisoformat(row["checked_at"]) <= now < datetime.fromisoformat(row["expires_at"])):
             row.update(status="expired", evidence="Previous research expired. A fresh review is required.")
         elif row["status"] == "intake":
@@ -435,7 +571,7 @@ def _filter(db, rows, now):
             if (not domain or not _clean_url(row["source_url"]) or not _institution(row["organization"])
                     or addr.partition("@")[2] != domain or addr.partition("@")[0] not in INTAKE_ROLES
                     or observer_board._org_key(row) in exclusions
-                    or guard.fingerprint(addr) in held or domain in blocked_domains or history(domain)
+                    or guard.fingerprint(addr) in held or civic._organization_domain(domain) in blocked_domains or history(domain)
                     or _key(row["organization"]) in blocked_names
                     or any(guard.fingerprint(role + "@" + domain) in state["prior"] for role in INTAKE_ROLES)):
                 row.update(status="held", evidence="An existing record, prior contact or exclusion applies.")
@@ -454,10 +590,10 @@ def _saved(conn):
 
 
 def _view(data, rows):
-    return dict(data, sources=rows, matched=sum(r["status"] == "intake" for r in rows),
-                checked=sum(r["status"] != "expired" for r in rows),
-                failed=sum(r["status"] == "unavailable" for r in rows),
-                expired=sum(r["status"] == "expired" for r in rows))
+    state = Counter(r["status"] for r in rows)
+    return dict(data, sources=rows, matched=state["intake"], checked=len(rows)-state["expired"]-state["listed"],
+                failed=state["unavailable"], expired=state["expired"], unreviewed=state["listed"],
+                reasons=dict(state), discovered=len(rows))
 
 
 def snapshot(db, now=None):
@@ -500,6 +636,9 @@ def discover_daily(db, now, *, fetch=None):
     """One 45-second rotation from 09:00 Central. One delayed retry after an outage."""
     now = _utc(now)
     local = now.astimezone(_CT)
+    from .observer_delivery import EVENT_DATE
+    if local.date() >= EVENT_DATE:
+        return {"ran": False, "reason": "event_closed"}
     if _disabled() or local.hour < 9:
         return {"ran": False, "reason": "disabled" if _disabled() else "before_window"}
     stamp, day = now.isoformat(), local.date().isoformat()
@@ -525,22 +664,50 @@ def discover_daily(db, now, *, fetch=None):
     deadline = time.monotonic() + 45
     fetch = fetch or prospecting.PublicPages(deadline=deadline, allow_education=True)
     candidates, feeds = _candidates(fetch, prior["sources"], cycle, deadline)
-    results, names, domains = [], set(), set()
-    first_seen = {_domain(r["source_url"]):r.get("first_seen") or r["checked_at"] for r in prior["sources"]}
+    results, names, domains, pending = [], set(), set(), []
+    first_seen = {_domain(r["source_url"]): r.get("first_seen") or r["checked_at"] for r in prior["sources"]}
+    previous = {_domain(r["source_url"]) for r in prior["sources"]}
+    from .observer_board import exclusions, _org_key
+    blocked = exclusions(db)
+    unique = []
     for seed in candidates:
-        if len(results) >= _BATCH or time.monotonic() >= deadline:
-            break
         name, url, city, category = seed
         domain = _domain(url)
         if (not _clean_url(url) or not _institution(name) or domain in domains
-                or _key(name) in names or city not in _CITIES):
+                or _key(name) in names or city not in _CITIES or _org_key({"source_url": url}) in blocked):
             continue
         domains.add(domain)
         names.add(_key(name))
-        results.append(dict(_inspect(seed, fetch, now, deadline), first_seen=first_seen.get(domain, stamp)))
+        unique.append(seed)
+    # No worker gets a database session. Exactly one task per unique origin.
+    # Keep per-host robots and rate limiting in PublicPages. Do not enqueue
+    # HTTP work for the rest of the list after the shared deadline.
+    def inspect(seed):
+        if time.monotonic() >= deadline:
+            return None
+        return _inspect(seed, fetch, now, deadline)
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="observer-sites") as pool:
+        for row in pool.map(inspect, unique[:_BATCH]):
+            if row is not None:
+                domain = _domain(row["source_url"])
+                row["first_seen"] = first_seen.get(domain, stamp)
+                results.append(row)
     fresh = len(results)
-    results.extend(r for r in prior["sources"] if _domain(r["source_url"]) not in domains
-                   and _key(r["organization"]) not in names)
+    visited = {_domain(row["source_url"]) for row in results}
+    visited_names = {_key(row["organization"]) for row in results}
+    for name, url, city, category in unique:
+        if _domain(url) in visited or _domain(url) in previous:
+            continue
+        lat, lng = _CITIES[city]
+        pending.append(dict(organization=name, source_url=url, status="listed", city=city,
+                            category=category, lat=lat, lng=lng, first_seen=stamp, checked_at=None,
+                            evidence="Directory listing only. Official site still awaiting verification."))
+    carry = [r for r in prior["sources"] if _domain(r["source_url"]) not in visited
+             and _key(r["organization"]) not in visited_names]
+    # Preserve intakes and older waiting listings when the directory reaches capacity.
+    results.extend(r for r in carry if r["status"] in {"intake", "listed"})
+    results.extend(pending)
+    results.extend(r for r in carry if r["status"] not in {"intake", "listed"})
     civic._serialize(db, _LOCK)
     current = secure_config.get_platform(db, PROVIDER)
     if _disabled() or not current or not current.enabled or current.config.get("started_at") != stamp:
@@ -548,9 +715,15 @@ def discover_daily(db, now, *, fetch=None):
         return {"ran": True, "reason": "superseded"}
     rows = _filter(db, results[:_MAX_ROWS], now)
     successful = sum(r["status"] != "unavailable" for r in rows[:fresh])
-    status = ("unavailable" if not successful else
+    status = ("unavailable" if unique and not successful else
               "partial" if successful < fresh or not all(f["ok"] for f in feeds) else "complete")
+    stats = getattr(fetch, "stats", None)
+    pages = {k: int(v) for k, v in stats.items() if k in (
+        "read", "redirect", "robots_unavailable", "disallowed", "timeout",
+        "rate_limited", "http_error", "unavailable")} if isinstance(stats, dict) else {}
     data = _view({"status": status, "feeds": feeds, "checked_at": stamp, "evaluated": fresh,
-                  "retry_at": None if successful else retry_at}, rows)
+                  "pages": pages, "scheduled_cities": list(_areas(cycle)),
+                  "retry_at": retry_at if status == "unavailable" else None}, rows)
     save(data)
-    return {"ran": True, "reason": status, **{k: data[k] for k in ("matched", "checked", "failed")}}
+    return {"ran": True, "reason": status, **{k: data[k] for k in (
+        "matched", "checked", "failed", "evaluated", "discovered", "unreviewed")}}

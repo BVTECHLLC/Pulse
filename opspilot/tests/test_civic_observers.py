@@ -64,6 +64,7 @@ class ObserverReview(unittest.TestCase):
         self.assertIn("April 26, 2027", civic.SUBJECT)
         self.assertIn("subject to confirmation", civic.BODY)
         self.assertIn("Guadalupe County", civic.SUBJECT)
+        self.assertIn("8:30 a.m. Central", civic.BODY)
         self.assertNotRegex(civic.BODY.lower(), r"[{}@]|bvtech|http|charge|guilt|case|law firm|defendant")
 
     def test_default_is_empty(self):

@@ -243,7 +243,9 @@ def diagnose(db: Session = Depends(get_db),
                          **({} if li_ok else {"fix": "Settings -> One-click Connect -> LinkedIn"})})
     gbp_pause = _ap.get_reauth(db, "google_business")
     gbp_conn = secure_config.get_platform(db, "gbp")
-    gbp_cfg = (gbp_conn.config if gbp_conn else None) or {}
+    gbp_cfg = dict((gbp_conn.config if gbp_conn else None) or {})
+    if not gbp_cfg.get("reconnect_required") and not secure_config.get_secret(gbp_cfg, "refresh_token"):
+        gbp_cfg["refresh_token"] = _ap._oauth_refresh_for(db, "gbp")
     try:
         st, det = integration_health.CHECKERS["gbp"](gbp_cfg)
         gbp_ok, gbp_det = (st == "ok"), det
@@ -266,7 +268,8 @@ def diagnose(db: Session = Depends(get_db),
                    "Google OAuth consent screen is in 'Testing' mode (tokens expire after 7 "
                    "days) - set it to 'In production' in Google Cloud -> OAuth consent screen.")
         elif "not configured" in low:
-            fix = "Settings -> Google Business Profile: connect + pick your location."
+            from ...services import google_week
+            fix = google_week.connection(db)["message"] or "Check business listing access."
     elif gbp_pause:
         _ap.clear_reauth(db, "gbp")   # live check passed - lift a stale pause
     channels.append({"name": "Google Business", "ok": gbp_ok, "detail": gbp_det,

@@ -70,3 +70,52 @@
 .obx .ob-review .btn{white-space:normal}
 @media(max-width:1040px){.obx .ob-split{grid-template-columns:minmax(0,1fr)}.obx .ob-map svg{max-height:285px}.obx .ob-entry{grid-template-columns:1fr 1fr}}
 @media(max-width:690px){.obx .ob-kpis,.obx .ob-flow{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.obx .ob-flow{gap:12px 23px}.obx .ob-node:nth-child(2):after{display:none}.obx .ob-map{grid-template-columns:1fr}.obx .ob-cities{max-height:144px}.obx .ob-tabs{gap:4px}.obx .ob-tab{padding:10px 9px}.obx .ob-kpi,.obx .ob-box{padding:13px}.obx .ob-entry,.obx .ob-release{grid-template-columns:1fr;gap:8px}.obx .ob-btn,.obx .ob-tab{min-height:42px}.obx .ob-kpis .ob-sub{font-size:12px}}
+/* Regional coverage, delivery diagnostics and confirmed publication state. */
+.obx .ob-tabs {scroll-margin-top:132px}
+.obx .ob-checkpoint,.obx .ob-google {background:radial-gradient(ellipse at 10% -40%,#23607388,transparent 70%),linear-gradient(115deg,#102b46,#102039 72%,#202647)}
+.obx .ob-checkpoint {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:center}
+.obx :is(.ob-capacity,.ob-reason,.ob-google,.ob-today,.ob-slot){display:grid;gap:7px;align-content:start}
+.obx .ob-reason b {font:650 20px/1.25 system-ui;letter-spacing:-.025em}
+.obx .ob-reason .ob-btn,.obx .ob-today .ob-btn {justify-self:start;padding:7px 12px}
+.obx .ob-capacity {border-left:var(--hair);padding-left:18px}
+.obx .ob-meter {height:7px;overflow:hidden;border-radius:9px;background:#07192c}
+.obx .ob-meter>div {height:100%;background:linear-gradient(90deg,#7c9bff,#6af1d6);border-radius:9px}
+.obx .ob-modes,.obx .ob-markets {display:flex;flex-wrap:wrap;gap:4px}
+.obx .ob-modes {background:#081729;border:var(--hair);border-radius:10px;padding:3px}
+.obx .ob-mode {background:transparent;color:var(--sub);border:none;font:600 12px system-ui;padding:8px 10px;border-radius:7px;cursor:pointer}
+.obx .ob-mode[aria-pressed=true],.obx .ob-region[aria-pressed=true] {background:#21435f;color:#b6f6ff;box-shadow:inset 0 0 0 1px #87e0ff73}
+.obx .ob-regions,.obx .ob-google-meta {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.obx .ob-region,.obx .ob-slot {display:grid;text-align:left;gap:3px;background:#0b1d34;border:var(--hair);border-radius:10px;padding:10px;font:500 12px/1.4 system-ui;color:#d6edfa;min-width:0}
+.obx .ob-region {cursor:zoom-in}
+.obx .ob-region b {color:#f8fbff;font-size:14px}
+.obx .ob-region span {color:var(--ice)}
+.obx .ob-region:first-child {border-color:#78e9cf62;background-image:linear-gradient(125deg,#0d595b99,#15435633)}
+.obx .ob-region:first-child span {color:var(--mint)}
+.obx .ob-region:hover,.obx .ob-mode:hover {background:#1d415e}
+.obx .ob-cartogram {overflow:hidden;border-radius:12px;border:1px solid #8bc6ef36;background:radial-gradient(ellipse at 85% 75%,#09384c,transparent 65%),#07192e}
+#outreach .obx .ob-cartogram svg {max-height:305px;overflow:hidden}
+.obx .ob-geoname {font:600 12.5px system-ui;fill:#f7fcff;stroke:#0f2f46;stroke-width:4;paint-order:stroke;stroke-linejoin:round}
+.obx .ob-geoname.focus {font-size:15px}
+.obx .ob-geolabel {font:600 11px ui-monospace,monospace;letter-spacing:.06em;fill:#c3e4fb}
+.obx .ob-markets {max-height:135px;overflow:auto}
+.obx .ob-markets .ob-city {width:auto;background:#102b47;border:var(--hair);font-size:12px;align-items:center}
+.obx .ob-markets .ob-city b {margin-left:5px}
+.obx .ob-markets .ob-city:is(:hover,:focus-visible) {background:#22516d;outline-offset:-3px}
+.obx .ob-today {border-top:var(--hair);padding-top:14px;gap:10px}
+.obx .ob-today b {font-size:13px}
+.obx .ob-google {gap:14px}
+.obx .ob-google-meta>div {display:grid;gap:5px;align-content:start;background:#0b1c31a8;padding:12px;border-radius:10px}
+.obx .ob-google-meta strong {font-size:14px}
+.obx .ob-slots {display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr))}
+.obx .ob-search-log {display:grid;grid-template-columns:minmax(125px,1fr) minmax(0,2fr) auto;gap:9px;border-top:var(--hair);padding-top:12px;align-items:center}
+@media(max-width:900px){
+  .obx .ob-checkpoint,.obx .ob-google-meta,.obx .ob-search-log {grid-template-columns:minmax(0,1fr)}
+  .obx .ob-capacity {padding:12px 0 0;border-left:0;border-top:var(--hair)}
+}
+@media(max-width:520px){
+  .obx .ob-regions {grid-template-columns:minmax(0,1fr)}
+  .obx .ob-region {grid-template-columns:1fr auto;align-items:center}
+  .obx .ob-region b {grid-row:span 2}
+  .obx .ob-geoname.focus {font-size:17px}
+  .obx .ob-cartogram .ob-geolabel {font-size:13.5px}
+}

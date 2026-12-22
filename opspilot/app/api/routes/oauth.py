@@ -264,8 +264,10 @@ def connections(request: Request, db: Session = Depends(get_db),
                        ("google_gbp_personal", "Google Business Profile (Personal)"),
                        ("quickbooks", "QuickBooks"), ("microsoft", "Microsoft (SSO + M365)"),
                        ("google", "Google (SSO)")):
-        tok = (db.query(OAuthToken).filter(OAuthToken.provider == key)
-               .order_by(OAuthToken.id.desc()).first())
+        tokens = db.query(OAuthToken).filter(OAuthToken.provider == key)
+        if key in ("google_gbp", "google_gbp_personal"):
+            tokens = tokens.filter(OAuthToken.client_id.is_(None))
+        tok = tokens.order_by(OAuthToken.id.desc()).first()
         # v1.185: an EXPIRED token with no refresh token is not "connected" —
         # LinkedIn read 'connected' for months on a login that died Sept 30.
         exp = tok.expires_at if tok else None
@@ -281,6 +283,11 @@ def connections(request: Request, db: Session = Depends(get_db),
                     "connect_url": f"{base}/api/oauth/{key}/connect",
                     "redirect_uri": f"{base}/api/oauth/{key}/callback",
                     "console_hint": hints.get(key, "")})
+        if key in ("google_gbp", "google_gbp_personal"):
+            from ...services import google_week
+            check = google_week.connection(db, "gbp" if key == "google_gbp" else "gbp_personal")
+            out[-1].update(app_configured=check["app_configured"], connected=check["authorized"],
+                           google_state=check["state"], next_action=check["message"])
     return {"connections": out}
 
 
@@ -553,7 +560,7 @@ def callback(provider: str, request: Request, response: Response,
             rt = tok.get("refresh_token")
             if rt:
                 secure_config.upsert_platform(db, "gbp", "Google Business Profile", "Marketing",
-                                              {"refresh_token": rt})
+                                              {"refresh_token": rt, "reconnect_required": False})
         elif provider == "google_gbp_personal":
             # Personal Google Business listing → its own vault entry so the two
             # listings post independently. (v1.144)
@@ -561,7 +568,7 @@ def callback(provider: str, request: Request, response: Response,
             if rt:
                 secure_config.upsert_platform(db, "gbp_personal",
                                               "Google Business Profile (Personal)", "Marketing",
-                                              {"refresh_token": rt})
+                                              {"refresh_token": rt, "reconnect_required": False})
     except Exception:
         pass
     audit.record(db, action="oauth.connected", actor_user_id=uid, actor_email=email,
