@@ -1,0 +1,65 @@
+/* Breach Protocol shares Nightfall's world and save slot. */
+[data-breach] .site-shell{background:#030b15}
+[data-breach] .topbar{background:#080f1aeb;border-bottom:1px solid #8dddd627;z-index:3}
+[data-breach] .brand-glyph{border:0;color:#87e8ff;background:transparent}
+[data-breach] .brand{white-space:nowrap}
+[data-breach] .breach-home{flex:1;position:relative;min-height:0;overflow:auto;display:flex;align-items:safe center;padding:clamp(24px,6vw,105px);background:linear-gradient(90deg,#030814c9,transparent 80%),linear-gradient(0deg,#030915a6,transparent 45%),url('/arena/blood-moon.webp') 63% center/cover}
+.breach-intro{width:min(570px,52%);text-shadow:0 2px 16px #000}
+.breach-intro .edition{font-size:13px;letter-spacing:.24em;color:#8ef1ff;text-transform:uppercase;font-weight:800}
+.breach-intro h1{letter-spacing:-.052em;font-family:'Barlow Condensed',Impact,system-ui,sans-serif;font-weight:900;font-size:clamp(58px,7.3vw,125px);line-height:.86;margin:20px 0;text-transform:uppercase}
+.breach-intro h1 em{display:block;font-style:normal;color:#bfeffa}
+.breach-intro p{color:#e0eef7;max-width:42ch;font-size:clamp(15px,1.22vw,21px);line-height:1.5}
+.breach-intro .actions,.breach-intro .links{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:22px 0}
+.breach-intro .actions button{min-height:48px;padding:10px 20px;border-radius:9px}
+.breach-intro .actions .btn-primary{background:#adf5ff;color:#051623;box-shadow:0 5px 40px #2ddbff2e}
+.breach-intro .links a,.breach-intro .links button{display:block;padding:8px 0;color:#c1e4f2;font-size:14px;font-weight:700;background:transparent;border:0;text-decoration:underline;text-underline-offset:4px}
+.breach-intro .links{gap:20px;margin:0}
+.breach-intro .gear{font-size:14px;color:#b5ccd9}
+[data-breach] .main-nav{overflow-x:auto}
+[data-breach] .bottom-bar{display:none}
+[data-breach] .site-shell:has(.breach-home){display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+[data-breach] .site-shell:has(.breach-home) .topbar{flex:none}
+[data-breach] .boon-modal{overflow-y:auto;max-height:94dvh}
+[data-breach] #hud-objective{color:#92fff4}
+[data-breach] .hud-center{min-width:155px}
+[data-breach] .game-hud .minimap{display:block}
+.mixer-key{border:1px solid #b8f5ff55;background:#081926cc;color:#cbf1fa;border-radius:8px;min-height:36px;padding:6px 9px;pointer-events:auto;font-size:12px}
+.breach-back{padding:7px 14px;color:#cfedff;border:1px solid #c6ffff44;background:#0e1e2e;border-radius:8px}
+@media(max-width:970px){
+ .breach-intro{width:min(490px,69%)}
+ [data-breach] .account-data{display:none}
+ [data-breach] .site-shell .topbar{height:auto;display:flex;flex-wrap:wrap;padding:10px;gap:6px;justify-content:space-between}
+ [data-breach] .main-nav{width:100%;flex:auto;order:3;justify-content:flex-start;white-space:nowrap;display:flex}
+ [data-breach] .main-nav button{flex:none}
+ [data-breach] .game-hud .minimap{width:82px;height:82px;top:80px;right:12px}
+}
+@media(max-width:670px) and (orientation:portrait){
+ [data-breach] .breach-home{align-items:safe flex-end;padding:24px 22px;background:linear-gradient(0deg,#040a14 5%,#071222dd 44%,transparent 88%),url('/arena/blood-moon.webp') 74% top/auto 74% no-repeat}
+ .breach-intro{width:100%}
+ .breach-intro h1{font-size:clamp(48px,14vw,76px);margin:12px 0}
+ .breach-intro .actions{margin:14px 0;gap:7px}
+ .breach-intro .actions button{padding:10px 14px}
+ .breach-intro .links{gap:12px}
+ [data-breach] .hud-right{display:none}
+ [data-breach] .game-hud .hud-center{display:block;position:absolute;top:5px;right:6px;left:auto;transform:none;text-align:right}
+}
+@media(max-height:560px){
+ [data-breach] .breach-home{padding:18px 5%}
+ .breach-intro{width:64%}
+ .breach-intro h1{font-size:42px;margin:8px 0}
+ .breach-intro h1 em{display:inline}
+ .breach-intro p{font-size:14px;max-width:55ch;margin:8px 0}
+ .breach-intro .actions{margin:6px 0}
+ .breach-intro .gear{display:none}
+ [data-breach] .site-shell .topbar{flex-wrap:nowrap}
+ [data-breach] .main-nav{width:32%;flex:1}
+}
+[data-breach] #perf-signal,[data-breach] #elevation-signal{display:none}
+[data-breach] .mixer-key{white-space:nowrap}
+[data-breach] #contract-signal{bottom:100px;left:22px}
+@media(max-width:730px){
+ [data-breach] .game-hud .hud-data{display:none}
+ [data-breach] #contract-signal{display:none}
+ [data-breach] .game-hud .hud-left{display:flex;max-width:none;gap:5px}
+ [data-breach] .game-hud .mixer-key{font-size:11px;padding:6px}
+}

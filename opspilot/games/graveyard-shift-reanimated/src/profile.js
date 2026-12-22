@@ -1,4 +1,4 @@
-import {accountLevel,metaPrice,ACHIEVEMENTS,CHARACTERS,SKINS,MAPS,MUTATORS,META,RELICS} from './data.js';
+import {accountLevel,metaPrice,ACHIEVEMENTS,CHARACTERS,SKINS,MAPS,MUTATORS,META,RELICS,DIFFICULTIES,WEAPONS} from './data.js';
 const KEY='bvtech.graveyard-shift.reanimated.profile.v1';
 export const initialProfile=()=>({version:1,coins:0,souls:0,totalXP:0,selected:'warden',skin:'default',map:'cemetery',mutator:'standard',selectedRelic:'nightfall',upgrades:{},achievements:[],stats:{runs:0,bestKills:0,bestTime:0,defeated:0,wins:0},settings:{music:.25,sfx:.6,graphics:.5,shadows:true,particles:true,shake:true,damageNumbers:true},lastPlayed:null});
 export function loadProfile(){
@@ -30,6 +30,10 @@ export function sanitizeImportedSave(raw){
  if(!raw||raw.version!==1||!Number.isFinite(raw.totalXP)||!Number.isFinite(raw.coins))throw Error('Invalid save file');
  const base=initialProfile();
  const num=(n,max=100000000)=>Number.isFinite(n)?Math.max(0,Math.min(max,Math.floor(n))):0;
+ if(DIFFICULTIES.some(d=>d.id===raw.difficulty))base.difficulty=raw.difficulty;
+ if(WEAPONS.some(w=>w.id===raw.startWeapon))base.startWeapon=raw.startWeapon;
+ if(['survival','dungeon','eclipse'].includes(raw.mode))base.mode=raw.mode;
+ if(typeof raw.lastPlayed==='string'&&Number.isFinite(Date.parse(raw.lastPlayed)))base.lastPlayed=raw.lastPlayed;
  base.coins=num(raw.coins);base.souls=num(raw.souls);base.totalXP=num(raw.totalXP);
  if(CHARACTERS.some(c=>c.id===raw.selected))base.selected=raw.selected;
  if(SKINS.some(c=>c.id===raw.skin))base.skin=raw.skin;

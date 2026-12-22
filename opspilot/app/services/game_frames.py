@@ -14,7 +14,7 @@ _GAMES = {
     "/arcade/lumina/": ("https://lumina.bvtech.org", "/", b'src="./game.js"'),
     "/arcade/lumina/accord/": ("https://lumina.bvtech.org", "/accord/", b'src="./game.js"'),
     "/kart/": ("https://kart.bvtech.org", "/", b'src="/kart/assets/'),
-    "/arena/": ("https://arena.bvtech.org", "/", b'src="mq_js_bundle.js"'),
+    "/arena/": ("https://arena.bvtech.org", "/", b'src="/graveyard-shift/assets/index-'),
     "/graveyard-shift/": ("https://graveyard.bvtech.org", "/", b'src="/graveyard-shift/assets/'),
     "/graveyard-shift-beta/": ("https://graveyard.bvtech.org", "/beta/", b'src="/graveyard-shift-beta/assets/'),
 }
@@ -30,8 +30,8 @@ _COPY = {
         "Lumina · Grand Voyage · Starfall Harbor · v5.0.0",
         "Set sail across Lumina, track quests and challenge island bosses in this 3D browser adventure for adults aged 18 and older."),
     "/arena/": (
-        "Breach Protocol",
-        "Defend the grid in a 3D survival game. Dodge the horde, level up and choose upgrades as your weapons fire automatically."),
+        "Breach Protocol · Blood Moon",
+        "Hold three seals against the horde, evolve weapons and defeat the Gravekeeper in this free 3D survival game."),
     "/kart/": (
         "VOLT RUSH · World Tour",
         "Choose from 12 drivers including Autumn and Sonny. Tune your kart, race on 12 circuits and watch friends finish in private or public rooms."),
@@ -50,7 +50,7 @@ _HEAD_FIELDS = re.compile(
 
 
 def _game_document(path: str, body: bytes) -> bytes:
-    if path == "/kart/":
+    if path in ("/arena/", "/graveyard-shift/", "/kart/"):
         # Native clients load only the game's own assets. Keep the ES module
         # and host bridge executable without a separate edge loader script.
         body = body.replace(b'<script type="module"', b'<script data-cfasync="false" type="module"')
@@ -60,7 +60,8 @@ def _game_document(path: str, body: bytes) -> bytes:
     desc = escape(description)
     url = "https://portal.bvtech.org" + path
     image = ("https://portal.bvtech.org/kart/art/crossover.webp"
-             if path == "/kart/" else "https://bvtech.org/assets/img/og-image.jpg")
+             if path == "/kart/" else "https://portal.bvtech.org/arena/blood-moon.webp"
+             if path == "/arena/" else "https://bvtech.org/assets/img/og-image.jpg")
     metadata = (
         f'<title>{title}</title><meta name="description" content="{desc}">'
         f'<link rel="canonical" href="{url}">'

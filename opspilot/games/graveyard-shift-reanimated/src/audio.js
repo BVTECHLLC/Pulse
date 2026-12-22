@@ -35,8 +35,8 @@ export class GraveAudio {
   return this.tracks[mode];
  }
  syncVolumes(){
-  for(const [name,track] of Object.entries(this.tracks))track.volume=this.paused||name!==this.mode?0:Math.min(1,(Number(this.settings.music)||0)*.48);
-  if((Number(this.settings.music)||0)<=0)this.current?.pause();
+  for(const [name,track] of Object.entries(this.tracks))track.muted=!!this.muted,track.volume=this.paused||this.muted||name!==this.mode?0:Math.min(1,(Number(this.settings.music)||0)*.48);
+  if(this.muted||(Number(this.settings.music)||0)<=0)this.current?.pause();
   else if(this.unlocked&&!this.paused)this.current?.play().catch(()=>{});
   // Existing SFX are deliberately not amplified if the user moves the slider upward.
  }
@@ -48,7 +48,7 @@ export class GraveAudio {
  }
  setPaused(state){this.paused=!!state;if(this.paused)this.current?.pause();this.syncVolumes();}
  play(name,{important=false,vol=1}={}){
-  if(!this.unlocked||(Number(this.settings.sfx)||0)<=0||!SOUNDS[name])return false;
+  if(this.muted||!this.unlocked||(Number(this.settings.sfx)||0)<=0||!SOUNDS[name])return false;
   const now=performance.now(),[defaultGain,delay]=SOUNDS[name];
   if(now-(this.last.get(name)||-1e10)<delay)return false;
   // Treat every shot as one group even when multiple weapons fire every frame.
