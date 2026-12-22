@@ -50,10 +50,10 @@ def _channel(key, cadence, *, enabled, connected, blocker="", queued=0,
                 next_title=_title(next_title) if enabled else "")
 
 
-def _window(key, cfg, now, earliest=None):
+def _window(key, cfg, now, earliest=None, *, google_gap=168):
     """First eligible editorial slot, including make-up weekdays and Central holidays."""
     slots = ("bvtech", "news") if key == "bvtech" else (key,)
-    for offset in range(16):
+    for offset in range(64 if key == "gbp" else 16):
         base = (now + timedelta(days=offset)).replace(hour=cfg["hour_utc"], minute=0,
                                                      second=0, microsecond=0)
         for ch in slots:
@@ -75,7 +75,10 @@ def _window(key, cfg, now, earliest=None):
                 continue
             if earliest and when.date() < earliest.date():
                 continue
-            return ch, max(when, earliest or now, now)
+            candidate = max(when, earliest or now, now)
+            if ch == "gbp" and google_week.native_hold(candidate, google_gap):
+                continue
+            return ch, candidate
     return key, None
 
 
@@ -166,7 +169,8 @@ def _social(db, now, cfg, rows, channels):
             blocker = "Draft held. Review Content Autopilot."
         else:
             blocker = ""
-        earliest = last + timedelta(hours=autopost._channel_gap_hours(settings, network)) if last else now
+        gap = autopost._channel_gap_hours(settings, network)
+        earliest = last + timedelta(hours=gap) if last else now
         if key == "gbp":
             diagnostics = google_week.status(db)
             blocker = diagnostics["blocker"] or blocker
@@ -174,7 +178,7 @@ def _social(db, now, cfg, rows, channels):
         forecast = {**cfg, "last": dict(cfg["last"])}
         if last and key == "linkedin":
             forecast["last"][key] = max(forecast["last"].get(key) or "", jp_site.biz_now(last).date().isoformat())
-        _, slot = _window(key, forecast, now, earliest)
+        _, slot = _window(key, forecast, now, earliest, google_gap=gap)
         title = _topic(key, slot)
         if key == "linkedin" and slot and not blocker:
             lesson = editorial.lesson(jp_site.biz_now(slot).date())
@@ -185,6 +189,8 @@ def _social(db, now, cfg, rows, channels):
             if p.status != "queued" or (p.created_by_user_id and not settings["enabled"]):
                 continue
             when = max(now, earliest, _date(p.scheduled_for) or now)
+            if key == "gbp" and google_week.native_hold(when, gap):
+                continue
             if key == "gbp" and not p.created_by_user_id and (
                     not p.scheduled_for or google_week.week(_date(p.scheduled_for)) != google_week.week(when)):
                 continue
@@ -211,6 +217,8 @@ def _social(db, now, cfg, rows, channels):
         channels[-1]["renew_at"] = renew
         if key == "gbp":
             channels[-1].update({k: diagnostics[k] for k in ("google_state", "checked_at", "public_url")})
+            channels[-1].update(native_slots=google_week.native_slots(now),
+                                native_hold=google_week.native_hold(now, gap))
 
 
 def _indexnow(db, now, linked, rows, channels):

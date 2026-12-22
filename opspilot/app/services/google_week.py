@@ -13,7 +13,7 @@ from hashlib import sha256
 from urllib.parse import urlsplit
 
 from ..models import SocialPost
-from . import secure_config, gbp
+from . import secure_config, gbp, google_native
 from .jp_site import biz_now
 
 PROVIDER = "google_weekly"
@@ -185,6 +185,10 @@ def _digest(body):
 
 
 def _same(post, pending):
+    # Pulse submits immediately. A native scheduled post with the same body
+    # cannot settle an uncertain API submission by text alone.
+    if post.get("state") == "SCHEDULED" or post.get("scheduledTime"):
+        return False
     sent = _stamp(post.get("createTime"))
     return (sent and sent >= _stamp(pending["started"]) - timedelta(minutes=5)
             and _digest(post.get("summary")) == pending["body_hash"])
@@ -217,6 +221,37 @@ def week(now):
     return (day - timedelta(days=day.weekday())).isoformat()
 
 
+def _scheduled(value):
+    """Google scheduledTime must be an absolute instant, never just a local date."""
+    if not isinstance(value, str) or not re.fullmatch(
+            r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)", value):
+        return None
+    return _stamp(value)
+
+
+def native_slots(now):
+    rows = []
+    for value, state, title in google_native.NATIVE_SLOTS:
+        at = _scheduled(value)
+        if state not in {"live", "scheduled", "processing", "submitted"} or not at:
+            state = "unconfirmed"
+        if state == "scheduled" and at <= now:
+            state = "unconfirmed"  # Reaching the scheduled time is not evidence of publication.
+        rows.append({"week": week(at) if at else None, "at": at.isoformat() if at else None,
+                     "state": state, "title": " ".join(title.split())[:140]})
+    return sorted(rows, key=lambda item: item["at"] or "")
+
+
+def _conflict(at, now, gap):
+    # Central calendar weeks remain distinct from elapsed hours at DST changes.
+    return not at or week(at) == week(now) or abs(at - now) < gap
+
+
+def native_hold(now, gap_hours=168):
+    gap = timedelta(hours=max(168, gap_hours))
+    return any(_conflict(_scheduled(at), _stamp(now), gap) for at, _, _ in google_native.NATIVE_SLOTS)
+
+
 def _hold(db, now, c, reason, pending=None):
     _store(db, now, reason, pending=pending, parent=c._parent(),
            reviewed_week=week(now) if reason=="rejected" else None, public_url=None)
@@ -227,33 +262,48 @@ class Deferred(Exception):
     """The network request is already accounted for. Do not retry a blind write."""
 
     def __init__(self,state):
-        super().__init__(MESSAGES.get(state, "A recent Google post already occupies this weekly slot."))
+        super().__init__(MESSAGES.get(state, "Google has a post in this week or the minimum spacing window."))
         self.state = state
 
 
-def submit(db, now, c, row):
-    """After claiming a scheduled row, check the listing immediately before issuing a single POST."""
+def preflight(db, now, c):
+    """One pre-write check for editorial, mixed queue, and immediate business posts."""
     from . import autopost
+    hours = autopost._channel_gap_hours(autopost.get_config(db), CHANNEL)
+    if native_hold(now, hours):
+        raise Deferred("native")
     record = _record(db)
     if record.get("pending"):
         raise Deferred("unconfirmed")
+    if record.get("parent") == c._parent() and (_stamp(record.get("external_until")) or now) > now:
+        raise Deferred("external")
     if record.get("google_state") == "rejected" and record.get("reviewed_week")==week(now):
         raise Deferred("rejected")
     try:
         items = c.recent_posts()
     except gbp.GBPError as e:
         _hold(db,now,c,e.state)
-    gap = timedelta(hours=autopost._channel_gap_hours(autopost.get_config(db),CHANNEL))
+    gap = timedelta(hours=hours)
+    until = None
     for item in items:
-        created = _stamp(item.get("createTime"))
-        if not created or not item.get("state"):
+        if item.get("state") == "REJECTED":
+            continue
+        # A native post may have been created months before its publication.
+        # Missing or malformed schedule metadata cannot prove a free slot.
+        scheduled = "scheduledTime" in item or item.get("state") == "SCHEDULED"
+        at = _scheduled(item.get("scheduledTime")) if scheduled else _stamp(item.get("createTime"))
+        if not at or not item.get("state"):
             _hold(db,now,c,"unavailable")
-        if created > now - gap and item.get("state") != "REJECTED":
-            # A manual post also consumes the local listing's weekly slot.
-            # No matching Pulse submission, so never count this as our receipt.
-            _store(db,now,"ready",external_until=(created+gap).isoformat(),parent=c._parent(),
-                   public_url=None)
-            raise Deferred("external")
+        if _conflict(at, now, gap):
+            until = max(until or at, at + gap)
+    if until:
+        _store(db, now, "ready", external_until=until.isoformat(), parent=c._parent(), public_url=None)
+        raise Deferred("external")
+
+
+def submit(db, now, c, row):
+    """After claiming a scheduled row, check the listing immediately before issuing a single POST."""
+    preflight(db, now, c)
     pending = dict(row=row.id, started=now.isoformat(), body_hash=_digest(row.body[:1500]))
     _store(db,now,"unconfirmed",pending=pending,parent=c._parent(),public_url=None,external_until=None)
     try:
@@ -282,6 +332,9 @@ def can_draft(db, now, cfg):
 
 
 def held(db, now):
+    from . import autopost
+    if native_hold(now, autopost._channel_gap_hours(autopost.get_config(db), CHANNEL)):
+        return True
     state = _record(db)
     if state.get("pending") or (_stamp(state.get("external_until")) or now) > now:
         return True

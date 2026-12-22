@@ -334,12 +334,31 @@ function googleReceipt(p,r){
   const card=box(p,'ob-box ob-google');
   const header=box(card,'ob-line'),brand=box(header,'ob-flag');
   add(brand,'span','G','ob-logo');title(brand,'Google Business Profile');
-  chip(header,googleStatus[state]||phrase(state),['live','queued','ready'].includes(state)?'good ob-led':'warn ob-led');
+  chip(header,'Pulse API · '+(googleStatus[state]||phrase(state)),['live','queued','ready'].includes(state)?'good ob-led':'warn ob-led');
+  if(Array.isArray(r.native_slots)&&r.native_slots.length){
+    const line=box(card,'ob-line');
+    label(line,'BVTech LLC · Google listing calendar');
+    link(line,'Open Business Profile Manager ↗','https://business.google.com/');
+    const dates=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'short',day:'numeric'});
+    const grid=box(card,'ob-bid-grid');
+    grid.style.gridTemplateColumns='repeat(auto-fit,minmax(min(100%,195px),1fr))';
+    for(const slot of r.native_slots){
+      const item=add(grid,'article',null,'ob-bid');
+      const at=Date.parse(slot.at);
+      label(item,Number.isFinite(at)?dates.format(at):'Date pending');
+      add(item,'strong',slot.title);
+      const live=slot.state==='live',pending=slot.state==='scheduled'&&at>Date.now();
+      chip(box(item,'ob-bid-footer'),live?'Published':pending?'Scheduled':'Check listing',live?'good':pending?'':'warn');
+    }
+    sub(card,'Recorded in Google Business Profile Manager. Pulse skips reserved weeks. Confirm scheduled posts in Google after each date.');
+  }
   const timing=box(card,'ob-google-meta');
-  for(const [key,v] of [['Weekly schedule',r.cadence],['Last provider check',time(r.checked_at)],['Next window',r.next_at?time(r.next_at):'No scheduled time']]){
+  for(const [key,v] of [['Pulse schedule',r.cadence],['Last API check',time(r.checked_at)],['Next Pulse window',r.next_at?time(r.next_at):'No scheduled time']]){
     const panel=box(timing,'');label(panel,key);add(panel,'strong',v||'Unavailable');
   }
   if(r.blocker)add(card,'div',r.blocker,'warn');
+  if(['missing_credentials','needs_reauth','permission','select_location'].includes(state))
+    add(card,'a','Open Google publishing settings →').href='/dashboard?tab=settings&panel=gbp';
   if(['unconfirmed','processing','accepted'].includes(state))sub(card,'Public visibility is unconfirmed. Check the listing before retrying.');
   const events=box(card,'ob-chips');
   if(Number.isFinite(r.queued))chip(events,fmt(r.queued)+' waiting');
@@ -401,6 +420,89 @@ function procurement(p,feed){
     notices(extra,items.slice(6));
   }
 }
+const tradeHosts=new Set([
+  'capital-site.com','fryarcontracting.co','conceptbuilders.com','highlandsconstruction.com',
+  'forneyconstruction.com','wurzelbuilders.com','cltd.net','jagreene.com','estacado.construction',
+  'buildgsd.com','structurainc.com','www.robinsongc.com','gcshtx.com','gagecc.com',
+  'stonewallconstructors.com','www.odonnellsnider.com','becaustin.com','omega-gc.com'
+]);
+function tradePrograms(p,feed){
+  if(!feed||!Array.isArray(feed.sources))return;
+  const areaNames=new Map(regions),order=new Map(regions.map(([key],index)=>[key,index]));
+  const rows=feed.sources.filter(r=>r&&typeof r.name==='string'&&areaNames.has(r.region));
+  const states={current:'Checks current',partial:'Partial results',pending:'Checks pending',unavailable:'Sites unavailable',disabled:'Checks paused'};
+  const labels={verified:'Program confirmed',pending:'Pending',unconfirmed:'Unconfirmed',expired:'Check expired',unavailable:'Unavailable'};
+  const scope=r=>r.status==='verified'&&['Structured cabling','Low voltage','Network installation'].includes(r.scope);
+  const rank=r=>scope(r)?0:r.status==='verified'?1:r.status==='pending'?2:3;
+  rows.sort((a,b)=>rank(a)-rank(b)||order.get(a.region)-order.get(b.region)||a.name.localeCompare(b.name));
+  const panel=box(p,'ob-box ob-col ob-bids'),head=box(panel,'ob-line');
+  title(head,'Trade partner programs');
+  chip(head,states[feed.status]||'Status unknown',feed.status==='current'?'good ob-led':'ob-led');
+  sub(panel,'These companies publish vendor onboarding information. A program listing does not confirm an open project or authorize email. Pulse checks the pages weekly and never submits applications.');
+  const strip=box(panel,'ob-google-meta');
+  for(const [caption,value,detail] of [
+    ['Source checks',fmt(feed.checked)+' / '+fmt(rows.length),feed.checked_at?'Latest · '+time(feed.checked_at):'No check recorded'],
+    ['Confirmed programs',fmt(feed.available),fmt(feed.failed)+' unavailable · '+fmt(feed.unconfirmed)+' unconfirmed'],
+    ['Service mentions',fmt(rows.filter(scope).length),'Cabling, low voltage or network installation']
+  ]){
+    const col=box(strip,'');label(col,caption);add(col,'strong',value);sub(col,detail);
+  }
+  const controls=box(panel,'ob-line'),picker=box(controls,'ob-modes'),buttons=new Map();
+  picker.setAttribute('role','group');picker.setAttribute('aria-label','Trade programs by market');
+  const notice=sub(controls,'');notice.setAttribute('role','status');
+  const results=box(panel,'ob-col');
+  function cards(parent,items){
+    const grid=box(parent,'ob-bid-grid');
+    for(const row of items){
+      const card=add(grid,'article',null,'ob-bid'),top=box(card,'ob-line');
+      label(top,areaNames.get(row.region));
+      chip(top,labels[row.status]||'Unknown',row.status==='verified'?'good':row.status==='pending'?'':'warn');
+      add(card,'strong',row.name);
+      if(scope(row))add(card,'div',row.scope+' mentioned','good');
+      sub(card,row.process);
+      const foot=box(card,'ob-bid-footer');
+      sub(foot,row.checked_at?'Checked '+time(row.checked_at):'Awaiting first check');
+      try{
+        const u=new URL(row.url);
+        if(tradeHosts.has(u.hostname)&&!u.port&&!u.search&&!u.hash)link(foot,'View program ↗',u.href);
+      }catch{}
+      const source=foot.querySelector('a');
+      if(source)source.setAttribute('aria-label','View program at '+row.name+' (opens in new tab)');
+      else sub(foot,'Official link unavailable');
+    }
+  }
+  function show(key){
+    for(const [id,b] of buttons)b.setAttribute('aria-pressed',String(id===key));
+    const items=rows.filter(r=>!key||r.region===key);
+    notice.textContent=fmt(items.filter(r=>r.status==='verified').length)+' of '+fmt(items.length)+' programs confirmed';
+    results.replaceChildren();
+    if(!items.length){sub(results,'No programs listed for this market.');return}
+    cards(results,items.slice(0,3));
+    if(items.length>3){
+      const more=add(results,'details');
+      add(more,'summary',fmt(items.length-3)+(items.length===4?' more program':' more programs'));
+      cards(more,items.slice(3));
+    }
+  }
+  for(const [key,name] of [['','All areas'],...regions]){
+    const count=rows.filter(r=>!key||r.region===key).length;
+    buttons.set(key,btn(picker,name+' · '+fmt(count),()=>show(key),'ob-mode'));
+  }
+  show('');
+}
+const directoryIssues={
+  transport_timeout:'The connection timed out.',connection_failed:'The directory connection failed.',
+  query_timeout:'The directory ran out of time processing the query.',query_memory:'The query exceeded the provider’s memory limit.',
+  query_syntax:'The provider could not parse the query.',provider_refusal:'The provider declined the request.',
+  unexpected_markup:'The provider returned a web page instead of directory data.',provider_remark:'The directory reported an error.',
+  server_error:'The directory reported a server error.',missing_elements:'The response lacked a listings array.',
+  unexpected_document:'The response used an unexpected format.',unexpected_row_count:'The response contained too many listings.',
+  empty_body:'The response was empty.',short_body:'The transfer ended early.',partial_http:'The provider returned only part of the response.',
+  invalid_json:'The provider returned invalid JSON.',incomplete_json:'The JSON response was incomplete.',
+  invalid_gzip:'The compressed response was invalid.',incomplete_gzip:'The compressed response was incomplete.',
+  unexpected_encoding:'Unsupported response encoding.',wire_limit:'The transfer exceeded the size limit.',
+  decoded_limit:'The expanded response exceeded the size limit.'
+};
 function scheduleSearches(p,i){
   if(!i.windows?.length)return;
   const card=box(p,'ob-box ob-col'),head=box(card,'ob-line'),runs=i.today||[];
@@ -416,11 +518,23 @@ function scheduleSearches(p,i){
   }
   const line=box(card,'ob-line');
   title(line,'Search results');chip(line,fmt(runs.length)+' recorded');
+  const measurements=runs.map(r=>r.intake_stats).filter(s=>s&&Object.keys(s).length);
+  if(measurements.length){
+    const activity=box(card,'ob-chips');
+    chip(activity,fmt(sum(measurements,'pages_read'))+' pages read');
+    chip(activity,fmt(sum(measurements,'procurement_pages'))+' procurement pages');
+    chip(activity,fmt(sum(measurements,'nested_pages'))+' pages beyond the first link');
+    chip(activity,fmt(sum(measurements,'invitations'))+' matching invitations');
+    sub(card,'Counts cover recorded website checks. A matching invitation still needs CRM and mailbox checks.');
+  }
   if(!runs.length)sub(card,'No receipts recorded for today yet.');
   for(const row of [...runs].sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at))){
     const item=box(card,'ob-search-log'),when=box(item,'');
     add(when,'b',labels.get(row.market)||phrase(row.market));sub(when,time(row.started_at));
-    sub(item,fmt(row.found)+' found · '+fmt(row.evaluated)+' checked · '+fmt(row.created)+' added · '+fmt(row.qualified)+' verified');
+    const stats=box(item,'');
+    if(Number.isFinite(row.found))sub(stats,fmt(row.found)+' found · '+fmt(row.evaluated)+' checked · '+fmt(row.created)+' added · '+fmt(row.qualified)+' verified');
+    else sub(stats,directoryIssues[row.directory_diagnostic]||'No reliable listing count for this search.');
+    if(row.intake_stats?.pages_read)sub(stats,fmt(row.intake_stats.pages_read)+' website pages · '+fmt(row.intake_stats.nested_pages||0)+' nested');
     chip(item,phrase(row.reason),row.reason==='review_complete'?'good':'');
   }
 }
@@ -488,14 +602,27 @@ function reviewStats(p,d){
   if(r.reason){
     chip(l,phrase(r.reason),r.reason==='review_complete'?'good':'warn');
     if(r.market||r.industry)add(l,'b',[r.market&&phrase(r.market),r.industry].filter(Boolean).join(' · '));
-    sub(l,[fmt(r.found)+' found',fmt(r.evaluated)+' checked',fmt(r.created)+' added'].join(' · '));
+    if(Number.isFinite(r.found))sub(l,[fmt(r.found)+' found',fmt(r.evaluated)+' checked',fmt(r.created)+' added'].join(' · '));
+    else sub(l,'The search did not return a reliable listing count.');
     if(Number.isFinite(r.qualified))sub(l,fmt(r.qualified)+' verified · '+fmt(r.held)+' held');
     if(d.retry)sub(l,'Retry scheduled · '+time(d.retry));
-    if(r.time_budget_reached)sub(l,'The daily time limit was reached.');
+    if(r.time_budget_reached)sub(l,'This search reached its time limit.');
   }else sub(l,'Waiting for the first recorded search.');
   if(r.directory_source)sub(l,'Directory provider · '+r.directory_source);
   if(r.previous_directory_detail)sub(l,'Previous attempt · '+phrase(r.previous_directory_detail));
+  if(directoryIssues[r.previous_directory_diagnostic])sub(l,directoryIssues[r.previous_directory_diagnostic]);
   if(typeof r.directory_detail==='string'&&r.directory_detail.trim())sub(l,'Directory · '+phrase(r.directory_detail));
+  if(directoryIssues[r.directory_diagnostic])add(l,'div',directoryIssues[r.directory_diagnostic],'warn');
+  if(r.directory?.compact_retry)sub(l,'This attempt used a smaller directory query.');
+  if(Number.isFinite(r.directory?.elapsed_ms))sub(l,'Directory time · '+fmt(r.directory.elapsed_ms)+' ms');
+  const depth=r.intake_stats;
+  if(depth&&Object.keys(depth).length){
+    const checks=box(l,'ob-next ob-copy');
+    add(checks,'b','Official website checks');
+    sub(checks,fmt(depth.pages_read||0)+' pages read · '+fmt(depth.links_discovered||0)+' relevant links');
+    sub(checks,fmt(depth.procurement_pages||0)+' procurement pages · '+fmt(depth.nested_pages||0)+' nested pages');
+    sub(checks,fmt(depth.incomplete_sites||0)+' incomplete sites · '+fmt(depth.restricted_sites||0)+' restricted sites');
+  }
   title(b,'Why listings were excluded');
   const bars=box(b,'ob-bars');
   const rejected=Object.entries(r.rejected||{}).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
@@ -504,7 +631,7 @@ function reviewStats(p,d){
     const row=box(bars,'');add(row,'span',phrase(why));add(row,'b',fmt(n));
     add(row,'i').style.setProperty('--w',Math.round(100*n/rejected[0][1])+'%');
   }
-  for(const [name,info] of [['Source checks',r.pages],['Screening',r.screening],['Directory',r.directory]]){
+  for(const [name,info] of [['Source checks',r.pages],['Website discovery',r.intake_stats],['Screening',r.screening],['Directory',r.directory]]){
     if(!info||typeof info!=='object')continue;
     const details=add(b,'details');add(details,'summary',name);
     for(const [k,v] of Object.entries(info))if(['boolean','number','string'].includes(typeof v))sub(details,phrase(k)+' · '+v);
@@ -628,6 +755,7 @@ export async function mount(panel,api,post){
       if(active==='crm')forms(p,data,post,open,kind,market);
       if(active==='review'){
         intakeStats(p,data,open);
+        tradePrograms(p,data.trade_programs);
         procurement(p,data.procurement);
         if(data.intake)scheduleSearches(p,data.intake);
         reviewStats(p,data);

@@ -24,6 +24,7 @@ LOCATION = dict(account_name="accounts/1", location_name="locations/2")
 
 class WeeklyGoogle(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("app.services.google_native.NATIVE_SLOTS", ()))
         engine = create_engine("sqlite://")
         Base.metadata.create_all(engine)
         self.addCleanup(engine.dispose)

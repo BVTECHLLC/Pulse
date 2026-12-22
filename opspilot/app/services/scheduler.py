@@ -182,6 +182,17 @@ def _discover(db: Session, now: datetime) -> dict:
         except Exception:
             db.rollback()
             print("[autopilot] Public procurement lookup unavailable")
+        # Run even if the map or a procurement feed was unavailable. A trade
+        # route never creates a lead or establishes an invitation to send.
+        try:
+            from . import trade_sources
+            result = trade_sources.run(db, now)
+            records["trade_programs"] = {k: result[k] for k in (
+                "ran", "reason", "checked", "available", "unconfirmed", "failed") if k in result}
+            db.commit()
+        except Exception:
+            db.rollback()
+            records["trade_programs"] = {"ran": False, "reason": "unavailable"}
     return records
 
 

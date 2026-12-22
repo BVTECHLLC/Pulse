@@ -24,6 +24,7 @@ MON = datetime(2026, 12, 21, 16, tzinfo=timezone.utc)
 
 class PublishingBoard(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("app.services.google_native.NATIVE_SLOTS", ()))
         self.engine = create_engine("sqlite://", poolclass=StaticPool,
                                     connect_args={"check_same_thread": False})
         Base.metadata.create_all(self.engine)

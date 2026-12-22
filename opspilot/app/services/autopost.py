@@ -613,9 +613,11 @@ def _due_channels(db: Session, cfg: dict, now: datetime) -> list[str]:
     """Channels whose cadence gap has elapsed, so a post may go there now.
     LinkedIn (and any non-Google channel) = daily; Google Business = weekly."""
     from .jp_site import biz_now
-    from . import publication_week as editorial
+    from . import google_week, publication_week as editorial
     due = []
     for ch in CHANNELS:
+        if ch == google_week.CHANNEL and google_week.native_hold(now, _channel_gap_hours(cfg, ch)):
+            continue
         last = _last_posted_channel(db, ch)
         if ch == "linkedin" and editorial.in_effect(biz_now(now).date()):
             sent = {"linkedin": biz_now(last).date().isoformat()} if last else {}
@@ -770,17 +772,27 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
         return {"ok": False, "ready": True, "post_id": post.id,
                 "result": post.result, "channels": {}, "reason": guard}
 
+    from . import google_week
+    channels = [c for c in (post.channels or ["linkedin"]) if c in CHANNELS] or ["linkedin"]
+    native = (google_week.CHANNEL in channels and
+              google_week.native_hold(now, _channel_gap_hours(get_config(db), google_week.CHANNEL)))
+    if native and set(channels) == {google_week.CHANNEL}:
+        reason = str(google_week.Deferred("native"))
+        return {"ok": False, "ready": True, "post_id": post.id, "skipped": True,
+                "result": reason, "channels": {google_week.CHANNEL: reason}, "reason": reason}
     if not _claim(db, post, scheduled_for=now if scheduled else None,
-                  targets=[ch for ch, poster in (posters or {}).items() if poster is not None]):
+                  targets=[ch for ch, poster in (posters or {}).items()
+                           if poster is not None and not (native and ch == google_week.CHANNEL)]):
         return {"ok": False, "ready": False, "post_id": post.id, "skipped": True,
                 "result": post.result, "channels": {},
                 "reason": "already being published by another worker"}
 
-    channels = [c for c in (post.channels or ["linkedin"]) if c in CHANNELS] or ["linkedin"]
     results, any_ok, any_err, any_ready = {}, False, False, False
-    from . import google_week
     uncertain = False
     for ch in dict.fromkeys(channels):
+        if native and ch == google_week.CHANNEL:
+            results[ch] = str(google_week.Deferred("native"))
+            continue
         # Circuit breaker: a channel with a known-dead token is PAUSED — the
         # post stays queued, no attempts burn, and the message says which
         # button to click. Reconnecting lifts the pause and the queue drains.
@@ -798,6 +810,8 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
             if scheduled and google_client and channels == [google_week.CHANNEL]:
                 ref = google_week.submit(db, now, google_client, post)
             else:
+                if google_client and ch == google_week.CHANNEL:
+                    google_week.preflight(db, now, google_client)
                 ref = fn(post.body, post.link or "", post.image_url or None)
             if not ref:
                 raise RuntimeError("missing provider acknowledgement")
@@ -806,6 +820,10 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
             _mark_channel_posted(db, ch, now)   # per-channel cadence clock
             clear_reauth(db, _REAUTH_PROVIDER.get(ch, ""))   # success proves auth is good
         except google_week.Deferred as wait:
+            if len(channels) > 1:
+                # Preserve the independent result of the other destinations.
+                results[ch] = str(wait)
+                continue
             pending = google_week._record(db).get("pending")
             post.status = ("publishing" if pending and pending["row"] == post.id else
                            "failed" if wait.state == "rejected" else "queued")

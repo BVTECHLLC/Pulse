@@ -110,8 +110,12 @@ def post(body: PostIn, request: Request, listing: str = "business",
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "summary is required")
     client = _client(db, listing)
     try:
+        if _listing(listing)[0] == PROVIDER:
+            google_week.preflight(db, gbp._utcnow(), client)
         res = client.create_post(body.summary, body.cta_url, image_url=body.image_url)
         client.ref(res)
+    except google_week.Deferred as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
     except gbp.GBPError as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, google_week.MESSAGES.get(e.state, str(e)))
     audit.record(db, action="gbp.post", actor_user_id=user.id, actor_email=user.email,

@@ -5482,9 +5482,19 @@ def main():
         # SSRF: private / loopback / metadata URLs are refused at save time
         for bad in ("http://169.254.169.254/api", "http://127.0.0.1:8000", "http://10.0.0.5"):
             assert c.put("/api/rmm/settings", json={"base_url": bad, "api_key": "k"}).status_code == 400, bad
-        # a public URL saves; key is stored encrypted and masked on read
-        assert c.put("/api/rmm/settings", json={"base_url": "https://api.github.com",
-                     "api_key": "trmm-secret-123"}).json()["configured"] is True
+        # Keep the real validation and persistence path, with deterministic
+        # DNS records. An outage or any private answer must prevent the save.
+        _rmm_input = {"base_url": "https://api.github.com", "api_key": "trmm-secret-123"}
+        _rmm_public = (2, 1, 6, "", ("1.1.1.1", 0))
+        _rmm_private = (2, 1, 6, "", ("10.0.0.9", 0))
+        with _dns_fixture.object(_pt48.socket, "getaddrinfo", side_effect=_pt48.socket.gaierror()):
+            assert c.put("/api/rmm/settings", json=_rmm_input).status_code == 400
+        with _dns_fixture.object(_pt48.socket, "getaddrinfo", return_value=[_rmm_public, _rmm_private]):
+            assert c.put("/api/rmm/settings", json=_rmm_input).status_code == 400
+        assert c.get("/api/rmm/settings").json()["configured"] is False
+        with _dns_fixture.object(_pt48.socket, "getaddrinfo", return_value=[_rmm_public]):
+            _saved_rmm = c.put("/api/rmm/settings", json=_rmm_input)
+            assert _saved_rmm.status_code == 200 and _saved_rmm.json()["configured"] is True
         s = c.get("/api/rmm/settings").json()
         assert s["fields"]["api_key"]["value"] is None and s["fields"]["base_url"]["value"] == "https://api.github.com"
         # client users are blocked from the staff-only connector + mutating actions are OWNER-only
@@ -9792,4 +9802,13 @@ def main():
     print("\n=== OpsPilot v1.188.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
-    main()
+    from datetime import datetime
+    from unittest.mock import patch
+    from app.services import google_native, google_week
+
+    # Verify the business calendar first. The simulated listing used by the
+    # image, queue and reconnect scenarios has its own empty calendar.
+    for reservation, _, _ in google_native.NATIVE_SLOTS:
+        assert google_week.native_hold(datetime.fromisoformat(reservation))
+    with patch.object(google_native, "NATIVE_SLOTS", ()):
+        main()

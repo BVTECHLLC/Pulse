@@ -70,6 +70,7 @@
   if (!area) return;
   const source = new URL('outreach_board.js', document.currentScript.src);
   source.search = new URL(document.currentScript.src).search;
+  source.searchParams.set('research','6');
   let panel;
   function changed() {
     panel?.remove();
@@ -86,4 +87,52 @@
   }
   new MutationObserver(changed).observe(area, {attributes: true, attributeFilter: ['class']});
   changed();
+})();
+
+// Wait for the requested connection tile. Query parameters never prove a grant.
+(() => {
+  const params=typeof prefQuery==='undefined'?new URLSearchParams(location.search):prefQuery;
+  const panel=params.get('panel');
+  if(params.get('tab')!=='settings'||!['gbp','gbp_personal'].includes(panel))return;
+  const grid=document.getElementById('cc-grid');
+  if(!grid)return;
+  const hints=new Map([
+    ['missing_refresh_token','Google did not provide offline access. Reconnect and grant ongoing access.'],
+    ['insufficient_scope','Reconnect and allow Google Business Profile management.'],
+    ['app_changed','The publishing app changed. Start a new connection.'],
+    ['save_failed','The connection could not be saved. Check its status before reconnecting.'],
+    ['state_expired','This sign-in expired. Start a new connection.'],
+    ['access_denied','Check that the account can manage the listing and use this Google app.'],
+    ['invalid_client','Verify the client ID and secret belong to the same Google web app.'],
+    ['invalid_grant','Start a fresh authorization from this listing.'],
+    ['redirect_uri_mismatch','Copy the callback address below to the Google web app.']
+  ]);
+  const provider='google_'+panel;
+  const error=params.get('oauth_provider')===provider&&params.get('oauth_error');
+  const message=error?(hints.get(error)||'Google authorization failed. Check the app configuration and try again.'):
+    params.get('oauth_connected')===provider?'Back from Google. Verify the connection below and choose your location.':
+    'Listing managers can schedule directly in Google. Weekly posting from Pulse also requires approved Business Profile API access.';
+  let focused=false;
+  function show(){
+    const card=grid.querySelector('[data-cc="'+panel+'"]')?.closest('.card');
+    if(!card||card.querySelector('[data-google-return]'))return;
+    const note=document.createElement('p');
+    note.dataset.googleReturn=panel;
+    note.setAttribute('role','status');
+    note.tabIndex=-1;
+    note.textContent=message+' ';
+    const link=document.createElement('a');
+    link.href='https://business.google.com/';
+    link.textContent='Open Business Profile Manager ↗';
+    link.target='_blank';link.rel='noopener noreferrer';
+    note.append(link);card.prepend(note);
+    if(!focused)requestAnimationFrame(()=>{
+      if(focused||!note.isConnected||!card.getClientRects().length)return;
+      focused=true;
+      note.focus({preventScroll:true});
+      note.scrollIntoView({block:'center'});
+    });
+  }
+  new MutationObserver(show).observe(grid,{childList:true});
+  show();
 })();

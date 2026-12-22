@@ -162,6 +162,37 @@ def _stored(cfg: dict, field: str) -> str | None:
         return None
 
 
+def _business_app(db, cur, resolve, override):
+    """Resolve an entire publishing app before considering its optional grant."""
+    from . import oauth
+
+    current = clean_value(cur.get("client_id"))
+    current_secret = clean_value(secure_config.get_secret(cur, "client_secret"))
+    current_refresh = clean_value(secure_config.get_secret(cur, "refresh_token"))
+    for prefix in ("GBP_", "GOOGLE_BUSINESS_"):
+        app = resolve([prefix + "CLIENT_ID"])
+        secret = resolve([prefix + "CLIENT_SECRET"])
+        if not (oauth._is_real_cred(app) and oauth._is_real_cred(secret)):
+            continue
+        if current and current != app and not override:
+            continue
+        update = {}
+        if override or not current or not oauth._is_real_cred(current_secret):
+            update.update(client_id=app, client_secret=secret)
+        # A standalone token cannot identify the app that issued it. Keep
+        # reconnect_required sticky after switching apps, even on later boots.
+        refresh = resolve([prefix + "REFRESH_TOKEN"])
+        if refresh and (override or (not current_refresh and not cur.get("reconnect_required"))):
+            if current != app or cur.get("reconnect_required"):
+                from .autopost import _oauth_refresh_for
+                if refresh in (current_refresh, _oauth_refresh_for(db, "gbp")):
+                    refresh = None
+            if refresh:
+                update["refresh_token"] = refresh
+        return update
+    return {}
+
+
 def load(db: Session) -> dict:
     """Fill EMPTY vault fields from recognized env vars (never overwrite a value
     saved in the portal). Returns {provider: [fields set]}."""
@@ -204,25 +235,9 @@ def load(db: Session) -> dict:
                 continue
             payload[vault_field] = val
         if provider == "gbp":
-            # Treat app pairs as one unit. Never mix two prefixes, or replace
-            # a missing secret with an unrelated app's secret during boot.
-            current_id = clean_value(cur.get("client_id"))
             for key in ("client_id", "client_secret", "refresh_token"):
                 payload.pop(key, None)
-            for prefix in ("GBP_", "GOOGLE_BUSINESS_"):
-                app = _resolve([prefix + "CLIENT_ID"])
-                secret = _resolve([prefix + "CLIENT_SECRET"])
-                refresh = _resolve([prefix + "REFRESH_TOKEN"])
-                if app and current_id and app != current_id and not override:
-                    continue
-                if app and secret and (override or not current_id or
-                        not clean_value(secure_config.get_secret(cur, "client_secret"))):
-                    payload.update(client_id=app, client_secret=secret)
-                if refresh and (not app or app == (payload.get("client_id") or current_id)) and (
-                        override or not clean_value(secure_config.get_secret(cur, "refresh_token"))):
-                    payload["refresh_token"] = refresh
-                if payload.get("client_id") or payload.get("refresh_token"):
-                    break
+            payload.update(_business_app(db, cur, _resolve, override))
             if payload:
                 from .google_week import settings_patch
                 payload = settings_patch(db, provider, payload)
@@ -234,12 +249,13 @@ def load(db: Session) -> dict:
                 print(f"[env-creds] {provider}: cleared placeholder text from {sorted(scrub)}")
             except Exception as e:  # noqa: BLE001
                 db.rollback()
-                print(f"[env-creds] {provider} scrub skipped: {e}")
+                print(f"[env-creds] {provider} scrub skipped: {type(e).__name__}")
         if payload:
             name, cat = _META.get(provider, (provider, "Integration"))
             try:
                 secure_config.upsert_platform(db, provider, name, cat, payload)
                 applied[provider] = sorted(payload.keys())
             except Exception as e:  # noqa: BLE001
-                print(f"[env-creds] {provider} skipped: {e}")
+                db.rollback()
+                print(f"[env-creds] {provider} skipped: {type(e).__name__}")
     return applied
