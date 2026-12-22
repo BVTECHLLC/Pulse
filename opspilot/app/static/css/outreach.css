@@ -119,3 +119,17 @@
   .obx .ob-geoname.focus {font-size:17px}
   .obx .ob-cartogram .ob-geolabel {font-size:13.5px}
 }
+.obx .ob-bids {container:bids / inline-size;background:linear-gradient(135deg,#12334b,#13203a 55%,#132439)}
+.obx .ob-bids .ob-chips b {color:var(--mint)}
+.obx .ob-bids summary {cursor:pointer;font-weight:600}
+.obx .ob-bids details[open] summary {margin-bottom:12px}
+.obx .ob-bid-grid {display:grid;gap:9px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.obx .ob-bid {display:flex;flex-direction:column;gap:6px;padding:14px;border:var(--hair);border-radius:11px;background:#0a1a30aa}
+.obx .ob-bid .ob-line {gap:4px 10px}
+.obx .ob-bid .ob-line .ob-sub {font-size:12px}
+.obx .ob-bid strong {line-height:1.4;font-size:15px}
+.obx .ob-bid-footer {margin-top:auto;padding-top:6px;display:grid;gap:7px;font-size:13px;color:#dae8ff}
+.obx .ob-bid-unknown {color:#ffe1a7}
+.obx .ob-bid-footer a {justify-self:start;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+@container bids (max-width:915px){.obx .ob-bid-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container bids (max-width:585px){.obx .ob-bid-grid {grid-template-columns:minmax(0,1fr)}}

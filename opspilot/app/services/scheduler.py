@@ -173,6 +173,15 @@ def _discover(db: Session, now: datetime) -> dict:
         except Exception:
             db.rollback()
             records[key] = {"ran": False, "reason": "unavailable"}
+    # The public procurement feed cannot enqueue mail or affect the other sources.
+    if db.get_bind().dialect.name == "postgresql":
+        try:
+            from . import procurement
+            procurement.refresh(db, now)
+            db.commit()
+        except Exception:
+            db.rollback()
+            print("[autopilot] Public procurement lookup unavailable")
     return records
 
 
