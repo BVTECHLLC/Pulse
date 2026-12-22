@@ -15,6 +15,8 @@ offline solo race, so the portal is never harmed.
 from __future__ import annotations
 
 import asyncio
+import inspect
+from ipaddress import ip_address
 import os
 from pathlib import Path
 
@@ -80,7 +82,18 @@ async def kart_ws(client: WebSocket) -> None:
         return
 
     try:
-        upstream = await websockets.connect(_UPSTREAM, open_timeout=5, max_size=2 ** 16)
+        # Match the portal gateway's Cloudflare client address policy. Pass
+        # only a parsed address, never arbitrary forwarding headers or cookies.
+        peer = client.client.host if client.client else ""
+        try:
+            address = str(ip_address(client.headers.get("cf-connecting-ip") or peer))
+        except ValueError:
+            address = ""
+        option = ("additional_headers" if "additional_headers" in inspect.signature(
+            websockets.connect).parameters else "extra_headers")
+        headers = {"X-Real-IP": address} if address else {}
+        upstream = await websockets.connect(
+            _UPSTREAM, open_timeout=5, max_size=2 ** 16, **{option: headers})
     except Exception:
         # Node race server is not up yet (run: docker compose up -d --build volt-rush).
         # 1013 = "try again later". The client's solo mode keeps working.
@@ -107,11 +120,14 @@ async def kart_ws(client: WebSocket) -> None:
     finally:
         for task in pump:
             task.cancel()
+        await asyncio.gather(*pump, return_exceptions=True)
         try:
             await upstream.close()
         except Exception:
             pass
         try:
-            await client.close()
+            # Seat moved to another tab. Preserve this code to prevent
+            # the old client trying to reclaim the same seat in a loop.
+            await client.close(code=4001 if getattr(upstream, "close_code", None) == 4001 else 1000)
         except (WebSocketDisconnect, Exception):
             pass

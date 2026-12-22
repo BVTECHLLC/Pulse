@@ -6,7 +6,7 @@
 import {WebSocket} from 'ws';
 import assert from 'node:assert/strict';
 import {createTrack} from '../src/shared/tracks.js';
-import {inputForAI} from '../src/shared/sim.js';
+import {inputForAI,NET_PROTOCOL} from '../src/shared/sim.js';
 
 const PORT=process.env.PORT||3108,origin=`http://127.0.0.1:${PORT}`,endpoint=`ws://127.0.0.1:${PORT}/kart/ws`;
 const health=await fetch(origin+'/kart/health');assert.equal(health.status,200);
@@ -22,9 +22,9 @@ async function until(c,fn,timeout=8500){const start=Date.now();while(Date.now()-
 const host=await client(),friend=await client();let run;
 try{
   await until(host,m=>m.type==='welcome');await until(friend,m=>m.type==='welcome');
-  host.send({type:"create",protocol:4,name:'Host Smoke',avatar:0,color:1,track:'coast'});
+  host.send({type:"create",protocol:NET_PROTOCOL,name:'Host Smoke',avatar:0,color:1,track:'coast'});
   const j=await until(host,m=>m.type==='joined');assert.equal(j.room.length,5);
-  friend.send({type:'join',protocol:4,name:'Friend Smoke',room:j.room,avatar:2,color:3});
+  friend.send({type:'join',protocol:NET_PROTOCOL,name:'Friend Smoke',room:j.room,avatar:2,color:3});
   await until(friend,m=>m.type==='joined');await until(host,m=>m.type==='state'&&m.players.length===2);
   host.send({type:'start'});
   await until(host,m=>m.type==='state'&&m.phase==='countdown');

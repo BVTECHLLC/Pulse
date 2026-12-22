@@ -44,6 +44,24 @@ export const TRACKS = {
     name:'Pulse Speedway',subtitle:'Pro circuit • flat-out banked straights',sky:0x1a1740,ground:0x1f2b55,fog:0x2a2150,
     surface:0x242f4c,accent:0x5bd6ff,environment:'neon',width:26,
     points:[[0,0],[72,-4],[148,2],[208,24],[224,70],[198,110],[140,120],[70,116],[2,120],[-58,104],[-84,58],[-70,12],[-30,-12]]
+  },
+  bitopia: {
+    name:'Bitopia Boardwalk',subtitle:'Pet park • lighthouse hairpins',sky:0x56c8ed,ground:0x128caa,fog:0x97e1f0,
+    surface:0x4b5663,accent:0xffcf57,environment:'bitopia',roadTexture:'coast',width:24,
+    // Twin headlands around a narrow marina, followed by the long beach return.
+    points:[[0,0],[56,0],[96,-19],[138,-34],[177,-21],[191,12],[173,46],[138,59],[127,89],[151,117],[156,151],[123,178],[69,164],[25,124],[-38,122],[-78,96],[-91,56],[-71,17],[-39,0]]
+  },
+  lumina: {
+    name:'Lumina Lanterns',subtitle:'Crystal village • switchbacks at dusk',sky:0x33305e,ground:0x284654,fog:0x796fa1,
+    surface:0x42456a,accent:0x79eaff,environment:'lumina',roadTexture:'neon',width:22,
+    // A fast gate straight, linked village esses and a broad rising crescent.
+    points:[[0,0],[51,-1],[87,19],[128,13],[161,-17],[201,-20],[226,10],[216,49],[177,78],[133,96],[101,129],[58,145],[16,135],[-1,100],[-38,84],[-76,72],[-88,38],[-64,8],[-29,0]]
+  },
+  grove: {
+    name:'Firefly Grove',subtitle:'Golden canopy • winding river bends',sky:0xffd497,ground:0x648c53,fog:0xf5ca97,
+    surface:0x454a50,accent:0xffed8e,environment:'grove',roadTexture:'forest',width:23,
+    // The course folds inward on itself across a mossy crescent.
+    points:[[0,0],[55,0],[119,-18],[164,4],[189,47],[182,91],[147,119],[112,102],[85,65],[47,65],[20,104],[12,151],[-28,180],[-71,166],[-88,125],[-69,87],[-74,46],[-56,10],[-25,0]]
   }
 };
 const smooth = (a,b,c,d,t) => 0.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t);
