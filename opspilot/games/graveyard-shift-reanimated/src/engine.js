@@ -4,6 +4,7 @@ import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {CHARACTERS,MAPS,WEAPONS,PASSIVES,EVOLUTIONS,MUTATORS,RELICS,SKINS,DIFFICULTIES,levelRequired,findWeapon} from './data.js';
 import {profile} from './profile.js';
 import {EnemyBatch} from './enemy-batch.js';
+import {Eclipse} from './eclipse.js';
 import {BUDGETS,graphicsPreset,enemyScale,enemyRadius,spawnPlan,comboMultiplier,safeDelta} from './balance.js';
 import {buildWorldV3} from './world-v3.js';
 import {CHEST_REWARDS} from './v3-content.js';
@@ -76,7 +77,7 @@ export class GraveyardEngine {
   this.keys=new Set();this.touch={x:0,z:0};this.projectileMaterials=new Map();this.projectilePool=[];this.focusedShrine=null;this.combo=0;this.comboClock=0;this.fps=60;this.fpsFrames=0;this.fpsWindow=0;this.currentEnemyCap=this.budget.enemies;this.status='menu';this.previews=[];this.elapsed=0;this.frameCount=0;this.composer=null;this.useBloom=false;this.bloomPass=null;
   window.addEventListener('keydown',e=>{if(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();this.keys.add(e.code);if(!e.repeat&&e.code==='KeyQ')this.activateAbility('dash');if(!e.repeat&&e.code==='KeyE')this.activateAbility('nova');if(!e.repeat&&e.code==='KeyF')this.interact();if(!e.repeat&&e.code==='Space')this.jump();if(e.code==='Escape'&&this.status==='playing')this.pause();else if(e.code==='Escape'&&this.status==='paused')this.resume();});
   window.addEventListener('keyup',e=>this.keys.delete(e.code));
-  window.addEventListener('blur',()=>{if(this.status==='playing')this.pause()});
+  window.addEventListener('blur',()=>{this.keys.clear();this.moveStick(0,0);if(this.status==='playing')this.pause()});
   window.addEventListener('resize',()=>this.resize());this.resize();this.makeMenuWorld();
   this.renderer.setAnimationLoop(()=>this.animate());
  }
@@ -95,6 +96,7 @@ export class GraveyardEngine {
  disposeGenerated(root){if(!root)return;root.traverse?.(obj=>{if(!obj.isMesh)return;if(obj.geometry&&!([sphere,boxgeo,ico,cyl].includes(obj.geometry)))obj.geometry.dispose();if(Array.isArray(obj.material))obj.material.forEach(m=>m.dispose());else obj.material?.dispose();});}
 
  clearWorld(){
+  this.eclipse?.dispose();this.eclipse=null;this.moveStick(0,0);this.keys.clear();
   if(this.enemyBatch){this.enemyBatch.dispose();this.enemyBatch=null;}
   this.chests=[];this.closestChest=null;this.terrain=null;this.v3Props=[];this.heldWeapon=null;
   for(const f of this.fx||[]){if(f.mesh?.geometry&&!([sphere,boxgeo,ico,cyl].includes(f.mesh.geometry)))f.mesh.geometry.dispose();f.mesh?.material?.dispose?.();}
@@ -253,7 +255,7 @@ export class GraveyardEngine {
   const char=CHARACTERS.find(c=>c.id===character)||CHARACTERS[0],setting=MAPS.find(m=>m.id===map)||MAPS[0];
   await this.loading;this.status='initializing';this.clearWorld();this.preset=graphicsPreset(profile.settings.graphics??.5);this.budget=BUDGETS[this.preset];this.currentEnemyCap=this.budget.enemies;this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,this.budget.dpr));this.renderer.shadowMap.enabled=profile.settings.shadows===true&&this.preset==='high';this.useBloom=this.preset!=='low'&&profile.settings.particles!==false;if(this.useBloom&&!this.composer)this._setupBloom();this.resize();
   this.scene.background.set(setting.color);this.scene.fog.color.set(setting.fog);this.buildFloor(setting);buildWorldV3(this,setting);this.buildDecor(setting);this.buildHalloween(setting);this.enemyBatch=new EnemyBatch(this.world,this.budget.enemies);
-  this.hero=this.makePlayerMesh(char,skin);this.world.add(this.hero);this.attachWeapon(char.weapon);this.hero.position.set(0,.01,0);
+  this.hero=this.makePlayerMesh(char,skin);this.world.add(this.hero);this.attachWeapon(weapon||char.weapon);this.hero.position.set(0,.01,0);
   this.animMixer=new THREE.AnimationMixer(this.hero);this.animations={};this.animCurrent=null;
   for(const [kind,src,name] of [['idle','RigIdle','Idle_A'],['run','RigMove','Running_A']]){const clip=this.models[src]?.animations?.find(a=>a.name===name);if(clip)this.animations[kind]=this.animMixer.clipAction(clip);}
   this.mutator=MUTATORS.find(m=>m.id===mutator)||MUTATORS[0];
@@ -277,9 +279,10 @@ export class GraveyardEngine {
   this.status='playing';this.runMap=map;
   this.events.start?.(char);this.events.toast?.(this.mode==='dungeon'?`THE DESCENT BEGINS · ${char.name.toUpperCase()}`:`THE NIGHT BEGINS · ${char.name.toUpperCase()}`);
   if(this.mode==='dungeon')this._startChamber(1);else this._populateHazards(setting,4);
+  if(mode==='eclipse')this.eclipse=new Eclipse(this);
  }
 
- pause(){if(this.status!=='playing')return;this.status='paused';this.events.pause?.();}
+ pause(){if(this.status!=='playing')return;this.keys.clear();this.moveStick(0,0);this.status='paused';this.events.pause?.();}
  resume(){if(this.status!=='paused')return;this.status='playing';this.events.resume?.();}
  moveStick(x,z){this.touch.x=x;this.touch.z=z;}
  nearest(x,z,range=Infinity,exclude=null){let best=null,d=range*range;for(const e of this.enemies){if(e.dead||e===exclude)continue;const dx=e.mesh.position.x-x,dz=e.mesh.position.z-z,v=dx*dx+dz*dz;if(v<d){d=v;best=e;}}return best;}
@@ -300,7 +303,7 @@ export class GraveyardEngine {
   const aura=makeGlow(0x6cff9a,1.9);aura.position.y=1.6;m.add(aura);
   const mark=circleRing(2.5,0x8dff7a,.7);mark.position.y=.05;m.add(mark);
   m.scale.setScalar(1.35);m.position.set(free.x,0,free.z);this.world.add(m);
-  const mod=1+this.elapsed/370+(this.wave-1)*.055,dm=this.difficulty||{};const hp=3400*mod*(dm.hpMul||1);
+  const mod=1+this.elapsed/370+(this.wave-1)*.055,dm=this.difficulty||{};const hp=(this.mode==='eclipse'?1350:3400)*mod*(dm.hpMul||1);
   const entry={mesh:m,type:2,hp,maxHp:hp,speed:.82*this.mutator.enemySpeed,radius:1.75,size:2.4,damage:30*(dm.dmgMul||1),value:900,dead:false,boss:true,final:true,slow:0,flash:0,phase:rand(0,TAU),orbitCooldown:0};
   this.enemies.push(entry);this.finalBoss=entry;
   this.buildArena();this.scene.fog.color.set(0x2a0a14);this.scene.background.set(0x180611);
@@ -384,9 +387,9 @@ export class GraveyardEngine {
   this.player.hp=Math.min(this.player.maxHp,this.player.hp+this.player.maxHp*.12);
   this._startChamber((this.depth||1)+1);
  }
- spawnEnemy(boss=false){
+ spawnEnemy(boss=false,distance){
   if(this.enemies.length>=this.currentEnemyCap)return;
-  const a=rand(0,TAU),r=rand(14.5,19),roll=Math.random();
+  const a=rand(0,TAU),r=distance??rand(14.5,19),roll=Math.random();
   const idx=boss?2:roll<.36?0:roll<.55?1:roll<.67?2:roll<.81?3:roll<.93?4:5;
   const t=enemyTypes[idx],scale=enemyScale(idx,boss),rawX=this.player.pos.x+Math.cos(a)*r,rawZ=this.player.pos.z+Math.sin(a)*r,free=this.terrain?.findFree(rawX,rawZ,0,enemyRadius(idx,boss))||{x:rawX,z:rawZ},position=new THREE.Vector3(free.x,0,free.z);
   let m;
@@ -562,6 +565,10 @@ export class GraveyardEngine {
   const p=this.player;
   for(let i=this.enemies.length-1;i>=0;i--){const e=this.enemies[i];if(e.dead){this.enemies.splice(i,1);continue;}
    const dx=p.pos.x-e.mesh.position.x,dz=p.pos.z-e.mesh.position.z,dist2=dx*dx+dz*dz;
+   if(dist2>52*52&&e.final){
+    const at=this.terrain.findFree(p.pos.x+10,p.pos.z+9,0,1.8);
+    e.mesh.position.set(at.x,0,at.z);continue;
+   }
    if(dist2>52*52){if(e.boss){this.world.remove(e.mesh);this.disposeGenerated(e.mesh);}this.enemies.splice(i,1);continue;}
    const dist=Math.sqrt(dist2);
    if(dist>e.radius+.45){const inv=1/Math.max(.001,dist);const vx=dx*inv,vz=dz*inv;const crowdSlow=e.boss?1:1/(1+Math.max(0,this.enemies.length-85)/350);
@@ -710,11 +717,17 @@ export class GraveyardEngine {
  }
  finish(victory=false,ending=null){if(this.status==='ended')return;this.status='ended';const result={victory,ending,kills:this.kills,time:this.elapsed,coins:this.coins+Math.floor(this.elapsed/8),souls:Math.floor(this.souls*(1+.1*(this.passives.greed||0))*(this.player.char.id==='reaper'?1.15:1)),earnedXP:this.earnedXP,level:this.level,bossKills:this.bossKills,evolutions:this.evolutions,map:this.runMap,character:this.player.char.id};this.events.finish?.(result);}
  animate(){
-  const dt=safeDelta(this.clock.getDelta());this.frameCount++;
-  this.fpsWindow+=dt;this.fpsFrames++;
+  const rawDelta=this.clock.getDelta(),dt=safeDelta(rawDelta);this.frameCount++;
+  if(document.hidden)return;
+  if(this.status==='menu'&&document.documentElement.hasAttribute('data-breach')&&document.querySelector('.breach-home'))return;
+  this.fpsWindow+=Math.min(.25,rawDelta);this.fpsFrames++;
   if(this.fpsWindow>=2){this.fps=Math.round(this.fpsFrames/this.fpsWindow);this.fpsWindow=0;this.fpsFrames=0;
    if(this.status==='playing'&&this.fps<30&&this.useBloom){this.useBloom=false;this.events.toast?.('PERFORMANCE MODE · BLOOM OFF');}
-   if(this.status==='playing'&&this.fps<38)this.currentEnemyCap=Math.max(70,Math.floor(this.currentEnemyCap*.88));
+   if(this.status==='playing'&&this.fps<38){
+    this.currentEnemyCap=Math.max(70,Math.floor(this.currentEnemyCap*.88));
+    const ratio=this.renderer.getPixelRatio();
+    if(this.fps<25&&ratio>.78){this.renderer.setPixelRatio(Math.max(.75,ratio*.82));this.resize();}
+   }
    else if(this.status==='playing'&&this.fps>55)this.currentEnemyCap=Math.min(this.budget.enemies,this.currentEnemyCap+5);
   }
   if(this.status==='menu'){this.elapsed+=dt;if(this.menuAvatar)this.menuAvatar.rotation.y+=dt*.2;this.camera.position.set(14+Math.sin(this.elapsed*.13)*1.8,24,19+Math.cos(this.elapsed*.13)*1.8);this.camera.lookAt(0,0,0);}
@@ -730,12 +743,14 @@ export class GraveyardEngine {
     if(!nextRush&&this.rush){this.events.bloodMoon?.('end');this.events.toast?.('✦ BLOOD MOON ENDED · SURVIVED THE RUSH');}
     this.rush=nextRush;
     this.spawnTimer-=dt;
-    if(this.spawnTimer<=0){const plan=spawnPlan(this.elapsed,this.mutator.spawn,this.rush);const n=Math.ceil((this.overtime?plan.count*1.6:plan.count)*(this.difficulty?.spawnMul||1));for(let i=0;i<n;i++)this.spawnEnemy();this.spawnTimer=plan.interval*(this.overtime?.68:1);}
+    if(this.spawnTimer<=0){const plan=spawnPlan(this.elapsed,this.mutator.spawn,this.rush);const n=Math.ceil((this.overtime?plan.count*1.6:plan.count)*(this.difficulty?.spawnMul||1));for(let i=0;i<n;i++)this.spawnEnemy();this.spawnTimer=plan.interval*(this.overtime?.68:this.eclipse?.72:1);}
     this.chestTimer-=dt;if(this.chestTimer<=0){this.spawnChest();this.chestTimer=rand(35,52);}
     const nextBoss=Math.floor(this.elapsed/120);if(nextBoss>this.bossWave){this.bossWave=nextBoss;this.spawnEnemy(true);}
-    if(this.elapsed>=540&&!this.finalBossSpawned)this.spawnFinalBoss();
+    if(!this.eclipse&&this.elapsed>=540&&!this.finalBossSpawned)this.spawnFinalBoss();
    }
-   this.updatePlayer(dt);this.updateEnemies(dt);
+   this.updatePlayer(dt);if(this.status!=='playing')return;
+   this.eclipse?.update(dt);if(this.status!=='playing')return;
+   this.updateEnemies(dt);
    if(this.status==='playing'){this.updateCombat(dt);this.updateProjectiles(dt);this.updatePickups(dt);this.updateFX(dt);}
    if(this.portal&&Math.hypot(this.player.pos.x-this.portal.x,this.player.pos.z-this.portal.z)<2.3){
     if(this.portal.descend)this._descend();else{this.finish(true,'portal');return;}
@@ -752,6 +767,6 @@ export class GraveyardEngine {
  }
  _buildRadar(){const p=this.player;if(!p)return null;const px=p.pos.x,pz=p.pos.z,R=42;const en=[];for(const e of this.enemies){if(e.dead||e.boss)continue;const dx=e.mesh.position.x-px,dz=e.mesh.position.z-pz;if(dx*dx+dz*dz<R*R){en.push([Math.round(dx),Math.round(dz)]);if(en.length>=40)break;}}
   return {r:R,en,pa:this.partner?[Math.round((this.partner.x||0)-px),Math.round((this.partner.z||0)-pz)]:null,bo:this.finalBoss&&!this.finalBoss.dead?[Math.round(this.finalBoss.mesh.position.x-px),Math.round(this.finalBoss.mesh.position.z-pz)]:null,po:this.portal?[Math.round(this.portal.x-px),Math.round(this.portal.z-pz)]:null};}
- snapshot(){const p=this.player;return {hp:p.hp,maxHp:p.maxHp,frenzy:p.frenzy||0,xp:this.xp,required:this.required,level:this.level,kills:this.kills,coins:this.coins,souls:this.souls,time:this.elapsed,wave:this.wave,weapons:this.weapons,passives:this.passives,enemies:this.enemies.length,dashCooldown:p.dashCooldown,novaCooldown:p.novaCooldown,combo:this.combo,blessing:p.blessing,shrine:!!this.focusedShrine,chest:!!this.closestChest,height:Math.round(p.y*10)/10,jumpReady:p.grounded&&p.jumpCooldown<=0,chests:this.chests.length,rush:this.rush,contract:this.contracts?.[this.contractIndex]||null,fps:this.fps,quality:this.preset,finalBoss:this.finalBoss&&!this.finalBoss.dead?{hp:Math.max(0,this.finalBoss.hp),maxHp:this.finalBoss.maxHp,name:'THE GRAVEKEEPER'}:null,portal:!!this.portal,partner:this.partner?{hp:this.partner.hp,mh:this.partner.mh,lv:this.partner.lv,al:this.partner.al,k:this.partner.k||0}:null,coopKills:this.partner?(this.kills+(this.partner.k||0)):null,overtime:!!this.overtime,mode:this.mode,depth:this.depth||1,chamberLeft:this.mode==='dungeon'?this.aliveEnemies():0,descend:!!this.portal?.descend,radar:this._buildRadar()};}
+ snapshot(){const p=this.player;return {hp:p.hp,maxHp:p.maxHp,frenzy:p.frenzy||0,xp:this.xp,required:this.required,level:this.level,kills:this.kills,coins:this.coins,souls:this.souls,time:this.elapsed,wave:this.wave,weapons:this.weapons,passives:this.passives,enemies:this.enemies.length,dashCooldown:p.dashCooldown,novaCooldown:p.novaCooldown,combo:this.combo,blessing:p.blessing,shrine:!!this.focusedShrine,chest:!!this.closestChest,height:Math.round(p.y*10)/10,jumpReady:p.grounded&&p.jumpCooldown<=0,chests:this.chests.length,rush:this.rush,contract:this.contracts?.[this.contractIndex]||null,fps:this.fps,quality:this.preset,finalBoss:this.finalBoss&&!this.finalBoss.dead?{hp:Math.max(0,this.finalBoss.hp),maxHp:this.finalBoss.maxHp,name:'THE GRAVEKEEPER'}:null,portal:!!this.portal,partner:this.partner?{hp:this.partner.hp,mh:this.partner.mh,lv:this.partner.lv,al:this.partner.al,k:this.partner.k||0}:null,coopKills:this.partner?(this.kills+(this.partner.k||0)):null,overtime:!!this.overtime,mode:this.mode,depth:this.depth||1,chamberLeft:this.mode==='dungeon'?this.aliveEnemies():0,descend:!!this.portal?.descend,eclipse:this.eclipse?.snapshot(),radar:this._buildRadar()};}
  destroy(){this.renderer.setAnimationLoop(null);this.renderer.dispose();}
 }
