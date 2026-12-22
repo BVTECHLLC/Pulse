@@ -123,6 +123,7 @@ class GuardTests(TestCase):
                     self.g.reserve(self.db, "extra@example.org", when)
                 break
             self.g.reserve(self.db, f"new{i}@example{i}.org", when)
+            self.g.accepted(self.db, f"new{i}@example{i}.org", when)
             with self.assertRaisesRegex(RuntimeError, "daily_limit" if i == 4 else "send_spacing"):
                 self.g.reserve(self.db, "different@example.org", when)
             self.assertEqual(self.g._read(self.db)["prior"][self.g.fingerprint(f"new{i}@example{i}.org")], "reserved")

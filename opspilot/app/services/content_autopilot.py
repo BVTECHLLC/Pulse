@@ -1090,20 +1090,27 @@ def _hold_linkedin_queue(db: Session, until_day) -> int:
     return len(rows)
 
 
+def google_metro(now: datetime) -> str:
+    metros = ("Houston", "Austin", "Houston", "San Antonio", "Houston", "Sugar Land")
+    monday = editorial.monday(biz_now(now).date())
+    return metros[(monday.toordinal() // 7) % len(metros)]
+
+
 def _run_gbp(db: Session, now: datetime) -> tuple[bool, str]:
     conn = secure_config.get_platform(db, "gbp")
     cfg = (conn.config if conn else None) or {}
     if not (cfg.get("account_name") and cfg.get("location_name")):
         return False, "Google Business Profile not connected (Settings → GBP)"
-    metro = _METROS[(now.toordinal() + 2) % len(_METROS)]
+    metro = google_metro(now)
     try:
         text = ai.complete(_GBP_SYSTEM,
-                           f"Write today's update for the {metro} area. Date: {now:%B %d}.",
+                           f"Write this week’s update for a small office in {metro}. Address one operational problem. Give the reader a step they can test today.",
                            max_tokens=300)
     except ai.AIError:
         text = _social_deterministic(metro, "gbp", now)        # zero-token floor
     from . import post_generator
-    if not post_generator.usable_draft(text):
+    if (not post_generator.usable_draft(text) or metro.lower() not in text.lower()
+            or db.query(SocialPost.id).filter(SocialPost.status == "posted", SocialPost.body == text.strip()).first()):
         text = _social_deterministic(metro, "gbp", now)
     _enqueue_social(db, text.strip(), "google_business", link="https://bvtech.org/contact/", now=now)
     return True, "queued to Google Business (autopost engine delivers + retries)"
@@ -1212,6 +1219,12 @@ def run_daily(db: Session, now: datetime | None = None, *, force: bool = False) 
 def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False) -> dict:
     now = now or datetime.now(timezone.utc)
     cfg = get_config(db)
+    from . import google_week
+    if cfg["enabled"] and cfg["channels"].get("gbp") and editorial.in_effect(biz_now(now).date()):
+        try:
+            google_week.maintain(db, now)
+        except Exception:
+            db.rollback()  # Google diagnostics must never block other channels.
     if not force:
         if not cfg["enabled"]:
             return {"ran": False, "reason": "disabled", "results": {}}
@@ -1243,7 +1256,7 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
         slot = base_dt + _timedelta(minutes=CHANNEL_MINUTE_OFFSET.get(ch, 0))
         if not force and now < slot:
             continue
-        if weekly and not force and (cfg["last_error"].get(ch) or {}).get("date") == _today(now):
+        if weekly and ch != "gbp" and not force and (cfg["last_error"].get(ch) or {}).get("date") == _today(now):
             continue  # Avoid repeated model calls and alerts for a held draft.
         if weekly and ch in editorial.WEEKLY:
             if not editorial.eligible(ch, today, cfg["last"], force=force):
@@ -1253,11 +1266,13 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
                 continue
             if ch in ("news", "bvtech") and ch != preferred and cfg["channels"].get(preferred):
                 continue
-        # v1.81: Google Business is WEEKLY - Mondays only (Google penalizes
-        # spammy daily local-post cadence). LinkedIn now posts a DAILY SMB IT tip.
-        # A deliberate force-run can still post GBP any day (capped 1/day).
-        if ch == "gbp" and not force and now.weekday() != 0:
-            continue
+        # If Monday was missed, use the next weekday after the listing recovers.
+        if ch == "gbp":
+            if weekly:
+                if not cfg["enabled"] or not google_week.can_draft(db, now, cfg):
+                    continue
+            elif not force and now.weekday() != 0:
+                continue
         if cfg["last"].get(ch) == _today(now):
             # v1.40 FLOOD GUARD: one post per channel per day, ALWAYS — even on
             # 'Post to all now'. Smashing the button can never stack extra posts
@@ -1405,6 +1420,11 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
             ap_key = "linkedin" if ch == "linkedin" else "google_business"
             if _delivered_today(ap_key):
                 return f"  [PROVIDER ACCEPTED] {site_names[ch]}"
+            if ch == "gbp":
+                from . import google_week
+                info = google_week.status(db)
+                if info["blocker"]:
+                    return f"  [GOOGLE] {info['blocker']}"
             if ch == "linkedin":
                 st = _ap.linkedin_connection_status(db, now)
                 if st.get("connected") and st.get("expired"):
@@ -1481,8 +1501,7 @@ def status(db: Session) -> dict:
     from ..models import OAuthToken
     li_conn = secure_config.get_platform(db, "pub_linkedin")
     li_cfg = (li_conn.config if li_conn else None) or {}
-    gbp_conn = secure_config.get_platform(db, "gbp")
-    gbp_cfg = (gbp_conn.config if gbp_conn else None) or {}
+    from . import google_week, autopost as _ap
     _bv = jp_site.configured(db, "bvtech") or wordpress.configured(db)
     connected = {
         "bvtech": _bv,
@@ -1493,7 +1512,7 @@ def status(db: Session) -> dict:
         "txplants": jp_site.configured(db, "txplants"),
         "linkedin": bool(secure_config.get_secret(li_cfg, "access_token")
                          or db.query(OAuthToken).filter(OAuthToken.provider == "linkedin").count()),
-        "gbp": bool(gbp_cfg.get("account_name") and gbp_cfg.get("location_name")),
+        "gbp": _ap._gbp_poster_from(db, "gbp") is not None,
     }
     hints = {
         "bvtech": "Marketing → Content Autopilot: one GitLab token connects both sites",
@@ -1555,7 +1574,10 @@ def status(db: Session) -> dict:
             conn_c, last_c, err_c = bool(conn_c and can), last_iso, (err or err_c)
         elif c == "gbp":
             can, last_iso, err = _queue_truth("gbp", "google_business", bool(conn_c))
-            conn_c, last_c, err_c = bool(conn_c and can), last_iso, (err or err_c)
+            diag = google_week.status(db)
+            if diag["blocker"]:
+                err = {"date": (diag["checked_at"] or "")[:10], "error": diag["blocker"]}
+            conn_c, last_c, err_c = bool(conn_c and can), last_iso, err
         channels_out.append({"key": c, "name": names[c],
                              "cadence": ("off" if not cfg["enabled"] or not cfg["channels"].get(c) else
                                          "weekly shared" if c in ("news", "bvtech") else

@@ -45,9 +45,9 @@ _MAP: dict[str, dict[str, list[str]]] = {
         "sandbox": ["QUICKBOOKS_SANDBOX"],   # bool-ish; only set when truthy
     },
     "gbp": {
-        # Google Business shares the Google OAuth app with Google sign-in.
-        "client_id": ["GBP_CLIENT_ID", "GOOGLE_BUSINESS_CLIENT_ID", "gbp_client_id", "google_client_id"],
-        "client_secret": ["GBP_CLIENT_SECRET", "GOOGLE_BUSINESS_CLIENT_SECRET", "gbp_client_secret", "google_client_secret"],
+        # OAuth grants are client-bound. Do not accidentally use Google SSO credentials.
+        "client_id": ["GBP_CLIENT_ID", "GOOGLE_BUSINESS_CLIENT_ID"],
+        "client_secret": ["GBP_CLIENT_SECRET", "GOOGLE_BUSINESS_CLIENT_SECRET"],
         "refresh_token": ["GBP_REFRESH_TOKEN", "GOOGLE_BUSINESS_REFRESH_TOKEN", "gbp_refresh_token"],
         "account_name": ["GBP_ACCOUNT_NAME", "gbp_account_name"],
         "location_name": ["GBP_LOCATION_NAME", "gbp_location_name"],
@@ -203,6 +203,29 @@ def load(db: Session) -> dict:
                     payload[vault_field] = "true"
                 continue
             payload[vault_field] = val
+        if provider == "gbp":
+            # Treat app pairs as one unit. Never mix two prefixes, or replace
+            # a missing secret with an unrelated app's secret during boot.
+            current_id = clean_value(cur.get("client_id"))
+            for key in ("client_id", "client_secret", "refresh_token"):
+                payload.pop(key, None)
+            for prefix in ("GBP_", "GOOGLE_BUSINESS_"):
+                app = _resolve([prefix + "CLIENT_ID"])
+                secret = _resolve([prefix + "CLIENT_SECRET"])
+                refresh = _resolve([prefix + "REFRESH_TOKEN"])
+                if app and current_id and app != current_id and not override:
+                    continue
+                if app and secret and (override or not current_id or
+                        not clean_value(secure_config.get_secret(cur, "client_secret"))):
+                    payload.update(client_id=app, client_secret=secret)
+                if refresh and (not app or app == (payload.get("client_id") or current_id)) and (
+                        override or not clean_value(secure_config.get_secret(cur, "refresh_token"))):
+                    payload["refresh_token"] = refresh
+                if payload.get("client_id") or payload.get("refresh_token"):
+                    break
+            if payload:
+                from .google_week import settings_patch
+                payload = settings_patch(db, provider, payload)
         scrub = [f for f in scrub if f not in payload]
         if scrub and conn is not None:
             try:

@@ -449,6 +449,8 @@ def sync_connect_providers(db) -> None:
             "client_id": str(li_id), "client_secret": str(li_secret),
             "no_pkce": True,
         })
+    _PROVIDERS.pop("google_gbp", None)
+    _PROVIDERS.pop("google_gbp_personal", None)
     g_id, g_secret, _ = creds("gbp")
     if _is_real_cred(g_id) and _is_real_cred(g_secret):
         register_provider("google_gbp", {

@@ -8,12 +8,11 @@ from sqlalchemy.orm import Session
 from ...core.db import get_db
 from ...core.deps import require_roles
 from ...models import Role, User
-from ...services import audit, gbp, secure_config
+from ...services import audit, gbp, google_week, secure_config
 
 router = APIRouter(prefix="/api/gbp", tags=["google-business"])
 
 PROVIDER = "gbp"
-_REQUIRED = ("client_id", "client_secret", "refresh_token", "account_name", "location_name")
 
 # v1.146: one route set now serves BOTH Google listings — the BVTech business
 # listing ("gbp") and Jordan's personal listing ("gbp_personal") — selected by a
@@ -30,22 +29,20 @@ def _ip(req: Request) -> str:
     return req.headers.get("cf-connecting-ip") or (req.client.host if req.client else "?")
 
 
-_CONNECTED = ("client_id", "client_secret", "refresh_token")   # enough to LIST
-
-
 def _client(db: Session, listing: str = "business", *, require_location: bool = True) -> gbp.GBPClient:
-    provider, label = _listing(listing)
-    conn = secure_config.get_platform(db, provider)
-    cfg = (conn.config if conn else None) or {}
-    need = _REQUIRED if require_location else _CONNECTED
-    if not secure_config.configured(cfg, need):
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            f"{label} not connected — add credentials + Connect in Settings.")
-    return gbp.GBPClient(
-        str(secure_config.get_secret(cfg, "client_id") or cfg.get("client_id")),
-        str(secure_config.get_secret(cfg, "client_secret")),
-        str(secure_config.get_secret(cfg, "refresh_token")),
-        str(cfg.get("account_name") or ""), str(cfg.get("location_name") or ""))
+    provider, _ = _listing(listing)
+    try:
+        return google_week.client(db, provider, need_location=require_location)
+    except gbp.GBPError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from None
+
+
+def _configured(db, listing):
+    try:
+        _client(db, listing)
+        return True
+    except HTTPException:
+        return False
 
 
 @router.get("/locations")
@@ -57,7 +54,7 @@ def locations(listing: str = "business", db: Session = Depends(get_db),
     try:
         return {"locations": client.list_locations(), "listing": listing}
     except gbp.GBPError as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e))
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, google_week.MESSAGES.get(e.state, str(e)))
 
 
 class GBPSettingsIn(BaseModel):
@@ -74,7 +71,7 @@ def get_settings(listing: str = "business", db: Session = Depends(get_db),
     provider, _ = _listing(listing)
     conn = secure_config.get_platform(db, provider)
     cfg = (conn.config if conn else None) or {}
-    return {"configured": secure_config.configured(cfg, _REQUIRED),
+    return {"configured": _configured(db, listing),
             "listing": listing, "fields": secure_config.public_view(cfg)}
 
 
@@ -84,7 +81,9 @@ def save_settings(body: GBPSettingsIn, request: Request, listing: str = "busines
                   user: User = Depends(require_roles(Role.OWNER))):
     provider, label = _listing(listing)
     channel = "google_business" if provider == "gbp" else "google_business_personal"
-    payload = {k: v for k, v in body.model_dump().items() if v is not None}
+    payload = google_week.settings_patch(db, provider, body.model_dump())
+    if not payload:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Enter a changed setting before saving.")
     conn = secure_config.upsert_platform(db, provider, label, "Marketing", payload)
     from ...services import autopost
     autopost.clear_reauth(db, provider)   # fresh creds lift the delivery pause
@@ -93,7 +92,7 @@ def save_settings(body: GBPSettingsIn, request: Request, listing: str = "busines
                  actor_role=user.role.value, target_type="integration", target_id=str(conn.id),
                  ip=_ip(request), detail=f"{provider} credentials")
     cfg = conn.config or {}
-    return {"ok": True, "configured": secure_config.configured(cfg, _REQUIRED),
+    return {"ok": True, "configured": _configured(db, listing),
             "listing": listing, "fields": secure_config.public_view(cfg)}
 
 
@@ -112,9 +111,10 @@ def post(body: PostIn, request: Request, listing: str = "business",
     client = _client(db, listing)
     try:
         res = client.create_post(body.summary, body.cta_url, image_url=body.image_url)
+        client.ref(res)
     except gbp.GBPError as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e))
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, google_week.MESSAGES.get(e.state, str(e)))
     audit.record(db, action="gbp.post", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="gbp", target_id=res.get("name", "post"),
                  ip=_ip(request), detail=body.summary[:120])
-    return {"ok": True, "post": res.get("name")}
+    return {"ok": res.get("state") == "LIVE", "post": res["name"], "state": res.get("state") or "ACCEPTED"}

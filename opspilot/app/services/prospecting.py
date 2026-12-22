@@ -7,7 +7,7 @@ verify an explicit invitation on the business's own site.
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import http.client
 from html.parser import HTMLParser
 import ipaddress
@@ -32,8 +32,7 @@ MARKETS = {
     "san_antonio": {"name": "San Antonio", "lat": 29.4241, "lng": -98.4936, "radius": 40000},
     "houston": {"name": "Houston", "lat": 29.7604, "lng": -95.3698, "radius": 50000},
     "sugar_land": {"name": "Sugar Land", "lat": 29.6197, "lng": -95.6349, "radius": 35000},
-    # v1.88: widen the net across Texas so the tank never runs dry and the same
-    # metro isn't hit every rotation.
+    # Retain historical markets for CRM lookups and manual research.
     "new_braunfels": {"name": "New Braunfels", "lat": 29.7030, "lng": -98.1245, "radius": 30000},
     "the_woodlands": {"name": "The Woodlands", "lat": 30.1658, "lng": -95.4613, "radius": 30000},
     "round_rock": {"name": "Round Rock", "lat": 30.5083, "lng": -97.6789, "radius": 30000},
@@ -44,8 +43,7 @@ MARKETS = {
     "el_campo": {"name": "El Campo", "lat": 29.1966, "lng": -96.2697, "radius": 45000},
     "richmond": {"name": "Richmond", "lat": 29.5822, "lng": -95.7608, "radius": 20000},
     "rosenberg": {"name": "Rosenberg", "lat": 29.5572, "lng": -95.8086, "radius": 20000},
-    # v1.172: widen across the whole state so the rotation reaches every Texas
-    # metro before it ever repeats — the goal is every business in Texas.
+    # Only service areas in REGIONS below enter scheduled discovery.
     "dallas_plano": {"name": "Plano", "lat": 33.0198, "lng": -96.6989, "radius": 30000},
     "arlington": {"name": "Arlington", "lat": 32.7357, "lng": -97.1081, "radius": 30000},
     "denton": {"name": "Denton", "lat": 33.2148, "lng": -97.1331, "radius": 30000},
@@ -62,6 +60,51 @@ MARKETS = {
     "midland": {"name": "Midland", "lat": 31.9973, "lng": -102.0779, "radius": 40000},
     "abilene": {"name": "Abilene", "lat": 32.4487, "lng": -99.7331, "radius": 35000},
 }
+
+# Approximate municipal centers for research and the map, never person locations.
+for _key, _name, _lat, _lng in (
+    ("katy", "Katy", 29.786, -95.824), ("cypress", "Cypress", 29.970, -95.697),
+    ("spring", "Spring", 30.080, -95.417), ("humble", "Humble", 29.998, -95.262),
+    ("pearland", "Pearland", 29.563, -95.286), ("pasadena", "Pasadena", 29.692, -95.209),
+    ("league_city", "League City", 29.508, -95.095), ("stafford", "Stafford", 29.616, -95.557),
+    ("missouri_city", "Missouri City", 29.618, -95.537), ("bellaire", "Bellaire", 29.706, -95.459),
+    ("cedar_park", "Cedar Park", 30.505, -97.820), ("pflugerville", "Pflugerville", 30.440, -97.620),
+    ("buda", "Buda", 30.085, -97.841), ("kyle", "Kyle", 29.989, -97.878),
+    ("schertz", "Schertz", 29.552, -98.269), ("converse", "Converse", 29.518, -98.315),
+    ("universal_city", "Universal City", 29.549, -98.292), ("cibolo", "Cibolo", 29.563, -98.227),
+):
+    MARKETS[_key] = dict(name=_name, lat=_lat, lng=_lng, radius=15000)
+
+REGIONS = {
+    "houston": ("houston", "sugar_land", "richmond", "rosenberg", "katy", "cypress",
+                "the_woodlands", "spring", "humble", "pearland", "pasadena", "league_city",
+                "stafford", "missouri_city", "bellaire"),
+    "austin": ("austin", "round_rock", "cedar_park", "pflugerville", "buda", "kyle"),
+    "san_antonio": ("san_antonio", "new_braunfels", "schertz", "converse", "universal_city", "cibolo"),
+}
+_REGION = {key: area for area, keys in REGIONS.items() for key in keys}
+AUTOMATIC_MARKETS = tuple(_REGION)
+_BY_CITY = {MARKETS[k]["name"].casefold(): k for k in AUTOMATIC_MARKETS}
+WINDOW_LIMIT = 24
+
+
+def in_service_area(market):
+    return str(market or "").strip().lower().replace(" ", "_") in _REGION
+
+
+def daily_windows(local_date):
+    """Deterministic local schedule. Never replay missed windows after downtime."""
+    day = (local_date - date(2026, 12, 21)).days
+    houston = REGIONS["houston"][3:]
+    austin = REGIONS["austin"][1:]
+    san_antonio = REGIONS["san_antonio"][1:]
+    centers = ("houston", "austin", "sugar_land", "san_antonio", "houston",
+               austin[day % len(austin)], "richmond", houston[day*3 % len(houston)],
+               san_antonio[day % len(san_antonio)], houston[(day*3+1) % len(houston)],
+               "austin", houston[(day*3+2) % len(houston)])
+    return [dict(market=m, region=_REGION[m], hour=8+i*45//60, minute=i*45%60)
+            for i, m in enumerate(centers)]
+
 
 # Industry → MSP-readiness boost (compliance/data-heavy verticals convert best).
 INDUSTRIES = [
@@ -95,6 +138,10 @@ class ProspectingError(Exception):
 
 class DirectoryUnavailable(ProspectingError):
     """Transport failure eligible for a single delayed directory retry."""
+
+
+class DirectoryDeclined(ProspectingError):
+    """Honor provider rate limits and access denials across later windows."""
 
 
 class PlacesClient:
@@ -193,6 +240,8 @@ class OverpassClient:
         self._by_id: dict[str, dict] = {}
         self.sectors = sectors
         self.cycle = cycle
+        self.stats = Counter()
+        self.regional = False
 
     def _post(self, query: str) -> dict:
         body = parse.urlencode({"data": query}).encode()
@@ -204,7 +253,7 @@ class OverpassClient:
                 data = json.loads(r.read(1_000_000))
         except HTTPError as exc:
             if exc.code < 500 and exc.code != 408:
-                raise ProspectingError("Directory declined the request") from None
+                raise DirectoryDeclined("Directory declined the request") from None
             raise DirectoryUnavailable("Directory unavailable") from None
         except (OSError, ValueError, http.client.HTTPException):
             raise DirectoryUnavailable("Directory unavailable") from None
@@ -225,23 +274,36 @@ class OverpassClient:
         q = f"[out:json][timeout:12];({''.join(blocks)});out tags 80;"
         data = self._post(q)
         results: list[dict] = []
+        self.stats["raw_listings"] = len(data["elements"])
         for el in data.get("elements", []):
             tags = el.get("tags") or {}
             name = (tags.get("name") or "").strip()
             if not name:
+                self.stats["missing_name"] += 1
                 continue
             website = _osm_clean_url(tags.get("website") or tags.get("contact:website")
                                      or tags.get("url"))
             if not website or any(tags.get(k) for k in (
                     "brand", "brand:wikidata", "operator:wikidata", "franchise",
                     "disused", "abandoned", "end_date")):
+                self.stats["chain_or_inactive"] += 1
                 continue
             if (tags.get("addr:country", "US").upper() not in {"US", "USA"}
                     or tags.get("addr:state", "TX").upper() not in {"TX", "TEXAS"}
                     or tags.get("access") in {"private", "no"}):
+                self.stats["outside_area_or_private"] += 1
                 continue
             sector = next((s for s in sectors if _vertical_match(s, name)), None)
+            tag_sector = None
+            if self.regional and not sector:
+                # A short trading name may lack the industry. Require a matching
+                # directory category plus corroboration on the official website.
+                tag_sector = next((topic for topic in sectors for selector in OSM_SELECTORS[topic]
+                                   if any(tags.get(k) == v for k, v in re.findall(
+                                       r'\["([^"]+)"="([^"]+)"\]', selector))), None)
+                sector = tag_sector
             if not sector or _INSTITUTION.search(name) or not _domain_of(website):
+                self.stats["industry_institution_or_site"] += 1
                 continue
             phone = tags.get("phone") or tags.get("contact:phone")
             addr = _osm_address(tags)
@@ -249,7 +311,7 @@ class OverpassClient:
             self._by_id[pid] = {
                 "website": website, "formatted_phone_number": phone,
                 "email": _pick_email([tags.get("contact:email"), tags.get("email")], _domain_of(website)),
-                "listed_city": tags.get("addr:city"),
+                "listed_city": tags.get("addr:city"), "tag_sector": tag_sector,
                 "formatted_address": addr, "employees": tags.get("employees"),
                 "business_status": "OPERATIONAL",
             }
@@ -283,6 +345,14 @@ _CONTACT_LINK = re.compile(
     r"/(?:(?:about|company|business)/)?(?:vendors?|suppliers?|procurement|purchasing|"
     r"(?:vendor|supplier|bid|business)-opportunities|(?:technology|it)-vendors|trade-partners|"
     r"do(?:ing)?-business-with-us|rfps?|rfqs?|partnerships?|contact(?:-?us)?|about(?:-?us)?)(?:\.html?)?/?", re.I)
+_PURCHASING_LINK = re.compile(
+    r"/(?:(?:about(?:-us)?|work-with-us|business|company|partners|suppliers?|vendors?|"
+    r"procurement|purchasing|opportunities|resources|contact(?:-us)?)/){0,2}"
+    r"(?:vendors?|suppliers?|purchasing|procurement|subcontractors?|trade-partners?|"
+    r"work-with-us|partner-with-us|become-a-(?:vendor|supplier)|bid-opportunities|"
+    r"(?:it|vendor|supplier|subcontractor|technology|procurement|contracting|trade-partner)-"
+    r"(?:requests|opportunities|inquiries|information|relations|resources|services|partners))"
+    r"(?:\.html?)?/?", re.I)
 _EXCLUDED_HOSTS = {
     "gmail.com", "outlook.com", "yahoo.com", "hotmail.com", "icloud.com",
     "live.com", "proton.me", "protonmail.com", "aol.com", "mail.com", "example.com",
@@ -349,8 +419,19 @@ class _NoRedirect(urlrequest.HTTPRedirectHandler):
 _AGENT = "BVTech-Pulse"
 
 
+def _canonical_target(host, path, location):
+    """One exact HTTPS canonicalization. Never accept untrusted paths or query strings."""
+    if not location or len(location) > 512 or not _domain_of(host):
+        return ""
+    base = host.removeprefix("www.")
+    choices = {path, path + "/" if not path.endswith("/") else path}
+    candidates = {"https://" + h + p for h in (base, "www." + base) for p in choices}
+    target = "https://" + host + location if location in choices else location
+    return target if target in candidates and target != "https://" + host + path else ""
+
+
 def _get_public(host, path, deadline, max_bytes):
-    """No redirects, proxy configuration, cookies, session state or compressed data."""
+    """Request one checked IP, never automatically redirect at transport level."""
     ip = _public_address(host, deadline)
 
     def budget():
@@ -371,6 +452,8 @@ def _get_public(host, path, deadline, max_bytes):
                     "Accept": "text/plain" if path == "/robots.txt" else "text/html,application/xhtml+xml"})
                 with client.getresponse() as response:
                     if response.status != 200:
+                        if response.status in (301,308) and path != "/robots.txt":
+                            return response.status, _canonical_target(host, path, response.getheader("Location"))
                         return response.status, ""
                     types = ("text/plain",) if path == "/robots.txt" else ("text/html", "application/xhtml+xml")
                     if response.headers.get_content_type() not in types or response.headers.get("Content-Encoding"):
@@ -392,15 +475,16 @@ def _get_public(host, path, deadline, max_bytes):
 class PublicPages:
     """Fetch a bounded set of public pages, respecting each origin's crawl rules."""
 
-    def __init__(self, *, deadline, allow_education=False):
+    def __init__(self, *, deadline, allow_education=False, canonical=False):
         self.deadline = deadline
         self.allow_education = allow_education
+        self.canonical = canonical
         self.rules = {}
         self.seen = set()
         self.next_allowed = {}
         self.stats = Counter()
 
-    def __call__(self, url, timeout=5, max_bytes=350_000):
+    def __call__(self, url, timeout=5, max_bytes=350_000, *, _hop=False):
         if not _domain_of(url, allow_education=self.allow_education) or not url.startswith("https://"):
             return ""
         parts = urlparse(url)
@@ -424,6 +508,11 @@ class PublicPages:
                 lines = []
                 for line in body.splitlines():
                     if re.match(r"^\s*disallow:", line, re.I) and re.search(r"[*$]", line.partition("#")[0]):
+                        # This crawler rejects all URLs containing query strings
+                        # before I/O. A rule matching only literal query URLs
+                        # (often /*?*) must not expand to a blanket "/" denial.
+                        if self.canonical and "?" in line.partition("#")[0]:
+                            continue
                         prefix = re.split(r"[*$]", line, 1)[0]
                         line = prefix if prefix.partition(":")[2].strip() else "Disallow: /"
                     lines.append(line)
@@ -448,6 +537,12 @@ class PublicPages:
             if status in (401, 403, 429) or status >= 500:
                 self.rules[host] = None
             self.stats["read" if status == 200 else "redirect" if 300 <= status < 400 else "http_error"] += 1
+            if self.canonical and not _hop and status in (301, 308):
+                target = _canonical_target(host, path, body)
+                if target and time.monotonic() < end:
+                    self.stats["canonical_check"] += 1
+                    # A www host must pass DNS, TLS and robots checks of its own.
+                    return self(target, timeout=end-time.monotonic(), max_bytes=max_bytes, _hop=True)
             return body if status == 200 else ""
         except TimeoutError:
             self.stats["timeout"] += 1
@@ -527,8 +622,9 @@ def _published_role(html_text, site_host):
 
 
 def _company_pages(origin, host, fetch, *, parser=_CompanyPage):
-    """The home page plus at most two *linked* same-origin business pages."""
+    """Follow only explicit same-origin links, preferring purchasing pages."""
     paths = [origin]
+    limit = 4 if parser is not _CompanyPage else 3
     for url in paths:
         html = fetch(url)
         if not html:
@@ -537,15 +633,23 @@ def _company_pages(origin, host, fetch, *, parser=_CompanyPage):
         page.feed(html)
         page.close()
         yield url, page, " ".join(" ".join(page.text).split())
-        if url == origin:
+        if len(paths) < limit:
             links = {}
             for href in page.links:
-                dest = parse.urljoin(origin + "/", href)
-                if not dest.startswith(origin + "/") or not _CONTACT_LINK.fullmatch(dest[len(origin):]):
+                dest = parse.urljoin(url, href).partition("#")[0]
+                if dest in paths:
                     continue
-                path = dest[len(origin):].lower()
-                links[dest] = 2 if path.startswith("/about") else int(path.startswith("/contact"))
-            paths.extend(sorted(links, key=links.get)[:2])
+                if dest.startswith(origin + "/"):
+                    path = dest[len(origin):].lower()
+                elif (parser is not _CompanyPage and dest.startswith("https://")
+                      and _domain_of(dest) == host and not any(c in dest for c in "?;")):
+                    path = urlparse(dest).path.lower()
+                else:
+                    continue
+                purchase = _PURCHASING_LINK.fullmatch(path)
+                if purchase or _CONTACT_LINK.fullmatch(path):
+                    links[dest] = 0 if purchase else 2 if path.startswith("/about") else 1
+            paths.extend(sorted(links, key=links.get)[:limit-len(paths)])
 
 
 def enrich_email(website: str | None, fetch=None) -> str | None:
@@ -664,8 +768,9 @@ def _review(place, details, market, query, fetch, *, intake=None):
     if (any(row.get("business_status", "OPERATIONAL") != "OPERATIONAL" for row in (place, details))
             or not (place.get("business_status") or details.get("business_status"))):
         return "not_operational"
+    industry_ok = _vertical_match(query, name) or (intake and details.get("tag_sector") == query)
     if (not name or len(name) > 200 or len(address) > 300 or _INSTITUTION.search(name)
-            or re.search(r"[<>@{}]|[\x00-\x1f]", name + address) or not _vertical_match(query, name)):
+            or re.search(r"[<>@{}]|[\x00-\x1f]", name + address) or not industry_ok):
         return "industry_or_institution"
     reviews = str(place.get("user_ratings_total") or details.get("user_ratings_total") or 0)
     if not reviews.isdigit() or len(reviews) > 3 or int(reviews) >= 500 or _size(details) == "excluded":
@@ -765,13 +870,15 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
         raise ProspectingError("Choose a supported Texas market and business industry")
     from . import business_intake, outreach_guard
     deadline = time.monotonic() + 45
-    pages = PublicPages(deadline=deadline)
+    pages = PublicPages(deadline=deadline, canonical=bool(intake_at))
     if fetch is None:
-        fetch = lambda url: _FETCH_PAGE(url, crawler=pages, timeout=5)
+        fetch = lambda url: _FETCH_PAGE(url, crawler=pages, timeout=5,
+                                        max_bytes=550_000 if intake_at else 350_000)
     results = client.text_search(industry_query, mk["lat"], mk["lng"], mk["radius"])
     seen = _crm_keys(db)
     db.commit()  # Release the read transaction during network I/O.
     attempted, rejected, pending = set(), Counter(), []
+    screening, origins = Counter(), Counter()
     count = 0
     for place in results:
         if count >= max(0, min(max_results, 60)) or time.monotonic() >= deadline:
@@ -790,19 +897,28 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
         if not sector:
             rejected["unsupported_sector"] += 1
             continue
-        count += 1
         try:
             details = client.place_details(pid) or {}
         except ProspectingError:
             rejected["no_details"] += 1
+            count += 1
             continue
+        assigned = market
+        if intake_at and details.get("listed_city"):
+            assigned = _BY_CITY.get(str(details["listed_city"]).strip().casefold())
+            if not assigned or _REGION[assigned] != _REGION.get(market):
+                rejected["outside_market"] += 1
+                continue
+        count += 1
         phone = details.get("formatted_phone_number") or ""
         keys = _keys(name, details.get("website"), None, phone)
         if keys & seen or keys & attempted:
             rejected["existing"] += 1
             continue
         intake = business_intake.Invitation(intake_at) if intake_at else None
-        result = _review(place, details, market, query, fetch, intake=intake)
+        result = _review(place, details, assigned, query, fetch, intake=intake)
+        if intake and (not isinstance(result, str) or intake.unsafe):
+            screening[intake.reason()] += 1
         if isinstance(result, str):
             rejected[result] += 1
             continue
@@ -817,14 +933,14 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
             "mailbox_url": result["mailbox_url"], "size_evidence": result["size_evidence"],
             "size_url": result["size_url"], "workflows": result["workflows"],
             "vendor_channel": result["vendor_channel"],
-            "reasons": [f"{mk['name']}, TX address", f"{sector['industry']} site and name match",
+            "reasons": [f"{MARKETS[assigned]['name']}, TX address", f"{sector['industry']} site and listing match",
                         "Vendor or operations mailbox" if result["vendor_channel"] else "General office mailbox",
                         *result["workflows"], "Research only. No automatic outreach."],
         }
         pending.append((score, keys, result["invitation"], CrmContact(
             company=name, name=name, email=result["email"], website=result["website"],
             address=result["address"], phone=phone if re.fullmatch(r"[+\d(). -]{7,50}", phone) else None,
-            source="scrape", status="review", score=score, market=market,
+            source="scrape", status="review", score=score, market=assigned,
             tags=[sector["industry"]], notes=json.dumps(notes, ensure_ascii=False),
             owner_user_id=user_id)))
     samples, created, services = [], 0, Counter()
@@ -843,11 +959,12 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
             continue
         seen.update(keys)
         db.add(contact)
-        if invitation and sum(services.values()) < business_intake.MAX_DAILY:
+        if invitation:
             db.flush()
             business_intake.certify(contact, invitation)
             services[invitation["service"]] += 1
         created += 1
+        origins[contact.market] += 1
         if len(samples) < 10:
             samples.append({"name": contact.company, "score": score, "phone": contact.phone})
     db.commit()
@@ -856,6 +973,8 @@ def run(db: Session, client, market: str, industry_query: str, max_results: int 
             "created": created, "emailable": qualified, "review": created - qualified, "evaluated": count,
             "qualified": qualified, "held": created - qualified, "services": dict(services),
             "pages": dict(pages.stats), "time_budget_reached": time.monotonic() >= deadline,
+            "directory": dict(client.stats) if isinstance(getattr(client, "stats", None), Counter) else {},
+            "screening": dict(screening), "created_by_market": dict(origins),
             "skipped_existing": rejected["existing"], "rejected": dict(rejected), "samples": samples}
 
 
@@ -902,21 +1021,16 @@ def _finish_day(db, now, outcome):
 
 
 def _rotation(cycle):
-    # Alternate local service areas with wider Texas coverage. Pool three
-    # sectors in one directory request to avoid empty single-category days.
-    local = ("austin", "houston", "sugar_land", "san_antonio", "el_campo",
-             "richmond", "rosenberg", "new_braunfels")
-    markets = [m for m in MARKETS if m not in local] if cycle % 2 else local
-    index = cycle // 2
-    market = markets[index % len(markets)]
+    """Compatibility path for the read-only daily review, service areas only."""
+    markets = ("austin", *(key for key in AUTOMATIC_MARKETS if key != "austin"))
+    index, which = divmod(cycle, len(markets))
     industries = [i["query"] for i in INDUSTRIES if i["query"] != "credit union"]
-    offset = (index % len(markets) + (index // len(markets)) * 3) % len(industries)
-    sectors = tuple(industries[(offset + n) % len(industries)] for n in range(3))
-    return market, sectors, index // len(markets) // 6
+    sectors = tuple(industries[(index*3 + which + n) % len(industries)] for n in range(3))
+    return markets[which], sectors, index // 6
 
 
 def discover_daily(db: Session, now: datetime, *, automatic=False) -> dict:
-    """One bounded public-directory review after 08:00 Central, independent of mail."""
+    """Run only the current bounded discovery window, independently of delivery."""
     import os
     from zoneinfo import ZoneInfo
     if os.getenv("PULSE_PROSPECT", "").strip().lower() in {"off", "0", "false", "no"}:
@@ -925,22 +1039,16 @@ def discover_daily(db: Session, now: datetime, *, automatic=False) -> dict:
         ZoneInfo("America/Chicago"))
     if local.hour < 8:
         return {"ran": False, "reason": "before_window"}
+    if automatic:
+        return _discover_window(db, local)
     cycle = _reserve_day(db, local)
     if cycle is None:
         return {"ran": False, "reason": "already_reserved_or_disabled"}
     market, sectors, page = _rotation(cycle)
-    if automatic:
-        # Add two rotating sectors with local buildouts or vendor programs.
-        # Keep one Overpass request and the same global time and per-site limits.
-        focus = ("construction company", "property management company",
-                 "engineering firm", "manufacturing company", "architecture firm")
-        sectors = tuple(dict.fromkeys((*sectors, focus[cycle % len(focus)],
-                                       focus[(cycle + 1) % len(focus)])))
     client = OverpassClient()
     client.sectors, client.cycle = sectors, page
     try:
-        outcome = run(db, client, market, sectors[0], max_results=20 if automatic else 10,
-                      intake_at=local if automatic else None)
+        outcome = run(db, client, market, sectors[0], max_results=10)
         outcome.pop("samples", None)
         pages = outcome.get("pages") or {}
         reason = "sites_unavailable" if pages and not pages.get("read") else "review_complete"
@@ -953,4 +1061,94 @@ def discover_daily(db: Session, now: datetime, *, automatic=False) -> dict:
     outcome.update(ran=True, reason=reason, market=market,
                    industry=", ".join(_INDUSTRY_BY_QUERY[q]["industry"] for q in sectors))
     _finish_day(db, local, outcome)
+    return outcome
+
+
+def _window_plan(local):
+    day = (local.date() - date(2026, 12, 21)).days
+    slot = min(11, (local.hour * 60 + local.minute - 8 * 60) // 45)
+    plan = daily_windows(local.date())[slot]
+    industries = [i["query"] for i in INDUSTRIES if i["query"] != "credit union"]
+    # A different service mix on the two core-city passes and every day.
+    # Always include two sectors likely to have supplier intake pages.
+    offset = (day * 5 + (slot - 1) * 2) % len(industries)
+    focus = ("construction company", "property management company",
+             "engineering firm", "manufacturing company", "architecture firm")
+    sectors = tuple(dict.fromkeys([industries[(offset+n) % len(industries)] for n in range(4)]
+                                  + [focus[(day+slot+n) % len(focus)] for n in range(2)]))
+    return slot, plan, sectors, day % 8
+
+
+def _reserve_window(db, local, slot):
+    """One claim per local window. Never catch up by firing bursts of lookups."""
+    from . import secure_config
+    _serialize(db)
+    row = secure_config.get_platform(db, _PROVIDER)
+    cfg = (row.config if row else None) or {}
+    today = local.date().isoformat()
+    day = cfg.get("window_day", "")
+    old_slot = int(cfg.get("window_index", -1))
+    same = day == today and old_slot == slot
+    retry = same and cfg.get("attempt") == 1 and cfg.get("retry_after")
+    if ((row and not row.enabled) or day > today
+            or (day == today and (old_slot > slot or cfg.get("declined")))
+            or (same and (not retry or local < datetime.fromisoformat(retry)))
+            or (cfg.get("window_started") and
+                local < datetime.fromisoformat(cfg["window_started"]) + timedelta(minutes=15))):
+        db.commit()
+        return False
+    secure_config.upsert_platform(db, _PROVIDER, "Texas business review", "Growth", {
+        "window_day": today, "window_index": slot, "window_started": local.isoformat(),
+        "attempt": 2 if retry else 1, "declined": False,
+        "daily_windows": cfg.get("daily_windows", {}) if day == today else {},
+        "retry_after": None if retry else (local + timedelta(minutes=20)).isoformat()})
+    return True
+
+
+def _finish_window(db, local, slot, outcome):
+    from . import secure_config
+    _serialize(db)
+    row = secure_config.get_platform(db, _PROVIDER)
+    if not row or not row.enabled or row.config.get("window_started") != local.isoformat():
+        db.rollback()
+        return
+    cfg = row.config
+    retry = None
+    if (cfg["attempt"] == 1 and outcome["reason"] == "directory_unavailable"):
+        delay = local + timedelta(minutes=20)
+        if delay.date() == local.date() and _window_plan(delay)[0] == slot:
+            retry = delay.isoformat()
+    receipt = dict(outcome, started_at=local.isoformat(), attempt=cfg["attempt"])
+    daily = dict(cfg.get("daily_windows") or {})
+    daily[str(slot)] = receipt
+    secure_config.upsert_platform(db, _PROVIDER, "Texas business review", "Growth", {
+        "last_result": receipt, "daily_windows": daily, "retry_after": retry,
+        "declined": outcome["reason"] == "directory_declined"})
+
+
+def _discover_window(db, local):
+    slot, plan, sectors, page = _window_plan(local)
+    if not _reserve_window(db, local, slot):
+        return {"ran": False, "reason": "already_reserved_or_disabled"}
+    client = OverpassClient()
+    client.sectors, client.cycle, client.regional = sectors, page, True
+    outcome = {}
+    try:
+        outcome = run(db, client, plan["market"], sectors[0], max_results=WINDOW_LIMIT,
+                      intake_at=local)
+        outcome.pop("samples", None)
+        pages = outcome.get("pages") or {}
+        reason = "sites_unavailable" if pages and not pages.get("read") else "review_complete"
+    except DirectoryDeclined:
+        db.rollback()
+        reason = "directory_declined"
+    except DirectoryUnavailable:
+        db.rollback()
+        reason = "directory_unavailable"
+    except Exception:
+        db.rollback()
+        reason = "discovery_failed"
+    outcome.update(ran=True, reason=reason, **plan,
+                   industry=", ".join(_INDUSTRY_BY_QUERY[q]["industry"] for q in sectors))
+    _finish_window(db, local, slot, outcome)
     return outcome

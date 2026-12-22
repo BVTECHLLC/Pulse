@@ -98,7 +98,10 @@ def _status(state, now):
     reason = state.get("reason", "no_history")
     if reason == "current" and (not checked or not timedelta() <= now - _utc(checked) <= FRESH):
         reason = "stale"
-    return {"complete": reason == "current", "checked_at": checked, "reason": reason}
+    return {"complete": reason == "current", "checked_at": checked, "reason": reason,
+            "sync_reason": state.get("sync_reason", reason), "sync_at": state.get("sync_at"),
+            "pages_read": state.get("pages_read", 0), "messages_read": state.get("messages_read", 0),
+            "last_batch_pages": state.get("last_batch_pages", 0), "retry_at": state.get("retry_at")}
 
 
 def snapshot(db):
@@ -169,11 +172,24 @@ def _path(start, end):
             + "&$orderby=receivedDateTime%20asc")
 
 
-def refresh(db, now):
-    """Called under the automatic heartbeat lock. Never send or return PII."""
+def _checkpoint(db, original, state):
+    """A slow worker cannot replace the progress of a newer mailbox scan."""
+    guard._lock(db)
+    latest = _read(db)
+    keys = ("cursor", "checked_at", "until", "first", "sync_at")
+    if any(latest.get(k) != original.get(k) for k in keys):
+        db.rollback()
+        return latest
+    _save(db, state)
+    return state
+
+
+def refresh(db, now, *, worker=False):
+    """Bounded response scan. Never send or expose contact information."""
     now = _utc(now)
     try:
         state = _read(db)
+        original = state.copy()
         targets = _targets(db)
     except Exception:
         db.rollback()
@@ -181,7 +197,10 @@ def refresh(db, now):
     if not targets:
         return {"ran": False, "complete": False, "checked_at": None, "reason": "no_history"}
     previous = state.get("checked_at")
-    retry = False
+    retry_at = reason = ""
+    resumed = False
+    pages = messages = 0
+    deadline = guard._ticks() + (8 if worker else 4)
     try:
         first = min(t["since"] for t in targets.values())
         # Allow a later import of older legacy sends to expand coverage.
@@ -191,10 +210,13 @@ def refresh(db, now):
         checked = _utc(state["checked_at"]) if state.get("checked_at") else None
         if (state["reason"] == "current" and checked and timedelta() <= now - checked < POLL):
             return {"ran": False, **_status(state, now)}
+        if state.get("retry_at") and now < _utc(state["retry_at"]):
+            return {"ran": False, **_status(state, now)}
         source = outbound._graph_and_mailbox(db)
         if not source or suppression.normalize(source[1]) != MAILBOX or guard._mailbox(db) != MAILBOX:
-            state["reason"] = "mailbox_unavailable"
-            _save(db, state)
+            state.update(reason="mailbox_unavailable", sync_reason="mailbox_unavailable",
+                         last_batch_pages=0, sync_at=now.isoformat())
+            state = _checkpoint(db, original, state)
             return {"ran": False, **_status(state, now)}
         start = max(first, checked - timedelta(minutes=10)) if checked else first
         if not state.get("cursor"):
@@ -204,12 +226,14 @@ def refresh(db, now):
         resumed = bool(path)
         path = path or _path(start, end)
         visited = set()
-        for _ in range(PAGES):
+        for _ in range(8 if worker else PAGES):
+            if pages and guard._ticks() >= deadline:
+                break
             visited.add(path)
             try:
                 page = source[0]._get(path)
             except Exception as exc:
-                retry = guard.retryable_page_error(exc)
+                reason, retry_at = guard.page_error(exc, now, original.get("sync_failures", 0) if not pages else 0)
                 raise
             if "error" in page or not isinstance(page["value"], list):
                 raise ValueError("Incomplete Graph page")
@@ -217,22 +241,26 @@ def refresh(db, now):
                 _classify(db, state, targets, item)
             path = guard._next(page.get("@odata.nextLink"), MAILBOX)
             if path in visited or ("@odata.nextLink" in page and not path):
-                raise ValueError("Invalid continuation")
+                raise guard.CursorError("Invalid continuation")
+            pages += 1
+            messages += len(page["value"])
             state["cursor"] = path
             if not path:
                 state["checked_at"] = end.isoformat()
                 state["reason"] = "catch_up" if resumed or now - end > FRESH else "current"
                 break
             state["reason"] = "scanning"
-        _save(db, state)
+    except Exception as exc:
+        db.rollback()
+        reason = reason or ("invalid_cursor" if isinstance(exc, guard.CursorError) else "malformed_page")
+        if reason in ("cursor_expired", "invalid_cursor"):
+            state["cursor"] = ""
+        state.update(checked_at=previous, reason="scan_failed")
+    state.update(guard.scan_stats(original, now, resumed, pages, messages,
+                                  reason or state["reason"], retry_at))
+    try:
+        state = _checkpoint(db, original, state)
     except Exception:
         db.rollback()
-        # Keep validated continuations on transient errors. An expired or
-        # malformed link restarts from the last fully completed checkpoint.
-        state.update(cursor=state.get("cursor", "") if retry else "",
-                     checked_at=previous, reason="scan_failed")
-        try:
-            _save(db, state)
-        except Exception:
-            db.rollback()
+        return {"ran": True, "complete": False, "checked_at": previous, "reason": "write_failed"}
     return {"ran": True, **_status(state, now)}

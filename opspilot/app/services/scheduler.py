@@ -18,6 +18,8 @@ INTERVAL_SEC = 120
 FIRST_DELAY_SEC = 90
 STALE_SEC = 3 * INTERVAL_SEC
 HEARTBEAT_LOCK = 66153122
+HISTORY_LOCK = 66153123
+_history_thread: threading.Thread | None = None
 _thread: threading.Thread | None = None
 _stop = threading.Event()
 _locks: dict[int, threading.Lock] = {}
@@ -206,7 +208,7 @@ def _work(db: Session, now: datetime, automatic: bool) -> dict:
                              for k in ("prospect_discovery", "observer_discovery", "observer_research")}
     for name, receipt in discovery.items():
         if receipt.get("reason") in {"unavailable", "directory_unavailable",
-                                    "discovery_failed", "partial"}:
+                                    "discovery_failed", "directory_declined"}:
             result.setdefault("failed_jobs", []).append(name)
     return {**result, **discovery}
 
@@ -268,9 +270,47 @@ def _loop() -> None:
             return
 
 
+def history_running():
+    return bool(_history_thread and _history_thread.is_alive() and not _stop.is_set())
+
+
+def sync_history(db, now=None):
+    """Read only from Graph. This path cannot submit invitations or send mail."""
+    from . import observer_responses, outbound, outreach_guard
+    with exclusive(db, HISTORY_LOCK) as acquired:
+        if not acquired:
+            return "busy"
+        now = now or datetime.now(timezone.utc)
+        gm = outbound._graph_and_mailbox(db)
+        if not gm or not outreach_guard._mailbox(db):
+            return "no_transport"
+        gate = outreach_guard.refresh(db, gm[0], gm[1], now, worker=True)
+        db.commit()
+        # A tenant throttle or an invalid grant also affects the reply scan.
+        if gate.get("sync_reason") not in {"access_denied","throttled","graph_timeout","graph_unavailable"}:
+            observer_responses.refresh(db, now, worker=True)
+            db.commit()
+        return gate.get("sync_reason") or gate.get("reason") or "current"
+
+
+def _history_loop():
+    from ..core.db import SessionLocal
+    if _stop.wait(12):
+        return
+    while not _stop.is_set():
+        try:
+            with SessionLocal() as db:
+                if enabled_by_env():
+                    sync_history(db)
+        except Exception as exc:
+            print(f"[autopilot] mailbox background sync failed ({type(exc).__name__})")
+        if _stop.wait(60):
+            return
+
+
 def start() -> bool:
     """Start the Autopilot thread (idempotent). Returns whether it's running."""
-    global _thread
+    global _thread, _history_thread
     if not enabled_by_env():
         return False
     if _thread is not None and _thread.is_alive():
@@ -278,6 +318,11 @@ def start() -> bool:
     _stop.clear()
     _thread = threading.Thread(target=_loop, name="pulse-autopilot", daemon=True)
     _thread.start()
+    # Keep SQLite and its single writer on the existing sequential path.
+    from ..core.db import engine
+    if engine.dialect.name == "postgresql" and not history_running():
+        _history_thread = threading.Thread(target=_history_loop, name="pulse-mail-sync", daemon=True)
+        _history_thread.start()
     return True
 
 

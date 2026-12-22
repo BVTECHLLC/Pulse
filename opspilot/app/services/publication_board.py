@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from ..models import BlogPost, SocialPost
-from . import (autopost, content_autopilot as content, jp_site,
+from . import (autopost, content_autopilot as content, google_week, jp_site,
                publication_week as editorial, secure_config, seo_boost)
 
 _NAMES = {"bvtech": "bvtech.org", "jp": "jordanpolasek.com", "txplants": "tx-plants.com",
@@ -61,8 +61,9 @@ def _window(key, cfg, now, earliest=None):
                 continue
             when = base + timedelta(minutes=content.CHANNEL_MINUTE_OFFSET[ch])
             day = jp_site.biz_now(when).date()
-            if ch == "gbp" and base.weekday() != 0:
-                continue
+            if ch == "gbp":
+                if day.weekday() >= 5 or (cfg["last"].get("gbp") or "") >= editorial.monday(day).isoformat():
+                    continue
             if editorial.in_effect(day) and ch in editorial.WEEKLY:
                 if not editorial.eligible(ch, day, cfg["last"]):
                     continue
@@ -91,7 +92,7 @@ def _topic(ch, when):
     if ch == "jp":
         return "Founder’s column · " + content.founder_focus(when)
     if ch == "gbp":
-        return "Local IT tip · " + content._METROS[(when.toordinal() + 2) % len(content._METROS)]
+        return "Local IT tip · " + content.google_metro(when)
     return "Small-business IT guide · topic selected at drafting"
 
 
@@ -166,6 +167,10 @@ def _social(db, now, cfg, rows, channels):
         else:
             blocker = ""
         earliest = last + timedelta(hours=autopost._channel_gap_hours(settings, network)) if last else now
+        if key == "gbp":
+            diagnostics = google_week.status(db)
+            blocker = diagnostics["blocker"] or blocker
+            earliest = max(earliest, _date(google_week._record(db).get("external_until")) or now)
         forecast = {**cfg, "last": dict(cfg["last"])}
         if last and key == "linkedin":
             forecast["last"][key] = max(forecast["last"].get(key) or "", jp_site.biz_now(last).date().isoformat())
@@ -180,6 +185,9 @@ def _social(db, now, cfg, rows, channels):
             if p.status != "queued" or (p.created_by_user_id and not settings["enabled"]):
                 continue
             when = max(now, earliest, _date(p.scheduled_for) or now)
+            if key == "gbp" and not p.created_by_user_id and (
+                    not p.scheduled_for or google_week.week(_date(p.scheduled_for)) != google_week.week(when)):
+                continue
             if key == "linkedin":
                 day = jp_site.biz_now(when).date()
                 sent = {key: jp_site.biz_now(last).date().isoformat()} if last else {}
@@ -197,10 +205,12 @@ def _social(db, now, cfg, rows, channels):
                 title, slot = p.body, when
                 enabled = enabled or bool(settings["enabled"])
                 break
-        channels.append(_channel(key, "Weekly" if key == "linkedin" else "Mondays",
+        channels.append(_channel(key, "Weekly" if key == "linkedin" else "Weekly · Monday + catch-up",
                                  enabled=enabled, connected=connected, blocker=blocker,
                                  queued=len(pending), next_at=slot, next_title=title))
         channels[-1]["renew_at"] = renew
+        if key == "gbp":
+            channels[-1].update({k: diagnostics[k] for k in ("google_state", "checked_at", "public_url")})
 
 
 def _indexnow(db, now, linked, rows, channels):

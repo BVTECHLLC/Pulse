@@ -184,8 +184,8 @@ class Qualification(unittest.TestCase):
         with patch.object(resolver, "resolve_name", return_value=answers):
             self.assertFalse(p._host_is_public("fixturelaw.com"))
 
-    def test_rotation_covers_all_markets_and_sectors(self):
-        seen = {m: set() for m in p.MARKETS}
+    def test_local_review_rotation_excludes_outside_markets(self):
+        seen = {m: set() for m in p.AUTOMATIC_MARKETS}
         for cycle in range(300):
             market, sectors, _ = p._rotation(cycle)
             seen[market].update(sectors)

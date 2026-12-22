@@ -210,27 +210,20 @@ def _connector_readiness(db, spec: dict, connected: bool) -> dict:
         return secure_config.get_secret(cfg, k) or cfg.get(k)
 
     # --- Google Business listings: creds -> Connect -> Account/Location -> ready
-    gbp_map = {"gbp": ("google_gbp", "gbp", "google_business"),
-               "gbp_personal": ("google_gbp_personal", "gbp_personal", "google_business_personal")}
-    if key in gbp_map:
-        provider, vkey, channel = gbp_map[key]
-        cfg = vcfg(vkey)
-        app = bool(secret(cfg, "client_id")) and bool(secure_config.get_secret(cfg, "client_secret"))
-        tok = has_tok(provider) or bool(secure_config.get_secret(cfg, "refresh_token"))
-        loc = bool(cfg.get("account_name") and cfg.get("location_name"))
-        if autopost.get_reauth(db, channel):
-            return _ready("action", "Reconnect needed",
-                          "Google token expired — click Connect to re-authorize.")
-        if not app:
-            return _ready("missing", "Not set up",
-                          "Paste your Google OAuth Client ID + Secret below, then click Connect.")
-        if not tok:
-            return _ready("action", "Click Connect",
-                          "Credentials saved ✓ — now click Connect and approve with your Google account.")
-        if not loc:
-            return _ready("action", "Pick your listing",
-                          "Connected ✓ — now click 'Load my locations' below and pick your listing. No IDs to type.")
-        return _ready("ready", "Ready", "Posting one update per week. Nothing more to do.")
+    if key in ("gbp", "gbp_personal"):
+        from ...services import google_week
+        check = google_week.connection(db, key)
+        state, message = check["state"], check["message"]
+        if state == "ready" and key == "gbp":
+            info = google_week.status(db)
+            if info["blocker"]:
+                state, message = info["google_state"], info["blocker"]
+        if state == "ready":
+            return _ready("ready", "Google listing configured", "")
+        label = {"missing_credentials": "Google app setup required", "needs_reauth": "Reconnect Google",
+                 "select_location": "Pick your listing", "permission": "Check API access",
+                 "rate_limited": "Check API quota"}.get(state, state.replace("_"," ").capitalize())
+        return _ready("missing" if state == "missing_credentials" else "action", label, message)
 
     # --- LinkedIn publisher: app creds -> Connect (member login, 60 days) -> daily posting
     if key == "pub_linkedin":
@@ -267,8 +260,7 @@ def connection_center(db: Session = Depends(get_db),
         return all(secure_config.get_secret(cfg, k) or cfg.get(k) for k in keys)
 
     li = db.query(OAuthToken).filter(OAuthToken.provider == "linkedin").count() > 0
-    gbp = db.query(OAuthToken).filter(OAuthToken.provider == "google_gbp").count() > 0
-    gbp_p = db.query(OAuthToken).filter(OAuthToken.provider == "google_gbp_personal").count() > 0
+    from ...services import google_week
     qb = db.query(OAuthToken).filter(OAuthToken.provider == "quickbooks").count() > 0
 
     status = {
@@ -279,8 +271,8 @@ def connection_center(db: Session = Depends(get_db),
         "m365_mailbox": vault_has("m365_mailbox", "client_id", "client_secret")
                         or bool(_s.M365_CLIENT_ID and _s.M365_CLIENT_SECRET),
         "pub_linkedin": li or vault_has("pub_linkedin", "li_client_id"),
-        "gbp": gbp or vault_has("gbp", "client_id"),
-        "gbp_personal": gbp_p or vault_has("gbp_personal", "client_id"),
+        "gbp": google_week.connection(db)["authorized"],
+        "gbp_personal": google_week.connection(db, "gbp_personal")["authorized"],
         "stripe": vault_has("stripe", "secret_key"),
         "smtp": bool(_s.SMTP_HOST),
         "quickbooks": qb or vault_has("quickbooks", "client_id"),
@@ -296,6 +288,8 @@ def connection_center(db: Session = Depends(get_db),
     for spec in CONNECTORS:
         it = dict(spec)
         it["connected"] = bool(status.get(spec["key"]))
+        if spec["key"] in ("gbp", "gbp_personal"):
+            it["app_configured"] = google_week.connection(db, spec["key"])["app_configured"]
         it["fields"] = spec.get("fields", [])
         it["can_enter"] = bool(spec.get("fields"))
         it["needs_connect"] = spec.get("needs_connect", False)
@@ -403,8 +397,7 @@ CONNECTORS = [
      "fields": [{"key": "li_client_id", "label": "LinkedIn Client ID", "secret": False},
                 {"key": "li_client_secret", "label": "LinkedIn Client Secret", "secret": True}]},
     {"key": "gbp", "name": "Google Business Profile (Business)", "priority": 2,
-     "unlocks": "WEEKLY local update on your BVTech Google listing (big local-SEO lever). "
-                "Google is intentionally capped at one post per week so you never risk spam.",
+     "unlocks": "One local IT tip each week on the BVTech Google listing. A missed Monday can run later that week.",
      "console_url": "https://console.cloud.google.com/apis/credentials",
      "console_hint": "3 easy steps: (1) paste your Google OAuth Client ID + Secret and click Save. "
                      "(2) click Connect and sign in with the Google account that manages the listing. "
@@ -620,6 +613,9 @@ def save_connection(key: str, body: SaveCredIn, db: Session = Depends(get_db),
               "custom_api": ("Custom API key", "Integration"),
               "cloudflare_analytics": ("Cloudflare Threat Analytics", "Telemetry")}
     nm, cat = _names.get(prov, (spec["name"], "Integration"))
+    if prov in ("gbp", "gbp_personal"):
+        from ...services import google_week
+        payload = google_week.settings_patch(db, prov, payload)
     secure_config.upsert_platform(db, prov, nm, cat, payload)
     if prov in ("gbp", "gbp_personal"):
         # New credentials lift the delivery pause; queued posts resume next tick.
@@ -632,6 +628,9 @@ def save_connection(key: str, body: SaveCredIn, db: Session = Depends(get_db),
             autopost.clear_reauth(db, prov)
         except Exception:  # noqa: BLE001
             pass
+        check = google_week.connection(db, prov)
+        return {"key": key, "connected": check["authorized"], "needs_connect": not check["authorized"],
+                "detail": check["message"] or "Settings saved. Scheduled validation will check listing access."}
     msg = "Saved."
     if spec.get("needs_connect"):
         msg = "Saved — now click “Connect with Google/LinkedIn” below to finish."

@@ -62,14 +62,14 @@ def _check_quickbooks(cfg) -> tuple[str, str]:
 def _check_gbp(cfg) -> tuple[str, str]:
     from . import gbp
     req = ("client_id", "client_secret", "refresh_token", "account_name", "location_name")
-    if not secure_config.configured(cfg, req):
+    if cfg.get("reconnect_required") or not secure_config.configured(cfg, req):
         return "skip", "not configured"
     gbp.GBPClient(
         str(secure_config.get_secret(cfg, "client_id") or cfg.get("client_id")),
         str(secure_config.get_secret(cfg, "client_secret")),
         str(secure_config.get_secret(cfg, "refresh_token")),
-        str(cfg.get("account_name")), str(cfg.get("location_name"))).ping()
-    return "ok", "token OK"
+        str(cfg.get("account_name")), str(cfg.get("location_name"))).recent_posts()
+    return "ok", "Google listing and posts readable"
 
 
 def _check_rmm(cfg) -> tuple[str, str]:
@@ -152,6 +152,12 @@ def check_all(db: Session, *, notify: bool = True) -> dict:
                for conn in db.query(IntegrationConnection)
                .filter(IntegrationConnection.client_id.is_(None)).all()
                if conn.provider in CHECKERS]
+
+    for _, provider, _, cfg, _ in targets:
+        if provider in ("gbp", "gbp_personal"):
+            from . import autopost
+            if not cfg.get("reconnect_required") and not secure_config.get_secret(cfg, "refresh_token"):
+                cfg["refresh_token"] = autopost._oauth_refresh_for(db, provider)
 
     # 2) Run the live checks (pure network, no DB).
     checked = []

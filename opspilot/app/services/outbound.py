@@ -188,11 +188,14 @@ def select_due(db: Session, now: datetime, *, gap_days: int = GAP_DAYS,
     out: list[tuple[CrmContact, int]] = []
     if campaign_key == "court_support" or (limit is not None and limit <= 0):
         return out
+    from . import prospecting
     weekend = now.astimezone(_CENTRAL).weekday() >= 5
     if weekend and not scheduled:
         return out
     blocked = outreach_guard.holds(db, now, allow_invited=campaign_key == CAMPAIGN)
     for c in q.all():
+        if scheduled and c.market and not prospecting.in_service_area(c.market):
+            continue
         address = (c.email or "").strip().lower()
         if not address or outreach_guard.fingerprint(address) in blocked:
             continue
@@ -483,6 +486,8 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
         if not force or cfg["enabled"] or _env_mode() == "live":
             save_config(db, started_on=started, last=last)
         db.commit()
+        if sent:
+            outreach_guard.accepted(db, recipient, now)
 
     return {"ran": True, "campaign": campaign_key, "dry_run": dry_run,
             "day_index": day_index, "cap": cap, "already_sent_today": already,
@@ -858,7 +863,7 @@ def _self_test(db: Session, send_fn, transport: str, cfg: dict,
         f"Subject: {sample_subject}\n\n{sample_body}\n\n"
         "-----------------------------------------------------------------------\n"
         "Happy with it? Set PULSE_OUTBOUND=live in the box .env (or enable in "
-        "the portal). New outreach is limited to five a day across campaigns."
+        "the portal). The portal shows the shared rolling limit for both campaigns."
     )
     # v1.56.1 NEVER-SILENT: a failed Graph/SMTP send used to bubble up into the
     # heartbeat's blanket except and vanish — "no email, no error, retries
@@ -887,7 +892,7 @@ def _self_test(db: Session, send_fn, transport: str, cfg: dict,
     _notify(db, "info",
             f"📧 Outbound TEST email sent to {inbox}: {plan.get('eligible', 0)} "
             "leads eligible, full sample included. Flip PULSE_OUTBOUND=live to "
-            "use the shared five-a-day ceiling during business hours.")
+            "share a rolling daily limit during business hours.")
     return {"ran": True, "mode": "test", "test_sent_to": inbox,
             "eligible": plan.get("eligible", 0), "transport": transport}
 
@@ -897,6 +902,7 @@ def tick(db: Session, now: datetime | None = None) -> dict:
     off → nothing; test → daily self-test email only; live → real ramped sends
     inside business hours. Extra ticks are harmless (daily counters + stamps)."""
     now = now or datetime.now(timezone.utc)
+    from . import scheduler
     mode = _env_mode()
     cfg = get_config(db)
     if mode == "off" or cfg["paused"] or (mode == "portal" and not cfg["enabled"]):
@@ -904,7 +910,8 @@ def tick(db: Session, now: datetime | None = None) -> dict:
         try:
             gm = _graph_and_mailbox(db)
             if gm and outreach_guard._mailbox(db):
-                outreach_guard.refresh(db, gm[0], gm[1], now)
+                if not scheduler.history_running():
+                    outreach_guard.refresh(db, gm[0], gm[1], now)
                 _watch_replies(db, cfg, now)
         except Exception:
             db.rollback()
@@ -931,7 +938,8 @@ def tick(db: Session, now: datetime | None = None) -> dict:
         gm = _graph_and_mailbox(db)
         if not gm:
             return {"ran": False, "reason": "missing_history", "sent": 0}
-        gate = outreach_guard.refresh(db, gm[0], gm[1], now)
+        gate = (outreach_guard.status(db, now) if scheduler.history_running()
+                else outreach_guard.refresh(db, gm[0], gm[1], now))
     except Exception:
         db.rollback()
         return {"ran": False, "reason": "history_unavailable", "sent": 0}
