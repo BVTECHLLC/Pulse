@@ -57,6 +57,16 @@ class GameFrameTests(unittest.TestCase):
                     "Origin": "https://untrusted.example", "Host": "untrusted.example",
                 })
                 self.assertEqual(r.status_code, 200)
+                if host in ("arena", "graveyard"):
+                    # Retired pages are inert links back to the public catalog.
+                    # No frame permission, game imports or game metadata remain.
+                    self.assert_denied(r)
+                    self.assertIn("This game is offline", r.text)
+                    self.assertIn('href="https://bvtech.org/arcade/"', r.text)
+                    self.assertIn('content="noindex,follow"', r.text)
+                    self.assertNotIn("<script", r.text)
+                    self.assertNotIn("PrivateRoom", r.text)
+                    continue
                 self.assertEqual(r.headers["x-test-parent"], f"https://{host}.bvtech.org")
                 self.assertEqual(int(r.headers["content-length"]), len(r.content))
                 for header in ("etag", "last-modified", "x-frame-options"):
