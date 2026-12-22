@@ -9792,4 +9792,13 @@ def main():
     print("\n=== OpsPilot v1.188.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
-    main()
+    from datetime import datetime
+    from unittest.mock import patch
+    from app.services import google_native, google_week
+
+    # Verify the business calendar first. The simulated listing used by the
+    # image, queue and reconnect scenarios has its own empty calendar.
+    for reservation, _, _ in google_native.NATIVE_SLOTS:
+        assert google_week.native_hold(datetime.fromisoformat(reservation))
+    with patch.object(google_native, "NATIVE_SLOTS", ()):
+        main()
