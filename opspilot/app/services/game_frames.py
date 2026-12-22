@@ -33,8 +33,8 @@ _COPY = {
         "Breach Protocol",
         "Defend the grid in a 3D survival game. Dodge the horde, level up and choose upgrades as your weapons fire automatically."),
     "/kart/": (
-        "VOLT RUSH",
-        "Race karts in online rooms, drift through corners and use boosts and power-ups in this 3D browser racer."),
+        "VOLT RUSH · World Tour",
+        "Choose from 12 drivers including Autumn and Sonny. Tune your kart, race on 12 circuits and watch friends finish in private or public rooms."),
     "/graveyard-shift/": (
         "Graveyard Shift: Reanimated",
         "Choose your survivor, evolve weapons and battle the undead until dawn in this 3D survival game."),
@@ -50,17 +50,24 @@ _HEAD_FIELDS = re.compile(
 
 
 def _game_document(path: str, body: bytes) -> bytes:
+    if path == "/kart/":
+        # Native clients load only the game's own assets. Keep the ES module
+        # and host bridge executable without a separate edge loader script.
+        body = body.replace(b'<script type="module"', b'<script data-cfasync="false" type="module"')
+        body = body.replace(b"<script>", b'<script data-cfasync="false">')
     name, description = _COPY[path]
     title = escape(name) + " | BVTech Arcade"
     desc = escape(description)
     url = "https://portal.bvtech.org" + path
+    image = ("https://portal.bvtech.org/kart/art/crossover.webp"
+             if path == "/kart/" else "https://bvtech.org/assets/img/og-image.jpg")
     metadata = (
         f'<title>{title}</title><meta name="description" content="{desc}">'
         f'<link rel="canonical" href="{url}">'
         '<meta property="og:type" content="website"><meta property="og:site_name" content="BVTech Arcade">'
         f'<meta property="og:title" content="{title}"><meta property="og:description" content="{desc}">'
         f'<meta property="og:url" content="{url}"><meta name="twitter:card" content="summary_large_image">'
-        '<meta property="og:image" content="https://bvtech.org/assets/img/og-image.jpg">'
+        f'<meta property="og:image" content="{image}">'
     )
     if path == "/graveyard-shift-beta/":
         metadata += '<meta name="robots" content="noindex,follow">'
