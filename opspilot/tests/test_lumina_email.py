@@ -40,6 +40,9 @@ class GameEmailTests(unittest.TestCase):
         self.assertEqual(message["toRecipients"], [{"emailAddress": {"address": address.strip().lower()}}])
         code, = re.findall(r"\b[0-9]{6}\b", message["body"]["content"])
         self.assertNotIn(code, message["subject"])
+        self.assertEqual(message["body"]["contentType"], "Text")
+        self.assertIn("BVTech Gaming · Realm of Lumina\nlumina.bvtech.org", message["body"]["content"])
+        self.assertNotIn("Jordan Polasek", message["body"]["content"])
         self.assertNotIn(token, str(data))
         return token, code
 

@@ -73,7 +73,7 @@ def send_invite(to: str, full_name: str | None, temp_password: str, role: str) -
         f"Email:    {to}\n"
         f"Temp password: {temp_password}\n\n"
         "Please sign in and change your password right away, then enable MFA.\n\n"
-        "— BVTech LLC"
+        "— BVTech Client Portal"
     )
     return send(to, "Your BVTech OpsPilot account", body)
 
@@ -85,7 +85,8 @@ def send_signup_confirmation(to: str, name: str) -> bool:
         "Thanks for requesting access to BVTech OpsPilot. Our team will review "
         "your request and reach out shortly.\n\n"
         f"Questions? Reply to this email or contact {s.SUPPORT_EMAIL}.\n\n"
-        "— BVTech LLC"
+        "— BVTech Client Portal\n"
+        f"{s.PUBLIC_BASE_URL}"
     )
     return send(to, "We received your BVTech OpsPilot request", body)
 
