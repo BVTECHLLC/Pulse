@@ -1,0 +1,86 @@
+name: Windows Command Center
+on:
+  workflow_dispatch:
+  push:
+    branches: ['main', 'build/command-center-*']
+    paths: ['.github/workflows/command-center-windows.yml', 'command-center/**', 'opspilot/app/services/mail_signature.py', 'opspilot/app/services/*-v4.gif', 'opspilot/app/services/solo-msp-2023.png']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    outputs:
+      version: ${{ steps.desktop.outputs.version }}
+    defaults:
+      run:
+        working-directory: command-center
+        shell: pwsh
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install build requirements
+        run: |
+          python -m pip install --only-binary=:all: -r requirements-windows.txt
+      - name: Test mail and build desktop
+        run: |
+          python -m unittest test_bvtech_signature
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python build_windows.py
+      - name: Read the desktop version
+        id: desktop
+        run: |
+          $v = python -c "from desktop_runtime import VERSION; print(VERSION)"
+          if ($v -notmatch '^\d+[.]\d+[.]\d+$') { throw "Invalid desktop version" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - name: Save the verified desktop build
+        uses: actions/upload-artifact@v4
+        with:
+          name: BVTech-CommandCenter-Windows-x64
+          path: command-center/dist/verified/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: BVTech-CommandCenter-Windows-x64
+          path: verified
+      - name: Publish a new desktop version without replacing the latest agent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.package.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="command-center-v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Already published $tag. Existing release left untouched."
+            exit 0
+          fi
+          zipname="BVTech-CommandCenter-$VERSION-Windows-x64.zip"
+          cd verified
+          tr -d '\r' < SHA256.txt | sha256sum --check
+          zip -X "../$zipname" BVTech-CommandCenter.exe SHA256.txt Readme.txt
+          cd ..
+          unzip -t "$zipname"
+          sha256sum "$zipname" | tee "$zipname.sha256"
+          gh release create "$tag" "$zipname" "$zipname.sha256" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest=false --title "BVTech Command Center $VERSION for Windows x64" \
+            --notes "Extract the ZIP and follow Readme.txt. The unsigned desktop app includes the BVTech mail signatures. Account settings stay local. The separate CyberAudit penetration-testing module is excluded. Existing installations should back up their folder and replace only the EXE."
