@@ -572,7 +572,7 @@ _GRAPH_FACTORY = _graph_factory   # test seam
 
 # --------------------------------------------------------------------------- #
 # The signature keeps its contact details in live text. Graph and SMTP
-# attach Jordan's original GIF inline for the default BVTech identity.
+# attach the original portrait and company logo for Jordan’s identity.
 # --------------------------------------------------------------------------- #
 def _signature_identity() -> dict:
     """Signature fields, overridable from the box .env but with defaults that
@@ -592,16 +592,13 @@ def _signature_identity() -> dict:
 
 
 def _html_signature() -> str:
-    """Retain a text monogram if the recipient disables images."""
-    from .mail_signature import PHOTO
+    """Use the original logo only for the founder’s BVTech identity."""
+    from .mail_signature import jordan_signature
     s = _signature_identity()
     navy, blue, ink, mut = "#0b1f3a", "#16549a", "#1a2233", "#485666"
-    portrait = ""
     if (s["name"].strip().casefold() == "jordan polasek"
             and s["company"].strip().casefold() == "bvtech llc"):
-        portrait = (f'<img src="{PHOTO}" width="72" height="72" alt="Jordan Polasek" '
-                    'style="display:block;border:0;width:72px;height:72px">')
-        s["phone"] = s["phone"] or "(210) 538-3669 ext. 1"
+        return jordan_signature(s)
     s = {key: _H_ESC(value) for key, value in s.items()}
     rows = []
     rows.append(
@@ -622,7 +619,6 @@ def _html_signature() -> str:
       "font-family:'Segoe UI',Calibri,Arial,sans-serif\">"
       '<tr>'
       '<td valign="top" style="padding-right:12px">'
-      + portrait +
       f'<div style="width:72px;background:{navy};text-align:center;'
       'line-height:24px;color:#ffffff;font-size:14px;font-weight:800">BV</div>'
       '</td>'
@@ -687,11 +683,38 @@ _SIG_OFF = {"off", "none", "disabled", "exchange", "m365", "outlook"}
 
 def _text_to_html(text: str, custom_sig: str | None = None) -> str:
     """Respect Exchange-only and custom branding before the BVTech default."""
-    from .mail_signature import render_html, signature_fragment
+    from .mail_signature import render_html
+    return render_html(text, _resolve_signature(custom_sig))
+
+
+def _resolve_signature(custom_sig: str | None) -> str:
+    from .mail_signature import signature_fragment
     raw = (custom_sig or "").strip()
-    sig = "" if raw.lower() in _SIG_OFF else (
-        signature_fragment(raw) or _sig_from_env() or _html_signature())
-    return render_html(text, sig)
+    if raw.lower() in _SIG_OFF:
+        return ""
+    return signature_fragment(raw) or _sig_from_env() or _html_signature()
+
+
+def founder_compose(db: Session, mailbox: str, body: str, html: bool) -> dict:
+    """Owner mailbox only. Keep existing signatures and explicit Exchange rules."""
+    from .mail_signature import render_html
+    if mailbox.strip().casefold() != "help@bvtech.org":
+        return {}
+    import re
+    if re.search(r"data-bvtech-signature|bvtech-signature-start|jordan-polasek-signature"
+                 r"|id=['\"]Signature['\"]|(?:^|\n)-- ?\r?\n", body, re.I):
+        return {}
+    if "jordan polasek" in body[-650:].casefold() and "help@bvtech.org" in body[-650:].casefold():
+        return {}
+    signature = _resolve_signature(get_config(db).get("signature_html"))
+    if 'data-bvtech-signature="jordan-v3"' not in signature:
+        # Preserve alternate operators, bespoke HTML, and Exchange-managed signatures.
+        return {}
+    if html:
+        end = re.search(r"</body\s*>", body, re.I)
+        pos = end.start() if end else len(body)
+        return {"body": body[:pos] + signature + body[pos:], "html": True}
+    return {"body": render_html(body, signature), "html": True, "plain_body": body}
 
 
 def _graph_and_mailbox(db: Session):
@@ -707,6 +730,15 @@ def _graph_and_mailbox(db: Session):
     return None
 
 
+def _transport_signature(db: Session, sender: str) -> str:
+    """Never attach a personal campaign card to a dedicated service identity."""
+    from email.utils import parseaddr
+    local, _, _ = parseaddr(sender or "")[1].casefold().partition("@")
+    if local.endswith("bot"):
+        return "off"
+    return (get_config(db).get("signature_html") or "").strip()
+
+
 def resolve_send_fn(db: Session):
     """(send_fn, detail). Prefers the M365 Graph mailbox, then SMTP; (None,
     why) when no transport is configured. Never raises."""
@@ -714,7 +746,7 @@ def resolve_send_fn(db: Session):
     if gm:
         graph, mailbox = gm
         # v1.83: resolve the operator's real signature once per send-fn build.
-        custom_sig = (get_config(db).get("signature_html") or "").strip()
+        custom_sig = _transport_signature(db, mailbox)
         from ..core.config import get_settings as _gs_graph
         _internal = {mailbox.strip().lower(),
                      (_gs_graph().SUPPORT_EMAIL or "").strip().lower()}
@@ -738,7 +770,7 @@ def resolve_send_fn(db: Session):
     from ..core.config import get_settings
     if get_settings().email_enabled:
         from . import email as email_svc
-        custom_sig = (get_config(db).get("signature_html") or "").strip()
+        custom_sig = _transport_signature(db, email_svc._from_addr(get_settings()))
         _smtp_mailto = (get_settings().SUPPORT_EMAIL or "unsubscribe@bvtech.org")
         _internal_smtp = {_smtp_mailto.strip().lower()}
 

@@ -6,7 +6,7 @@ from hashlib import sha256
 import os
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 from app.services import email as smtp, mail_signature as sig, m365, outbound
 
@@ -38,7 +38,15 @@ class SignatureTests(unittest.TestCase):
         plain, related = msg.get_payload()
         self.assertEqual(plain.get_content().replace("\r\n","\n").rstrip(), BODY)
         self.assertEqual(related.get_content_type(), "multipart/related")
-        html, image = related.get_payload()
+        html, image, logo = related.get_payload()
+        self.assertEqual(logo.get_content_type(), "image/png")
+        self.assertEqual(logo.get_content_disposition(), "inline")
+        self.assertEqual(sha256(logo.get_payload(decode=True)).hexdigest(), sig._LOGO_DIGEST)
+        self.assertNotEqual(logo["Content-ID"], image["Content-ID"])
+        self.assertIn('src="cid:' + str(logo["Content-ID"])[1:-1] + '"', html.get_content())
+        self.assertNotIn(sig.LOGO, html.get_content())
+        self.assertIn('alt="BVTech LLC"', html.get_content())
+        self.assertIn('href="tel:+12105383669"', html.get_content())
         self.assertEqual(image.get_content_type(), "image/gif")
         self.assertEqual(image.get_content_disposition(), "inline")
         data = image.get_payload(decode=True)
@@ -84,12 +92,13 @@ class SignatureTests(unittest.TestCase):
     def test_invalid_local_copy_falls_back_to_site_and_text(self):
         for data in (OSError("missing"), b"not an image"):
             with self.subTest(data=data), patch.object(type(sig._GIF), "read_bytes",
-                                                      side_effect=[data]):
+                                                      side_effect=[data, data]):
                 encoded = m365.GraphClient._build_mime(SENDER, [TO], "Test",
                     outbound._text_to_html(BODY), True, None, HEADERS, plain_body=BODY)
                 msg = parse(base64.b64decode(encoded))
                 html = msg.get_body(("html",)).get_content()
                 self.assertIn(sig.PHOTO, html)
+                self.assertIn(sig.LOGO, html)
                 self.assertNotIn("cid:", html)
                 self.assertIn("help@bvtech.org", html)
                 self.assertEqual(msg.get_body(("plain",)).get_content().rstrip(), BODY)
@@ -111,3 +120,96 @@ class SignatureTests(unittest.TestCase):
         self.assertIn(sig.PHOTO, html)
         self.assertNotIn("<html", html)
         self.assertEqual(sig.signature_fragment("<html><body>404</body></html>", hosted=True), "")
+
+    def test_each_asset_can_fall_back_independently(self):
+        original = sig._GIF.read_bytes()
+        with patch.object(type(sig._GIF), "read_bytes", side_effect=[original, b"invalid"]):
+            encoded = m365.GraphClient._build_mime(SENDER, [TO], "Test",
+                outbound._text_to_html(BODY), True, None, HEADERS, plain_body=BODY)
+        msg = parse(base64.b64decode(encoded))
+        html = msg.get_body(("html",)).get_content()
+        self.assertIn(sig.LOGO, html)
+        self.assertNotIn(sig.PHOTO, html)
+        self.assertEqual(html.count("cid:"), 1)
+        self.assertEqual(len([i for i in msg.walk() if i.get_content_maintype()=="image"]), 1)
+
+    def test_owner_compose_respects_exchange_existing_signatures_and_independent_senders(self):
+        with patch.object(outbound, "get_config", return_value={}) as config:
+            for address in ("bot@bvtech.org", "academybot@bvtech.org", "businessbot@bvtech.org",
+                            "team@example.test", "help@bvtech.org.example.test"):
+                self.assertEqual(outbound.founder_compose(None, address, "Hello", False), {})
+            config.assert_not_called()
+            def compose(body, html=False):
+                return outbound.founder_compose(None, "help@bvtech.org", body, html)
+            for msg in ("Hi\n-- \nMy signature", "Hi\nJordan Polasek\nhelp@bvtech.org",
+                        '<div id="Signature">My own signature</div>'):
+                self.assertEqual(compose(msg), {})
+            cfg = compose("Hello <team>")
+            self.assertTrue(cfg["html"])
+            self.assertIn("Hello &lt;team&gt;", cfg["body"])
+            self.assertIn(sig.LOGO, cfg["body"])
+            self.assertEqual(cfg["plain_body"], "Hello <team>")
+            rich = compose("<html><body>Hey</body></html>", True)["body"]
+            self.assertEqual(rich.count('data-bvtech-signature="jordan-v3"'), 1)
+            self.assertLess(rich.index(sig.LOGO), rich.index("</body>"))
+            self.assertEqual(compose(rich, True), {})
+            for mode in ("Exchange", "Outlook", "OFF", "m365", "<p>Custom</p>"):
+                config.return_value = {"signature_html": mode}
+                self.assertEqual(compose("Hello"), {})
+
+    def test_mailbox_route_signs_only_founder(self):
+        from app.api.routes import mailbox
+        from app.models import Role
+        user = SimpleNamespace(id=1, full_name="Jordan Polasek", email="help@bvtech.org",
+                               role=Role.OWNER)
+        graph = Mock()
+        message = mailbox.SendIn(to=[TO], subject="Hello", body="Hi", cc=["cc@example.test"])
+        req = SimpleNamespace(headers={}, client=None)
+        with (patch.object(mailbox, "_resolve_mailbox", return_value=(graph, "help@bvtech.org")),
+              patch.object(mailbox.audit, "record"),
+              patch.object(outbound, "get_config", return_value={})):
+            mailbox.send(message, req, None, user)
+            graph.send_mail.assert_called_once()
+            self.assertIn(sig.LOGO, graph.send_mail.call_args.kwargs["body"])
+            self.assertEqual(graph.send_mail.call_args.kwargs["cc"], ["cc@example.test"])
+            user.role = Role.TECH
+            mailbox.send(message, req, None, user)
+            self.assertEqual(graph.send_mail.call_args.kwargs["body"], "Hi")
+            self.assertFalse(graph.send_mail.call_args.kwargs["html"])
+
+    def test_campaign_removes_only_exact_html_signoff(self):
+        for closing in ("\n\n— Jordan Polasek, BVTech LLC", "\n\n— Jordan, BVTech LLC",
+                        "\nJordan Polasek"):
+            body = "Thank you," + closing + "\n\n—\nReply STOP"
+            html = outbound._text_to_html(body)
+            self.assertNotIn("— Jordan", html)
+            self.assertNotIn("Thank you,<br>Jordan Polasek", html)
+            self.assertIn("Reply STOP", html)
+            self.assertEqual(html.count('data-bvtech-signature="jordan-v3"'), 1)
+
+    def test_operator_values_are_escaped_and_do_not_change_the_logo(self):
+        with patch.dict(os.environ, {"PULSE_SIG_TAGLINE": '<img src="a">',
+                                     "PULSE_SIG_EMAIL": 'owner@example.test'}):
+            html = outbound._text_to_html("Hi")
+        self.assertIn("&lt;img", html)
+        self.assertIn("mailto:owner@example.test", html)
+        self.assertEqual(html.count("<img "), 2)
+        self.assertEqual(html.count(sig.LOGO), 1)
+
+    def test_portal_account_mail_remains_service_specific(self):
+        settings = SimpleNamespace(PUBLIC_BASE_URL="https://portal.bvtech.org",
+                                   SUPPORT_EMAIL="help@bvtech.org")
+        with patch.object(smtp, "get_settings", return_value=settings), patch.object(smtp,"send") as send:
+            smtp.send_signup_confirmation(TO,"Taylor")
+            smtp.send_invite(TO,"Taylor","temporary","Viewer")
+            for call in send.call_args_list:
+                self.assertIn("BVTech Client Portal", call.args[2])
+                self.assertIn("https://portal.bvtech.org", call.args[2])
+                self.assertNotIn("Jordan Polasek", call.args[2])
+
+    def test_service_aliases_never_inherit_the_campaign_signature(self):
+        with patch.object(outbound, "get_config", return_value={"signature_html": "personal"}):
+            for sender in ("Business <businessbot@bvtech.org>", "ACADEMYBOT@BVTECH.ORG",
+                           "bot@bvtech.org", "mailbot@bvtech.org", "portalbot@bvtech.org"):
+                self.assertEqual(outbound._transport_signature(None, sender), "off")
+            self.assertEqual(outbound._transport_signature(None, "help@bvtech.org"), "personal")

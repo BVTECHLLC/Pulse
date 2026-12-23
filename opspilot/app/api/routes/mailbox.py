@@ -151,7 +151,14 @@ def send(body: SendIn, request: Request, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "At least one recipient is required.")
     graph, mb = _resolve_mailbox(db, body.mailbox)
     try:
-        graph.send_mail(mb, body.to, body.subject, body.body, html=body.html, cc=body.cc)
+        content = {"body": body.body, "html": body.html}
+        if user.role == Role.OWNER and (
+            (user.full_name or "").strip().casefold() == "jordan polasek"
+            or user.email.casefold() == "help@bvtech.org"
+        ):
+            from ...services.outbound import founder_compose
+            content.update(founder_compose(db, mb, body.body, body.html))
+        graph.send_mail(mb, body.to, body.subject, cc=body.cc, **content)
     except m365.GraphError as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e))
     audit.record(db, action="mailbox.send", actor_user_id=user.id, actor_email=user.email,

@@ -145,7 +145,8 @@ def _send_smtp(address, subject, text):
 def _deliver(db, address: str, code: str):
     subject = "Your Realm of Lumina sign-in code"
     text = (f"Enter {code} in Realm of Lumina to sign in. This code expires in 10 minutes.\n\n"
-            "Never share this code. If you did not request it, ignore this message.\n\nBVTech")
+            "Never share this code. If you did not request it, ignore this message.\n\n"
+            "BVTech Gaming · Realm of Lumina\nlumina.bvtech.org")
     mailbox = _mailbox(db)
     if mailbox is None:
         return _send_smtp(address, subject, text)
