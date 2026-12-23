@@ -126,7 +126,7 @@ export async function onRequestGet({ request }) {
         const loc = resp.headers.get("location");
         if (!loc) break;
         const next = new URL(loc, url);
-        if (!/^https?:$/.test(next.protocol) || !cleanHost(next.hostname))
+        if (!/^https?:$/.test(next.protocol) || next.port || next.username || next.password || !cleanHost(next.hostname))
           return json({ host, error: "redirect to a non-public address refused" });
         url = next.toString();
         resp = null;
@@ -135,12 +135,12 @@ export async function onRequestGet({ request }) {
       break;
     }
   } catch (e) {
-    return json({ host, error: `could not load https://${host}/ (${String(e && e.message || e).slice(0, 120)})` });
+    return json({ host, error: `could not load https://${host}/` });
   }
   if (!resp) return json({ host, error: "too many redirects" });
   const body = await readCapped(resp, 256 * 1024);
   const out = report(host, resp.headers, body);
   out.status = resp.status;
-  out.final_url = url.slice(0, 200);
+  out.final_url = new URL(url).origin;
   return json(out);
 }
