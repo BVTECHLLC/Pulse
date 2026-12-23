@@ -32,9 +32,9 @@
       ],
       [
         "What to say on the call",
-        "“We’re in a rush” is a hard thing to push back on when you’re new at the desk.",
+        "“Can you update our bank details before today’s payment run?”",
         "Here’s how I’d check a bank change without reading a single account number aloud.",
-        "Call your usual contact at a number you already trust. Ask, “Did your team request a change to how we pay you?”\n\nIf they sound surprised, keep the payment on hold. Here’s the script I’d keep by the phone.",
+        "Before you reply, call the supplier at a number you already trust. Ask, “Did your team request a change to how we pay you?”\n\nIf they sound surprised, keep the payment on hold. Here’s the script I’d keep by the phone.",
         "Open|I’m calling about an invoice.",
         "Check|Did you request a change?",
         "If unsure|I’ll leave it on hold.",
@@ -75,7 +75,7 @@
     "days": [
       [
         "Pick one file to bring back",
-        "Which file would make your front desk start calling people to rebuild tomorrow’s schedule?",
+        "It’s 8 a.m. The first customer is here. Yesterday’s appointment file won’t open.",
         "For a backup test, I’d start with tomorrow’s appointment list.",
         "Pick a file your team actually needs to open for business. Ask the person who uses it which entry would tell them the copy is current.\n\nThis week I’m walking through one restore, from picking the file to timing the first usable copy.",
         "File|Tomorrow’s schedule",
@@ -115,7 +115,7 @@
       ],
       [
         "A receipt for your restore test",
-        "If I were keeping one IT record for the new year, I’d keep this one.",
+        "I’d keep this three-line note with every backup test.",
         "Here’s what I’d want to see next to “backup successful.”",
         "“Test schedule restored in 20 minutes. Reception confirmed the last appointment. Next time, put the folder location in the ticket.”\n\nThat’s a sample anyone at the front desk can read. I put the whole BVTech restore worksheet below.",
         "Result|Last appointment confirmed",

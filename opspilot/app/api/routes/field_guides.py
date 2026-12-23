@@ -23,7 +23,7 @@ details{margin:26px 0;border-block:1px solid #c6dae7;padding:16px 0}summary{curs
 label{display:flex;gap:12px;padding:12px 0;font-size:15px}input{width:19px;height:19px;flex-shrink:0;accent-color:#00685f}
 footer{padding-bottom:36px;flex-wrap:wrap;font-size:15px}footer a:last-child{background:#104a93;color:white;padding:10px 17px;border-radius:9px;text-decoration:none;font-weight:650}button{background:transparent;color:#16479a;border:0;padding:5px 0;font:inherit;text-decoration:underline;cursor:pointer}
 @media(max-width:700px){article{display:flex;flex-direction:column-reverse;gap:16px}main{padding-top:22px}img{max-width:430px;width:100%}header div{font-size:12px}nav a{font-size:13px}}
-@media print{header,nav,article,footer,summary,button,.download{display:none}main{padding:0}body{background:white;font-size:13px}label{break-inside:avoid;border-bottom:1px solid #aaa;padding:15px 0}details{border:0}h1{font-size:30px}details>*{display:flex}}
+@media print{header,nav,article,footer,summary,button,.download{display:none}main{padding:0}body{background:white;font-size:13px}label{break-inside:avoid;border-bottom:1px solid #aaa;padding:15px 0}details{border:0}h1{font-size:30px}details>label{display:flex}}
 </style>"""
 _LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri")
 _SOURCES = {

@@ -187,6 +187,8 @@ def external_tick(request: Request, db: Session = Depends(get_db)):
     out = content_autopilot.run_daily(db)          # non-force: all gates apply
     result = {"ran": out.get("ran"), "reason": out.get("reason"),
               "results": {k: v.get("ok") for k, v in (out.get("results") or {}).items()}}
+    if result["reason"] == "disabled":
+        return result  # Preserve the disabled response and avoid unnecessary reads.
     # If the separate health read fails, expose the same public profile evidence.
     from datetime import datetime, timezone
     from ...services import linkedin_daily
