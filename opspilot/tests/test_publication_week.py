@@ -37,11 +37,11 @@ class PublicationTests(unittest.TestCase):
             engine.run_daily(Mock(), MON + timedelta(days=6), force=True)
             report.assert_not_called()
             runners["jp"].assert_called_once()
-            self.assertEqual(runners["linkedin"].call_count, 7)
+            self.assertEqual(runners["linkedin"].call_count, 5)
             runners["bvtech"].assert_called_once()
             engine.run_daily(Mock(), MON + timedelta(days=7))
             runners["bvtech"].assert_called_once()
-            self.assertEqual(runners["linkedin"].call_count, 8)
+            self.assertEqual(runners["linkedin"].call_count, 6)
             self.assertEqual(runners["jp"].call_count, 2)
             report.assert_called_once()
 

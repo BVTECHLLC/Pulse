@@ -31,6 +31,8 @@ def in_effect(day):
 def eligible(channel, today, last, *, force=False):
     """One Central calendar week. Missed Monday slots can recover on a weekday."""
     if channel == "linkedin" and today >= DAILY_PROFILE_START:
+        if today.weekday() >= 5:
+            return False  # Also applies to force and independent campaign ticks.
         recorded = last.get(channel)
         try:
             return not recorded or date.fromisoformat(recorded) < today

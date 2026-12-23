@@ -42,34 +42,28 @@ def put_settings(body: SettingsIn, db: Session = Depends(get_db),
 
 
 @router.get("/story-arc")
-def story_arc_preview(start: str | None = None, days: int = 30,
+def story_arc_preview(start: str | None = None, days: int = 30, db: Session = Depends(get_db),
                       user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
-    """v1.185: preview the weekly story-arc LinkedIn calendar — every post, word
-    for word, with its campaign, part and link. Defaults to the 30-day plan."""
-    from datetime import date as _date
-    from ...services import story_arc
+    """Preview the actual planner. Never generate, enqueue or release an edition here."""
+    from datetime import date, timedelta
+    from ...services import linkedin_daily as daily
     try:
-        d0 = _date.fromisoformat(start) if start else story_arc.PLAN_START
+        today = jp_site.biz_now().date()
+        d0 = date.fromisoformat(start) if start else today - timedelta(days=today.weekday())
+        days = max(1, min(int(days), 120))
+        if d0.year < 2000 or d0.year > 9998:
+            raise ValueError
     except ValueError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "start must be YYYY-MM-DD")
-    days = max(1, min(int(days), 120))
-    from ...services import publication_week
-    from datetime import timedelta
-    from ...services import linkedin_daily
-    scheduled = []
-    weekly = []
+    posts = []
     for offset in range(days):
         day = d0 + timedelta(days=offset)
-        if day >= linkedin_daily.START:
-            scheduled.append({"date": day.isoformat(), **linkedin_daily.edition(day)})
+        if day < daily.SERIES_START or day.weekday() >= 5:
             continue
-        week = story_arc.week_schedule(story_arc.week_monday(day))
-        if week and day == week[0][0]:
-            lesson = publication_week.lesson(day)
-            if lesson:
-                weekly.append({"date": day.isoformat(), **lesson})
-    return {"start": d0.isoformat(), "days": days, "plan_start": story_arc.PLAN_START.isoformat(),
-            "scheduled_daily": scheduled, "scheduled_weekly": weekly, "posts": story_arc.calendar(d0, days)}
+        item = daily.edition(day, db)
+        posts.append({"date": day.isoformat(), **item})
+    return {"start": d0.isoformat(), "days": days, "plan_start": daily.SERIES_START.isoformat(),
+            "scheduled_daily": [], "scheduled_weekly": [], "scheduled_weekdays": posts, "posts": posts}
 
 
 class JpIn(BaseModel):
@@ -191,8 +185,21 @@ def external_tick(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Tick already ran <60s ago")
     _TICK_STATE["last"] = now_m
     out = content_autopilot.run_daily(db)          # non-force: all gates apply
-    return {"ran": out.get("ran"), "reason": out.get("reason"),
-            "results": {k: v.get("ok") for k, v in (out.get("results") or {}).items()}}
+    result = {"ran": out.get("ran"), "reason": out.get("reason"),
+              "results": {k: v.get("ok") for k, v in (out.get("results") or {}).items()}}
+    # If the separate health read fails, expose the same public profile evidence.
+    from datetime import datetime, timezone
+    from ...services import linkedin_daily
+    try:
+        cfg = content_autopilot.get_config(db)
+        result["profile"] = linkedin_daily.summary(db, cfg, datetime.now(timezone.utc))
+        result["profile"]["last_success"] = {
+            "linkedin": content_autopilot.public_receipts(db, cfg).get("linkedin")}
+        result["profile"]["weekday_schedule"] = (
+            ["linkedin"] if cfg["enabled"] and cfg["channels"].get("linkedin") else [])
+    except Exception:
+        result["profile"] = {"linkedin_state": "unavailable"}
+    return result
 
 
 @router.post("/diagnose")
@@ -219,7 +226,7 @@ def diagnose(db: Session = Depends(get_db),
            "autopilot": {
                "enabled": cfg["enabled"],
                "hour_utc": cfg["hour_utc"],
-               "detail": ("Weekly website and LinkedIn publishing is on. Slots start at "
+               "detail": ("Weekly websites and weekday LinkedIn publishing are on. Slots start at "
                           f"{cfg['hour_utc']:02d}:00 UTC" if cfg["enabled"] else
                           "Automatic publishing is off"),
                "last": cfg["last"], "last_error": cfg["last_error"]}}

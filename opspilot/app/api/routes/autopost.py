@@ -68,7 +68,7 @@ def doctor(post: int = 0, db: Session = Depends(get_db),
         now = _dt.now(_tz.utc)
         steps = {}
         try:
-            steps["linkedin_generate"] = list(ca._run_linkedin(db, now))
+            steps["linkedin_generate"] = list(ca._run_linkedin(db, now, weekly=True))
         except Exception as e:  # noqa: BLE001
             steps["linkedin_generate"] = [False, f"error: {e}"]
         # Google self-config: fill account/location from the API if still blank.

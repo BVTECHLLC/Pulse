@@ -309,7 +309,7 @@ def _pick_free_model(avoid: str, prov: dict | None = None) -> str | None:
 
 
 def _free_post(model: str, system: str, user: str, max_tokens: int,
-               prov: dict | None = None) -> dict:
+               prov: dict | None = None, *, timeout: int = 90) -> dict:
     prov = prov or _providers()[0]
     payload = {"model": model, "max_tokens": max_tokens,
                "messages": [{"role": "system", "content": system},
@@ -321,7 +321,7 @@ def _free_post(model: str, system: str, user: str, max_tokens: int,
         # with HTTP 403 error 1010. Any normal UA sails through.
         headers={"authorization": f"Bearer {prov['key']}",
                  "content-type": "application/json", "user-agent": _UA})
-    with urlrequest.urlopen(req, timeout=90) as r:
+    with urlrequest.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
 
 

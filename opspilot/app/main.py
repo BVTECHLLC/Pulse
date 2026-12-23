@@ -274,6 +274,8 @@ app.include_router(website.router)
 app.include_router(patching.router)
 app.include_router(copilot.router)
 app.include_router(public_tools.router)
+from .api.routes import field_guides
+app.include_router(field_guides.router)
 app.include_router(answers.router)
 
 
@@ -337,7 +339,8 @@ def health(response: _HealthResponse = None):
             out["autopilot"].update({
                 "daily_enabled": cfg["enabled"],
                 "post_hour_utc": cfg["hour_utc"],
-                "daily_schedule": [key for key in ("linkedin", "txplants")
+                "weekday_schedule": (["linkedin"] if cfg["enabled"] and cfg["channels"].get("linkedin") else []),
+                "daily_schedule": [key for key in ("txplants",)
                                    if cfg["enabled"] and cfg["channels"].get(key)],
                 "weekly_schedule": [key for key in ("bvtech", "news", "jp", "gbp")
                                     if cfg["enabled"] and cfg["channels"].get(key)],

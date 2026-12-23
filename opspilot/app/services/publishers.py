@@ -11,11 +11,14 @@ hardcoded or logged.
 """
 from __future__ import annotations
 
+import io
 import json
 import re
 from urllib import error, parse, request
 
 LINKEDIN_API = "https://api.linkedin.com/v2/ugcPosts"
+_REGISTER_IMAGE = "https://api.linkedin.com/v2/assets?action=registerUpload"
+_UPLOAD_HTTP = "com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest"
 _MAX_LEN = 2900  # LinkedIn hard limit 3000; leave headroom for the URL
 
 
@@ -74,12 +77,94 @@ def _normalize_urn(urn: str) -> str:
     return urn if urn.startswith("urn:li:") else f"urn:li:person:{urn}"
 
 
-def post_linkedin(token: str, person_urn: str, text: str, url: str = "") -> str:
-    """Publish a text/article share as the given person URN. Returns the post id."""
+class _NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # Do not forward an upload or its bearer token.
+
+
+def _image_type(data: bytes) -> str:
+    """Validate local card bytes. This publisher never downloads user-supplied URLs."""
+    try:
+        from PIL import Image
+        if isinstance(data, bytes) and 0 < len(data) <= 5 * 1024 * 1024:
+            with Image.open(io.BytesIO(data), formats=("PNG", "JPEG")) as img:
+                if img.width * img.height < 36_152_320 and not getattr(img, "is_animated", False):
+                    img.load()
+                    return Image.MIME[img.format]
+    except Exception:
+        pass
+    raise PublishError("LinkedIn needs a valid PNG or JPEG card. No post was sent.")
+
+
+def _linkedin_image(token: str, owner: str, data: bytes) -> str:
+    """Register and synchronously upload one image before attempting a public share."""
+    media_type = _image_type(data)
+    registration = {"registerUploadRequest": {
+        "owner": owner, "recipes": ["urn:li:digitalmediaRecipe:feedshare-image"],
+        "serviceRelationships": [{"relationshipType": "OWNER",
+                                  "identifier": "urn:li:userGeneratedContent"}],
+        "supportedUploadMechanism": ["SYNCHRONOUS_UPLOAD"],
+    }}
+    auth = {"Authorization": f"Bearer {token}"}
+    register = request.Request(_REGISTER_IMAGE, data=json.dumps(registration).encode(), method="POST",
+                               headers={**auth, "Content-Type": "application/json",
+                                        "X-Restli-Protocol-Version": "2.0.0"})
+    opener = request.build_opener(_NoRedirect())
+    stage = "registration"
+    try:
+        with opener.open(register, timeout=20) as response:
+            raw = response.read(32769)
+            if response.status not in (200, 201) or len(raw) > 32768:
+                raise ValueError
+            value = json.loads(raw)["value"]
+        asset = value["asset"]
+        upload = value["uploadMechanism"][_UPLOAD_HTTP]
+        url = upload["uploadUrl"]
+        parts = parse.urlsplit(url)
+        if not (re.fullmatch(r"urn:li:digitalmediaAsset:[A-Za-z0-9_-]+", asset)
+                and parts.scheme == "https" and parts.netloc in ("api.linkedin.com", "www.linkedin.com")
+                and parts.path.startswith(("/mediaUpload/", "/dms-uploads/"))
+                and not parts.fragment and not re.search(r"[\s\\]", url)
+                and parse.parse_qs(parts.query, keep_blank_values=True).get("sync", ["1"]) == ["1"]):
+            raise ValueError
+        stage = "upload"
+        headers = {**auth, "Content-Type": media_type}
+        if upload.get("headers", {}).get("media-type-family") == "STILLIMAGE":
+            headers["media-type-family"] = "STILLIMAGE"
+        put = request.Request(url, data=data, method="PUT", headers=headers)
+        with opener.open(put, timeout=30) as response:
+            if response.status not in (200, 201):
+                raise ValueError
+        return asset
+    except error.HTTPError as exc:
+        exc.close()
+        # Upload errors precede the public write. Keep token failover and permission
+        # handling, but never classify a transient upload as a lost post receipt.
+        status = exc.code if not _uncertain_status(exc.code) else None
+        raise PublishError(f"LinkedIn image {stage} HTTP {exc.code}. No post was sent.",
+                           status=status) from None
+    except Exception:
+        # The signed upload URL and provider response may contain credentials.
+        raise PublishError(f"LinkedIn image {stage} failed. No post was sent.") from None
+
+
+def post_linkedin(token: str, person_urn: str, text: str, url: str = "", *,
+                  image_bytes: bytes | None = None, description: str = "") -> str:
+    """Publish a text, article or native image share. Return the verified post ID."""
     if not (token and person_urn):
         raise PublishError("LinkedIn is not configured (need access token + person URN).")
     if not (text or "").strip():
         raise PublishError("Refusing to publish an empty LinkedIn post.")
+    author = _normalize_urn(person_urn)
+    if description and image_bytes is None:
+        raise PublishError("LinkedIn image is missing. No post was sent.")
+    if image_bytes is not None:
+        if not (isinstance(description, str) and description.strip()
+                and re.fullmatch(r"urn:li:(person|member|organization):[A-Za-z0-9_-]+", author)
+                and re.fullmatch(r"https://[A-Za-z0-9.-]+(?:[/?#][^\s\\]*)?", url or "")
+                and not re.search(r"https?://", text, re.I)
+                and len(text) + len(url) + 2 <= _MAX_LEN):
+            raise PublishError("LinkedIn image posts need a valid author, description and one HTTPS link.")
     # Truncate the TEXT first, then append the URL — a long body must never
     # mangle the visible link.
     if url:
@@ -91,18 +176,23 @@ def post_linkedin(token: str, person_urn: str, text: str, url: str = "") -> str:
         "shareCommentary": {"text": body},
         "shareMediaCategory": "ARTICLE" if url else "NONE",
     }
-    if url:
+    if image_bytes is not None:
+        asset = _linkedin_image(token, author, image_bytes)
+        share["shareMediaCategory"] = "IMAGE"
+        share["media"] = [{"status": "READY", "media": asset,
+                           "description": {"text": description.strip()}}]
+    elif url:
         share["media"] = [{"status": "READY", "originalUrl": url}]
     payload = {
-        "author": _normalize_urn(person_urn),
+        "author": author,
         "lifecycleState": "PUBLISHED",
         "specificContent": {"com.linkedin.ugc.ShareContent": share},
         "visibility": {"com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC"},
     }
     req = request.Request(LINKEDIN_API, data=json.dumps(payload).encode(), method="POST",
-                          headers={"Authorization": f"Bearer {token}",
-                                   "Content-Type": "application/json",
+                          headers={"Content-Type": "application/json",
                                    "X-Restli-Protocol-Version": "2.0.0"})
+    req.add_unredirected_header("Authorization", f"Bearer {token}")
     try:
         with request.urlopen(req, timeout=30) as r:
             return _linkedin_receipt(r)

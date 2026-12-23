@@ -63,15 +63,18 @@ class DailyProfile(unittest.TestCase):
         self.assertEqual(self.send.call_count, 2)
         self.assertEqual(self.send.call_args.args[2], daily.edition(date(2026,12,23))["text"])
 
-    def test_holidays_saturdays_sundays_and_restarts(self):
+    def test_weekday_holidays_weekends_and_restarts(self):
         for i in range(12):
             now = datetime(2026,12,22,15,5,tzinfo=UTC) + timedelta(days=i)
             content.run_daily(self.db, now)
             self.db.expire_all()
             content.run_daily(self.db, now, force=True)
-            self.assertEqual(self.summary(now)["linkedin_state"], "accepted")
-        self.assertEqual(len(set(call.args[2] for call in self.send.call_args_list)), 12)
-        self.assertEqual(self.send.call_count, 12)
+            self.assertEqual(self.summary(now)["linkedin_state"], "accepted" if now.weekday()<5 else "rest")
+        self.assertEqual(len(set(call.args[2] for call in self.send.call_args_list)), 9)
+        self.assertEqual(self.send.call_count, 9)
+        for call in self.send.call_args_list[1:]:
+            self.assertTrue(call.kwargs["image_bytes"].startswith(b"\x89PNG"))
+            self.assertIn("https://portal.bvtech.org/guides/", call.args[3])
 
     def test_pauses_and_missed_days_do_not_release_stale_copy(self):
         content.save_config(self.db, enabled=False)
@@ -119,15 +122,18 @@ class DailyProfile(unittest.TestCase):
 
     def test_allowlist_calendar_and_clock_boundaries(self):
         seen = set()
-        for delta in range(459):
+        for delta in range(370):
             day = daily.START + timedelta(days=delta)
             item = daily.edition(day)
+            if day.weekday() >= 5:
+                self.assertIsNone(item)
+                continue
             self.assertNotIn(item["text"], seen)
             seen.add(item["text"])
             self.assertLess(len(item["text"])+len(item["link"]), 2800)
             for hour in [0, 4, 5, 14, 23]:
                 self.assertEqual(jp_site.biz_now(daily.slot(day, hour)).date(), day)
-        self.assertTrue(daily.edition(date(2026,12,23))["text"].startswith("Who called"))
+        self.assertEqual(daily.edition(date(2026,12,23))["campaign"], "Payment changes")
         moment = datetime(2026,12,22,14,59,tzinfo=UTC)
         content.run_daily(self.db, moment)
         self.send.assert_not_called()

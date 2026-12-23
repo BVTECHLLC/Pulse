@@ -9,7 +9,7 @@ class Settings(BaseSettings):
 
     # --- Identity ---
     APP_NAME: str = "BVTech OpsPilot"
-    APP_VERSION: str = "1.188.1"
+    APP_VERSION: str = "1.189.0"
     ENV: str = "development"  # development | production
 
     # --- Security ---

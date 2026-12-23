@@ -213,23 +213,8 @@ def _act_send_email(db: Session, action: dict, ctx: dict) -> str:
 
 
 def _act_linkedin_post(db: Session, action: dict, ctx: dict) -> str:
-    if ctx.get("scheduled"):
-        return "linkedin_post held (weekly Content Autopilot owns scheduled LinkedIn delivery)"
-    text = _interpolate(action.get("text") or "", ctx)
-    if not text.strip():
-        return "linkedin_post skipped (no text configured)"
-    from . import publishers, secure_config
-    conn = secure_config.get_platform(db, "pub_linkedin")
-    cfg = (conn.config if conn else None) or {}
-    token = secure_config.get_secret(cfg, "access_token")
-    urn = secure_config.get_secret(cfg, "person_urn") or cfg.get("person_urn")
-    if not (token and urn):
-        return "linkedin_post skipped (LinkedIn not configured)"
-    try:
-        pid = publishers.post_linkedin(str(token), str(urn), text, action.get("url") or "")
-    except publishers.PublishError as e:
-        return f"linkedin_post failed: {e}"
-    return f"posted to LinkedIn ({pid})"
+    # A ticket or outage can contain private data. Never interpolate an event into a public post.
+    return "linkedin_post held (Content Autopilot owns automated profile publishing)"
 
 
 def _act_send_digest(db: Session, action: dict, ctx: dict) -> str:
