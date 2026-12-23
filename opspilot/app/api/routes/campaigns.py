@@ -63,8 +63,10 @@ def email_campaign(body: EmailCampaignIn, request: Request, db: Session = Depend
         cfg = outbound_svc.get_config(db)
         if not cfg["physical_address"]:
             raise RuntimeError("Configure a business mailing address first.")
-        graph.send_mail(sender, [to], subject, outbound_svc._text_to_html(text, cfg["signature_html"]),
-                        html=True, plain_body=text, headers=suppression.list_unsubscribe_headers(to, sender))
+        signature = outbound_svc._transport_signature(db, sender, config=cfg)
+        headers = suppression.list_unsubscribe_headers(to, sender)
+        graph.send_mail(sender, [to], subject, outbound_svc._text_to_html(text, signature),
+                        html=True, plain_body=text, headers=outbound_svc.campaign_headers(headers, signature))
 
     try:
         result = campaigns.run_email(db, send_fn, contacts, body.subject, body.body,

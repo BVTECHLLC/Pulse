@@ -135,6 +135,12 @@ def _send_smtp(address, subject, text):
     message["To"] = address
     message["Subject"] = subject
     message.set_content(text)
+    from .email import service_html, SIGNATURE_HEADER, SIGNATURE_VERSION
+    from .mail_signature import add_html_alternative
+    html = service_html(str(message["From"]), text, "lumina")
+    if html:
+        message[SIGNATURE_HEADER] = SIGNATURE_VERSION
+        add_html_alternative(message, html)
     with smtplib.SMTP(s.SMTP_HOST, s.SMTP_PORT, timeout=15) as smtp:
         smtp.starttls(context=ssl.create_default_context())
         smtp.login(s.SMTP_USER, s.SMTP_PASSWORD)
@@ -154,9 +160,19 @@ def _deliver(db, address: str, code: str):
     # GraphClient.send_mail always keeps a plaintext copy in Sent Items.
     # Use its authenticated transport with sender-side copies disabled.
     # Never fall back on ambiguous delivery errors, which can send twice.
+    from .email import graph_signature_headers, service_html
+    from .mail_signature import graph_inline
+    message = {"subject": subject, "body": {"contentType": "Text", "content": text},
+               "toRecipients": [{"emailAddress": {"address": address}}]}
+    html = service_html(sender, text, "lumina")
+    if html:
+        content, images = graph_inline(html)
+        message["body"] = {"contentType": "HTML", "content": content}
+        message["internetMessageHeaders"] = graph_signature_headers()
+        if images:
+            message["attachments"] = images
     graph._post(f"/users/{quote(sender, safe='')}/sendMail", {
-        "message": {"subject": subject, "body": {"contentType": "Text", "content": text},
-                    "toRecipients": [{"emailAddress": {"address": address}}]},
+        "message": message,
         "saveToSentItems": False,
     })
 

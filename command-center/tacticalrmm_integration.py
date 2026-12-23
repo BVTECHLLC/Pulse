@@ -16,6 +16,7 @@ Auth methods:
 import json, os, sys, base64, requests
 from datetime import datetime, timedelta
 from pathlib import Path
+from bvtech_signature import sender_profile, sign_message
 
 CONFIG_FILE = "bvtech_config.json"
 
@@ -996,6 +997,7 @@ class M365InboxClient:
         self.client_id = cfg.get("client_id", "")
         self.client_secret = cfg.get("client_secret", "")
         self.sender_email = cfg.get("sender_email", "help@bvtech.org")
+        self.profile = sender_profile(cfg)
         self._token = None
         self._token_expires = None
 
@@ -1066,11 +1068,13 @@ class M365InboxClient:
                "toRecipients": [{"emailAddress": {"address": a.strip()}} for a in to.split(",")]},
                "saveToSentItems": True}
         if cc: msg["message"]["ccRecipients"] = [{"emailAddress": {"address": a.strip()}} for a in cc.split(",")]
+        sign_message(msg["message"], self.sender_email, self.profile)
         return self._post(f"/users/{self.sender_email}/sendMail", msg)
 
     def reply_to_email(self, message_id, body, is_html=True):
-        return self._post(f"/users/{self.sender_email}/messages/{message_id}/reply",
-                          {"message": {"body": {"contentType": "HTML" if is_html else "Text", "content": body}}})
+        message = {"body": {"contentType": "HTML" if is_html else "Text", "content": body}}
+        sign_message(message, self.sender_email, self.profile, reply=True)
+        return self._post(f"/users/{self.sender_email}/messages/{message_id}/reply", {"message": message})
 
     def mark_read(self, message_id, is_read=True):
         h = self._headers()

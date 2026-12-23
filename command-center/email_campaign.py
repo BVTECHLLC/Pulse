@@ -21,6 +21,8 @@ USAGE:
 """
 
 import json
+from html import escape
+from bvtech_signature import sender_profile, sign_message
 import csv
 import time
 import logging
@@ -135,7 +137,7 @@ TEMPLATES = {
 
     <p>Would you be open to a 15-minute call this week to see if we might be a good fit?</p>
 
-    <p>Best,<br>
+    <p data-bvtech-legacy="1">Best,<br>
     <strong>{{sender_name}}</strong><br>
     {{sender_title}}<br>
     BVTech | <a href="https://bvtech.org" style="color: #2563eb;">bvtech.org</a><br>
@@ -164,7 +166,7 @@ TEMPLATES = {
 
     <p>Worth a quick chat?</p>
 
-    <p>{{sender_name}}<br>
+    <p data-bvtech-legacy="1">{{sender_name}}<br>
     BVTech | <a href="https://bvtech.org" style="color: #2563eb;">bvtech.org</a></p>
 
     <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
@@ -202,7 +204,7 @@ TEMPLATES = {
 
     <p>Interested? Just reply with a good time.</p>
 
-    <p>{{sender_name}}<br>
+    <p data-bvtech-legacy="1">{{sender_name}}<br>
     BVTech | <a href="https://bvtech.org" style="color: #2563eb;">bvtech.org</a><br>
     {{sender_phone}}</p>
 
@@ -230,7 +232,7 @@ TEMPLATES = {
 
     <p>Wishing you continued success in {{city}}.</p>
 
-    <p>{{sender_name}}<br>
+    <p data-bvtech-legacy="1">{{sender_name}}<br>
     BVTech | <a href="https://bvtech.org" style="color: #2563eb;">bvtech.org</a></p>
 
     <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
@@ -418,7 +420,8 @@ class GraphMailClient:
 
     GRAPH_URL = "https://graph.microsoft.com/v1.0"
 
-    def __init__(self, tenant_id, client_id, client_secret):
+    def __init__(self, tenant_id, client_id, client_secret, profile=None):
+        self.profile = sender_profile(profile or {})
         self.app = msal.ConfidentialClientApplication(
             client_id,
             authority=f"https://login.microsoftonline.com/{tenant_id}",
@@ -462,6 +465,7 @@ class GraphMailClient:
             "saveToSentItems": True,
         }
 
+        sign_message(message["message"], sender_email, self.profile)
         if reply_to:
             message["message"]["replyTo"] = [
                 {"emailAddress": {"address": reply_to}}
@@ -499,7 +503,7 @@ class EmailCampaignEngine:
             self.mail_client = GraphMailClient(
                 config["tenant_id"],
                 config["client_id"],
-                config["client_secret"],
+                config["client_secret"], profile=config,
             )
         else:
             self.mail_client = None
@@ -595,8 +599,9 @@ class EmailCampaignEngine:
             ),
         }
         result = template_str
+        is_html = 'data-bvtech-legacy="1"' in template_str
         for key, value in replacements.items():
-            result = result.replace(key, str(value))
+            result = result.replace(key, escape(str(value)) if is_html else str(value))
         return result
 
     def _get_daily_limit(self):

@@ -3332,7 +3332,7 @@ def streak_reminders(db: Session, now: datetime | None = None) -> list[dict]:
                 f"Save it here: {base}/academy\n\n"
                 f"— Pulse Cyber Academy")
         try:
-            email_svc.send(u.email, subject, body)
+            email_svc.send(u.email, subject, body, service="academy")
             prof.last_reminder_on = today
             sent.append({"user_id": u.id, "streak": prof.streak_days})
         except Exception:  # noqa: BLE001

@@ -6557,7 +6557,7 @@ def main():
             _sdb.commit()
             _mails = []
             _o_send13 = _email13.send
-            _email13.send = lambda to, subj, body: (_mails.append((to, subj)), True)[1]
+            _email13.send = lambda to, subj, body, **kwargs: (_mails.append((to, subj)), True)[1]
             try:
                 early = _now13.replace(hour=8)
                 assert _aca13.streak_reminders(_sdb, early) == [], "no nudges before the afternoon"
@@ -7118,7 +7118,7 @@ def main():
             # v1.77: the branded signature is BAKED IN (not a fragile server-side
             # Exchange rule) — every send must carry the banner: original logo, name,
             # tagline, and a mailto. The "lost banner" can never come back silent.
-            assert all(("<table" in t[3] and "https://bvtech.org/assets/img/logo.png" in t[3] and "jordan-polasek-signature.gif" in t[3]
+            assert all(("<table" in t[3] and "https://bvtech.org/assets/img/signatures/bvtech-orbit-v4.gif" in t[3] and "jordan-flip-v4.gif" in t[3]
                         and "Jordan Polasek" in t[3] and "Managed IT" in t[3]
                         and "mailto:help@bvtech.org" in t[3])
                        for t in _sent56[_n56_before:]), "branded signature missing"
@@ -7141,19 +7141,19 @@ def main():
             _fn83("sig-test@example.com", "sig check", "Body line.")
             _sig_body = _sent56[-1][3]
             assert 'id="real-bvtech-sig"' in _sig_body and "sig/jordan.gif" in _sig_body
-            assert "jordan-v3" not in _sig_body and "assets/img/logo.png" not in _sig_body, "custom signature must replace the built-in card"
+            assert "jordan-v4" not in _sig_body and "assets/img/signatures/bvtech-orbit-v4.gif" not in _sig_body, "custom signature must replace the built-in card"
             assert "Body line." in _sig_body
             _ob56.save_config(_edb6, signature_html="")     # back to the built-in floor
             _fn84, _ = _ob56.resolve_send_fn(_edb6)
             _fn84("sig-test@example.com", "sig check 2", "Body line 2.")
-            assert "assets/img/logo.png" in _sent56[-1][3] and "jordan-v3" in _sent56[-1][3], "clearing custom sig must restore built-in"
+            assert "assets/img/signatures/bvtech-orbit-v4.gif" in _sent56[-1][3] and "jordan-v4" in _sent56[-1][3], "clearing custom sig must restore built-in"
             # v1.83: signature_html="OFF" appends NOTHING so the org's Exchange/M365
             # signature rule staples the real one — no Pulse double-signature.
             _ob56.save_config(_edb6, signature_html="OFF")
             _fn85, _ = _ob56.resolve_send_fn(_edb6)
             _fn85("sig-test@example.com", "sig check 3", "Clean body for Exchange.")
             _off_body = _sent56[-1][3]
-            assert "jordan-v3" not in _off_body and "<table" not in _off_body, "OFF must add no sig"
+            assert "jordan-v4" not in _off_body and "<table" not in _off_body, "OFF must add no sig"
             assert _off_body.rstrip().endswith("</div>"), "OFF: body ends at the div, sig-free"
             assert "Clean body for Exchange." in _off_body
             _ob56.save_config(_edb6, signature_html="")     # restore default for later blocks
