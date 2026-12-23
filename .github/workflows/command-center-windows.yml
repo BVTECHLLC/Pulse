@@ -1,0 +1,41 @@
+name: Windows Command Center
+on:
+  workflow_dispatch:
+  push:
+    branches: ['build/command-center-*']
+    paths: ['command-center/**', 'opspilot/app/services/mail_signature.py', 'opspilot/app/services/*-v4.gif', 'opspilot/app/services/solo-msp-2023.png']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: command-center
+        shell: pwsh
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install build requirements
+        run: python -m pip install --only-binary=:all: -r requirements-windows.txt
+      - name: Test mail and build desktop
+        run: |
+          python -m unittest test_bvtech_signature
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python build_windows.py
+      - name: Save the verified private desktop build
+        uses: actions/upload-artifact@v4
+        with:
+          name: BVTech-CommandCenter-Windows-x64
+          path: command-center/dist/verified/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
