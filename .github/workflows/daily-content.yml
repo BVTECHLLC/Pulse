@@ -4,8 +4,9 @@ name: Daily Content Tick
 # publishing windows have opened. Use the ordinary deduplicated path only.
 on:
   schedule:
-    - cron: "23 15 * * *"
-    - cron: "47 17 * * *"
+    - cron: "37 15 * * *"
+    - cron: "19 18 * * *"
+    - cron: "29 3 * * *"
   workflow_dispatch: {}
 
 permissions: {}
@@ -59,3 +60,33 @@ jobs:
             echo "::error::Neither automatic completion nor the external check could be verified."
             exit 1
           fi
+
+      - name: Verify the Central-day profile receipt independently of the heartbeat
+        if: always()
+        shell: bash
+        run: |
+          set -eu
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timedelta, timezone
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+
+          now = datetime.now(timezone.utc)
+          today = now.astimezone(ZoneInfo("America/Chicago")).date().isoformat()
+          data = json.loads(Path("health.json").read_text())["autopilot"]
+          state = data.get("linkedin_state")
+          if state == "disabled":
+              print("Profile posting is switched off. No retry.")
+          elif data.get("linkedin_day") != today or "linkedin" not in data.get("daily_schedule", []):
+              raise SystemExit("::error::Daily profile schedule could not be verified.")
+          elif state in ("accepted", "other_receipt") and data.get("last_success", {}).get("linkedin") == today:
+              print("A provider receipt is recorded for today. Public visibility is separate.")
+          elif state in ("reconnect", "held", "review"):
+              raise SystemExit("::error::Check the profile connection or held attempt before retrying.")
+          else:
+              due = datetime.fromisoformat(data.get("linkedin_eligible_utc") or data["linkedin_slot_utc"])
+              if now > due + timedelta(minutes=30):
+                  raise SystemExit("::error::No receipt 30 minutes after eligibility. Review Pulse before retrying.")
+              print("Profile publication is still within its delivery window.")
+          PY
