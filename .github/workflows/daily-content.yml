@@ -51,7 +51,7 @@ jobs:
         shell: bash
         run: |
           set -eu
-          if curl -fsS --max-time 45 -o health.json https://portal.bvtech.org/api/health &&
+          if curl -fsS -A "OpsPilot-DailyTick/1.1" --max-time 45 -o health.json https://portal.bvtech.org/api/health &&
              jq -e '.ok == true and .autopilot.ticking == true and .autopilot.fresh == true and .autopilot.last_tick_ok == true' health.json >/dev/null 2>&1; then
             echo "Automatic run completed recently. Review the publishing board for receipts."
           elif [[ "$CONFIRMED" == true ]]; then
@@ -73,17 +73,31 @@ jobs:
           from zoneinfo import ZoneInfo
 
           now = datetime.now(timezone.utc)
-          today = now.astimezone(ZoneInfo("America/Chicago")).date().isoformat()
-          data = json.loads(Path("health.json").read_text())["autopilot"]
+          local = now.astimezone(ZoneInfo("America/Chicago")).date()
+          today = local.isoformat()
+
+          def read_json(path, field):
+              try:
+                  return json.loads(Path(path).read_text())[field]
+              except (OSError, ValueError, TypeError, KeyError):
+                  return {}
+
+          data = read_json("health.json", "autopilot")
+          if not data.get("linkedin_state") or data["linkedin_state"] == "unavailable":
+              data = read_json("resp.json", "profile")
           state = data.get("linkedin_state")
           if state == "disabled":
               print("Profile posting is switched off. No retry.")
-          elif data.get("linkedin_day") != today or "linkedin" not in data.get("daily_schedule", []):
-              raise SystemExit("::error::Daily profile schedule could not be verified.")
-          elif state in ("accepted", "other_receipt") and data.get("last_success", {}).get("linkedin") == today:
-              print("A provider receipt is recorded for today. Public visibility is separate.")
-          elif state in ("reconnect", "held", "review"):
-              raise SystemExit("::error::Check the profile connection or held attempt before retrying.")
+          elif data.get("linkedin_day") != today or "linkedin" not in data.get("weekday_schedule", []):
+              raise SystemExit("::error::Weekday profile schedule could not be verified.")
+          elif local.weekday() >= 5:
+              if state != "rest" or data.get("last_success", {}).get("linkedin") == today:
+                  raise SystemExit("::error::Unexpected weekend profile activity. Review Pulse.")
+              print("Weekend. No LinkedIn post expected.")
+          elif state == "accepted" and data.get("last_success", {}).get("linkedin") == today and data.get("linkedin_public_post") and data.get("linkedin_format") == "image_and_guide":
+              print("Provider accepted the illustrated guide. Public visibility is separate.")
+          elif state in ("reconnect", "held", "review", "other_receipt", "unexpected", "rest", "unavailable", "accepted"):
+              raise SystemExit("::error::Review the profile receipt, connection or hold before retrying.")
           else:
               due = datetime.fromisoformat(data.get("linkedin_eligible_utc") or data["linkedin_slot_utc"])
               if now > due + timedelta(minutes=30):

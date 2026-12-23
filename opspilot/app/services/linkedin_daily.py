@@ -4,6 +4,9 @@ import re
 
 from . import publication_week as editorial
 from .jp_site import biz_now
+from . import linkedin_series as series
+
+SERIES_START = series.FIRST
 
 START = editorial.DAILY_PROFILE_START
 OPENING = (
@@ -27,43 +30,34 @@ def slot(day, hour_utc, offset=60):
     return candidate
 
 
-def edition(day):
+def edition(day, db=None, *, prepare=False):
     """The same public copy must be selected at preview, enqueue and dispatch."""
+    if day >= SERIES_START:
+        if day.weekday() >= 5:
+            return None
+        picks, source = series.selection(db, day, prepare=prepare)
+        return dict(series.edition(day, picks), editor=source)
     if day < START:
         return editorial.lesson(day)
-    if day == START:
-        text, title = OPENING, "When a supplier changes banks"
-    else:
-        from .daily_lessons import BODIES
-        index = (day - START).days - 1
-        # Keep the previously reviewed standalone lessons, spaced out among
-        # shorter field notes. Monday's first lesson has already shipped.
-        if index < 68 and index % 4 == 3:
-            return editorial.lesson(START + timedelta(weeks=1 + index // 4))
-        number = index - min(17, (index + 1) // 4)
-        if number < len(BODIES):
-            text = BODIES[number]
-        else:
-            from .office_drills import exercise
-            text = exercise(number - len(BODIES))
-        title = text.splitlines()[0][:110]
-    return {"text": text, "title": title, "link": "", "role": "lesson", "campaign": "daily"}
+    return {"text": OPENING, "title": "When a supplier changes banks", "link": "",
+            "role": "lesson", "campaign": "daily"}
 
 
 def retired_exercise(post, day):
     """The practice library can cycle only after a full year and a confirmed send."""
-    return (day >= START + timedelta(days=459) and post.channels == ["linkedin"]
+    return (day >= SERIES_START + timedelta(days=366) and post.channels == ["linkedin"]
             and not post.created_by_user_id and post.status == "posted" and post.posted_at
             and (day - biz_now(post.posted_at).date()).days > 365
-            and matches(post, biz_now(post.posted_at).date()))
+            and post.scheduled_for and biz_now(post.scheduled_for).date() == biz_now(post.posted_at).date()
+            and post.link == (edition(day) or {}).get("link") and post.image_url == (edition(day) or {}).get("image_url"))
 
 
-def matches(post, day):
+def matches(post, day, db=None):
     if not post.scheduled_for or biz_now(post.scheduled_for).date() != day:
         return False
-    item = edition(day)
+    item = edition(day, db)
     return bool(item and post.channels == ["linkedin"] and not post.created_by_user_id
-                and not post.image_url and post.body == item["text"]
+                and (post.image_url or "") == item.get("image_url", "") and post.body == item["text"]
                 and (post.link or "") == item["link"])
 
 
@@ -74,12 +68,19 @@ def summary(db, cfg, now):
     day = biz_now(now).date()
     if not cfg["enabled"] or not cfg["channels"].get("linkedin"):
         return {"linkedin_state": "disabled"}
+    if day >= SERIES_START and day.weekday() >= 5:
+        last = autopost._last_posted_channel(db, "linkedin")
+        return {"linkedin_day": day.isoformat(), "linkedin_state": (
+            "unexpected" if last and biz_now(last).date() == day else "rest")}
     when = slot(day, cfg["hour_utc"])
     result = {"linkedin_slot_utc": when.isoformat(), "linkedin_day": day.isoformat()}
-    item = edition(day)
+    item = edition(day, db)
+    if item and day >= SERIES_START:
+        result.update(linkedin_format="image_and_guide", linkedin_part=item["part"],
+                      linkedin_editor=item["editor"])
     rows = (db.query(SocialPost).filter(SocialPost.body == item["text"])
             .order_by(SocialPost.id.desc()).limit(10).all()) if item else []
-    rows = [p for p in rows if matches(p, day)]
+    rows = [p for p in rows if matches(p, day, db)]
     for row in rows:
         if row.status != "posted" or not row.posted_at or biz_now(row.posted_at).date() != day:
             continue

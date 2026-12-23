@@ -976,13 +976,13 @@ def main():
             assert p.status_code==201, p.text
             pid=p.json()["id"]
             assert any(x["id"]==pid and x["status"]=="queued" for x in c.get("/api/autopost").json())
-            # Enable (WEEKLY cadence), then the tick publishes the oldest queued post.
+            # Hand-entered drafts cannot steal a profile slot. Explicit Post now still works.
             c.put("/api/autopost/settings", json={"enabled":True,"gap_hours":168})
-            chk=c.post("/api/automation/run-checks").json()
-            assert chk.get("posts_published",0)>=1, chk
+            c.post("/api/automation/run-checks")
+            assert any(x["id"]==pid and x["status"]=="queued" for x in c.get("/api/autopost").json())
+            assert c.post(f"/api/autopost/{pid}/post-now").json()["ok"]
             assert any(x["id"]==pid and x["status"]=="posted" and "linkedin=urn:li:share:smoke" in (x["result"] or "")
                        for x in c.get("/api/autopost").json())
-            # Cadence: an immediate second tick publishes nothing (weekly gap not elapsed).
             assert c.post("/api/automation/run-checks").json().get("posts_published",0)==0
             # Google Business post WITH an image, via post-now (bypasses cadence).
             gp=c.post("/api/autopost", json={"body":"Top 5 ways Sugar Land SMBs stay secure",
@@ -8613,7 +8613,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.188.1"
+    assert _gs101().APP_VERSION == "1.189.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9078,7 +9078,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.188.1"
+    assert _gs101().APP_VERSION == "1.189.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9114,7 +9114,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.188.1" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.189.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9134,7 +9134,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.188.1" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.189.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9604,63 +9604,27 @@ def main():
         _s184.commit()
         assert _ca184.get_config(_s184)["linkedin_mode"] == "story_arc"
         _mon184 = _d184(2027, 1, 4, 16, 0, tzinfo=_z184.utc)          # Mon 10:00 CT
-        _ok184, _det184 = _ca184._run_linkedin(_s184, _mon184)
-        assert _ok184 and "story-arc" in _det184 and "part 1/5" in _det184, _det184
-        _q184 = [r for r in _s184.query(_SP184).filter(_SP184.status == "queued").all()
-                 if "linkedin" in (r.channels or [])]
-        assert len(_q184) == 1 and "Part 1 of 5" in _q184[0].body, [r.body[:80] for r in _q184]
-        assert _q184[0].link == "https://bvtech.org/academy/glossary/ransomware/", _q184[0].link
-        # Saturday: no post, and the queued draft is held to Monday's slot
-        _sat184 = _d184(2027, 1, 9, 16, 0, tzinfo=_z184.utc)
-        _ok184b, _det184b = _ca184._run_linkedin(_s184, _sat184)
-        assert _ok184b and "no LinkedIn post today" in _det184b, _det184b
-        _s184.refresh(_q184[0])
-        _sf184 = _q184[0].scheduled_for
-        _sf184 = _sf184 if _sf184.tzinfo else _sf184.replace(tzinfo=_z184.utc)
-        assert _sf184.date() == _date184(2027, 1, 11), _sf184
-        # ...and the hold ends AFTER LinkedIn's own drip slot, so delivery (which runs
-        # every tick, auto-poster first) can't send Friday's text before Monday's rewrite
-        _slot184 = (_ca184.get_config(_s184)["hour_utc"] * 60
-                    + _ca184.CHANNEL_MINUTE_OFFSET["linkedin"] + 30)
-        assert _sf184.hour * 60 + _sf184.minute == _slot184, _sf184
-        # a part left over from an earlier day (channel was paused) never posts out of
-        # order: it waits for today's run to rewrite it with today's part
-        _q184[0].scheduled_for = _d184(2027, 1, 5, 16, 0, tzinfo=_z184.utc)    # Tue's part 2
-        _s184.commit()
-        _wed184 = _d184(2027, 1, 6, 15, 0, tzinfo=_z184.utc)                   # Wed 9:00 CT
-        assert _ap184._next_due_for_channels(_s184, _wed184, ["linkedin"]) is None
-        _ok184s, _det184s = _ca184._run_linkedin(_s184, _wed184 + _td184(hours=1))
-        assert _ok184s and "part 3/5" in _det184s, _det184s
-        _nd184 = _ap184._next_due_for_channels(_s184, _wed184 + _td184(hours=1), ["linkedin"])
-        assert _nd184 is not None and "Part 3 of 5" in _nd184.body, _nd184
-        # before the plan's first Monday LinkedIn rests (no off-plan tips) and the
-        # queued draft waits for Part 1's slot
-        _ok184p, _det184p = _ca184._run_linkedin(_s184, _d184(2026, 12, 17, 16, 0, tzinfo=_z184.utc))
-        assert _ok184p and "rests until Part 1" in _det184p, _det184p
-        _s184.refresh(_q184[0])
-        _sfp184 = _q184[0].scheduled_for
-        _sfp184 = _sfp184 if _sfp184.tzinfo else _sfp184.replace(tzinfo=_z184.utc)
-        assert _sfp184.date() == _sa184.PLAN_START, _sfp184
-        # the auto-poster's refill stays off LinkedIn while the story arc owns it
-        assert _ap184.refill_channels(
-            _s184, {"gen_channels": ["linkedin", "google_business"]}) == ["google_business"]
-        # the old daily-tip mode is still one switch away
-        assert c.put("/api/content-autopilot/settings",
-                     json={"linkedin_mode": "daily_themes"}).status_code == 200
-        _ok184c, _det184c = _ca184._run_linkedin(_s184, _mon184)
-        assert _ok184c and "story-arc" not in _det184c, _det184c
-        assert _ap184.refill_channels(
-            _s184, {"gen_channels": ["linkedin", "google_business"]}) == ["linkedin", "google_business"]
-        assert c.put("/api/content-autopilot/settings",
-                     json={"linkedin_mode": "nope"}).status_code == 400
-        assert c.put("/api/content-autopilot/settings",
-                     json={"linkedin_mode": "story_arc"}).status_code == 200
-        # preview endpoint lists the plan word for word
-        _pv184 = c.get("/api/content-autopilot/story-arc").json()
-        assert _pv184["plan_start"] == "2026-12-21" and len(_pv184["posts"]) == 20, len(_pv184["posts"])
-        print("v1.185: weekly story arc — Mon-Thu free value builds one story, Friday pitch, "
-              "holiday weeks pitch Thursday, weekends rest (queue held), preview endpoint, "
-              "daily-tip mode still selectable OK")
+        from app.services import linkedin_daily as _daily184
+        from unittest.mock import patch as _patch184
+        with (_patch184("app.services.ai._providers", return_value=[]),
+              _patch184.object(_ap184, "_last_posted_channel", return_value=None)):
+            _ok184, _det184 = _ca184._run_linkedin(_s184, _mon184)
+            assert _ok184 and "queued profile post" in _det184, _det184
+            _q184 = [r for r in _s184.query(_SP184).filter(_SP184.status == "queued").all()
+                     if "linkedin" in (r.channels or [])]
+            assert len(_q184) == 1 and _daily184.matches(_q184[0], _mon184.date(), _s184)
+            assert _q184[0].link.endswith("/guides/first-shift/1") and _q184[0].image_url == _q184[0].link + ".png"
+            _sat184 = _d184(2027, 1, 9, 16, 0, tzinfo=_z184.utc)
+            assert "rests" in _ca184._run_linkedin(_s184, _sat184)[1]
+            assert _ap184.deliver_due(_s184, _sat184, operator_queue=True) == []
+            assert _ap184.refill_channels(_s184, {"gen_channels": ["linkedin","google_business"]}) == ["google_business"]
+            assert c.put("/api/content-autopilot/settings", json={"linkedin_mode": "nope"}).status_code == 400
+            _pv184 = c.get("/api/content-autopilot/story-arc?start=2027-01-04&days=7").json()
+            assert [p["part"] for p in _pv184["posts"]] == [1,2,3,4,5]
+            assert _pv184["posts"][0]["text"] == _q184[0].body
+            assert c.get("/guides/wifi/1").status_code == 200
+            assert c.get("/guides/wifi/1.png").headers["content-type"] == "image/png"
+        print("LinkedIn weekday calendar, guards, preview and matching worksheet OK")
     finally:
         _pub184.post_linkedin = _orig_post184
         _s184.query(_OT184).filter(_OT184.provider == "linkedin").delete(synchronize_session=False)
@@ -9799,7 +9763,7 @@ def main():
     for _pin in ('data-work="settings"', 'data-work="integrations"', 'id="pref-connect"', 'id="pref-find"'):
         assert _pin in _boot
     assert _boot.count(' data-pref="') == 16
-    print("\n=== OpsPilot v1.188.1 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.189.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     from datetime import datetime

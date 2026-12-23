@@ -122,6 +122,9 @@ def generate_article(db: Session, now: datetime | None = None, *, angle: str = "
         "signs your business has outgrown break-fix IT", "employee security training",
     ]
     topic = topic_pool[n % len(topic_pool)]
+    if angle.startswith("Weekly field guide"):
+        from . import linkedin_series, jp_site
+        topic = linkedin_series.brief(jp_site.biz_now(now).date())
     kw = ", ".join(b["keywords"][:5]) if b["keywords"] else "managed IT services, cybersecurity"
     system = _SYSTEM.format(metros=", ".join(b["metros"]), voice=b["voice"], cta=b["cta"])
     user = (f"Focus metro: {metro}\nTopic: {topic}\n"
@@ -177,7 +180,7 @@ def publish_article(db: Session, article: dict, *, source: str = "auto") -> Blog
             notifications.fanout(db, message=msg, severity="warning", client_id=None)
         except Exception:  # noqa: BLE001
             pass
-    elif (cfg["cross_post_linkedin"] and row.url
+    elif (source not in ("auto", "autopilot") and cfg["cross_post_linkedin"] and row.url
           and cfg["wp_status"] == "publish"):
         # Teaser into the existing social queue — it has its own cadence,
         # retry, and brand guards.

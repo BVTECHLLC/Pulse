@@ -39,6 +39,18 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt httpx
 
+      - name: Check weekday publishing, guides and delivery receipts offline
+        env:
+          DATABASE_URL: "sqlite://"
+        run: |
+          if [ ! -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y fonts-dejavu-core
+          fi
+          python -m unittest discover -s tests -p 'test_linkedin*.py'
+          python -m unittest discover -s tests -p 'test_public*.py'
+          python -m unittest discover -s tests -p 'test_google*.py'
+
       - name: Validate Alembic migrations (build from scratch, then up/down/up)
         env:
           DATABASE_URL: sqlite:///./ci_migrations.db

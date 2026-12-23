@@ -428,7 +428,7 @@
       <div class="flex" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
         <h3 style="margin:0">📣 Content Autopilot <span class="pill" id="cap-state">off</span></h3>
         <div class="flex" style="gap:10px;align-items:center">
-          <label class="flex" style="margin:0;gap:6px;color:var(--muted)"><input type="checkbox" id="cap-enabled" style="width:auto" onchange="saveCap()"> Weekly publishing</label>
+          <label class="flex" style="margin:0;gap:6px;color:var(--muted)"><input type="checkbox" id="cap-enabled" style="width:auto" onchange="saveCap()"> Scheduled publishing</label>
           <button class="btn sm ghost" onclick="capDiagnose(this)">🩺 Doctor</button>
           <button class="btn sm ghost" onclick="capSyncListings(this)">🧩 Sync listings</button>
           <button class="btn sm ghost" onclick="capCleanupDupes(this)">🧹 Remove duplicates</button>
@@ -436,7 +436,13 @@
         </div>
       </div>
       <div id="cap-doctor" class="hidden" style="margin:4px 0 12px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:13px"></div>
-      <p class="muted" style="margin:4px 0 12px">Review weekly publishing for BVTech, JordanPolasek.com and LinkedIn. Check each enabled channel for its most recent publication.</p>
+      <p class="muted" style="margin:4px 0 12px">LinkedIn runs Monday through Friday on Central time. Website publishing stays weekly.</p>
+      <details style="margin-bottom:18px" ontoggle="if(this.open)loadProfileWeek(0)">
+        <summary style="cursor:pointer">Preview LinkedIn posts and graphics</summary>
+        <div class="flex" style="margin:12px 0"><button class="btn sm ghost" onclick="loadProfileWeek(0)">This week</button>
+          <button class="btn sm ghost" onclick="loadProfileWeek(7)">Next week</button></div>
+        <div id="profile-preview" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(275px,100%),1fr));gap:14px"></div>
+      </details>
       <div id="cap-grid" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px"><div class="muted">Loading…</div></div>
       <div style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">
         <label style="font-size:12px">🔑 Site repos (GitLab) — <b>one token connects BOTH sites</b>. Both are static sites deployed by Cloudflare on push; Pulse verifies every deploy and auto-reverts failures. On the BVTech server, Pulse also auto-discovers the token your old cron already used — so this may already show connected.</label>
@@ -461,9 +467,9 @@
         <h3 style="margin:0">📣 Auto-post queue <span class="pill" id="ap-state">off</span></h3>
         <label class="flex" style="margin:0;gap:6px;color:var(--muted)"><input type="checkbox" id="ap-enabled" style="width:auto" onchange="saveAutopost()"> Auto-publish ~once/day</label>
       </div>
-      <p class="muted" style="margin:4px 0 10px" id="ap-hint">Load a few posts and OpsPilot publishes the oldest one on a cadence you set — your feed stays alive on autopilot.</p>
+      <p class="muted" style="margin:4px 0 10px" id="ap-hint">The LinkedIn calendar handles automatic posts. Use Post now for a separate manual draft.</p>
       <div class="grid2">
-        <label>Post text (keyword-rich = better SEO)<textarea id="ap-body" rows="3" placeholder="5 ways Sugar Land & Houston businesses stay secure in 2026 — managed IT, 24/7 monitoring, and tested backups from BVTech."></textarea></label>
+        <label>Manual post text<textarea id="ap-body" rows="3" placeholder="Lead with a specific example and one useful step."></textarea></label>
         <div>
           <label>Link / call-to-action URL (optional)<input id="ap-link" placeholder="https://bvtech.org/contact"></label>
           <label style="margin-top:8px">Image URL — public https JPG/PNG (great for Google Business)<input id="ap-image" placeholder="https://bvtech.org/img/post.jpg"></label>
@@ -4167,11 +4173,28 @@ async function loadWebsite(){
     :'<tr><td colspan=4 class="muted">No articles yet — scheduled articles will appear here.</td></tr>';
 }
 // ---- 📣 Content Autopilot (v1.20): weekly publication status ----
+async function loadProfileWeek(offset){
+  const el=document.getElementById('profile-preview');
+  const stamp=String(Date.now()); el.dataset.request=stamp;
+  el.textContent='Loading the five-day plan…';
+  const plan=await api('/api/content-autopilot/story-arc?days=14');
+  if(el.dataset.request!==stamp)return;
+  if(!plan?.posts){el.textContent='The calendar is unavailable.';return;}
+  const first=new Date(plan.start+'T12:00:00Z').getTime()+offset*86400000;
+  el.innerHTML=plan.posts.filter(p=>{
+    const time=Date.parse(p.date+'T12:00:00Z');
+    return time>=first && time<first+7*86400000;
+  }).map(p=>`<div class="card"><b>${esc(p.date)} · ${esc(p.campaign)}</b>
+    <div class="muted">${p.editor==='preview'?'Preview · opening may change':p.editor==='groq'?'Groq selected the opening':'Editorial copy'}</div>
+    <p style="white-space:pre-line">${esc(p.text)}</p>
+    <a href="${esc(p.link)}" target="_blank" rel="noopener">Open worksheet ↗</a>
+    <img loading="lazy" style="width:100%;height:auto;margin-top:12px" src="${esc(p.image_url)}" alt="${esc(p.description)}"></div>`).join('')||'No series scheduled.';
+}
 async function loadCap(){
   const d=await api('/api/content-autopilot/status'); if(!d)return;
   document.getElementById('cap-enabled').checked=!!d.enabled;
   const st=document.getElementById('cap-state');
-  st.textContent=d.enabled?'Weekly schedule enabled':'off';
+  st.textContent=d.enabled?'Schedule enabled':'off';
   st.style.background=d.enabled?'rgba(46,204,113,.15)':'';
   document.getElementById('cap-grid').innerHTML=(d.channels||[]).map(ch=>{
     const dot=ch.connected?(ch.enabled?'🟢':'⚪'):'🔴';
@@ -4290,7 +4313,7 @@ async function loadAutopost(){
   document.getElementById('ap-gbp-rdy').textContent=st.google_business_ready?'(connected ✓)':'(connect in Settings)';
   const anyReady=st.linkedin_ready||st.google_business_ready;
   document.getElementById('ap-hint').innerHTML=anyReady
-    ? 'Connected ✓ — queued posts publish automatically on your cadence (with the photo on Google Business).'
+    ? 'Connected ✓ · LinkedIn runs the weekday series. Use Post now for separate manual drafts. External photo URLs are for Google Business.'
     : '⚠️ Connect <b>LinkedIn</b> and/or <b>Google Business Profile</b> in <b>Settings</b> to enable publishing. Posts queue until then.';
   const rows=await api('/api/autopost')||[];
   document.getElementById('t-autopost').innerHTML=rows.length?rows.map(p=>
@@ -7255,7 +7278,7 @@ async function load(){
   if(_qp.get('oauth_connected')==='linkedin'){
     document.body.insertAdjacentHTML('afterbegin',
       `<div style="position:sticky;top:0;z-index:400;background:#12301f;border-bottom:1px solid var(--good,#2ecc71);padding:10px 16px;font-size:13px">
-        ✅ <b>LinkedIn connected.</b> Check the weekly schedule and latest posting result in Content Studio.
+        ✅ <b>LinkedIn connected.</b> Check the weekday schedule and latest posting result in Content Studio.
         <button class="btn sm ghost" style="margin-left:10px" onclick="this.parentElement.remove()">Dismiss</button></div>`);
     history.replaceState(null,'',location.pathname);
   }

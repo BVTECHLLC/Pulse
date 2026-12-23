@@ -112,7 +112,7 @@ def _topic(ch, when):
     if ch == "news":
         return "Security briefing · pending current CISA entries"
     if ch == "jp":
-        return "Founder’s column · " + content.founder_focus(when)
+        return "Founder’s column · " + content.linkedin_series.brief(jp_site.biz_now(when).date()).split(". ")[0]
     if ch == "gbp":
         return "Local IT tip · " + content.google_metro(when)
     return "Small-business IT guide · topic selected at drafting"
@@ -204,7 +204,7 @@ def _social(db, now, cfg, rows, channels):
         _, slot = _window(key, forecast, now, earliest, google_gap=gap)
         title = _topic(key, slot)
         if key == "linkedin" and slot and not blocker:
-            lesson = linkedin_daily.edition(jp_site.biz_now(slot).date())
+            lesson = linkedin_daily.edition(jp_site.biz_now(slot).date(), db)
             if not lesson or any(
                     "linkedin" in (p.channels or ["linkedin"]) and
                     not linkedin_daily.retired_exercise(p, jp_site.biz_now(slot).date())
@@ -223,8 +223,8 @@ def _social(db, now, cfg, rows, channels):
             if key == "linkedin":
                 day = jp_site.biz_now(when).date()
                 sent = {key: jp_site.biz_now(last).date().isoformat()} if last else {}
-                operator = settings["enabled"] and p.created_by_user_id
-                if not operator and not linkedin_daily.matches(p, day):
+                operator = (day < linkedin_daily.SERIES_START and settings["enabled"] and p.created_by_user_id)
+                if not operator and not linkedin_daily.matches(p, day, db):
                     continue
                 if not editorial.eligible(key, day, sent, force=bool(operator)):
                     continue
@@ -234,7 +234,7 @@ def _social(db, now, cfg, rows, channels):
                 title, slot = p.body, when
                 enabled = enabled or bool(settings["enabled"])
                 break
-        channels.append(_channel(key, "Daily" if key == "linkedin" else "Weekly · Monday + catch-up",
+        channels.append(_channel(key, "Monday–Friday · Central" if key == "linkedin" else "Weekly · Monday + catch-up",
                                  enabled=enabled, connected=connected, blocker=blocker,
                                  queued=len(pending), next_at=slot, next_title=title))
         channels[-1]["renew_at"] = renew

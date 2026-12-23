@@ -1,6 +1,6 @@
 """Editorial generation, repository publishing and social queueing.
 
-Weekly BVTech and founder articles, a daily LinkedIn profile post,
+Weekly BVTech and founder articles, a weekday LinkedIn profile post,
 a Monday business listing update and optional daily Texas field notes.
 Generation, submission and public visibility are distinct events.
 """
@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from ..models import Notification, SocialPost
-from . import ai, secure_config, linkedin_daily, publication_week as editorial
+from . import ai, secure_config, linkedin_daily, linkedin_series, publication_week as editorial
 from .jp_site import biz_now   # Central-time dates (Texas), never UTC "future" dates
 
 PROVIDER = "content_autopilot"
@@ -353,7 +353,9 @@ def _run_bvtech(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]
     from . import blog_autopilot, jp_site, wordpress
     llm_err = None
     try:
-        angle = ("A practical small-business IT procedure." + editorial.ADVICE
+        angle = ("Weekly field guide. Choose one decision from this week's topic and explain it "
+                 "with a worked example and a reusable checklist. Avoid filler, location lists and an "
+                 "opening sales pitch." + editorial.ADVICE
                  if weekly else bvtech_angle(now))
         article = blog_autopilot.generate_article(db, now, angle=angle)
     except Exception as e:  # noqa: BLE001 — LLM down/exhausted
@@ -784,7 +786,11 @@ def _run_jp(db: Session, now: datetime, *, weekly=False) -> tuple[bool, str]:
     # path is wrapped — if it's down/exhausted/unparseable, fall to the
     # zero-token evergreen floor so JP publishes daily regardless.
     if weekly:
-        prompt += " Focus on this decision: " + founder_focus(now) + "." + editorial.ADVICE
+        prompt = ("Write a short founder column for a Texas business owner. This week's theme is "
+                  + linkedin_series.brief(biz_now(now).date()) +
+                  ". Pick one tradeoff a manager must decide, show the cost of each option in staff time "
+                  "with a clearly hypothetical example, and end with one question for the next team meeting. "
+                  "Do not list the five steps or repeat the company guide." + editorial.ADVICE)
     post, llm_err = None, None
     try:
         raw = ai.complete(_JP_SYSTEM, prompt, smart=True, max_tokens=4000)
@@ -933,7 +939,7 @@ def _run_linkedin(db: Session, now: datetime, *, weekly=False) -> tuple[bool, st
     has_oauth = (db.query(OAuthToken).filter(OAuthToken.provider == "linkedin").count() > 0)
     if not (secure_config.get_secret(cfg, "access_token") or has_oauth):
         return False, "LinkedIn not connected (Settings → One-click Connect)"
-    if weekly:
+    if weekly or biz_now(now).date() >= linkedin_daily.SERIES_START:
         from . import autopost
         today = biz_now(now).date()
         last = autopost._last_posted_channel(db, "linkedin")
@@ -941,7 +947,9 @@ def _run_linkedin(db: Session, now: datetime, *, weekly=False) -> tuple[bool, st
             return True, "SKIPPED: LinkedIn already accepted a post today"
         if today >= linkedin_daily.START and autopost._clean_urn(cfg.get("org_urn")):
             return False, "Profile publishing held: review the organization target in Connections"
-        sp = linkedin_daily.edition(today)
+        if today >= linkedin_daily.SERIES_START and today.weekday() >= 5:
+            return True, "SKIPPED: LinkedIn rests on weekends"
+        sp = linkedin_daily.edition(today, db, prepare=True)
         if not sp:
             return False, "Editorial hold: no approved LinkedIn post"
         # Do not replace hand edits, recycle uncertain sends, or requeue older drafts.
@@ -949,7 +957,7 @@ def _run_linkedin(db: Session, now: datetime, *, weekly=False) -> tuple[bool, st
         same = [p for p in prior if "linkedin" in (p.channels or ["linkedin"])
                 and not linkedin_daily.retired_exercise(p, today)]
         if same:
-            if len(same) == 1 and same[0].status == "queued" and linkedin_daily.matches(same[0], today):
+            if len(same) == 1 and same[0].status == "queued" and linkedin_daily.matches(same[0], today, db):
                 return True, "daily profile post already queued"
             return False, "Editorial hold: check the matching LinkedIn draft or previous attempt"
         if today >= linkedin_daily.START:
@@ -957,7 +965,7 @@ def _run_linkedin(db: Session, now: datetime, *, weekly=False) -> tuple[bool, st
                 if p.channels == ["linkedin"] and not p.created_by_user_id and p.scheduled_for and (
                         biz_now(p.scheduled_for).date() == today):
                     return False, "Editorial hold: review today's modified LinkedIn draft"
-        db.add(SocialPost(body=sp["text"], link=sp["link"], channels=["linkedin"],
+        db.add(SocialPost(body=sp["text"], link=sp["link"], image_url=sp.get("image_url"), channels=["linkedin"],
                           status="queued", scheduled_for=now))
         db.commit()
         warning = _linkedin_expiry_warning(db, now)
@@ -1112,7 +1120,9 @@ def _run_gbp(db: Session, now: datetime) -> tuple[bool, str]:
     metro = google_metro(now)
     try:
         text = ai.complete(_GBP_SYSTEM,
-                           f"Write this week’s update for a small office in {metro}. Address one operational problem. Give the reader a step they can test today.",
+                           f"Write a 35 to 60 word update for a small office in {metro}. Give one practical test "
+                           "in plain language. Use this theme for context, without listing the whole week. "
+                           + linkedin_series.brief(biz_now(now).date()),
                            max_tokens=300)
     except ai.AIError:
         text = _social_deterministic(metro, "gbp", now)        # zero-token floor
@@ -1193,10 +1203,10 @@ def publish_custom(db: Session, channel: str, *, title: str | None = None,
     text = (body or html or "").strip()
     if not text:
         return {"ok": False, "channel": channel, "detail": "no post text"}
-    if channel == "linkedin" and actor_id is not None:
-        # Preserve the operator's attribution. This row can be sent by a staff
-        # action or the opted-in campaign, never by the daily profile worker.
-        from . import autopost
+    if channel == "linkedin":
+        if actor_id is None:
+            return {"ok": False, "channel": channel, "detail": "The weekday series owns automated LinkedIn."}
+        # Only an explicit Post now action can send a staff draft.
         duplicate = db.query(SocialPost).filter(SocialPost.body == text[:2800],
             SocialPost.status.in_(("queued", "publishing", "posted", "failed"))).all()
         if any("linkedin" in (p.channels or ["linkedin"]) for p in duplicate):
@@ -1206,8 +1216,7 @@ def publish_custom(db: Session, channel: str, *, title: str | None = None,
         db.add(row)
         db.commit()
         return {"ok": True, "channel": channel, "queued_id": row.id,
-                "detail": "Staff post queued for the active campaign." if autopost.get_config(db)["enabled"]
-                          else "Staff draft saved. Use Auto-poster to publish it."}
+                "detail": "Staff draft saved. Use Post now in Auto-poster to publish it."}
     social_channel = "linkedin" if channel == "linkedin" else "google_business"
     row = _enqueue_social(db, text, social_channel, link=link)   # flood-guarded queue
     _mark(db, channel, ok=True, now=now)                   # counts toward the 1/day cap
@@ -1286,6 +1295,8 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
         # publishes it once its slot arrives. Force ignores the stagger entirely.
         slot = base_dt + _timedelta(minutes=CHANNEL_MINUTE_OFFSET.get(ch, 0))
         if ch == "linkedin" and today >= linkedin_daily.START:
+            if not editorial.eligible("linkedin", today, cfg["last"]):
+                continue
             slot = linkedin_daily.slot(today, cfg["hour_utc"])
         if not force and now < slot:
             continue
@@ -1461,6 +1472,8 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
                 if info["blocker"]:
                     return f"  [GOOGLE] {info['blocker']}"
             if ch == "linkedin":
+                if biz_now(now).weekday() >= 5:
+                    return "  [REST] LinkedIn resumes on Monday"
                 st = _ap.linkedin_connection_status(db, now)
                 if st.get("connected") and st.get("expired"):
                     return ("  [!!]   LinkedIn — queued but NOT delivered: connection expired, "
@@ -1618,7 +1631,7 @@ def status(db: Session) -> dict:
         channels_out.append({"key": c, "name": names[c],
                              "cadence": ("off" if not cfg["enabled"] or not cfg["channels"].get(c) else
                                          "weekly shared" if c in ("news", "bvtech") else
-                                         "daily" if c in ("linkedin", "txplants") else "weekly"),
+                                         "weekdays" if c == "linkedin" else "daily" if c == "txplants" else "weekly"),
                              "enabled": cfg["channels"].get(c, True),
                              "connected": conn_c, "last_success": last_c,
                              "last_error": err_c, "setup_hint": hints[c]})

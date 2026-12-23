@@ -336,7 +336,7 @@ def _linkedin_poster(db: Session):
     Prefers the one-click OAuth token (self-refreshing) and only falls back to a
     manually-pasted token — previously delivery ONLY used the manual token, so a
     stale paste kept failing 401 even when a fresh OAuth connection existed.
-    (LinkedIn image upload isn't wired yet, so the image arg is accepted+ignored.)"""
+    Scheduled artwork comes only from the locally reviewed guide library."""
     from . import publishers
     conn = secure_config.get_platform(db, "pub_linkedin")
     cfg = (conn.config if conn else None) or {}
@@ -375,13 +375,22 @@ def _linkedin_poster(db: Session):
         return None
 
     def _post(text, url, image=None):
+        kwargs = {}
+        if image:
+            from . import linkedin_series
+            try:
+                kwargs = linkedin_series.media(text, url, image)
+                if not kwargs["image_bytes"]:
+                    raise ValueError
+            except Exception:
+                raise publishers.PublishError("LinkedIn graphic did not validate. No post was sent.") from None
         # v1.185 FAILOVER: if LinkedIn says a token is dead (401), try the next
         # one we hold before pausing the channel — so one stale token can never
         # block a good one again. Any other error is raised as-is.
         last_err = None
         for i, tok in enumerate(tokens):
             try:
-                return publishers.post_linkedin(str(tok), str(author), text, url or "")
+                return publishers.post_linkedin(str(tok), str(author), text, url or "", **kwargs)
             except publishers.PublishError as e:
                 last_err = e
                 if getattr(e, "status", None) == 401 and i + 1 < len(tokens):
@@ -660,10 +669,12 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str], *,
                 from . import google_week
                 if not sf or google_week.week(sf) != google_week.week(now):
                     continue  # Content Autopilot refreshes old drafts before delivery.
-            if editorial_only and "linkedin" in pch and not (operator_queue and p.created_by_user_id):
+            if editorial_only and "linkedin" in pch:
                 from . import linkedin_daily
                 from .jp_site import biz_now
-                if not linkedin_daily.matches(p, biz_now(now).date()):
+                day = biz_now(now).date()
+                legacy = operator_queue and p.created_by_user_id and day < linkedin_daily.SERIES_START
+                if not legacy and not linkedin_daily.matches(p, day, db):
                     continue
             # v1.185: yesterday's story-arc part waits for today's rewrite.
             if "linkedin" in pch and stale_story_draft(db, p, now):
@@ -776,6 +787,11 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
 
     from . import google_week
     channels = [c for c in (post.channels or ["linkedin"]) if c in CHANNELS] or ["linkedin"]
+    if scheduled and "linkedin" in channels:
+        from . import linkedin_daily
+        day = linkedin_daily.biz_now(now).date()
+        if day >= linkedin_daily.SERIES_START and not linkedin_daily.matches(post, day, db):
+            return {"ok": False, "skipped": True, "reason": "Outside the current LinkedIn series"}
     native = (google_week.CHANNEL in channels and
               google_week.native_hold(now, _channel_gap_hours(get_config(db), google_week.CHANNEL)))
     if native and set(channels) == {google_week.CHANNEL}:
@@ -993,12 +1009,13 @@ def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | Non
         if not target:
             break
         due = [c for c in due if c not in target]
-        if "linkedin" in target and weekly and not (operator_queue and post.created_by_user_id):
+        if "linkedin" in target and weekly and (day >= content.linkedin_daily.SERIES_START or
+                                                  not (operator_queue and post.created_by_user_id)):
             from . import linkedin_daily
             slot = linkedin_daily.slot(day, release["hour_utc"])
             if not (release["enabled"] and release["channels"].get("linkedin")
                     and editorial.eligible("linkedin", day, {}) and now >= slot
-                    and linkedin_daily.matches(post, day)):
+                    and linkedin_daily.matches(post, day, db)):
                 target.remove("linkedin")
         built = {ch: (posters.get(ch) if posters is not None else _poster_for(db, ch))
                  for ch in target if posters is not None or not get_reauth(db, ch)}
