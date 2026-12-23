@@ -1,6 +1,6 @@
 """Editorial generation, repository publishing and social queueing.
 
-Weekly BVTech and founder articles, one reviewed LinkedIn lesson per week,
+Weekly BVTech and founder articles, a daily LinkedIn profile post,
 a Monday business listing update and optional daily Texas field notes.
 Generation, submission and public visibility are distinct events.
 """
@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from ..models import Notification, SocialPost
-from . import ai, secure_config, publication_week as editorial
+from . import ai, secure_config, linkedin_daily, publication_week as editorial
 from .jp_site import biz_now   # Central-time dates (Texas), never UTC "future" dates
 
 PROVIDER = "content_autopilot"
@@ -178,6 +178,12 @@ def _today(now: datetime) -> str:
     return now.date().isoformat()
 
 
+def _stamp_day(channel, now):
+    if channel == "linkedin" and biz_now(now).date() >= linkedin_daily.START:
+        return biz_now(now).date().isoformat()
+    return _today(now)
+
+
 def _pub_note(out: dict) -> str:
     """Human note for a site-publish result: did the post make it into the blog
     LISTING, and was the Cloudflare cache purged? These two are exactly what
@@ -214,9 +220,9 @@ def get_config(db: Session) -> dict:
         "channels": {c: bool(chans.get(c, True if c != "txplants"
                                        else _os_env_flag("PULSE_TXPLANTS_AUTOPOST")))
                      for c in CHANNELS},
-        "last": cfg.get("last") or {},         # {channel: ISO date of last SUCCESS}
-        "last_error": cfg.get("last_error") or {},
-        "last_skipped": cfg.get("last_skipped") or {},
+        "last": dict(cfg.get("last") or {}),         # {channel: ISO date of last SUCCESS}
+        "last_error": dict(cfg.get("last_error") or {}),
+        "last_skipped": dict(cfg.get("last_skipped") or {}),
         # v1.185 LinkedIn style: "story_arc" (Mon-Thu free value building one
         # story, Friday pitch — the default) or "daily_themes" (the old v1.84
         # one-tip-a-day rotation).
@@ -239,7 +245,7 @@ def save_config(db: Session, *, enabled: bool | None = None, hour_utc: int | Non
     if hour_utc is not None:
         raw["hour_utc"] = max(0, min(23, int(hour_utc)))
     if channels is not None:
-        cur = raw.get("channels") or {}
+        cur = dict(raw.get("channels") or {})
         cur.update({c: bool(v) for c, v in channels.items() if c in CHANNELS})
         raw["channels"] = cur
     secure_config.upsert_platform(db, PROVIDER, "Content Autopilot", "Publishing", raw)
@@ -253,11 +259,11 @@ def _mark(db: Session, channel: str, *, ok: bool, error: str | None = None,
     raw = dict((conn.config if conn else None) or {})
     if ok:
         last = dict(raw.get("last") or {})
-        last[channel] = _today(now)
+        last[channel] = _stamp_day(channel, now)
         raw["last"] = last
         held = dict(raw.get("last_skipped") or {})
         if skipped:
-            held[channel] = _today(now)
+            held[channel] = _stamp_day(channel, now)
         else:
             held.pop(channel, None)
         raw["last_skipped"] = held
@@ -266,7 +272,7 @@ def _mark(db: Session, channel: str, *, ok: bool, error: str | None = None,
         raw["last_error"] = le
     else:
         le = dict(raw.get("last_error") or {})
-        le[channel] = {"date": _today(now), "error": (error or "unknown")[:300]}
+        le[channel] = {"date": _stamp_day(channel, now), "error": (error or "unknown")[:300]}
         raw["last_error"] = le
     secure_config.upsert_platform(db, PROVIDER, "Content Autopilot", "Publishing", raw)
 
@@ -843,18 +849,11 @@ def _run_txplants(db: Session, now: datetime) -> tuple[bool, str]:
     except Exception as e:  # noqa: BLE001
         post, llm_err = None, str(e)
     _llm_status(db, "txplants", None if post else (llm_err or "AI reply could not be parsed"), now)
-    if post:
-        problem = editorial.field_note_problem(post)
-        if problem:
-            return False, "Editorial hold: " + problem
-        if jp_site.post_exists(db, "txplants", post["title"]):
-            return True, "SKIPPED: this field note title is already on the site"
-        # Always append the sister-site/Scripture/remembrance block to LLM posts too.
-        post["html"] = (post.get("html") or "") + "\n" + _TXP_CTA
-    else:
-        post = _compose_txplants_deterministic(now)
-        if jp_site.post_exists(db, "txplants", post["title"]):
-            return True, _SKIP_RECYCLED
+    from .field_note_reserve import choose
+    post = choose(post, lambda title: jp_site.post_exists(db, "txplants", title))
+    if not post:
+        return False, "Editorial hold: no unused field note passed review"
+    post["html"] += "\n" + _TXP_CTA
     # A complete Texas Roots template already carries the shared links and
     # Scripture. Tell the renderer exactly which generated suffix may be omitted.
     out = jp_site.publish(db, {**post, "generated_footer": _TXP_CTA}, site="txplants")
@@ -938,24 +937,31 @@ def _run_linkedin(db: Session, now: datetime, *, weekly=False) -> tuple[bool, st
         from . import autopost
         today = biz_now(now).date()
         last = autopost._last_posted_channel(db, "linkedin")
-        if last and editorial.monday(biz_now(last).date()) >= editorial.monday(today):
-            return False, "Editorial hold: LinkedIn already delivered this week"
-        sp = editorial.lesson(today)
+        if last and biz_now(last).date() >= today:
+            return True, "SKIPPED: LinkedIn already accepted a post today"
+        if today >= linkedin_daily.START and autopost._clean_urn(cfg.get("org_urn")):
+            return False, "Profile publishing held: review the organization target in Connections"
+        sp = linkedin_daily.edition(today)
         if not sp:
-            return False, "Editorial hold: no approved standalone lesson for this week"
-        queued = db.query(SocialPost).filter(SocialPost.status == "queued").all()
-        if any("linkedin" in (p.channels or []) and p.body == sp["text"] and p.link == sp["link"]
-               for p in queued):
-            return True, "weekly lesson already queued"
-        # Keep the approved series intact. A repeated lesson needs a new edit.
-        if db.query(SocialPost).filter(SocialPost.status.in_(("posted", "failed", "publishing")),
-                                       SocialPost.body == sp["text"]).first():
-            return False, "Editorial hold: review the previous attempt before reusing the lesson"
-        # Never overwrite, auto-send or remove unrelated owner drafts.
+            return False, "Editorial hold: no approved LinkedIn post"
+        # Do not replace hand edits, recycle uncertain sends, or requeue older drafts.
+        prior = db.query(SocialPost).filter(SocialPost.body == sp["text"]).all()
+        same = [p for p in prior if "linkedin" in (p.channels or ["linkedin"])
+                and not linkedin_daily.retired_exercise(p, today)]
+        if same:
+            if len(same) == 1 and same[0].status == "queued" and linkedin_daily.matches(same[0], today):
+                return True, "daily profile post already queued"
+            return False, "Editorial hold: check the matching LinkedIn draft or previous attempt"
+        if today >= linkedin_daily.START:
+            for p in db.query(SocialPost).filter(SocialPost.status == "queued").all():
+                if p.channels == ["linkedin"] and not p.created_by_user_id and p.scheduled_for and (
+                        biz_now(p.scheduled_for).date() == today):
+                    return False, "Editorial hold: review today's modified LinkedIn draft"
         db.add(SocialPost(body=sp["text"], link=sp["link"], channels=["linkedin"],
                           status="queued", scheduled_for=now))
         db.commit()
-        return True, "queued weekly lesson: " + sp["title"]
+        warning = _linkedin_expiry_warning(db, now)
+        return True, warning or "queued profile post: " + sp["title"]
     # v1.185 WEEKLY STORY ARC (default): Mon-Thu give away real value that builds
     # one story, Friday is the pitch. Weekends/holidays post nothing, and any
     # still-queued LinkedIn draft is held until the next posting day so a
@@ -1058,6 +1064,8 @@ def stale_story_draft(db: Session, post: SocialPost, now: datetime) -> bool:
         post.scheduled_for.replace(tzinfo=timezone.utc)
     if biz_now(sf).date() >= biz_now(now).date():
         return False
+    if biz_now(now).date() >= linkedin_daily.START and not post.created_by_user_id:
+        return True
     # A weekly lesson can retry after a transient delivery failure this week.
     if editorial.in_effect(biz_now(now).date()):
         current = editorial.lesson(biz_now(now).date())
@@ -1132,7 +1140,7 @@ def publish_custom(db: Session, channel: str, *, title: str | None = None,
                    html: str | None = None, body: str | None = None,
                    excerpt: str | None = None, slug: str | None = None,
                    keywords: str | None = None, kind: str | None = None,
-                   link: str = "", override: bool = False) -> dict:
+                   link: str = "", override: bool = False, actor_id: int | None = None) -> dict:
     """Publish one operator-authored post to one channel. Returns
     {ok, channel, detail, url?/queued_id?}. Never raises for a 'not connected'
     channel — it reports it, exactly like the daily runner."""
@@ -1144,7 +1152,10 @@ def publish_custom(db: Session, channel: str, *, title: str | None = None,
     # explicit override exists for the rare deliberate second post.
     now = datetime.now(timezone.utc)
     cfg = get_config(db)
-    if not override and cfg["last"].get(channel) == _today(now):
+    if not override and cfg["last"].get(channel) == _stamp_day(channel, now):
+        if channel == "linkedin":
+            return {"ok": False, "channel": channel, "capped": True,
+                    "detail": "Today's profile slot is reserved. Review delivery in Auto-poster."}
         return {"ok": False, "channel": channel, "capped": True,
                 "detail": "already posted to this channel today - the 1-post-per-day "
                           "guard protects your SEO. It resets at midnight UTC (7pm "
@@ -1182,6 +1193,21 @@ def publish_custom(db: Session, channel: str, *, title: str | None = None,
     text = (body or html or "").strip()
     if not text:
         return {"ok": False, "channel": channel, "detail": "no post text"}
+    if channel == "linkedin" and actor_id is not None:
+        # Preserve the operator's attribution. This row can be sent by a staff
+        # action or the opted-in campaign, never by the daily profile worker.
+        from . import autopost
+        duplicate = db.query(SocialPost).filter(SocialPost.body == text[:2800],
+            SocialPost.status.in_(("queued", "publishing", "posted", "failed"))).all()
+        if any("linkedin" in (p.channels or ["linkedin"]) for p in duplicate):
+            return {"ok": False, "channel": channel, "detail": "Review the matching post in Auto-poster."}
+        row = SocialPost(body=text[:2800], link=link or "", channels=[channel],
+                         status="queued", created_by_user_id=actor_id, scheduled_for=now)
+        db.add(row)
+        db.commit()
+        return {"ok": True, "channel": channel, "queued_id": row.id,
+                "detail": "Staff post queued for the active campaign." if autopost.get_config(db)["enabled"]
+                          else "Staff draft saved. Use Auto-poster to publish it."}
     social_channel = "linkedin" if channel == "linkedin" else "google_business"
     row = _enqueue_social(db, text, social_channel, link=link)   # flood-guarded queue
     _mark(db, channel, ok=True, now=now)                   # counts toward the 1/day cap
@@ -1228,7 +1254,9 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
     if not force:
         if not cfg["enabled"]:
             return {"ran": False, "reason": "disabled", "results": {}}
-        if now.hour < cfg["hour_utc"]:
+        if now.hour < cfg["hour_utc"] and not (
+                cfg["channels"].get("linkedin") and biz_now(now).date() >= linkedin_daily.START
+                and now >= linkedin_daily.slot(biz_now(now).date(), cfg["hour_utc"])):
             return {"ran": False, "reason": "too_early", "results": {}}
     # v1.51: DO NOT hard-abort the whole day just because paid Claude is off.
     # Every channel runner has a free-LLM path (Groq/OpenRouter/…) and, beneath
@@ -1246,19 +1274,24 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
     # with source-based security briefings when both channels are enabled.
     # Open with practical advice after the previous weekend's two KEV editions.
     preferred = preferred_edition(cfg, today)
+    # UTC midnight is early evening in Texas. After that boundary only
+    # LinkedIn can catch up. No second site write, Google submission or digest.
+    profile_only = not force and now.hour < cfg["hour_utc"]
     base_dt = now.replace(hour=cfg["hour_utc"], minute=0, second=0, microsecond=0)
     for ch in CHANNELS:
-        if not cfg["channels"].get(ch, True):
+        if (profile_only and ch != "linkedin") or not cfg["channels"].get(ch, True):
             continue
         # v1.81 SEO STAGGER: hold each channel until its own 15-minute slot so no
         # two posts fire in the same minute. A later heartbeat tick (every 2 min)
         # publishes it once its slot arrives. Force ignores the stagger entirely.
         slot = base_dt + _timedelta(minutes=CHANNEL_MINUTE_OFFSET.get(ch, 0))
+        if ch == "linkedin" and today >= linkedin_daily.START:
+            slot = linkedin_daily.slot(today, cfg["hour_utc"])
         if not force and now < slot:
             continue
-        if weekly and ch != "gbp" and not force and (cfg["last_error"].get(ch) or {}).get("date") == _today(now):
+        if weekly and ch != "gbp" and not force and (cfg["last_error"].get(ch) or {}).get("date") == _stamp_day(ch, now):
             continue  # Avoid repeated model calls and alerts for a held draft.
-        if weekly and ch in editorial.WEEKLY:
+        if weekly and (ch in editorial.WEEKLY or (ch == "linkedin" and today < linkedin_daily.START)):
             if not editorial.eligible(ch, today, cfg["last"], force=force):
                 if force:
                     results[ch] = {"ok": True, "skipped_weekly_cap": True,
@@ -1273,7 +1306,7 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
                     continue
             elif not force and now.weekday() != 0:
                 continue
-        if cfg["last"].get(ch) == _today(now):
+        if cfg["last"].get(ch) == _stamp_day(ch, now):
             # v1.40 FLOOD GUARD: one post per channel per day, ALWAYS — even on
             # 'Post to all now'. Smashing the button can never stack extra posts
             # (19-a-day floods murder SEO). Force still runs channels that
@@ -1318,8 +1351,8 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
             db.rollback()
         if not ok and str(detail).startswith("DAILY CAP"):
             ok = True                      # capped is a deliberate skip, not a failure
-        if weekly and ch in editorial.WEEKLY and ok:
-            cfg["last"][ch] = _today(now)
+        if weekly and (ch in editorial.WEEKLY or ch == "linkedin") and ok:
+            cfg["last"][ch] = _stamp_day(ch, now)
         skipped = str(detail).startswith(("SKIPPED:", "DAILY CAP", "weekly feature already current"))
         _mark(db, ch, ok=ok, error=None if ok else detail, now=now, skipped=skipped)
         if not ok:
@@ -1334,7 +1367,9 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
     delivered_n = 0
     try:
         from . import autopost as _ap
-        delivered_n = sum(bool(item.get("ok")) for item in _ap.deliver_all_due(db, now))
+        delivered = (_ap.deliver_due(db, now, profile_only=True) if profile_only
+                     else _ap.deliver_all_due(db, now))
+        delivered_n = sum(bool(item.get("ok")) for item in delivered)
     except Exception:  # noqa: BLE001
         db.rollback()
     # v1.44: refresh bvtech.org's LIVE CISA-KEV homepage ticker with today's
@@ -1342,7 +1377,7 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
     # Kept OUT of `results` (its own key) so channel semantics stay untouched.
     import os as _os
     kev = None
-    if cfg["channels"].get("bvtech", True) and not _os.environ.get("PULSE_DISABLE_KEV_TICKER"):
+    if not profile_only and cfg["channels"].get("bvtech", True) and not _os.environ.get("PULSE_DISABLE_KEV_TICKER"):
         try:
             from . import jp_site
             kev = jp_site.update_kev_ticker(db, now)
@@ -1434,6 +1469,8 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
             if ra:
                 return f"  [!!]   {site_names[ch]} — paused: {str(ra.get('reason',''))[:90]}"
             return f"  [--]   {site_names[ch]} — no confirmed delivery today"
+        if cfg.get("last_skipped", {}).get(ch) == today:
+            return f"  [SKIPPED] {site_names[ch]} — no new receipt"
         if last.get(ch) == today:
             return f"  [RECORDED] {site_names[ch]} — check deployment for public visibility"
         e = lerr.get(ch)
@@ -1581,7 +1618,7 @@ def status(db: Session) -> dict:
         channels_out.append({"key": c, "name": names[c],
                              "cadence": ("off" if not cfg["enabled"] or not cfg["channels"].get(c) else
                                          "weekly shared" if c in ("news", "bvtech") else
-                                         "daily" if c == "txplants" else "weekly"),
+                                         "daily" if c in ("linkedin", "txplants") else "weekly"),
                              "enabled": cfg["channels"].get(c, True),
                              "connected": conn_c, "last_success": last_c,
                              "last_error": err_c, "setup_hint": hints[c]})

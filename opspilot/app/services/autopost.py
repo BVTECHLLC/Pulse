@@ -388,6 +388,7 @@ def _linkedin_poster(db: Session):
                     continue
                 raise
         raise last_err or publishers.PublishError("LinkedIn: no usable token.")
+    _post.organization_target = not author.startswith(("urn:li:person:", "urn:li:member:"))
     return _post
 
 
@@ -621,7 +622,7 @@ def _due_channels(db: Session, cfg: dict, now: datetime) -> list[str]:
         last = _last_posted_channel(db, ch)
         if ch == "linkedin" and editorial.in_effect(biz_now(now).date()):
             sent = {"linkedin": biz_now(last).date().isoformat()} if last else {}
-            # Weekly delivery cap applies even to the separate campaign queue.
+            # Calendar cap applies even to the separate campaign queue.
             # Operator-scheduled posts keep their explicit choice of weekday.
             if not editorial.eligible(ch, biz_now(now).date(), sent, force=True):
                 continue
@@ -660,10 +661,9 @@ def _next_due_for_channels(db: Session, now: datetime, channels: list[str], *,
                 if not sf or google_week.week(sf) != google_week.week(now):
                     continue  # Content Autopilot refreshes old drafts before delivery.
             if editorial_only and "linkedin" in pch and not (operator_queue and p.created_by_user_id):
-                from . import publication_week
+                from . import linkedin_daily
                 from .jp_site import biz_now
-                approved = publication_week.lesson(biz_now(now).date())
-                if not (approved and sf and p.body == approved["text"] and p.link == approved["link"]):
+                if not linkedin_daily.matches(p, biz_now(now).date()):
                     continue
             # v1.185: yesterday's story-arc part waits for today's rewrite.
             if "linkedin" in pch and stale_story_draft(db, p, now):
@@ -719,7 +719,9 @@ def _claim(db: Session, post: SocialPost, *, scheduled_for=None, targets=()) -> 
             return False
     n = (db.query(SocialPost)
          .filter(SocialPost.id == post.id, SocialPost.status == "queued",
-                 SocialPost.body == post.body, SocialPost.scheduled_for == post.scheduled_for)
+                 SocialPost.body == post.body, SocialPost.scheduled_for == post.scheduled_for,
+                 SocialPost.link == post.link, SocialPost.image_url == post.image_url,
+                 SocialPost.created_by_user_id == post.created_by_user_id)
          .update({"status": "publishing"}, synchronize_session=False))
     db.commit()
     db.refresh(post)
@@ -833,7 +835,10 @@ def publish_one(db: Session, post: SocialPost, now: datetime | None = None, *,
                     "result": str(wait), "channels": {ch: str(wait)}, "reason": str(wait)}
         except Exception as e:  # noqa: BLE001 — record + surface, never crash the tick
             msg = str(e)
-            if _is_auth_error(msg) or _is_permission_error(msg):
+            if getattr(e, "uncertain", False):
+                results[ch] = "unconfirmed response, check the provider before retrying"
+                uncertain = any_err = True
+            elif _is_auth_error(msg) or _is_permission_error(msg):
                 # First detection (breaker was clear at loop start): pause the
                 # channel + tell the operator once. No any_err -> the post goes
                 # back to 'queued' untouched instead of burning an attempt.
@@ -948,7 +953,7 @@ def refill_channels(db: Session, cfg: dict | None = None) -> list[str]:
 
 
 def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | None = None,
-                operator_queue: bool = False) -> list[dict]:
+                operator_queue: bool = False, profile_only: bool = False) -> list[dict]:
     """Deliver AT MOST ONE queued post, on the per-channel cadence (LinkedIn
     daily, Google weekly), with NO campaign-enabled gate and NO auto-generate.
 
@@ -961,6 +966,8 @@ def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | Non
     now = now or datetime.now(timezone.utc)
     cfg = get_config(db)
     due = _due_channels(db, cfg, now)
+    if profile_only:
+        due = [c for c in due if c == "linkedin"]
     if not due:
         return []
     from . import content_autopilot as content, publication_week as editorial
@@ -987,16 +994,18 @@ def deliver_due(db: Session, now: datetime | None = None, *, posters: dict | Non
             break
         due = [c for c in due if c not in target]
         if "linkedin" in target and weekly and not (operator_queue and post.created_by_user_id):
-            lesson = editorial.lesson(day)
-            slot = now.replace(hour=release["hour_utc"], minute=0, second=0, microsecond=0)
-            slot += timedelta(minutes=content.CHANNEL_MINUTE_OFFSET["linkedin"])
+            from . import linkedin_daily
+            slot = linkedin_daily.slot(day, release["hour_utc"])
             if not (release["enabled"] and release["channels"].get("linkedin")
                     and editorial.eligible("linkedin", day, {}) and now >= slot
-                    and lesson and post.scheduled_for and post.body == lesson["text"]
-                    and post.link == lesson["link"]):
+                    and linkedin_daily.matches(post, day)):
                 target.remove("linkedin")
         built = {ch: (posters.get(ch) if posters is not None else _poster_for(db, ch))
                  for ch in target if posters is not None or not get_reauth(db, ch)}
+        if "linkedin" in built and day >= editorial.DAILY_PROFILE_START and not post.created_by_user_id:
+            # A profile edition must never silently switch to a company page.
+            if getattr(built["linkedin"], "organization_target", False) is True:
+                built.pop("linkedin")
         if any(v is not None for v in built.values()):
             return [publish_one(db, post, now, posters=built, scheduled=True)]
     return []

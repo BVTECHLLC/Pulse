@@ -12,7 +12,7 @@ MON = datetime(2026, 12, 21, 15, 35, tzinfo=timezone.utc)
 class PublicationTests(unittest.TestCase):
     def test_calendar(self):
         self.assertFalse(policy.eligible("jp", date(2026, 12, 20), {}))
-        self.assertFalse(policy.eligible("linkedin", date(2026, 12, 25), {}))
+        self.assertTrue(policy.eligible("linkedin", date(2026, 12, 25), {}))
         self.assertTrue(policy.eligible("txplants", date(2026, 12, 25), {}))
         self.assertFalse(policy.eligible("news", date(2027, 1, 1), {"bvtech": "2026-12-28"}, force=True))
         self.assertTrue(policy.eligible("jp", date(2027, 1, 4), {"jp": "2026-12-28"}))
@@ -24,7 +24,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_weekly_runner_and_force_cap(self):
         cfg = {"enabled": True, "hour_utc": 14, "last": {}, "last_error": {},
-               "channels": {ch: ch in policy.WEEKLY for ch in engine.CHANNELS}}
+               "channels": {ch: ch in policy.WEEKLY | {"linkedin"} for ch in engine.CHANNELS}}
         runners = {ch: Mock(return_value=(True, "done")) for ch in engine.CHANNELS}
         with (patch.object(engine, "get_config", return_value=cfg),
               patch.object(engine, "_mark"), patch.object(engine, "_RUNNERS", runners),
@@ -34,21 +34,21 @@ class PublicationTests(unittest.TestCase):
               patch.object(weekly_cyber, "ensure_weekly_feature", return_value={"ok": True}) as report):
             for i in range(7):
                 engine.run_daily(Mock(), MON + timedelta(days=i))
-            engine.run_daily(Mock(), MON + timedelta(days=3), force=True)
+            engine.run_daily(Mock(), MON + timedelta(days=6), force=True)
             report.assert_not_called()
             runners["jp"].assert_called_once()
-            runners["linkedin"].assert_called_once()
+            self.assertEqual(runners["linkedin"].call_count, 7)
             runners["bvtech"].assert_called_once()
             engine.run_daily(Mock(), MON + timedelta(days=7))
             runners["bvtech"].assert_called_once()
-            self.assertEqual(runners["linkedin"].call_count, 2)
+            self.assertEqual(runners["linkedin"].call_count, 8)
             self.assertEqual(runners["jp"].call_count, 2)
             report.assert_called_once()
 
     def test_linkedin_delivery_is_independent_of_queue_dates(self):
         cfg = {"gap_hours": 20, "gbp_gap_hours": 168, "last": {"linkedin": "2026-12-20"}}
         with patch.object(autopost, "_last_posted_channel", return_value=MON):
-            self.assertNotIn("linkedin", autopost._due_channels(None, cfg, MON + timedelta(days=2)))
+            self.assertIn("linkedin", autopost._due_channels(None, cfg, MON + timedelta(days=2)))
             self.assertIn("linkedin", autopost._due_channels(None, cfg, MON + timedelta(days=7)))
             self.assertEqual(engine.public_receipts(None, cfg)["linkedin"], "2026-12-21")
         with patch.object(autopost, "deliver_due", return_value=[{"ok": False}]) as retry:
@@ -68,6 +68,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_editorial_clock_cannot_send_other_drafts(self):
         post = Mock(body="An unrelated draft", channels=["linkedin"], scheduled_for=MON,
+                    created_by_user_id=None, image_url=None,
                     link="https://bvtech.org/")
         cfg = {"enabled": True, "hour_utc": 14, "channels": {"linkedin": True}}
         with (patch.object(autopost, "get_config", return_value={}),

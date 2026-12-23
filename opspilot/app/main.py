@@ -304,7 +304,7 @@ def health(response: _HealthResponse = None):
     """Liveness + version, PLUS public proof-of-life for the content autopilot —
     'is the scheduler ticking and did today's posts go out' is answerable from
     anywhere (a browser, the daily GitHub cron, an uptime monitor) with no login.
-    Nothing sensitive is exposed: a timestamp age, booleans, per-channel dates."""
+    Nothing sensitive is exposed: worker age, aggregate states, dates and the public profile post link."""
     if response is not None:
         response.headers["Cache-Control"] = "no-store"
     out = {"ok": True, "app": _s.APP_NAME, "version": _s.APP_VERSION, "env": _s.ENV}
@@ -337,7 +337,9 @@ def health(response: _HealthResponse = None):
             out["autopilot"].update({
                 "daily_enabled": cfg["enabled"],
                 "post_hour_utc": cfg["hour_utc"],
-                "weekly_schedule": [key for key in ("bvtech", "news", "jp", "linkedin")
+                "daily_schedule": [key for key in ("linkedin", "txplants")
+                                   if cfg["enabled"] and cfg["channels"].get(key)],
+                "weekly_schedule": [key for key in ("bvtech", "news", "jp", "gbp")
                                     if cfg["enabled"] and cfg["channels"].get(key)],
                 "last_success": content_autopilot.public_receipts(db, cfg),
             })
@@ -349,6 +351,13 @@ def health(response: _HealthResponse = None):
             out["autopilot"]["google_state"] = google_week.status(db)["google_state"]
     except Exception:
         out["autopilot"]["google_state"] = "unavailable"
+    try:
+        from datetime import datetime, timezone
+        from .services import linkedin_daily
+        with SessionLocal() as db:
+            out["autopilot"].update(linkedin_daily.summary(db, cfg, datetime.now(timezone.utc)))
+    except Exception:
+        out["autopilot"]["linkedin_state"] = "unavailable"
     return out
 
 
