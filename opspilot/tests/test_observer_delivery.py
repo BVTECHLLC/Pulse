@@ -82,6 +82,7 @@ class Invitations(TestCase):
         self.assertEqual(call.args[0:3], (delivery.MAILBOX, [self.entry["email"]], civic.SUBJECT))
         self.assertEqual(set(call.kwargs), {"html", "headers"})
         self.assertFalse(call.kwargs["html"])
+        self.assertEqual(call.kwargs["headers"]["X-BVTech-Signature"], "bvtech-v2")
         self.assertEqual(call.kwargs["headers"]["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click")
         body, token = call.args[3].split("https://bvtech.org/optout/#e=")
         self.assertIn("Jordan Polasek", body)

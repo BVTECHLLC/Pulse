@@ -321,7 +321,9 @@ def tick(db, now=None):
         # an exception from this point on, even if Graph never responded.
         db.expire_all()
         body = civic.BODY + "\n\nUnsubscribe\n" + suppression.unsubscribe_url(address)
-        headers = suppression.list_unsubscribe_headers(address, MAILBOX)
+        # Preserve the neutral plain sign-off through the Exchange fallback.
+        from .email import signed_headers
+        headers = signed_headers(suppression.list_unsubscribe_headers(address, MAILBOX))
         if not _still_current(db, row):
             return _receipt(db, row["id"], "held", "permission_or_mailbox_changed")
         # MIME From is also the reply destination. Never inject Reply-To, Cc,

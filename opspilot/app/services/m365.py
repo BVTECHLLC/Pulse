@@ -330,8 +330,15 @@ class GraphClient:
     def send_mail(self, mailbox: str, to: list[str], subject: str, body: str,
                   html: bool = False, cc: list[str] | None = None,
                   headers: dict | None = None, *,
-                  plain_body: str | None = None) -> None:
+                  plain_body: str | None = None, service: str | None = None) -> None:
         mb = parse.quote(mailbox)
+        # Only explicit transactional senders opt in here. In particular, the
+        # plain civic mailbox has a no-HTML, no-attachment delivery contract.
+        if service and not html:
+            from .email import service_html
+            rendered = service_html(mailbox, body, service)
+            if rendered:
+                plain_body, body, html = body, rendered, True
         # When custom internet headers are required (e.g. List-Unsubscribe for
         # one-click opt-out), the normal JSON sendMail can't carry them — Graph's
         # internetMessageHeaders only accepts 'X-'-prefixed names. So we build a
@@ -343,6 +350,13 @@ class GraphClient:
                                        plain_body=plain_body)
             self._post_mime(f"/users/{mb}/sendMail", raw_b64)
             return
+        # Rich mailbox drafts have no caller-supplied plain alternative.
+        # Keep the original Graph JSON path, embedding the same inline art.
+        from .mail_signature import graph_inline, has_signature, sender_brand
+        signed = sender_brand(mailbox) and has_signature(body)
+        attachments = []
+        if html and signed:
+            body, attachments = graph_inline(body)
         msg = {
             "message": {
                 "subject": subject,
@@ -352,6 +366,11 @@ class GraphClient:
             },
             "saveToSentItems": True,
         }
+        if attachments:
+            msg["message"]["attachments"] = attachments
+        if signed:
+            from .email import graph_signature_headers
+            msg["message"]["internetMessageHeaders"] = graph_signature_headers()
         self._post(f"/users/{mb}/sendMail", msg)
 
     @staticmethod
@@ -362,13 +381,18 @@ class GraphClient:
         base64 string (the format Graph's MIME sendMail expects)."""
         import base64
         from email.message import EmailMessage
-        from .mail_signature import WIRE_POLICY, add_delivery_headers, add_html_alternative
+        from .mail_signature import WIRE_POLICY, add_delivery_headers, add_html_alternative, sender_brand
         msg = EmailMessage()
         msg["Subject"] = subject
         msg["From"] = mailbox
         msg["To"] = ", ".join([a for a in to if a])
         if cc:
             msg["Cc"] = ", ".join([a for a in cc if a])
+        # A founder's name and address can also occur in plain campaign copy.
+        # Only an actual embedded card overrides an explicit Exchange setting.
+        if html and sender_brand(mailbox) and 'data-bvtech-signature="' in body:
+            from .email import signed_headers
+            headers = signed_headers(headers)
         add_delivery_headers(msg, headers or {})
         # Encode each text part before wrapping the entire message for Graph.
         # This avoids quoted-printable soft wraps inside STOP and signed URLs.

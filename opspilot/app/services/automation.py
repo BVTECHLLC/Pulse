@@ -206,7 +206,7 @@ def _act_send_email(db: Session, action: dict, ctx: dict) -> str:
             str(secure_config.get_secret(cfg, "client_id") or cfg.get("client_id")),
             str(secure_config.get_secret(cfg, "client_secret")))
         recipients = [a.strip() for a in str(to).split(",") if a.strip()]
-        graph.send_mail(str(mailbox), recipients, subject, body, html=False)
+        graph.send_mail(str(mailbox), recipients, subject, body, service="portal")
     except m365.GraphError as e:
         return f"send_email failed: {e}"
     return f"emailed {to}"
@@ -235,7 +235,7 @@ def _act_send_digest(db: Session, action: dict, ctx: dict) -> str:
             str(secure_config.get_secret(cfg, "client_id") or cfg.get("client_id")),
             str(secure_config.get_secret(cfg, "client_secret")))
         recipients = [a.strip() for a in str(to).split(",") if a.strip()]
-        graph.send_mail(str(cfg.get("mailbox")), recipients, subject, text, html=False)
+        graph.send_mail(str(cfg.get("mailbox")), recipients, subject, text, service="portal")
     except m365.GraphError as e:
         return f"send_digest failed: {e}"
     return f"emailed briefing to {to} ({brief['attention_total']} items)"

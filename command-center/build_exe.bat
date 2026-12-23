@@ -37,6 +37,7 @@ if exist "%~dp0bvtech.ico" (
     --add-data "autopilot.py;." ^
     --add-data "prospect_scraper.py;." ^
     --add-data "email_campaign.py;." ^
+    --add-data "bvtech_signature.py;." ^
     --add-data "sms_campaign.py;." ^
     --add-data "power_dialer.py;." ^
     --add-data "dialpad_integration.py;." ^

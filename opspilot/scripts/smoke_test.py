@@ -6557,7 +6557,7 @@ def main():
             _sdb.commit()
             _mails = []
             _o_send13 = _email13.send
-            _email13.send = lambda to, subj, body: (_mails.append((to, subj)), True)[1]
+            _email13.send = lambda to, subj, body, **kwargs: (_mails.append((to, subj)), True)[1]
             try:
                 early = _now13.replace(hour=8)
                 assert _aca13.streak_reminders(_sdb, early) == [], "no nudges before the afternoon"
@@ -7118,7 +7118,7 @@ def main():
             # v1.77: the branded signature is BAKED IN (not a fragile server-side
             # Exchange rule) — every send must carry the banner: original logo, name,
             # tagline, and a mailto. The "lost banner" can never come back silent.
-            assert all(("<table" in t[3] and "https://bvtech.org/assets/img/logo.png" in t[3] and "jordan-polasek-signature.gif" in t[3]
+            assert all(("<table" in t[3] and "https://bvtech.org/assets/img/signatures/bvtech-orbit-v4.gif" in t[3] and "jordan-flip-v4.gif" in t[3]
                         and "Jordan Polasek" in t[3] and "Managed IT" in t[3]
                         and "mailto:help@bvtech.org" in t[3])
                        for t in _sent56[_n56_before:]), "branded signature missing"
@@ -7141,19 +7141,19 @@ def main():
             _fn83("sig-test@example.com", "sig check", "Body line.")
             _sig_body = _sent56[-1][3]
             assert 'id="real-bvtech-sig"' in _sig_body and "sig/jordan.gif" in _sig_body
-            assert "jordan-v3" not in _sig_body and "assets/img/logo.png" not in _sig_body, "custom signature must replace the built-in card"
+            assert "jordan-v4" not in _sig_body and "assets/img/signatures/bvtech-orbit-v4.gif" not in _sig_body, "custom signature must replace the built-in card"
             assert "Body line." in _sig_body
             _ob56.save_config(_edb6, signature_html="")     # back to the built-in floor
             _fn84, _ = _ob56.resolve_send_fn(_edb6)
             _fn84("sig-test@example.com", "sig check 2", "Body line 2.")
-            assert "assets/img/logo.png" in _sent56[-1][3] and "jordan-v3" in _sent56[-1][3], "clearing custom sig must restore built-in"
+            assert "assets/img/signatures/bvtech-orbit-v4.gif" in _sent56[-1][3] and "jordan-v4" in _sent56[-1][3], "clearing custom sig must restore built-in"
             # v1.83: signature_html="OFF" appends NOTHING so the org's Exchange/M365
             # signature rule staples the real one — no Pulse double-signature.
             _ob56.save_config(_edb6, signature_html="OFF")
             _fn85, _ = _ob56.resolve_send_fn(_edb6)
             _fn85("sig-test@example.com", "sig check 3", "Clean body for Exchange.")
             _off_body = _sent56[-1][3]
-            assert "jordan-v3" not in _off_body and "<table" not in _off_body, "OFF must add no sig"
+            assert "jordan-v4" not in _off_body and "<table" not in _off_body, "OFF must add no sig"
             assert _off_body.rstrip().endswith("</div>"), "OFF: body ends at the div, sig-free"
             assert "Clean body for Exchange." in _off_body
             _ob56.save_config(_edb6, signature_html="")     # restore default for later blocks
@@ -8613,7 +8613,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.189.0"
+    assert _gs101().APP_VERSION == "1.190.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9078,7 +9078,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.189.0"
+    assert _gs101().APP_VERSION == "1.190.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9114,7 +9114,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.189.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.190.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9134,7 +9134,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.189.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.190.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9763,7 +9763,7 @@ def main():
     for _pin in ('data-work="settings"', 'data-work="integrations"', 'id="pref-connect"', 'id="pref-find"'):
         assert _pin in _boot
     assert _boot.count(' data-pref="') == 16
-    print("\n=== OpsPilot v1.189.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.190.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     from datetime import datetime

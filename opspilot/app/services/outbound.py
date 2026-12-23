@@ -683,8 +683,9 @@ _SIG_OFF = {"off", "none", "disabled", "exchange", "m365", "outlook"}
 
 def _text_to_html(text: str, custom_sig: str | None = None) -> str:
     """Respect Exchange-only and custom branding before the BVTech default."""
-    from .mail_signature import render_html
-    return render_html(text, _resolve_signature(custom_sig))
+    from .mail_signature import has_signature, render_html
+    main = text.partition("\n\n—\n")[0]
+    return render_html(text, "" if has_signature(main) else _resolve_signature(custom_sig))
 
 
 def _resolve_signature(custom_sig: str | None) -> str:
@@ -695,26 +696,40 @@ def _resolve_signature(custom_sig: str | None) -> str:
     return signature_fragment(raw) or _sig_from_env() or _html_signature()
 
 
-def founder_compose(db: Session, mailbox: str, body: str, html: bool) -> dict:
-    """Owner mailbox only. Keep existing signatures and explicit Exchange rules."""
-    from .mail_signature import render_html
-    if mailbox.strip().casefold() != "help@bvtech.org":
-        return {}
+def _signed_compose(body: str, html: bool, signature: str) -> dict:
     import re
-    if re.search(r"data-bvtech-signature|bvtech-signature-start|jordan-polasek-signature"
-                 r"|id=['\"]Signature['\"]|(?:^|\n)-- ?\r?\n", body, re.I):
-        return {}
-    if "jordan polasek" in body[-650:].casefold() and "help@bvtech.org" in body[-650:].casefold():
-        return {}
-    signature = _resolve_signature(get_config(db).get("signature_html"))
-    if 'data-bvtech-signature="jordan-v3"' not in signature:
-        # Preserve alternate operators, bespoke HTML, and Exchange-managed signatures.
-        return {}
+    from .mail_signature import render_html
     if html:
         end = re.search(r"</body\s*>", body, re.I)
         pos = end.start() if end else len(body)
         return {"body": body[:pos] + signature + body[pos:], "html": True}
     return {"body": render_html(body, signature), "html": True, "plain_body": body}
+
+
+def founder_compose(db: Session, mailbox: str, body: str, html: bool) -> dict:
+    """Owner mailbox only. Keep existing signatures and explicit Exchange rules."""
+    from .mail_signature import has_signature, sender_brand
+    if sender_brand(mailbox) != "jordan" or has_signature(body):
+        return {}
+    signature = _resolve_signature(get_config(db).get("signature_html"))
+    if 'data-bvtech-signature="jordan-v4"' not in signature:
+        # Preserve alternate operators, bespoke HTML, and Exchange-managed signatures.
+        return {}
+    return _signed_compose(body, html, signature)
+
+
+def mailbox_compose(db: Session, mailbox: str, body: str, html: bool, *, founder: bool) -> dict:
+    """The signed-in operator and actual From mailbox must both match the founder."""
+    from .mail_signature import has_signature, sender_brand, service_signature
+    brand = sender_brand(mailbox)
+    if not brand or has_signature(body):
+        return {}
+    if founder and brand == "jordan":
+        return founder_compose(db, mailbox, body, html)
+    if (get_config(db).get("signature_html") or "").strip().casefold() in _SIG_OFF:
+        return {}
+    signature = service_signature("business" if brand == "jordan" else brand)
+    return _signed_compose(body, html, signature)
 
 
 def _graph_and_mailbox(db: Session):
@@ -730,13 +745,23 @@ def _graph_and_mailbox(db: Session):
     return None
 
 
-def _transport_signature(db: Session, sender: str) -> str:
+def _transport_signature(db: Session, sender: str, *, config: dict | None = None) -> str:
     """Never attach a personal campaign card to a dedicated service identity."""
-    from email.utils import parseaddr
-    local, _, _ = parseaddr(sender or "")[1].casefold().partition("@")
-    if local.endswith("bot"):
+    from .mail_signature import sender_brand, service_signature
+    brand = sender_brand(sender)
+    if not brand:
         return "off"
-    return (get_config(db).get("signature_html") or "").strip()
+    cfg = config if config is not None else get_config(db)
+    custom = (cfg.get("signature_html") or "").strip()
+    if custom.casefold() in _SIG_OFF:
+        return "off"
+    return custom if brand == "jordan" else service_signature(brand)
+
+
+def campaign_headers(headers: dict | None, signature: str) -> dict | None:
+    """Cover custom vault markup as well as the built-in signature family."""
+    from .email import signed_headers
+    return headers if signature.casefold() in _SIG_OFF else signed_headers(headers)
 
 
 def resolve_send_fn(db: Session):
@@ -764,7 +789,7 @@ def resolve_send_fn(db: Session):
                     else suppression.list_unsubscribe_headers(to, mailbox))
             graph.send_mail(mailbox, [to], subject,
                             _text_to_html(body, custom_sig), html=True, cc=cc,
-                            headers=hdrs, plain_body=body)
+                            headers=campaign_headers(hdrs, custom_sig), plain_body=body)
 
         return _send_graph, f"M365 Graph as {mailbox}"
     from ..core.config import get_settings
@@ -783,7 +808,8 @@ def resolve_send_fn(db: Session):
             # v1.162: one-click List-Unsubscribe headers for real outreach only.
             hdrs = (None if (to or "").strip().lower() in _internal_smtp
                     else suppression.list_unsubscribe_headers(to, _smtp_mailto))
-            if not email_svc.send(to, subject, body, headers=hdrs, html_body=_text_to_html(body, custom_sig)):
+            if not email_svc.send(to, subject, body, headers=campaign_headers(hdrs, custom_sig),
+                                  html_body=_text_to_html(body, custom_sig)):
                 raise RuntimeError("SMTP send failed")
 
         return _send_smtp, "SMTP"

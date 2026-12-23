@@ -152,12 +152,12 @@ def send(body: SendIn, request: Request, db: Session = Depends(get_db),
     graph, mb = _resolve_mailbox(db, body.mailbox)
     try:
         content = {"body": body.body, "html": body.html}
-        if user.role == Role.OWNER and (
+        founder = user.role == Role.OWNER and (
             (user.full_name or "").strip().casefold() == "jordan polasek"
             or user.email.casefold() == "help@bvtech.org"
-        ):
-            from ...services.outbound import founder_compose
-            content.update(founder_compose(db, mb, body.body, body.html))
+        )
+        from ...services.outbound import mailbox_compose
+        content.update(mailbox_compose(db, mb, body.body, body.html, founder=founder))
         graph.send_mail(mb, body.to, body.subject, cc=body.cc, **content)
     except m365.GraphError as e:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e))
