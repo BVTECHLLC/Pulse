@@ -55,16 +55,21 @@ def story_arc_preview(start: str | None = None, days: int = 30,
     days = max(1, min(int(days), 120))
     from ...services import publication_week
     from datetime import timedelta
+    from ...services import linkedin_daily
+    scheduled = []
     weekly = []
     for offset in range(days):
         day = d0 + timedelta(days=offset)
+        if day >= linkedin_daily.START:
+            scheduled.append({"date": day.isoformat(), **linkedin_daily.edition(day)})
+            continue
         week = story_arc.week_schedule(story_arc.week_monday(day))
         if week and day == week[0][0]:
             lesson = publication_week.lesson(day)
             if lesson:
                 weekly.append({"date": day.isoformat(), **lesson})
     return {"start": d0.isoformat(), "days": days, "plan_start": story_arc.PLAN_START.isoformat(),
-            "scheduled_weekly": weekly, "posts": story_arc.calendar(d0, days)}
+            "scheduled_daily": scheduled, "scheduled_weekly": weekly, "posts": story_arc.calendar(d0, days)}
 
 
 class JpIn(BaseModel):
@@ -337,7 +342,7 @@ def publish_custom(body: CustomPostIn, request: Request, db: Session = Depends(g
     out = content_autopilot.publish_custom(
         db, body.channel, title=body.title, html=body.html, body=body.body,
         excerpt=body.excerpt, slug=body.slug, keywords=body.keywords,
-        kind=body.kind, link=body.link or "", override=body.override)
+        kind=body.kind, link=body.link or "", override=body.override, actor_id=user.id)
     audit.record(db, action="content_autopilot.publish_custom", actor_user_id=user.id,
                  actor_email=user.email, actor_role=user.role.value,
                  target_type="content", ip=_ip(request),

@@ -72,7 +72,7 @@ class PublishingBoard(unittest.TestCase):
         cards, rows = self.snapshot()
         self.assertEqual(cards["bvtech"]["evidence"], "repository_commit")
         self.assertEqual(cards["bvtech"]["next_at"], "2026-12-28T14:30:00+00:00")
-        self.assertEqual(cards["linkedin"]["next_at"], "2026-12-28T15:00:00+00:00")
+        self.assertEqual(cards["linkedin"]["next_at"], "2026-12-22T16:00:00+00:00")
         self.assertEqual(cards["linkedin"]["evidence"], "provider_accepted")
         self.assertEqual(cards["linkedin"]["last_title"], "A real headline")
         self.assertNotIn("Private draft", json.dumps(rows))

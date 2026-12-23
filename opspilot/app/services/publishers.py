@@ -12,19 +12,49 @@ hardcoded or logged.
 from __future__ import annotations
 
 import json
-from urllib import error, request
+import re
+from urllib import error, parse, request
 
 LINKEDIN_API = "https://api.linkedin.com/v2/ugcPosts"
 _MAX_LEN = 2900  # LinkedIn hard limit 3000; leave headroom for the URL
 
 
+def _uncertain_status(status: int | None) -> bool:
+    return status is not None and (status in (408, 409, 422) or status >= 500)
+
+
 class PublishError(Exception):
     """A publish failed. `status` carries the HTTP code when the platform
     answered (401 = token dead, 403 = permission), so callers can tell an
-    expired login from a scope/permission problem."""
-    def __init__(self, message: str, status: int | None = None):
+    expired login from a scope/permission problem. An uncertain write must
+    be reconciled before another attempt, including a duplicate rejection."""
+    def __init__(self, message: str, status: int | None = None, *, uncertain: bool = False):
         super().__init__(message)
         self.status = status
+        self.uncertain = uncertain or _uncertain_status(status)
+
+
+def _linkedin_receipt(response) -> str:
+    """Accept only a created share or UGC post. A lost receipt can mask a live post."""
+    if response.status == 201:
+        ref = response.headers.get("x-restli-id")
+        if not ref:
+            # Some gateways omit the Rest.li header. Only trust a top-level
+            # post ID from a bounded creation response, never text in an error.
+            raw = response.read(8193)
+            if raw and len(raw) <= 8192:
+                try:
+                    body = json.loads(raw)
+                except (ValueError, RecursionError):
+                    body = None
+                if isinstance(body, dict):
+                    ref = body.get("id")
+        if isinstance(ref, str):
+            urn = parse.unquote(ref.strip())
+            if re.fullmatch(r"urn:li:(?:share|ugcPost):[1-9][0-9]{0,19}", urn):
+                return urn
+    raise PublishError("LinkedIn missing provider acknowledgement. Check the feed before retrying.",
+                       status=response.status, uncertain=True)
 
 
 def _li_error_detail(raw: str) -> str:
@@ -75,9 +105,16 @@ def post_linkedin(token: str, person_urn: str, text: str, url: str = "") -> str:
                                    "X-Restli-Protocol-Version": "2.0.0"})
     try:
         with request.urlopen(req, timeout=30) as r:
-            return r.headers.get("x-restli-id") or "(posted)"
+            return _linkedin_receipt(r)
+    except PublishError:
+        raise
     except error.HTTPError as e:
-        detail = _li_error_detail(e.read().decode(errors="replace")[:600])
+        try:
+            detail = _li_error_detail(e.read(8192).decode(errors="replace"))
+        except Exception:
+            detail = ""
+        finally:
+            e.close()
         if e.code == 401:
             raise PublishError("LinkedIn auth failed (HTTP 401) — the token is likely expired "
                                f"or revoked. LinkedIn says: {detail or 'no detail'}", status=401)
@@ -89,6 +126,10 @@ def post_linkedin(token: str, person_urn: str, text: str, url: str = "") -> str:
             raise PublishError("LinkedIn refused permission (HTTP 403) — this is a permission "
                                f"problem, not an expired login. LinkedIn says: {detail or 'no detail'}",
                                status=403)
+        if _uncertain_status(e.code):
+            raise PublishError(f"LinkedIn HTTP {e.code}. Check the feed before retrying.",
+                               status=e.code) from None
         raise PublishError(f"LinkedIn HTTP {e.code}: {detail}", status=e.code)
-    except Exception as e:  # noqa: BLE001
-        raise PublishError(f"LinkedIn request failed: {e}")
+    except Exception:  # A timeout or broken connection may follow a successful write.
+        raise PublishError("LinkedIn request failed. Check the feed before retrying.",
+                           uncertain=True) from None

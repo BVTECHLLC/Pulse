@@ -8,7 +8,8 @@ from datetime import date, timedelta
 
 from . import story_arc
 
-WEEKLY = {"bvtech", "news", "jp", "linkedin"}
+WEEKLY = {"bvtech", "news", "jp"}
+DAILY_PROFILE_START = date(2026, 12, 22)
 ADVICE = (
     " Explain a specific decision. Use a worked example clearly labelled hypothetical, "
     "steps a reader can follow, and a way to verify the result. Never invent an incident, "
@@ -29,7 +30,13 @@ def in_effect(day):
 
 def eligible(channel, today, last, *, force=False):
     """One Central calendar week. Missed Monday slots can recover on a weekday."""
-    if channel not in WEEKLY:
+    if channel == "linkedin" and today >= DAILY_PROFILE_START:
+        recorded = last.get(channel)
+        try:
+            return not recorded or date.fromisoformat(recorded) < today
+        except (ValueError, TypeError):
+            return False
+    if channel not in WEEKLY and channel != "linkedin":
         return True
     if not force and (today.weekday() >= 5 or today in story_arc.HOLIDAYS):
         return False

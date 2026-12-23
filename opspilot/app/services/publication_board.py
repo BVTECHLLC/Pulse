@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..models import BlogPost, SocialPost
 from . import (autopost, content_autopilot as content, google_week, jp_site,
-               publication_week as editorial, secure_config, seo_boost)
+               publication_week as editorial, linkedin_daily, secure_config, seo_boost)
 
 _NAMES = {"bvtech": "bvtech.org", "jp": "jordanpolasek.com", "txplants": "tx-plants.com",
           "autumn": "autumnpolasek.com", "linkedin": "LinkedIn",
@@ -52,6 +52,18 @@ def _channel(key, cadence, *, enabled, connected, blocker="", queued=0,
 
 def _window(key, cfg, now, earliest=None, *, google_gap=168):
     """First eligible editorial slot, including make-up weekdays and Central holidays."""
+    if key == "linkedin":
+        if not cfg["channels"].get(key):
+            return key, None
+        first = max(now, earliest or now)
+        for offset in range(16):
+            day = jp_site.biz_now(first).date() + timedelta(days=offset)
+            if not editorial.eligible(key, day, cfg["last"]):
+                continue
+            if (cfg["last_error"].get(key) or {}).get("date") == day.isoformat():
+                continue
+            return key, max(first, linkedin_daily.slot(day, cfg["hour_utc"]))
+        return key, None
     slots = ("bvtech", "news") if key == "bvtech" else (key,)
     for offset in range(64 if key == "gbp" else 16):
         base = (now + timedelta(days=offset)).replace(hour=cfg["hour_utc"], minute=0,
@@ -77,7 +89,14 @@ def _window(key, cfg, now, earliest=None, *, google_gap=168):
                 continue
             candidate = max(when, earliest or now, now)
             if ch == "gbp" and google_week.native_hold(candidate, google_gap):
-                continue
+                # A reservation can expire in the afternoon of an eligible Monday.
+                openings = sorted(at + timedelta(hours=max(168, google_gap))
+                                  for row in google_week.native_slots(now) if (at := _date(row["at"])))
+                candidate = next((at for at in openings if at >= candidate and
+                                  jp_site.biz_now(at).date() == day and
+                                  not google_week.native_hold(at, google_gap)), None)
+                if candidate is None:
+                    continue
             return ch, candidate
     return key, None
 
@@ -86,7 +105,7 @@ def _topic(ch, when):
     if when is None:
         return ""
     if ch == "linkedin":
-        lesson = editorial.lesson(jp_site.biz_now(when).date())
+        lesson = linkedin_daily.edition(jp_site.biz_now(when).date())
         return (lesson or {}).get("title") or "Awaiting an approved LinkedIn lesson"
     if ch == "txplants":
         return "Field notes · " + content._TXP_TOPICS[when.toordinal() % len(content._TXP_TOPICS)]
@@ -150,7 +169,8 @@ def _social(db, now, cfg, rows, channels):
             profile = _raw(db, "pub_linkedin")
             author = any(autopost._clean_urn(profile.get(field)) for field in ("person_urn", "org_urn"))
             connected = bool(auth["connected"] and not auth["expired"] and
-                             (author or auth.get("source") == "connect"))
+                             (author or auth.get("source") == "connect") and
+                             not autopost._clean_urn(profile.get("org_urn")))
         else:
             # Building the GBP client reads local configuration only.
             connected = autopost._gbp_poster_from(db, "gbp") is not None
@@ -164,7 +184,7 @@ def _social(db, now, cfg, rows, channels):
         elif any(p.status == "failed" and network in (p.channels or []) and
                  (not last or (_date(p.scheduled_for or p.created_at) or now) > last) for p in posts):
             blocker = "Review the failed post in Auto-poster."
-        elif (cfg["last_error"].get(key) or {}).get("date") == now.date().isoformat() and not (
+        elif (cfg["last_error"].get(key) or {}).get("date") == content._stamp_day(key, now) and not (
                 last and jp_site.biz_now(last).date() == jp_site.biz_now(now).date()):
             blocker = "Draft held. Review Content Autopilot."
         else:
@@ -176,14 +196,20 @@ def _social(db, now, cfg, rows, channels):
             blocker = diagnostics["blocker"] or blocker
             earliest = max(earliest, _date(google_week._record(db).get("external_until")) or now)
         forecast = {**cfg, "last": dict(cfg["last"])}
-        if last and key == "linkedin":
-            forecast["last"][key] = max(forecast["last"].get(key) or "", jp_site.biz_now(last).date().isoformat())
+        if key == "linkedin":
+            # A generated date does not consume a delivery slot.
+            forecast["last"].pop(key, None)
+            if last:
+                forecast["last"][key] = jp_site.biz_now(last).date().isoformat()
         _, slot = _window(key, forecast, now, earliest, google_gap=gap)
         title = _topic(key, slot)
         if key == "linkedin" and slot and not blocker:
-            lesson = editorial.lesson(jp_site.biz_now(slot).date())
-            if not lesson or db.query(SocialPost.id).filter(
-                    SocialPost.body == lesson["text"], SocialPost.status.in_(("posted", "failed"))).first():
+            lesson = linkedin_daily.edition(jp_site.biz_now(slot).date())
+            if not lesson or any(
+                    "linkedin" in (p.channels or ["linkedin"]) and
+                    not linkedin_daily.retired_exercise(p, jp_site.biz_now(slot).date())
+                    for p in db.query(SocialPost).filter(SocialPost.body == lesson["text"],
+                        SocialPost.status.in_(("posted", "failed"))).all()):
                 blocker = "The next lesson needs new copy or delivery review."
         for p in pending:
             if p.status != "queued" or (p.created_by_user_id and not settings["enabled"]):
@@ -198,20 +224,17 @@ def _social(db, now, cfg, rows, channels):
                 day = jp_site.biz_now(when).date()
                 sent = {key: jp_site.biz_now(last).date().isoformat()} if last else {}
                 operator = settings["enabled"] and p.created_by_user_id
-                lesson = editorial.lesson(day)
-                if not operator and not (lesson and p.scheduled_for and
-                                         p.body == lesson["text"] and p.link == lesson["link"]):
+                if not operator and not linkedin_daily.matches(p, day):
                     continue
                 if not editorial.eligible(key, day, sent, force=bool(operator)):
                     continue
                 if not operator:
-                    when = max(when, when.replace(hour=cfg["hour_utc"], minute=0, second=0,
-                               microsecond=0) + timedelta(minutes=content.CHANNEL_MINUTE_OFFSET[key]))
+                    when = max(when, linkedin_daily.slot(day, cfg["hour_utc"]))
             if slot is None or when <= slot:
                 title, slot = p.body, when
                 enabled = enabled or bool(settings["enabled"])
                 break
-        channels.append(_channel(key, "Weekly" if key == "linkedin" else "Weekly · Monday + catch-up",
+        channels.append(_channel(key, "Daily" if key == "linkedin" else "Weekly · Monday + catch-up",
                                  enabled=enabled, connected=connected, blocker=blocker,
                                  queued=len(pending), next_at=slot, next_title=title))
         channels[-1]["renew_at"] = renew
