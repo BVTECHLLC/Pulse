@@ -169,3 +169,7 @@ def downgrade():
     op.drop_index(op.f('ix_audit_log_action'), table_name='audit_log')
     op.drop_table('audit_log')
     # ### end Alembic commands ###
+    # PostgreSQL keeps named enums after their last table is dropped.
+    if op.get_bind().dialect.name == 'postgresql':
+        sa.Enum(name='ticketstatus').drop(op.get_bind(), checkfirst=True)
+        sa.Enum(name='role').drop(op.get_bind(), checkfirst=True)
