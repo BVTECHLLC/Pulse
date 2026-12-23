@@ -9613,7 +9613,7 @@ def main():
             _q184 = [r for r in _s184.query(_SP184).filter(_SP184.status == "queued").all()
                      if "linkedin" in (r.channels or [])]
             assert len(_q184) == 1 and _daily184.matches(_q184[0], _mon184.date(), _s184)
-            assert _q184[0].link.endswith("/guides/wifi/1") and _q184[0].image_url == _q184[0].link + ".png"
+            assert _q184[0].link.endswith("/guides/first-shift/1") and _q184[0].image_url == _q184[0].link + ".png"
             _sat184 = _d184(2027, 1, 9, 16, 0, tzinfo=_z184.utc)
             assert "rests" in _ca184._run_linkedin(_s184, _sat184)[1]
             assert _ap184.deliver_due(_s184, _sat184, operator_queue=True) == []

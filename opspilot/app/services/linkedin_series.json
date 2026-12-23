@@ -126,6 +126,69 @@
     ]
   },
   {
+    "slug": "first-shift",
+    "theme": "A new hire’s first shift",
+    "kinds": [
+      "compare",
+      "check",
+      "plan",
+      "log",
+      "compare"
+    ],
+    "days": [
+      [
+        "Start with one real assignment",
+        "What should your new hire be able to finish by lunch?",
+        "I’d start a new hire’s IT request with a verb.",
+        "“Prepare a quote” gives IT a useful shopping list. The new estimator needs the price list, a quote template and a place to send the draft for review. Ask the manager to name all three before ordering software.",
+        "Assignment|Prepare a sample quote",
+        "Inputs|Price list and template",
+        "Destination|Manager’s review folder",
+        "For a receptionist, try “reschedule an appointment.” List the calendar, room and confirmation message needed to finish it."
+      ],
+      [
+        "Decide who can send a quote",
+        "Writing a quote and sending it to a customer are two different jobs.",
+        "I’d draw a line on the new estimator’s access request.",
+        "On one side, list what the new hire can do alone. On the other, list what needs approval. For a first shift, that might mean reading prices and saving a draft while the manager handles the send.",
+        "Read|Current price list",
+        "Create|Draft in review folder",
+        "Manager only|Send the approved quote",
+        "Add the date when the manager will revisit the split. Temporary training duties can change after the first week."
+      ],
+      [
+        "Give sign-in a place and a time",
+        "An invite to a brand-new inbox is a rough way to explain how to open it.",
+        "I’d put the first sign-in on the manager’s calendar.",
+        "Have someone meet the new hire at the assigned computer. Let the employee complete the company’s sign-in steps themselves. Then ask them to close the app and get back in while help is still there.",
+        "9:00 AM|Meet at assigned desk",
+        "9:10 AM|Employee completes setup",
+        "9:20 AM|Reopen the work apps",
+        "Print the name and location of the person covering orientation. A late arrival should still know where to start."
+      ],
+      [
+        "Follow the draft to the next desk",
+        "The new hire saved the quote. Can the manager find it?",
+        "My first-day test takes two desks and one made-up customer.",
+        "Give the trainee a sample order for two blue chairs. Ask them to save a draft where it belongs. From the manager’s computer, find that quote and send back one change. Watch where either person gets stuck.",
+        "Sample order|Two blue chairs",
+        "Trainee|Save draft for review",
+        "Manager|Request a quantity change",
+        "Use a clearly marked training folder and keep the exercise internal. Give the sample a memorable name so both people can find it again."
+      ],
+      [
+        "Fix one line of onboarding",
+        "What did you have to ask twice this week?",
+        "I’d ask the new hire to edit the instructions while they’re still new.",
+        "Pick the first step that required a coworker. Replace “use the usual folder” with the exact folder name and a sample filename. Ask someone from another team to follow that one line before you call it done.",
+        "Old wording|Use the usual folder",
+        "New wording|Open Estimates → Review",
+        "Example file|Training quote 001",
+        "Put the person who owns the instructions on the first page. Give new hires a clear place to send the next correction."
+      ]
+    ]
+  },
+  {
     "slug": "wifi",
     "theme": "The Wi-Fi dead spot",
     "kinds": [
@@ -248,69 +311,6 @@
         "Find|Approved support number",
         "Backup|After-hours reporting route",
         "Ask a supervisor to check the instructions after any provider change. Collect outdated desk cards so an old number doesn’t survive the switch."
-      ]
-    ]
-  },
-  {
-    "slug": "first-shift",
-    "theme": "A new hire’s first shift",
-    "kinds": [
-      "compare",
-      "check",
-      "plan",
-      "log",
-      "compare"
-    ],
-    "days": [
-      [
-        "Start with one real assignment",
-        "What should your new hire be able to finish by lunch?",
-        "I’d start a new hire’s IT request with a verb.",
-        "“Prepare a quote” gives IT a useful shopping list. The new estimator needs the price list, a quote template and a place to send the draft for review. Ask the manager to name all three before ordering software.",
-        "Assignment|Prepare a sample quote",
-        "Inputs|Price list and template",
-        "Destination|Manager’s review folder",
-        "For a receptionist, try “reschedule an appointment.” List the calendar, room and confirmation message needed to finish it."
-      ],
-      [
-        "Decide who can send a quote",
-        "Writing a quote and sending it to a customer are two different jobs.",
-        "I’d draw a line on the new estimator’s access request.",
-        "On one side, list what the new hire can do alone. On the other, list what needs approval. For a first shift, that might mean reading prices and saving a draft while the manager handles the send.",
-        "Read|Current price list",
-        "Create|Draft in review folder",
-        "Manager only|Send the approved quote",
-        "Add the date when the manager will revisit the split. Temporary training duties can change after the first week."
-      ],
-      [
-        "Give sign-in a place and a time",
-        "An invite to a brand-new inbox is a rough way to explain how to open it.",
-        "I’d put the first sign-in on the manager’s calendar.",
-        "Have someone meet the new hire at the assigned computer. Let the employee complete the company’s sign-in steps themselves. Then ask them to close the app and get back in while help is still there.",
-        "9:00 AM|Meet at assigned desk",
-        "9:10 AM|Employee completes setup",
-        "9:20 AM|Reopen the work apps",
-        "Print the name and location of the person covering orientation. A late arrival should still know where to start."
-      ],
-      [
-        "Follow the draft to the next desk",
-        "The new hire saved the quote. Can the manager find it?",
-        "My first-day test takes two desks and one made-up customer.",
-        "Give the trainee a sample order for two blue chairs. Ask them to save a draft where it belongs. From the manager’s computer, find that quote and send back one change. Watch where either person gets stuck.",
-        "Sample order|Two blue chairs",
-        "Trainee|Save draft for review",
-        "Manager|Request a quantity change",
-        "Use a clearly marked training folder and keep the exercise internal. Give the sample a memorable name so both people can find it again."
-      ],
-      [
-        "Fix one line of onboarding",
-        "What did you have to ask twice this week?",
-        "I’d ask the new hire to edit the instructions while they’re still new.",
-        "Pick the first step that required a coworker. Replace “use the usual folder” with the exact folder name and a sample filename. Ask someone from another team to follow that one line before you call it done.",
-        "Old wording|Use the usual folder",
-        "New wording|Open Estimates → Review",
-        "Example file|Training quote 001",
-        "Put the person who owns the instructions on the first page. Give new hires a clear place to send the next correction."
       ]
     ]
   },
