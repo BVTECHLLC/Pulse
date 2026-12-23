@@ -30,6 +30,11 @@ def desktop_source():
     text = (BASE / "bvtech_app.py").read_text(encoding="utf8")
     config = ast.literal_eval(next(n.value for n in ast.parse(text).body
         if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "DEFAULT_CONFIG"))
+    # A published binary must never supply a postal address on behalf of a
+    # fresh installation. Existing local profiles keep their configured address.
+    if config.get("physical_address"):
+        text = text.replace(config["physical_address"], "")
+    text = re.sub(r"^- Location: .+$", "- Location: Texas", text, flags=re.M)
     for field in ("wp_relay_key", "jp_relay_key", "cf_account_id", "jp_cf_account_id", "dialpad_user_id"):
         if config.get(field):
             text = text.replace(config[field], "")
@@ -99,6 +104,7 @@ def kill_previous_instances(port):
                """    cmd = f'"{sys.executable}" --run-task {name}'\n""")
     text = text.replace('if _orm_config.get("enabled"):\n    _start_orm_scheduler()',
                         'if __name__ == "__main__" and len(sys.argv) == 1 and _orm_config.get("enabled"):\n    _start_orm_scheduler()')
+    text = text.replace("setTimeout(checkWelcome, 500);", "")
     compile(text, "desktop_app.py", "exec")
     return text
 
@@ -110,6 +116,23 @@ def stage(dst):
     (dst / "desktop_app.py").write_text(desktop_source(), encoding="utf8")
     for name in ("bvtech.ico", "favicon.png"):
         shutil.copyfile(BASE / name, dst / name)
+    campaign_path = dst / "email_campaign.py"
+    campaign = campaign_path.read_text(encoding="utf8")
+    campaign = re.sub(r'^    "physical_address": ".*",$', '    "physical_address": "",',
+                      campaign, count=1, flags=re.M)
+    campaign = campaign.replace('"sender_title": "Managing Partner"',
+                                '"sender_title": "Founder & Managing Partner"')
+    campaign = campaign.replace('"sender_phone": "(210) 538-3669"',
+                                '"sender_phone": "(210) 538-3669 ext. 1"')
+    # Require a local sender address for live campaigns only.
+    bridge = "    engine = EmailCampaignEngine("
+    if campaign.count(bridge) != 1:
+        raise ValueError("Check the campaign settings bridge")
+    campaign = campaign.replace(bridge, """    if not (args.dry_run or args.sync_only or CONFIG.get("physical_address", "").strip()):
+        parser.error("Save the business mailing address in Settings before running an email campaign.")
+
+""" + bridge)
+    campaign_path.write_text(campaign, encoding="utf8")
     # Import the same renderer as Pulse, from the bundle only.
     shutil.copyfile(SERVICES / "mail_signature.py", dst / "mail_signature.py")
     renderer = (BASE / "bvtech_signature.py").read_text(encoding="utf8")

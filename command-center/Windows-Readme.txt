@@ -7,7 +7,9 @@ For an upgrade, close the previous instance and back up its folder. Keep
 bvtech_config.json and your existing data files in place. Replace just
 BVTech-CommandCenter.exe in that folder. If you start in an empty folder,
 add your account settings in Settings. The package contains no account
-configuration. It does not replace the online Pulse service.
+configuration. It does not replace the online Pulse service. Confirm the
+business mailing address in Settings before using live email campaigns.
+The existing account, contacts and messages are not part of this ZIP.
 
 Open BVTech-CommandCenter.exe. The dashboard opens in your default browser
 at http://127.0.0.1:5678/ and runs while the app is open. If the page

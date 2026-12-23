@@ -1,0 +1,35 @@
+name: Validate workflows
+on:
+  pull_request:
+    paths: ['.github/workflows/**']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/**']
+permissions:
+  contents: read
+jobs:
+  parse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/workflows
+      - name: Parse every Actions workflow
+        run: |
+          python3 -m venv "$RUNNER_TEMP/yaml-check"
+          . "$RUNNER_TEMP/yaml-check/bin/activate"
+          python -m pip install --only-binary=:all: "PyYAML>=6,<7"
+          python - <<'PYTHON'
+          from pathlib import Path
+          import yaml
+          workflows = sorted(Path(".github/workflows").glob("*.y*ml"))
+          if not workflows:
+              raise SystemExit("Workflow directory missing")
+          for file in workflows:
+              doc = yaml.load(file.read_text(encoding="utf8"), Loader=yaml.BaseLoader)
+              if not isinstance(doc, dict) or not doc.get("jobs") or not doc.get("on"):
+                  raise SystemExit(f"{file} needs a trigger and jobs")
+              print(f"Parsed {file.name}")
+          PYTHON

@@ -34,6 +34,13 @@ def start():
     if sys.argv[1:2] == ["--worker"]:
         if len(sys.argv) < 3 or sys.argv[2] not in WORKERS:
             raise SystemExit("Unknown Command Center worker")
+        # Unlike the background helpers, the interactive dialer needs its window.
+        if sys.argv[2] == "power_dialer" and os.name == "nt" and "--help" not in sys.argv:
+            import ctypes
+            ctypes.windll.kernel32.GetConsoleWindow.restype = ctypes.c_void_p
+            window = ctypes.windll.kernel32.GetConsoleWindow()
+            if window:
+                ctypes.windll.user32.ShowWindow(ctypes.c_void_p(window), 5)
         sys.argv = sys.argv[2:]
         runpy.run_module(sys.argv[0], run_name="__main__", alter_sys=True)
         return
@@ -52,6 +59,10 @@ def check_desktop():
             raise RuntimeError(label)
 
     require(not Path("bvtech_config.json").exists(), "Unexpected configuration in self-test")
+    require(not email_campaign.CONFIG["physical_address"], "Bundled campaign address")
+    require(not any(desktop.DEFAULT_CONFIG.get(k) for k in (
+        "physical_address", "wp_relay_key", "jp_relay_key", "client_secret", "gh_token",
+        "cf_api_token", "cf_account_id", "jp_cf_account_id", "dialpad_user_id")), "Bundled account data")
     client = desktop.app.test_client()
     health = client.get("/api/health").get_json()
     require(health["ok"] and health["version"] == VERSION and health["modules_ok"] == 8, str(health))
