@@ -10,11 +10,16 @@ export const fish=[
  ['Whisker catfish',53,103,'whisker'],['Frostblade tuna',87,221,'rime'],
  ['Cinder lionfish',24,48,'basalt'],['Emerald arowana',63,119,'fern'],
  ['Crown butterflyfish',17,39,'palace'],['Comet ray',121,393,'zenith'],
- ['Rime narwhal eel',154,355,'rime'],['Sun emperor',98,232,'palace'],['Eclipse manta',305,615,'zenith']
+ ['Rime narwhal eel',154,355,'rime'],['Sun emperor',98,232,'palace'],['Eclipse manta',305,615,'zenith'],
+ // Keep the first 19 journal indices stable across both shores.
+ ['Looking-glass perch',20,51,'mirror'],['Wicklight koi',45,127,'wick'],['Chiming ribbonfish',115,319,'chime'],
+ ['Starmap skate',141,355,'mirror'],['Firework sailfish',154,392,'wick'],['Midnight leviathan',408,812,'chime']
 ].map(([name,min,max,id])=>({name,min,max,id}))
 export const rareFish=[6,7,8]
 export const reefFish=[10,11,12,13,14,15]
-export const trophyFish=[16,17,18]
+export const winterFish=[19,20,21]
+export const trophyFish=[16,17,18,22,23,24]
+export const longCast=i=>i===18||i===24
 export const caughtSpecies=p=>fish.filter((f,i)=>p.angling?.best?.[i]||(i<6&&p.fishBook?.includes(f.name))).length
 const rods=[
  {name:'Cork & cane',range:8,at:0},
@@ -84,7 +89,7 @@ export function landFish(p,line,ctx,base,random=Math.random){
  // brings out a trophy. A newly earned reel applies to the following cast.
  if(perfect&&line.aimed&&p.zone==='sea'&&log.best[base]&&line.reach>=10){
   const trophy=trophyFish.find(i=>fish[i].id===line.spot)
-  if(trophy!==undefined&&(trophy!==18||line.reach>=12)){
+  if(trophy!==undefined&&(!longCast(trophy)||line.reach>=12)){
    const q=ground(trophy)
    if(Math.hypot(line.x-q.x,line.z-q.z)<=1.5){kind=trophy;reward+=10}
   }

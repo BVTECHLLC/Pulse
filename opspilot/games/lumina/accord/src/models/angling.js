@@ -11,7 +11,9 @@ const palette=[
  [0x493061,0xb677a2,0xffedbb],[0x13678c,0x72e8ee,0xefffff],
  [0x702439,0xff5d36,0xffd55d],[0x126560,0x36dc98,0xffca6c],
  [0x2b2149,0xffbe23,0xff872c],[0x34287a,0xbe80fa,0x6dfff0],
- [0x3740bc,0x5aefff,0xcaf8ff],[0x8f211a,0xf0ad22,0xfff7a7],[0x181638,0x5331c7,0xffbe33]
+ [0x3740bc,0x5aefff,0xcaf8ff],[0x8f211a,0xf0ad22,0xfff7a7],[0x181638,0x5331c7,0xffbe33],
+ [0x397bab,0xd6f5ff,0x42cedb],[0x971037,0xffcf69,0xfff1e8],[0x232878,0x8777ed,0xa0fff9],
+ [0x082b54,0x1583ae,0xffea87],[0x4e0d69,0xff6f57,0xffd878],[0x131334,0x085f85,0x65fff3]
 ]
 const scales=new T.MeshStandardMaterial({side:T.DoubleSide,vertexColors:true,roughness:.42,metalness:.12})
 const templates=new Map()
@@ -20,8 +22,8 @@ const templates=new Map()
 export function catchModel(kind){
  if(templates.has(kind))return templates.get(kind).clone()
  const [back,side,fin]=palette[kind],belly=0xfff8d8
- const ray=[2,8,15,18].includes(kind),eel=[3,6,16].includes(kind),bill=[4,7,16].includes(kind)
- const h=ray?.186:eel?.19:bill?.295:kind===14?.59:kind===11?.32:.405,w=ray?.53:eel?.14:.28
+ const ray=[2,8,15,18,22].includes(kind),eel=[3,6,16,21,24].includes(kind),bill=[4,7,16,23].includes(kind)
+ const h=ray?.186:eel?.19:bill?.295:kind===19?.55:kind===14?.59:kind===11?.32:.405,w=ray?.53:eel?.14:.28
  const points=[],colors=[]
  function triangle(c,...vs){
   const tint=new T.Color(c)
@@ -70,6 +72,17 @@ export function catchModel(kind){
    }
   }
   if(kind===14)ball(back,.05,.2,w*s,.13,.18,.041)
+  if(kind===20||kind===19){
+   for(const [x,y] of [[.25,.04],[-.11,.14],[-.42,-.045]])ball(kind===20?back:fin,x,y,s*w*(1-x*x),.105,.151,.033)
+  }
+  if(kind===21||kind===24){
+   for(let j=0;j<7;j++){
+    const x=.42-j*.164
+    ball(fin,x,.036*Math.cos(j),s*w*(1-x*x),.035)
+    if(kind===24&&j%2===0)triangle(fin,[x,.127,.047*s],[x-.33,.47,.33*s],[x-.17,.1,.092*s])
+   }
+  }
+  if(kind===22)for(let j=0;j<10;j++)ball(j%3?fin:belly,-.22+.34*sin(j*4),.1,s*(.36+.087*j),.053,.03,.045)
   if(kind===18)for(let j=1;j<6;j++)ball(fin,-.14,.06,s*j*.201,.078,.052,.047)
   if(ray){
    const a=[.71,.01,s*.24],b=[-.75,.01,s*.16],tip=[-.29,.32,s*1.58],fold=[-.18,.02,s*.99]
@@ -84,13 +97,13 @@ export function catchModel(kind){
   }
  }
  if(!ray){
-  const crest=kind===7||kind===17?.88:kind===12?.64:bill?.48:eel?.24:.28
+  const crest=kind===23?1.05:kind===7||kind===17?.88:kind===12?.64:bill?.48:eel?.24:.28
   for(let j=0;j<7;j++){
    const [x,r]=ribs[j],[v,q]=ribs[j+1]
    const a=[x,h*r*.85,0],b=[v,h*q*.85,0]
    const tip=[x-.1,h*r+crest*(.22+.8*sin(j*.45)),0]
    const next=[v-.1,h*q+crest*(.22+.8*sin((j+1)*.45)),0]
-   triangle(fin,a,b,tip,b,next,tip);triangle(j%2?side:back,a,b,next)
+   triangle(kind===23&&j%2?side:fin,a,b,tip,b,next,tip);triangle(j%2?side:back,a,b,next)
   }
  }
  if(bill)triangle(back,[.62,.09,0],[1.57,.145,0],[.71,-.054,0])
@@ -180,7 +193,7 @@ export class Angling {
     e.z+(c.z-e.z)*across+cos(yaw)*arc*1.86)
    mesh.rotation.set(-tilt,yaw,0,'YXZ')
    mesh.rotateZ(still?.12:turn*.58)
-   mesh.rotateX([2,8,15,18].includes(e.kind)?1.08:.18)
+   mesh.rotateX([2,8,15,18,22].includes(e.kind)?1.08:.18)
    mesh.children[0].rotation.y=still?0:sin(u*34)*.74
    if(!still)mesh.rotateY(.28*sin(u*22))
    const phase=c.age/.86

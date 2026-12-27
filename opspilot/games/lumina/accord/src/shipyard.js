@@ -1,4 +1,5 @@
-import {available,dyes,equipment,fleetStats,liveries,record,skinFor} from './fleet.js'
+import {shipPreview} from './models/ship-preview.js'
+import {hulls,hullFor,available,dyes,equipment,fleetStats,liveries,record,skinFor} from './fleet.js'
 import {icon} from './icons.js'
 
 const hex=n=>'#'+n.toString(16).padStart(6,'0')
@@ -21,6 +22,8 @@ const labels=['one quest or a guardian','4 quests or 2 different guardians','8 q
 const tab=(id,item,text,on,disabled,extra='')=>`<button data-go="fit-${id}-${item}" aria-pressed="${on}" ${disabled?'disabled':''} ${extra}>${text}</button>`
 export function shipyard(ui){
  const p=ui.p,f=p.fleet||{skin:'star',dye:'original'},earned=record(p),tier=equipment(earned),fitted=fleetStats(p)
+ const hull=hullFor(f.hull)
+ shipPreview(ui.game?.view?.renderer,{...f,...fitted})
  const q=skinFor(f.skin),locked=!!(p.duel||p.arena)
  const count=liveries.filter(s=>available(s,earned)).length
  const gear=(id,name,perks,next)=>`<div class="rig">
@@ -28,15 +31,20 @@ export function shipyard(ui){
  <div>${['auto','0','1','2','3'].map((t,i)=>tab(id,t,i?t:'Auto',(f[id]?.toString()||'auto')===t,locked||i>tier[id]+1)).join('')}</div>
  <small>${tier[id]===3?'All tiers earned':'Tier '+(tier[id]+1)+' · '+next+' or '+[1,3,6][tier[id]]+' sea win'+(tier[id]?'s':'')}</small></div>`
  return `<div class="yard">
- <div class="keel">${ship(q,dyes[f.dye]||q.trim)}<div><small>YOUR SKIFF · ${count} / ${liveries.length}</small><strong>${q.name}</strong><span>${100+10*fitted.armor} hull · ${25+3*fitted.cannon} damage</span></div></div>
- ${locked?'<p>Finish the duel to refit your boat.</p>':''}
- ${!locked&&p.zone==='harbor'?'<button data-go="boat">'+icon('Sailboat',18)+' Launch skiff</button>':''}
+ <div class="keel">
+  <div class="ship-model"><canvas width="376" height="312" data-model="" aria-hidden="true"></canvas>${ship(q,dyes[f.dye]||q.trim)}</div>
+  <div><small>${hull.kind.toUpperCase()} · ${q.name}</small><strong>${hull.name}</strong><span>${100+10*fitted.armor} hull · ${25+3*fitted.cannon} damage</span><small>${hull.detail}</small></div>
+ </div>
+ <h3>Hull</h3><div class="boats hulls">${hulls.map(h=>tab('hull',h.id,icon(h.symbol,21)+'<span>'+h.name+'<small>'+h.kind+'</small></span>',h===hull,locked)).join('')}</div>
+ <small>All four hulls share speed, reach and fittings.</small>
+ ${locked?'<p>Finish the battle to refit your boat.</p>':''}
+ ${!locked&&p.zone==='harbor'?'<button data-go="boat">'+icon('Sailboat',18)+' Launch '+hull.name+'</button>':''}
  <button class="row" data-go="boutique-navy">${icon('ShoppingBag',20)}<span>Skiff works<small>Buy cannon and armor tiers with crystals</small></span>${icon('ChevronRight',16)}</button>
  <small>Full fittings in practice. Best of three loans gear to keep tiers within one. Quick duels use equal boats.</small>
  <h3>Paint · ${f.dye}</h3><div class="paint">${Object.entries(dyes).map(([id,c])=>tab('dye',id,'<i style="background:'+hex(c||q.trim)+'">'+(id==='original'?'↺':'')+'</i>',id===f.dye,locked,'aria-label="'+id+'" title="'+id+'"')).join('')}</div>
- <h3>Fleet</h3><div class="boats">${liveries.map(s=>{
+ <h3>Liveries · ${count} / ${liveries.length}</h3><div class="boats">${liveries.map(s=>{
   const owned=available(s,earned)
-  const label=owned?s.key?'Earned':s.id==='yule'?'Free · Christmas':'Free':earned[s.key]+' / '+s.goal+' '+s.label
+  const label=owned?s.key?'Earned':s.id==='yule'?'Free · Winter':'Free':earned[s.key]+' / '+s.goal+' '+s.label
   return tab('skin',s.id,emblem(s,21)+'<span>'+s.name+'<small>'+(q===s?'Equipped':label)+'</small></span>',q===s,!owned||locked,'style="--accent:'+hex(s.glow)+'"')
  }).join('')}</div>
  <h3>Fittings</h3>

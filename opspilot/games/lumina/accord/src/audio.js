@@ -68,31 +68,39 @@ const cues = {
 };
 // @audio-end
 
-// A score and two or three free-running loops at different tempos per location.
+// One score per location. Atmosphere loops are reused across adjacent zones.
 // All one-shot voices share this one speaker context and a bounded effects bus.
 const scenes = {
+  glassfin: [['ambient_wind',.13,.8],['iceSong',.13,1.04]],
+  wicklight: [['embers',.15,1.04],['warSong',.12,.82]],
+  icewater: [['water_babbling_loop',.19,.69],['ambient_wind',.13,.81],['iceSong',.14,.89]],
+  skirmish: [['water_babbling_loop',.19,.69],['warSong',.14,1.02]],
+  bellspire: [['ambient_wind',.13,.87],['iceSong',.14,.89]],
+  gearhall: [['embers',.088,.72],['ambient_wind',.08,.6]],
+  belfry: [['ambient_wind',.12,1.12],['warSong',.14,.86]],
   rime: [['ambient_wind',.19,1.38],['iceSong',.20,.93]],
   cinder: [['embers',.24,1.13],['warSong',.20,.88],['ambient_wind',.08,.72]],
   falls: [['water_babbling_loop',.26,1.25],['harborSong',.17,1.06],['ambient_wind',.05,1.12]],
-  solar: [['water_babbling_loop',.15,.66],['warSong',.14,.92],['iceSong',.06,.84]],
+  solar: [['water_babbling_loop',.15,.66],['warSong',.14,.92]],
   orbit: [['ambient_wind',.14,.46],['iceSong',.18,.70]],
   sea: [['water_babbling_loop',.25,.69],['ambient_wind',.15,1.1],['harborSong',.18,.94]],
-  settlement: [['ambient_wind',.11,.82],['harborSong',.17,.91],['iceSong',.04,.94]],
+  settlement: [['ambient_wind',.11,.82],['harborSong',.17,.91]],
   arena: [['warSong',.22,1.10],['embers',.1,.8]],
   orchid: [['ambient_wind',.11,.79],['water_babbling_loop',.14,1.22],['harborSong',.16,1.12]],
   gale: [['ambient_wind',.13,1.34],['embers',.12,1.05],['warSong',.18,1.04]],
   lagoon: [['water_babbling_loop',.21,.51],['iceSong',.14,.81],['ambient_wind',.09,.45]],
   harbor:   [['water_babbling_loop', .135, .83], ['ambient_wind', .07, .91], ['harborSong', .19, 1]],
-  interior: [['embers', .15, .96], ['harborSong', .18, .89], ['iceSong', .048, .89]],
-  frost:    [['ambient_wind', .20, 1.17], ['iceSong', .15, 1], ['warSong', .08, 1]],
+  interior: [['embers', .15, .96], ['harborSong', .18, .89]],
+  frost:    [['ambient_wind', .20, 1.17], ['iceSong', .15, 1]],
   ember:    [['embers', .23, 1.21], ['ambient_wind', .10, .63], ['warSong', .16, 1]],
   caldera:  [['ambient_wind', .17, .54], ['embers', .20, .7], ['warSong', .19, .79]],
 };
-const terrain = { rime:'snow',cinder:'concrete',falls:'grass',solar:'concrete',orbit:'snow',orchid:'grass',gale:'concrete',lagoon:'concrete', settlement:'grass',arena:'concrete',sea:'wood',harbor:'grass', interior:'wood', frost:'snow', ember:'concrete', caldera:'concrete' };
-const spacing = { step:.17, attack:.065, hit:.065, block:.12, parry:.14, explosion:.09,
+const terrain = { icewater:'wood',skirmish:'wood',glassfin:'snow',wicklight:'wood',bellspire:'concrete',gearhall:'concrete',belfry:'wood', rime:'snow',cinder:'concrete',falls:'grass',solar:'concrete',orbit:'snow',orchid:'grass',gale:'concrete',lagoon:'concrete', settlement:'grass',arena:'concrete',sea:'wood',harbor:'grass', interior:'wood', frost:'snow', ember:'concrete', caldera:'concrete' };
+const spacing = { ui:.13, fish:.42, broadside:.16, quest:.38, loot:.24, step:.22, attack:.105, hit:.12, block:.12, parry:.14, explosion:.09,
   shatter:.09, danger:.4, horn:1.2, boss:1.5, travel:.75, death:.5,
   victory:1.4, chest:.4, startle:.9, breaker:.28 };
 const last = new Map();
+let extra, volley=0;
 let ctx, parentGain, limiter, bank, noise, delay = 0, muted = false, resuming, deep = false;
 let location = 'harbor', loops = [], voices = 0, stride = 0, swing = 0, combo = -1;
 const pitch = (amount=.09) => 1 + (Math.random()*2-1)*amount;
@@ -104,8 +112,8 @@ function setVolume() {
 
 // Decode once at the file's native rate (~10 MB of mono PCM). WebAudio will
 // resample only the currently audible voices. No browser streaming dependency.
-async function loadBank() {
-  const url = assetURL('sounds/sfx.mp3');
+async function decode(path) {
+  const url = assetURL(path);
   let bytes;
   if (url.startsWith('data:')) {
     // The portable file also works with network connections disabled by CSP.
@@ -122,7 +130,10 @@ async function loadBank() {
   try {
     decoder = new OfflineAudioContext(1, 1, RATE);
   } catch { /* A single native-rate decoder is also suitable on older Safari. */ }
-  bank = await new Promise((resolve, reject) => decoder.decodeAudioData(bytes, resolve, reject));
+  return new Promise((resolve, reject) => decoder.decodeAudioData(bytes, resolve, reject));
+}
+async function loadBank(){
+  bank = await decode('sounds/sfx.mp3');
   const samples = bank.getChannelData(0);
   let peak = 0;
   for (let i = 1; i < bank.sampleRate * .13; i++)
@@ -156,6 +167,7 @@ function unlock() {
     silent.connect(parentGain);
     silent.onended = () => silent.disconnect();
     silent.start();
+    decode('sounds/midnight.mp3').then(b=>{extra=b}).catch(()=>{ /* Base bank covers interrupted downloads. */ });
     loadBank().catch(error => console.warn('Sample bank unavailable. Using synthesis.', error));
   }
   if (ctx.state !== 'running' && !resuming) {
@@ -167,11 +179,24 @@ function unlock() {
 function blendScene() {
   if (!bank) return;
   const now = ctx.currentTime;
-  for (const {source, bus} of loops) {
-    bus.gain.setTargetAtTime(0, now, .17);
-    source.stop(now + .95);
+  const next = scenes[location];
+  const carry = new Map();
+  let fadeMusic = false;
+  for (const loop of loops) {
+    const {source,bus,key,rate}=loop;
+    if(next.some(([k,,r])=>k===key&&r*(deep?.87:1)===rate)){
+      carry.set(key,loop);
+      continue;
+    }
+    if(key.endsWith('Song'))fadeMusic=true;
+    bus.gain.cancelScheduledValues(now);
+    bus.gain.setTargetAtTime(0, now, .055);
+    source.stop(now + .28);
   }
-  loops = scenes[location].map(([key, level, rate]) => {
+  loops = next.map(([key, level, rate]) => {
+    const keep=carry.get(key);
+    if(keep){keep.bus.gain.setTargetAtTime(level,now,.22);return keep}
+    const startAt=now+(key.endsWith('Song')&&fadeMusic?.29:0);
     const source = ctx.createBufferSource(), bus = ctx.createGain();
     const [start, length] = cues[key];
     source.buffer = bank;
@@ -180,11 +205,11 @@ function blendScene() {
     source.loop = true;
     source.playbackRate.value = rate*(deep?.87:1);
     bus.gain.value = 0;
-    bus.gain.setTargetAtTime(level, now, .35);
+    bus.gain.setTargetAtTime(level, startAt, .35);
     source.connect(bus).connect(limiter);
     source.onended = () => { source.disconnect(); bus.disconnect(); };
-    source.start(now, source.loopStart);
-    return {source, bus};
+    source.start(startAt, source.loopStart);
+    return {source, bus, key, rate:rate*(deep?.87:1)};
   });
 }
 
@@ -248,20 +273,35 @@ function chime(notes, interval=.09, level=.085) {
   notes.forEach((hz,i) => tone(hz, hz, .78, level, i*interval, .008));
 }
 
+function winterCue(offset,length,rate,level){
+  const source=ctx.createBufferSource();
+  source.buffer=extra;
+  source.playbackRate.value=rate;
+  route(source).value=level;
+  source.start(ctx.currentTime,offset,length);
+}
+
 function play(name) {
   // Leave headroom for the resolution of a crowded encounter. The final
   // blow can arrive in the same packet as a dozen other damage events.
   const priority=name==='victory'||name==='chest';
-  if (!ctx || muted || document.hidden || voices >= (priority?24:15)) return;
+  if (!ctx || ctx.state!=='running' || muted || document.hidden || voices >= (priority?24:15)) return;
   const t = ctx.currentTime;
   if (t - (last.get(name) ?? -10) < (spacing[name] ?? .05)) return;
   last.set(name, t);
   switch (name) {
+    case 'broadside':
+      // Alternate two short reports. One voice per trigger even for a spread.
+      if(extra){
+        const short=volley++%2;
+        winterCue(short?2:0,short?1.04:1.65,pitch(.06)*.94,short?.37:.32);
+      }else sample('shot_muffled',.45,.79);
+      break;
     case 'step':
       stride = (stride + (Math.random() < .5 ? 1 : 2)) % 3;
       sample('footstep_' + terrain[location] + '_00' + (stride * 2), .21, pitch(.12));
       if (location === 'harbor' && Math.random() < .015) sample('bird_tweet', .068, pitch(), .22);
-      if (location === 'frost' && Math.random() < .035) sample('jingle_bells_2', .058);
+
       break;
     case 'attack': {
       const index = t - swing < .78 ? (combo + 1) % 3 : 0;
@@ -280,6 +320,7 @@ function play(name) {
       burst(4270, 270, .38, .18);
       break;
     case 'hit':
+      if(location==='skirmish'){sample('impact_heavy_dull',.31,pitch(.12));break}
       sample(Math.random() < .5 ? 'impactPunch_heavy_000' : 'impact_heavy_dull', .49);
       sample('sword_light', .24, pitch(.18), .014);
       tone(161, 47, .2, .31);
@@ -333,9 +374,13 @@ function play(name) {
     case 'plant': sample('shovel_dig', .39); sample('leaves_rustle_quick', .25, 1.1, .14); break;
     case 'water': sample('water_splashing', .43); sample('water_drop_medium', .29, pitch(), .19); break;
     case 'harvest': sample('leaves_chop', .41); sample('coins_gather_small', .26, 1.2, .14); chime([660,880]); break;
-    case 'fish': sample('splash_quick', .48); sample('water_drop_medium', .34, 1.1, .17); chime([440,587],.17); break;
-    case 'quest': sample('bookFlip2', .33); chime([587,740,880,1175], .11, .12); break;
-    case 'ui': sample('metalClick', .13, 1.35); tone(789,960,.082,.061); break;
+    case 'fish': sample('splash_quick', .32); break;
+    case 'bite': sample('water_drop_medium',.28); break;
+    case 'quest':
+      if(location==='gearhall'&&extra)winterCue(3.25,.78,.83,.26);
+      else {sample('bookFlip2', .22);chime([587,740,880,1175],.11,.072)}
+      break;
+    case 'ui': sample('metalClick', .085, 1.25*pitch(.04)); break;
     case 'door': sample('doorOpen_1', .41); sample('door_clunk', .26, pitch(), .34); break;
     case 'death': sample('impact_heavy_dull', .48); chime([294,233,196,147], .24, .16); break;
     case 'victory':

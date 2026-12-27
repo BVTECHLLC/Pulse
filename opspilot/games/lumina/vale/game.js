@@ -10,7 +10,7 @@ import {farmGoal,farmSeason,farmWeather,farmActions} from './hearth.js'
 import {createAlmanac} from './almanac.js'
 import {cycleTarget,autoTarget,nearbyFoes,targetOrder,readAutoStrike,saveAutoStrike} from './targeting.js'
 import {kinNames,kinButtons,kinOf} from './kin.js'
-import {CLASSES} from './classes.js'
+import {CLASSES,basicReach} from './classes.js'
 import {creator,dress,combatUI} from './interface.js'
 import {route,motionChange} from './navigation.js'
 import {GATES,GUARDIANS,HEROES,NODES,POWERS,ZONES,arenaSafe,nextGate,passGate,questGoal} from './luminaConfig.js'
@@ -1116,7 +1116,7 @@ function pointClick(e){
  const foe=pointerHit(x,y,false)
  if(foe){
    lockedId=foe.id;updateHUD()
-   if(!world.self.safe&&near(foe.x,foe.y)<=CLASSES[world.self.job].range)perform('attack')
+   if(!world.self.safe&&near(foe.x,foe.y)<=basicReach(CLASSES[world.self.job].range,foe))perform('attack')
    return
  }
  if(point){approach(point);return}
@@ -1361,7 +1361,7 @@ function updateHUD(){
  show('nearby',cozy&&!!closest&&!journey&&closest.id!==target.id)
  if(cozy&&closest)text('nearby',closest.kind==='garden'?'Tend garden':closest.verb)
  const available=enemiesInRange()
- const threat=available.find(e=>e.windupAt&&near(e.x,e.y)<=e.range)
+ const threat=available.filter(e=>e.windupAt&&near(e.x,e.y)<=e.range).sort((a,b)=>a.windupAt-b.windupAt)[0]
  const locked=lockedId===null?null:available.find(e=>e.id===lockedId)
  if(!locked&&lockedId!==null){lockedId=null;holdStrike=false}
  el('cycleFoe').disabled=!available.length
@@ -1380,8 +1380,8 @@ function updateHUD(){
    const d=near(enemy.x,enemy.y),risk=!p.safe&&threat
    text('foe',enemy.name)
    bar('bhp',enemy.hp/enemy.maxHp)
-   const range=CLASSES[p.job].range
-   const label=risk?'Dodge out of the ring!':p.safe?'In sanctuary':d>7?'Move closer':d>range?'Burst in range':automatic!==null?'Auto-attack':'Hold F to cast'
+   const range=basicReach(CLASSES[p.job].range,enemy)
+   const label=risk?'Dodge · '+Math.max(0,(threat.windupAt-world.serverTime)/1000).toFixed(1)+' s':p.safe?'In sanctuary':d>7?'Move closer':d>range?'Burst in range':automatic!==null?'Auto-attack':'Hold F to cast'
    text('warning',label+'  ·  '+enemy.hp+' HP  ·  '+Math.ceil(d)+' m')
    el('telegraph').style.width=risk?Math.min(100,Math.max(0,100*(1-(threat.windupAt-world.serverTime)/1500)))+'%':'0%'
    el('boss').classList.toggle('danger',!!risk)
@@ -1401,7 +1401,7 @@ function updateHUD(){
  else if(p.quest===1&&p.safe&&p.zone==='field'&&p.keys===0)hint='Follow the gold diamond north'
  text('hint',hint)
  el('interact').classList.toggle('hot',!!closest)
- el('attack').classList.toggle('hot',!!enemy&&!p.safe&&near(enemy.x,enemy.y)<=CLASSES[p.job].range)
+ el('attack').classList.toggle('hot',!!enemy&&!p.safe&&near(enemy.x,enemy.y)<=basicReach(CLASSES[p.job].range,enemy))
  const pow=POWERS.find(q=>q.id===p.power)||POWERS[0]
  el('powerIcon').setAttribute('href',p.power==='dash'?'#moon':p.power==='shield'?'#gem':'#sun')
  el('powerIcon').parentElement.style.color=pow.color

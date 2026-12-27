@@ -102,12 +102,32 @@ function swing(mesh,a,b,t,pitch,yaw,grip){
   scratch.fromBufferAttribute(normal,i).applyQuaternion(turn).toArray(normal.array,i*3)
  }
 }
+// Aboard, fit both hands to the real wheel once, after the roster's body
+// scaling. Transform the rig from the shoulder so a broad Hartkin and a
+// small kitten share the same helm without resampling their bodies at sea.
+function helmPose(geometry,idle){
+ const {position,normal}=geometry.attributes
+ for(const arm of idle.arms){
+  const rest=arm.palm.clone().sub(arm.pivot)
+  const grip=new T.Vector3(Math.sign(arm.palm.x)*.249,.917-.092,.127+.26)
+   .divideScalar(.836).sub(arm.pivot)
+  const reach=T.MathUtils.clamp(grip.length()/rest.length(),.87,1.17)
+  turn.setFromUnitVectors(rest.normalize(),grip.normalize())
+  for(let i=arm.start;i<arm.prop;i++){
+   scratch.fromBufferAttribute(position,i).sub(arm.pivot).applyQuaternion(turn)
+    .multiplyScalar(reach).add(arm.pivot).toArray(position.array,i*3)
+   scratch.fromBufferAttribute(normal,i).applyQuaternion(turn).toArray(normal.array,i*3)
+  }
+ }
+}
+
 export function createTraveler(look,options={}){
  if(options.attire)look={...look,attire:options.attire}
  const {remote,reduceMotion,mount,zone,showcase}=options
  const afloat=zone==='sea',seated=!!mount,aboard=afloat||seated
  const {geometry,samples:idle}=bake(look,'idle',0,null,seated)
  blend(geometry,idle,idle,0)
+ if(afloat)helmPose(geometry,idle)
  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  // An occasional blink and the motion of the tail use the existing
  // body material. No extra mesh or per-frame vertex-buffer rewrite.
@@ -132,7 +152,11 @@ export function createTraveler(look,options={}){
    .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal *= faceDirection;')
    .replace('#include <opaque_fragment>',`
     float edge=pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),3.);
-    outgoingLight+=vec3(.077,.112,.166)*edge*(.6+.4*normal.y);
+    // Cold sky on the silhouette, warm reflected light on downward facets.
+    // Preserve dark pupils and eyebrows under the bright harbor sky.
+    float wax=smoothstep(.024,.21,dot(diffuseColor.rgb,vec3(.28,.63,.09)));
+    outgoingLight+=vec3(.09,.169,.244)*edge*(.78+.36*normal.y)*(.4+.6*wax);
+    outgoingLight+=diffuseColor.rgb*vec3(.154,.091,.056)*max(0.,-normal.y);
     #include <opaque_fragment>`)
  }
  const group=new T.Group(),mesh=new T.Mesh(geometry,material)
@@ -196,6 +220,7 @@ export function createTraveler(look,options={}){
   tool.visible=draw>0
   guard.visible=draw>0&&(weapon===1||weapon===2||brace>0)
   geometry.setDrawRange(0,aboard||draw>0?count-end+prop:count)
+  if(afloat)return
   let a=idle,b=idle,t=0
   if(walking){
    stride=(stride+Math.min(.65,distance)*.44*6)%6

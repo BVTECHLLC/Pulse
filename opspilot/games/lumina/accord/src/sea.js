@@ -1,11 +1,13 @@
+import {bellPorts} from './bellspire.js'
 import {outports} from './outer-isles.js'
 import {tuning} from './voyage.js'
 
 // Shared chart. Port coordinates are navigable approaches on the seaward
 // side of the pier. Positive Z is south. Islands include a hull clearance.
-export const bounds={left:-126,right:126,top:-96,bottom:98}
+export const bounds={left:-126,right:126,top:-186,bottom:98}
 export const seaLimit=Math.max(...Object.values(bounds).map(Math.abs))
 export const islands=/** @type {[string,string,number,number,number][]} */ ([
+  ...Object.entries(bellPorts).map(([id,q])=>[id,q.name,q.x,q.z-q.r-(id==='bellspire'?5:4),q.r]),
   ['harbor','Honeybell Roads',0,34,9],
   ['ember','Emberbreak',-33,-47,9],
   ['caldera','The Violet Teeth',30,-48,10],
@@ -52,6 +54,7 @@ export function surveyReef(p,ctx){
  }
 }
 export const ports=/** @type {[string,string,number,number][]} */ ([
+  ...Object.entries(bellPorts).map(([id,q])=>[id,q.name,q.x,q.z]),
   ['harbor','Lumina Harbor',0,22],['orchid','Orchid Wilds',-41,19],
   ['ember','Emberblast Citadel',-33,-35],['gale','Galehaven',42,-6],['lagoon','Starling Depths',33,19],
   ['caldera','Shattered Caldera',30,-35],
@@ -63,7 +66,8 @@ export const hotspots=/** @type {[string,string,number,number][]} */ ([
   ['reef','Coral shelf',24,-18],['lantern','Lantern trench',-6,-43],['ice','Glacier run',40,-53],
   ['whisker','Whisker Bay',14,18],['rime','Rime Channel',-91,-43],
   ['basalt','Basalt Reef',93,-66],['fern','Fern Falls',-57,47],
-  ['palace','Court shoals',52,54],['zenith','Starlight Pool',10,60]
+  ['palace','Court shoals',52,54],['zenith','Starlight Pool',10,60],
+  ['mirror','Mirror Shoal',-62,-119],['wick','Candlewater',62,-119],['chime','Belfry Deep',20,-150]
 ]).map(([id,name,x,z])=>({id,name,x,z,range:3.4}))
 // The blue water inside each gold ring gives a tailwind. Wild companions
 // circle the ring with the same phase on every connected player's chart.

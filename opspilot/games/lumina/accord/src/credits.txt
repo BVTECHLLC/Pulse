@@ -255,3 +255,16 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+Midnight Passage · additional CC0 1.0 assets
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Kenney, Pirate Kit barrel and Castle Kit flag. Welded vertices, new colors and buoy rig.
+https://github.com/Hidencod/tge-assets/blob/main/packs/pirate-kit/barrel.glb
+https://github.com/Evolis-Work/kenney-castle-kit/blob/main/Models/GLB%20format/flag.glb
+
+Kenney, Sci-Fi Sounds, low frequency explosions 000 and 001.
+LegitCheese, soft notification bell 571513, via Freesound.
+Trimmed, faded and packed as 24 kHz mono. Original file credits and licenses at
+https://github.com/Barty-Bart/motion-graphics/blob/main/skills/sound-effects/LICENSES.md
+https://freesound.org/people/LegitCheese/sounds/571513/

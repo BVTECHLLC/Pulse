@@ -5,6 +5,11 @@ import {caveLight} from './models/caverns.js'
 import {indoors} from './sim.js'
 const smoke=new T.Color(0x978c92),blueHour=new T.Color(0x9abaff)
 const scenes={
+ glassfin:[0x82cedd,0xfbead5,0xd8fffc,0x678ad6,.026],
+ wicklight:[0x8e9acb,0xffd081,0xd9faff,0xab648e,.028],
+ bellspire:[0x89abde,0xffdca4,0xe4fff9,0x8c8ed3,.024],
+ gearhall:[0x27324d,0xffcea0,0xf3fdff,0x9282a3,.034],
+ belfry:[0x464a88,0xffdd93,0xf6e3ff,0x9670c4,.025],
  rime:[0x8fbbdf,0xeeefff,0xe8fff8,0x989bd1,.028],
  cinder:[0xb87065,0xffc070,0xffdaae,0xa84054,.033],
  falls:[0x75c5be,0xffedad,0xe3ffff,0x638c60,.029],
@@ -82,7 +87,7 @@ export class Sky{
   this.sun.castShadow=q>.56
   this.sun.position.set(p.x-14,25,p.z+11);this.sun.target.position.set(p.x,0,p.z)
   if(this.inside){this.vault.u.clockTime.value=t;return}
-  const snow=zone==='frost'||zone==='rime'||zone==='harbor'&&s.weather==='Snow',ember=zone==='caldera'||zone==='cinder'||zone==='ember',rain=(s.weather==='Rain'||s.weather==='Squall')&&!ember&&!snow
+  const snow=['glassfin','wicklight','bellspire'].includes(zone)||zone==='frost'||zone==='rime'||zone==='harbor'&&s.weather==='Snow',ember=zone==='caldera'||zone==='cinder'||zone==='ember',rain=(s.weather==='Rain'||s.weather==='Squall')&&!ember&&!snow
   const u=this.dust.material.uniforms
   u.col.value.setHex(snow?0xfeffff:ember?0xff993d:rain?0x91c8ff:0xffe58f)
   u.streak.value=rain&&!this.deep?1:0

@@ -1,3 +1,5 @@
+import {bellRooms,bellPorts} from '../bellspire.js'
+import {bellScene} from './bellspire.js'
 import {lightAtlas} from './pigment.js'
 import {scenery} from '../landmarks.js'
 import {districtSolids} from '../districts.js'
@@ -17,7 +19,7 @@ import {court,willowstead} from './commons.js'
 import {passage} from './passage.js'
 
 export function buildWorld(id,quality=1,landings){
-  const room=!Object.hasOwn(zones,id)
+  const room=!Object.hasOwn(zones,id)&&!bellRooms[id]
   const atlas=id!=='sea'&&scenery[id]?lightAtlas(id,room,quality):null
   if(atlas){
     for(const [kind,x,z,width,depth] of scenery[id]){
@@ -42,9 +44,11 @@ export function buildWorld(id,quality=1,landings){
   if(atelier(id))frontierInterior(w,atelier(id))
   else if(isDepth(id))hall(w)
   else if(id==='sea')passage(w,landings)
+  else if(bellRooms[id])bellScene(w)
   else if(Object.hasOwn(zones,id)){
     coast({...w,id:terrainMap(id),zone:id})
-    if(id==='arena')court(w)
+    if(bellPorts[id])bellScene(w)
+    else if(id==='arena')court(w)
     else if(id==='settlement')willowstead(w)
     else if(id==='harbor'){village(w);capitalScene(w)}
     else if(!frontierScene(w)){battleground(w);mouth(w)}

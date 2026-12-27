@@ -71,3 +71,23 @@
  #challenge,#phase{animation:riseMatch .32s ease-out both}
  @keyframes riseMatch{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
 }
+
+/* A fourth action appears during ambushes. Leave the whole thumbstick free,
+   including the outside edge used for hard turns on portrait screens. */
+@media (max-width: 600px) {
+ body.touch.in-match.sailing #hud #bar {
+  max-width:calc(100vw - var(--west) - var(--east) - clamp(82px,25vw,112px) - 10px);
+  gap:4px;
+ }
+ body.touch.in-match.sailing #hud #bar .slot {
+  flex:1 1 72px;
+  min-width:44px;
+  max-width:72px;
+  padding-inline:1px;
+ }
+ body.touch.in-match.sailing #hud #bar .slot.charging:after {height:70%;top:0;bottom:auto}
+ body.touch.in-match.sailing #hud #bar .slot.charging b {top:32%}
+}
+@media (max-width: 314px) {
+ body.touch.in-match.sailing #hud #bar {display:grid;grid-template-columns:repeat(2,minmax(44px,1fr))}
+}

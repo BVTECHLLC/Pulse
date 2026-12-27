@@ -1,5 +1,6 @@
 import {icon} from './icons.js'
 import {audio} from './audio.js'
+import {escapeRange,patrols} from './corsairs.js'
 import {castTarget,shoalAt,tackle} from './angling.js'
 
 const el=id=>document.getElementById(id)
@@ -16,7 +17,10 @@ export function challenges(ui){
  if(selected)rows.unshift(...rows.splice(rows.indexOf(selected),1))
  const stats=p.duelStats||{}
  let html=`<div class="rivals"><div class="pennant">${icon(sea?'Sailboat':'Swords',38)}<div><small>${sea?'CANNON BATTLES':'PLAYER DUELS'}</small><strong>${sea?'Battle at sea':'Challenge a traveler'}</strong></div></div>`
- if(a){
+ if(a?.ambush){
+  html+='<h3>Blackwake · '+esc(a.ambush)+'</h3><p>'+esc(a.opponent)+' is guarding the northern passage. Move out of the marked line or brace just before a shell connects. Sink the ship for salvage, or open a '+escapeRange+' m gap to escape. Your pack and health stay safe.</p>'
+  if(a.state!=='result')html+=btn('yield','Flag','Break away','Leave the fight and resume sailing')
+ }else if(a){
   html+=`<p>${format(a.mode)} against ${esc(a.opponent)} · ${a.wins} – ${a.losses}</p>`
   if(a.state!=='result')html+=btn('yield','Flag','Concede match','End the match and return to exploring')
  }else if(c){
@@ -25,10 +29,15 @@ export function challenges(ui){
   html+='<p>Both players must agree. Your pack and adventure health stay safe.</p>'
   if(rows.length)html+=rows.map(q=>`<section class="rival"><b>${esc(q.name)}</b><small>${Math.ceil(range(p,q))} m away</small><div>${btn('ask-series-'+q.id,'Trophy','Best of three')}${btn('ask-quick-'+q.id,'Zap','Quick duel')}</div></section>`).join('')
   else html+=`<p class="quiet">${ui.game.offline?'Solo voyage. Practice here, or play online to invite a friend.':sea?'No other skiffs available. Ask a friend to launch from a dock.':'No free challengers here yet. Meet a friend in the same area.'}</p>`
+  if(sea){
+   const secured=patrols.filter(q=>p.catalog?.['corsair:'+q.id]).length
+   html+='<h3>Blackwake patrols · '+secured+'/3</h3><p>North of Frostpine, corsairs guard the stolen hour. Each victory clears a passage for your traveler.</p>'
+   for(const q of patrols)html+='<small>'+q.name+' · '+(p.catalog?.['corsair:'+q.id]?'Clear':q.captain+' · '+q.spoils+' crystals + supplies')+'</small>'
+  }
   if(sea)html+=btn('spar','Crosshair','Cannon practice','Best of three against the training skiff · Unranked')+btn('shipyard','Anchor','Shipyard','Choose your hull, paint and weapons')
   else if(p.zone==='harbor')html+=btn('boat','Sailboat','Launch skiff','Practice cannon fire or battle a friend')+btn('arena','Swords','Sunspire Arena','Practice with Orra or join the arena queue')
  }else html+=btn('arena','Trophy','Return to Sunspire','Complete your arena match first')
- html+=sea?'<p>Quick duels use equal ships. In a series, loaner fittings keep cannon and armor within one tier. Practice uses your full kit. Tap the water to lead a moving boat. Fire targets your rival directly. Scatter at close range or brace just before impact. Steer with the stick or WASD.</p>':'<p>Close the gap, strike and time your guard. Use a heavy attack to punish a missed block. Move with the stick or WASD.</p>'
+ html+=sea?'<p>Quick duels use equal ships. In a series, loaner fittings keep cannon and armor within one tier. Practice uses your full kit. Tap the water to lead a moving boat. Fire leads your rival’s current course. Scatter at close range or brace just before impact. Steer with the stick or WASD.</p>':'<p>Close the gap, strike and time your guard. Use a heavy attack to punish a missed block. Move with the stick or WASD.</p>'
  html+=`<h3>${icon('Trophy')} Leaderboard</h3><div class="scorelist"><div><span>Traveler</span><span>Sea</span><span>Land</span><span>Sinks</span></div>`
  for(const [i,r] of (s.duelBoard||[]).entries())html+=`<div><span>${i+1}. ${esc(r.name)}</span><span>${r.sea}</span><span>${r.land}</span><span>${r.sinks}</span></div>`
  html+=`<div class="personal"><span>You</span><span>${stats.sea||0}</span><span>${stats.land||0}</span><span>${stats.sinks||0}</span></div></div><small>Sea and land count match wins. Practice is unranked.</small></div>`
@@ -72,8 +81,21 @@ export function prompt(ui){
   if(ui.modal==='challenges')ui.refreshSoon=true
   ui.rivalsStamp=stamp
  }
- if(d&&!ui.inMatch){ui.close();g.cancelAim();audio.play('horn')}
- if(!d&&ui.inMatch){g.reset();ui.nextJournal=0}
+ if(d&&!ui.inMatch){
+  // Starting a match clears controls and the server walk. Keep just the
+  // chosen chart destination so players needn't plot the same voyage twice.
+  ui.voyageGoal=d.ambush&&g.goal?.area==='sea'?{...g.goal}:null
+  ui.close()
+  if(d.ambush)audio.play('horn')
+ }
+ if(!d&&ui.inMatch){
+  const course=ui.voyageGoal
+  ui.voyageGoal=null
+  if(ui.modal==='challenges')ui.close()
+  else g.reset()
+  ui.nextJournal=0
+  if(course&&!ui.modal&&p.zone==='sea'&&p.hp>0&&!p.travel)g.go(course,course.activate)
+ }
  ui.inMatch=!!d
  document.body.classList.toggle('in-match',!!d)
  card.hidden=!c||!!d||!!ui.modal
@@ -89,6 +111,20 @@ export function prompt(ui){
  const side=(name,h)=>`<div><span>${esc(name)} <b>${Math.ceil(h?.hp||0)}</b></span><i style="--hp:${100*(h?.hp||0)/(h?.maxHp||1)}%"></i></div>`
  const seconds=Math.ceil(Math.max(0,d.remaining))
  const distance=foe?Math.ceil(range(p,foe))+' m':''
+ if(d.ambush){
+  const warning=them?.warning
+  const label=warning?(warning.burst?'Scatter!':'Dodge!'):d.guard>0?'Braced':'Raid'
+  set(score,side('You',d)+'<strong>'+label+'<small>'+seconds+'s · '+distance+'</small></strong>'+side(d.opponent,them))
+  phase.hidden=d.state==='fight'
+  if(!phase.hidden){
+   const title=d.state!=='result'?'Blackwake ambush':d.result==='Victory'?'Passage clear':d.result==='Draw'?'Fog rolls in':'Crew rescued'
+   const tip=d.state!=='result'?'Fire or steer clear · '+seconds+'s':d.loot||'Your pack is safe · Returning to sea'
+   set(phase,'<small>'+esc(d.ambush)+'</small><b>'+title+'</b><span>'+esc(tip)+'</span>')
+  }
+  if(d.state!==ui.roundState&&d.result==='Victory')audio.play('victory')
+  ui.roundState=d.state
+  return
+ }
  set(score,side('You',d)+`<strong>${d.wins} – ${d.losses}<small>${seconds}s · ${distance}</small></strong>`+side(d.opponent,them))
  phase.hidden=d.state==='fight'
  const result=d.result==='Victory'?'You win!':d.result==='Defeat'?'Defeat':d.result
@@ -102,11 +138,12 @@ export function battleRow(d){
  return [
   ['attack',d.naval?'Crosshair':'Swords',d.naval?'Fire':'Strike','Space'],
   ['heavy',d.naval?'Bomb':'Axe',d.naval?'Scatter':'Heavy','X'],
-  ['roll','Shield',d.guard>0?'Braced':d.naval?'Brace':'Guard','Q']
+  ['roll','Shield',d.guard>0?'Braced':d.naval?'Brace':'Guard','Q'],
+  ...(d.ambush&&d.state!=='result'?[['yield','Flag','Flee','']]:[])
  ]
 }
 export function reloadTime(d,key){
- if(!d)return 0
+ if(!d||key==='yield')return 0
  return key==='attack'?d.reload:key==='heavy'?Math.max(d.cooldown,d.reload):d.braceCD
 }
 export function castPrompt(g){

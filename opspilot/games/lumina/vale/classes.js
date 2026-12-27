@@ -1,6 +1,14 @@
 // Shared class catalogue. Slots 0, 1 and 2 map to 4, 5 and 6 respectively.
 // Timers use milliseconds, distances use world metres and HP is the level-one base.
 // Radius is the effect footprint. Range always caps the caster's reach.
+// Weapon reach is measured to the visible enemy's edge. Use the same measure
+// for the attack glow, lock-on, auto-strike, and the realm hit decision.
+// Never increase the area of spells or the reach of a PvP attack.
+export function basicReach(range,foe){
+  if(!foe?.boss)return range
+  return range+({stag:.54,golem:.72,drake:.83,seraph:.61}[foe.kind]||0)
+}
+
 export const CLASSES = [
   {
     name:'Arcanist',role:'Area damage',color:'#b79aff',hp:100,attack:15,range:4.5,

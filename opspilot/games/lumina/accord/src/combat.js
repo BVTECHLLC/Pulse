@@ -1,3 +1,5 @@
+import {bellPatrols,bellSight,bellVictory,bellStrike,bellLife} from './bellspire.js'
+import {houses} from './map.js'
 import {outfitBonus} from './merchandise.js'
 import {guardians,islandPatrols,islandProps,guardianCast} from './guardians.js'
 // The only combat simulation, shared by the offline runner and the server.
@@ -6,7 +8,7 @@ import {templates, elements, itemRules} from './data/lore/templates.js'
 import {raiding,harborFallen} from './harbor-battle.js'
 import {valid} from './navigation.js'
 import {siegeBomb} from './siege.js'
-import {isDepth,depthWalkable,depthFree,depthLOS} from './depth-plan.js'
+import {isDepth,depthFree,depthLOS} from './depth-plan.js'
 import {tuning} from './voyage.js'
 
 const rules=tuning.combat
@@ -49,6 +51,7 @@ const encounters={
   lagoon:[['ray',-2,9,0,'ray'],['wolf',4,6,0,'Snake','Reef viper'],['ray',5,0,0,'ray','Abyssal ray'],
     ['wisp',-4,-2,0,'Skeleton_Mage','Drowned cantor'],['brawler',-1,-6,0,'Skeleton_Warrior','Coral revenant'],
     ['oracle',0,-15,0,'oracle']],
+  ...bellPatrols,
   ...islandPatrols
 }
 const props={
@@ -71,7 +74,7 @@ const frontier={...guardians,ray:{hp:82,damage:13},briar:{hp:560,damage:14},admi
 const health=kind=>frontier[kind]?.hp??round(templates[kind].hp*toughness[kind])
 // Affixes change the puzzle. Numeric growth is deliberately shallower
 // than the XP curve, and identical at spawn, engagement and reset.
-const baseHP=m=>round(health(m.kind)*(m.elite?2:1)*(1+((m.tier||1)-1)*(types[m.kind].boss?.085:.055)))
+const baseHP=m=>round(health(m.kind)*bellLife(m.skin)*(m.elite?2:1)*(1+((m.tier||1)-1)*(types[m.kind].boss?.085:.055)))
 // Keep contribution records out of public snapshots. Time starts on first
 // contact, including the approach to an aggroed guardian.
 const encountersInFlight=new WeakMap()
@@ -152,8 +155,24 @@ const slots=['skill','support','ultimate']
 const timers=['roll','parry','parryCD','attack','hit','comboWindow','shield','invuln','alert','staminaDelay']
 const battle=q=>q.zone==='harbor'?raiding(q):!q.duel&&(Object.hasOwn(encounters,q.zone)||isDepth(q.zone))&&q.z<=15&&!q.travel&&!q.ferry&&!q.room
 const vulnerable=q=>q.hp>0&&battle(q)
-const clear=(a,b)=>!isDepth(a.zone)||(!a.depth&&b.depth?depthLOS(b,a):depthLOS(a,b))
-const nearby=(p,q,r)=>p.zone===q.zone&&q.hp>0&&dist(p,q)<=r+(q.radius||0)&&clear(p,q)
+const clear=(a,b)=>bellSight(a,b)&&(!isDepth(a.zone)||(!a.depth&&b.depth?depthLOS(b,a):depthLOS(a,b)))
+// Intersect the weapon's reach with the same footprint used for movement.
+// A long facade or barricade can be struck at a corner, and a tracer should
+// end on its visible surface instead of extending through the whole building.
+const facades=Object.fromEntries(houses.map(h=>[h.id,h]))
+const wallSize={w:2.76,d:.86}
+const footprint=q=>q.structure?facades[q.structure]:q.kind==='wall'?wallSize:null
+function contact(p,q){
+  const shape=footprint(q)
+  if(!shape)return q
+  return {x:clamp(p.x,q.x-shape.w/2,q.x+shape.w/2),z:clamp(p.z,q.z-shape.d/2,q.z+shape.d/2)}
+}
+function reach(p,q){
+  if(footprint(q))return dist(p,contact(p,q))
+  return max(0,dist(p,q)-(q.radius||(q.fuse!==undefined?.38:0)))
+}
+const nearby=(p,q,r)=>p.zone===q.zone&&q.hp>0&&reach(p,q)<=r+1e-7&&clear(p,q)
+const buffered=new WeakMap()
 const emit=(ctx,q,type,info)=>ctx.emit({type,x:q.x,z:q.z,zone:q.zone,...(q.zone==='harbor'?{battle:true}:{}),...info})
 const countdown=(q,k,dt)=>{q[k]=max(0,q[k]-dt)}
 const pools=new WeakMap()
@@ -178,7 +197,7 @@ export function spawnDepth(w,zone,list,objects=[],tier=1){
   const deep=isDepth(zone)
   const affixes=rules.affixes.slice(0,clamp(tier-1,0,rules.affixes.length))
   for(const [i,[kind,x,z,y=0,skin,name,elite=false]] of list.entries()){
-    const def=types[kind], hp=baseHP({kind,elite,tier})
+    const def=types[kind], hp=baseHP({kind,skin,elite,tier})
     const id=deep?`${zone}-${kind}-${++w.spawnSerial}`:def.boss?kind:zone+'-'+kind+i
     w.enemies.push({
       id,name:name||def.name,skin,kind,zone,x,y,z,homeX:x,homeZ:z,yaw:0,tier,elite,affixes,status:{},
@@ -192,6 +211,7 @@ export function spawnDepth(w,zone,list,objects=[],tier=1){
   }
 }
 export function initFighter(p){
+  buffered.delete(p)
   Object.assign(p,{target:null,order:[],combo:0,charge:0,vx:0,vz:0,rollYaw:0,block:false,ward:null,
     stamina:rules.cap,cd:{attack:0,heavy:0,skill:0,support:0,ultimate:0,roll:0,bomb:0,potion:0}})
   for(const k of timers)p[k]=0
@@ -231,9 +251,9 @@ function select(w,p,r,allowProps){
   const enemy=targets(w,p,r)[0]
   if(!allowProps)return enemy
   // Allow a deliberate swing at a nearby powder keg even when surrounded.
-  const facing=q=>cos(angle(p,q)-p.yaw)>.62
+  const facing=q=>cos(angle(p,contact(p,q))-p.yaw)>.62
   const prop=w.props.filter(q=>!q.fuse&&nearby(p,q,r)&&facing(q)).sort((a,b)=>dist(p,a)-dist(p,b))[0]
-  return !enemy||prop&&dist(p,prop)<dist(p,enemy)-.2?prop:enemy
+  return !enemy||prop&&reach(p,prop)<reach(p,enemy)-.2?prop:enemy
 }
 
 function heal(ctx,p,n){
@@ -261,8 +281,8 @@ function moveMob(w,m,x,z){
     if(valid('harbor',m.x,z))m.z=z
     return
   }
-  if(isDepth(m.zone)){
-    const fits=(x,z)=>z<=14.75&&depthWalkable(m.zone,x,z)&&depthFree(m,x,z)&&!blockedByProp(w,m.zone,x,z)
+  if(isDepth(m.zone)||Object.hasOwn(bellPatrols,m.zone)){
+    const fits=(x,z)=>z<=14.75&&valid(m.zone,x,z)&&depthFree(m,x,z)&&!blockedByProp(w,m.zone,x,z)
     // A dive can span several metres. Resolve the whole path to prevent
     // teleporting through corners or closed gates.
     const n=max(1,Math.ceil(hypot(x-m.x,z-m.z)*4))
@@ -370,6 +390,7 @@ function wound(w,m,p,power,ctx,source,impact=1,tag=''){
     if(m.zone==='harbor')return harborFallen(w,m,ctx)
     for(const q of w.players)if(eligible(m,q,ctx.time)){
       if(q.target===m.id)q.target=null
+      bellVictory(w,q,m)
       if(m.boss&&ctx.boss){
         ctx.boss(q,m,results(w,m,q))
         continue
@@ -542,7 +563,8 @@ function basic(w,p,ctx,auto=false){
   if(!target&&auto)return
   if(p.target&&!target)return 'Move closer or tap the target again to release it.'
   const skyhook=target?.kind==='archer'
-  if(target)p.yaw=angle(p,target)
+  const point=target&&contact(p,target)
+  if(point)p.yaw=angle(p,point)
   p.combo=target?p.combo%3+1:0
   p.comboWindow=abilities(p.job)===rogue?6:1.45
   p.cd.attack=(p.combo===3?.59:.38)+(skyhook?.15:0)
@@ -554,8 +576,8 @@ function basic(w,p,ctx,auto=false){
     // endpoint. A shot at a battlement must visibly climb to the archer.
     event.bolt=p.job==='Ranger'?'bolt':'star'
     if(skyhook)event.skyhook=true
-    event.tx=target.x
-    event.tz=target.z
+    event.tx=point.x
+    event.tz=point.z
     event.ty=(target.y||0)+(target.boss?1.61:target.skin==='Frog'||target.skin==='Spider'?.42:1)
   }
   emit(ctx,p,'attack',event)
@@ -678,7 +700,14 @@ export function combatAct(w,p,action,ctx,targetId){
   if(p.roll>0)return
   if(action==='lock')return lock(w,p,targetId)
   if(action==='cycle'||action==='reverse')return cycle(w,p,action==='cycle'?1:-1)
-  if(p.cd[action]>0)return
+  if(p.cd[action]>0){
+    // A single early tap near the end of recovery survives the next host
+    // tick. Never bank a series, or transfer a tap to a different lock.
+    if(action==='attack'&&!p.block&&p.cd.attack<=.14)
+      buffered.set(p,{until:w.time+.18,zone:p.zone,target:p.target})
+    return
+  }
+  if(['attack','roll','block','skill','heavy','support','ultimate','bomb'].includes(action))buffered.delete(p)
   if(action==='block'){
     if(!p.stamina)return 'Recover stamina to guard.'
     if(!p.block&&!p.parryCD){p.parry=rules.parry;p.parryCD=.67}
@@ -739,6 +768,10 @@ function plan(w,m,target,ctx){
       const offset=(i-(count-1)/2)*spread
       ring(kind,{x:q.x+cos(m.yaw)*offset,z:q.z-sin(m.yaw)*offset},r,arc,t+.08*i,n)
     }
+  }
+  if(m.elite&&bellStrike(m,target,k,{ring,lane,fan,t})){
+    emit(ctx,m,'danger',{kind:m.kind,r:def.range})
+    return
   }
   if(Object.hasOwn(guardians,m.kind))guardianCast(w,m,target,k,t,n,warn)
   else switch(m.kind){
@@ -965,13 +998,19 @@ export function tickCombat(w,dt,ctx){
       ctx.move(p,p.vx*dt,p.vz*dt)
       p.vx*=Math.exp(-9*dt);p.vz*=Math.exp(-9*dt)
     }
-    if(p.auto&&!p.block&&!p.roll&&!p.cd.attack&&p.mode==='fight'&&battle(p))basic(w,p,ctx,true)
+    const queued=buffered.get(p)
+    if(queued&&(w.time>queued.until||p.zone!==queued.zone||p.target!==queued.target||
+        p.mode!=='fight'||!battle(p)||p.block||p.roll))buffered.delete(p)
+    if(!p.block&&!p.roll&&!p.cd.attack&&p.mode==='fight'&&battle(p)){
+      if(buffered.delete(p))basic(w,p,ctx)
+      else if(p.auto)basic(w,p,ctx,true)
+    }
   }
   // Pristine patrols on empty outer islands remain asleep. Damaged
   // enemies and ongoing strikes still expire even when everyone leaves.
   const occupied=new Set(w.players.map(p=>p.zone))
   for(const m of w.enemies){
-    if(!occupied.has(m.zone)&&m.state==='idle'&&m.hp===m.maxHp&&!m.party&&Object.hasOwn(islandPatrols,m.zone))continue
+    if(!occupied.has(m.zone)&&m.state==='idle'&&m.hp===m.maxHp&&!m.party&&(Object.hasOwn(islandPatrols,m.zone)||Object.hasOwn(bellPatrols,m.zone)))continue
     actor(w,m,dt,ctx)
   }
   weather(w,dt,ctx)

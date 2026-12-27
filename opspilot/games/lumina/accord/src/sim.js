@@ -1,3 +1,5 @@
+import {bellRooms,bellPoints,bellAct} from './bellspire.js'
+import {collectDrift} from './drift.js'
 import {addDistrictPoints,districtAct,capital} from './districts.js'
 import {atelier,atelierAct,indoorPoints,districtsByPort} from './frontier-houses.js'
 import {sameEstate} from './estate.js'
@@ -116,8 +118,10 @@ export function points(s){
   return [{...exit,action:'exit',name:'Leave house',range:1.95,id:'out'},{x:0,z:-.8,action,name,id:'inside',range:3}]
  }
  const extras=[...rewardPoints(p),...depthPoints(s)]
+ if(bellRooms[p.zone])return [...extras,...bellPoints(p)]
  if(isDepth(p.zone))return extras
  const list=[...extras,{...dock,action:'ferry',name:'Board ferry',range:3.3,id:'dock'}]
+ list.push(...bellPoints(p))
  if(p.zone==='gale')list.push(...siegePoints(s))
  list.push(...surveyPoints(s))
  if(outports[p.zone])list.push(...frontierPoints(s),...districtsByPort[p.zone].map(h=>h.door))
@@ -156,7 +160,7 @@ export function command(w,id,msg){
   if(!Number.isFinite(msg.x)||!Number.isFinite(msg.z)||Math.abs(msg.x)>limit||Math.abs(msg.z)>limit||w.time<(p.pathAt||0))return
   p.pathAt=w.time+.15
   const steps=path(p,{x:msg.x,z:msg.z,range:Math.min(2,Math.max(.3,Number(msg.range)||.3))},w.props.filter(q=>q.zone===p.zone))
-  if(steps.length)walks.set(p,{steps,until:w.time+(p.zone==='sea'?45:p.zone==='harbor'?76:isDepth(p.zone)?32:17)})
+  if(steps.length)walks.set(p,{steps,until:w.time+(p.zone==='sea'?75:p.zone==='harbor'?76:isDepth(p.zone)?32:17)})
   return
  }
  if(msg.type==='move'){
@@ -231,6 +235,7 @@ export function command(w,id,msg){
  }
  const q=points({self:p,...ctx}).find(v=>v.action===a&&(v.id===key||v.id==='inside'||a==='exit'||a==='ferry'))
  if(!q||dist(p,q)>q.range+.2)return toast('Move closer to interact.')
+ if(a==='bell')return toast(bellAct(w,p,q,ctx,go))
  if(a==='survey')return toast(surveyAct(w,p,msg,ctx))
  if(a==='enter'){
   relocate(w,p,key,0,atelier(key)?1.9:2.6);progress(p,'enter',key);emit(w,p,'door');return
@@ -249,6 +254,7 @@ export function command(w,id,msg){
  }
  if(a==='rest'){p.hp=p.maxHp;emit(w,p,'heal',{amount:0});return toast('You rest by the hearth. Health restored.')}
  if(a==='ferry'){
+  if(zones[item]?.sailOnly)return toast('Use Free Sail to reach the northern ports.')
   if(!Object.hasOwn(zones,item)||item===p.zone||item==='arena'||item==='sea')return
   stop(p);p.travel={to:item,t:0};p.x=0;p.z=22;emit(w,p,'horn');return
  }
@@ -322,6 +328,7 @@ function advance(w,dt){
    }
    continue
   }
+  if(p.zone==='sea'&&active)collectDrift(w,p,ctx)
   if(!rideStep(p,dt,ctx)&&active){
    const step=dt*(p.sprint?7.6:5.2)*(p.block?.45:1)
    move(w,p,p.dx*step,p.dz*step)
@@ -337,6 +344,6 @@ function advance(w,dt){
  tickDepths(w,dt,ctx)
  tickSiege(w,dt,ctx,siegeBlast)
  tickArena(w,dt,ctx)
- tickDuels(w,dt)
+ tickDuels(w,dt,stop)
 }
 

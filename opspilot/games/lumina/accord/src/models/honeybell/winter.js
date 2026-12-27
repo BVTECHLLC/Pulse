@@ -1,8 +1,8 @@
 // Adapted from Pulse opspilot/games/lumina/vale/winter.js for the Three.js scene compiler.
 
 const {PI,cos,sin}=Math, turn=PI*2
-const honey=[1.65,1.19,.41],mint=[.32,1.52,1.15],red=[1.36,.14,.25],rose=[1.41,.56,.93]
-const bulbs=[honey,red,honey,mint,honey,rose],cream='#ffedce',pine='#114850',scarlet='#ce2540',gold='#ffc94f'
+const honey=[1.65,1.19,.41],mint=[.32,1.52,1.15],red=[.32,.71,1.49],rose=[.84,.71,1.68]
+const bulbs=[honey,red,honey,mint,honey,rose],cream='#ffedce',pine='#113956',scarlet='#3a53a1',gold='#ffcf73'
 
 function star(f,x,y,z,r){
  const rim=i=>[x+sin(PI*i/5)*(i%2?.43:1)*r,y+cos(PI*i/5)*(i%2?.43:1)*r,z]
@@ -24,7 +24,15 @@ function wreath(f,x,y,z,r){
    f.jewel(u,v,z+.013,.24*r,.51*r,i%2?'#218161':'#146456',4)
    if(i%3===0)f.jewel(u,v,z+.2*r,.118*r,.24*r,i%2?honey:red,4)
  }
- bow(f,x,y+.82*r,z+.18*r,r*.53)
+ // The last minute of the year, repeated on the town clocks.
+ for(let i=0;i<12;i++){
+   const a=i*turn/12
+   f.jewel(x+.63*r*sin(a),y+.63*r*cos(a),z+.1*r,r*.044,r*.085,honey,4)
+ }
+ f.rod([x,y,z+.09*r],[x-r*.075,y+r*.56,z+.09*r],r*.042,cream)
+ f.rod([x,y,z+.09*r],[x-r*.24,y+r*.32,z+.09*r],r*.051,gold)
+ f.jewel(x,y,z+.13*r,r*.089,r*.18,honey,5)
+ star(f,x,y+.85*r,z+.22*r,r*.36)
 }
 function garland(f,w,h,z,drop,n){
  const p=i=>[w*(i/n*2-1),h-drop*sin(PI*i/n),z]
@@ -76,7 +84,11 @@ function evergreen(f,h){
  }
  star(f,0,1.045*h,0,.096*h)
  star(f.rotate(PI*.5),0,1.045*h,0,.096*h)
- for(let i=0;i<6;i++)present(f.rotate(turn*i/6),0,.191*h,(i%2?.088:.115)*h,[scarlet,'#308b91','#6f4d8f'][i%3],i%2?cream:gold)
+ for(let i=0;i<7;i++){
+   const u=f.rotate(turn*i/7)
+   u.spire(0,0,.192*h,.036*h,.095*h,i%2?mint:honey,.032*h,7)
+   u.spire(0,.095*h,.192*h,.044*h,.039*h,scarlet,.005*h,7)
+ }
 }
 function snowman(f){
  const white='#effaff',ink='#261f38'

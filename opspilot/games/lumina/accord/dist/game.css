@@ -592,8 +592,7 @@ body.touch #stats .meters strong{max-width:104px}
 .willow nav button:not(.row){min-height:45px}
 body[data-device="Tesla"] .willow nav button:not(.row){font-size:16px;min-height:52px}
 
-.yard .keel{display:flex;align-items:center;border-radius:15px;background:radial-gradient(ellipse at 30% 100%,#207c8c,transparent 72%),linear-gradient(120deg,#36466d,#132439);border:1px solid #8ce6e948;gap:10px;padding:8px 12px}
-.yard .keel>svg{width:36%;height:auto;max-width:144px}
+.yard .keel{display:flex;align-items:center;border-radius:15px;border:1px solid #8ce6e948;padding:5px 13px 5px 4px;gap:3px;background:radial-gradient(ellipse at 29% 80%,#248b94,transparent 64%),linear-gradient(117deg,#25466c,#0b1934)}
 .yard strong{display:block;font:700 clamp(16px,4.5vw,21px)/1.35 Cinzel,Nunito,serif;color:var(--gold)}
 .yard .keel span{font-size:13px}
 .yard h3{margin:14px 0 6px;text-transform:capitalize}
@@ -611,6 +610,18 @@ body[data-device="Tesla"] .willow nav button:not(.row){font-size:16px;min-height
 .yard .rig b{color:var(--gold)}
 .yard .rig small{font-size:13px}
 @media(max-width:420px){.yard .boats button{padding:6px;gap:4px;font-size:13px}.yard .boats svg{width:17px}.yard .paint i{width:22px;height:22px}}
+.yard .keel .ship-model{position:relative;flex:0 0 47%;max-width:214px;aspect-ratio:376 / 312;isolation:isolate}
+.yard .ship-model:after{content:"";position:absolute;z-index:-1;left:15%;bottom:11%;width:74%;height:15%;border-radius:50%;border:1px solid #affff093;box-shadow:0 0 0 4px #51d4d62e,0 0 0 7px #affff031;background:#08365e55;transform:rotate(-8deg)}
+.yard .ship-model svg,.yard .ship-model canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.yard .ship-model canvas[data-model=ready]+svg{display:none}
+.yard .keel small{display:block;margin:4px 0;color:#d2f3fe;line-height:1.3}
+.yard .keel small:first-child{color:#93efea;letter-spacing:.035em;font-weight:800}
+.yard .hulls{margin-bottom:5px;--accent:#88e7eb}
+.yard .hulls button{min-height:53px}
+.yard .hulls button small{display:block}
+.yard .hulls button[aria-pressed=true]{background:linear-gradient(125deg,#176768,#164767);--accent:#ffe7a3}
+.yard button[data-go=boat]{width:100%;margin:10px 0 3px;background:linear-gradient(110deg,#20656b,#235490);border-color:#81f6df68}
+@media(max-width:420px){.yard .keel{padding:6px}.yard .keel span{font-size:12px}.yard .keel small{font-size:11px}.yard .hulls small{font-size:11px}}
 
 /* The playfield stays interactive underneath the invitation and match strip. */
 #corner [data-go=challenges]{color:#fff1c8;background:linear-gradient(145deg,#195d71,#192d4b);border-color:#79e8de96}
@@ -684,6 +695,26 @@ body[data-device="Tesla"] .willow nav button:not(.row){font-size:16px;min-height
 @media(prefers-reduced-motion:no-preference){
  #challenge,#phase{animation:riseMatch .32s ease-out both}
  @keyframes riseMatch{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
+}
+
+/* A fourth action appears during ambushes. Leave the whole thumbstick free,
+   including the outside edge used for hard turns on portrait screens. */
+@media (max-width: 600px) {
+ body.touch.in-match.sailing #hud #bar {
+  max-width:calc(100vw - var(--west) - var(--east) - clamp(82px,25vw,112px) - 10px);
+  gap:4px;
+ }
+ body.touch.in-match.sailing #hud #bar .slot {
+  flex:1 1 72px;
+  min-width:44px;
+  max-width:72px;
+  padding-inline:1px;
+ }
+ body.touch.in-match.sailing #hud #bar .slot.charging:after {height:70%;top:0;bottom:auto}
+ body.touch.in-match.sailing #hud #bar .slot.charging b {top:32%}
+}
+@media (max-width: 314px) {
+ body.touch.in-match.sailing #hud #bar {display:grid;grid-template-columns:repeat(2,minmax(44px,1fr))}
 }
 
 .isle-book{display:flex;flex-direction:column;gap:7px}

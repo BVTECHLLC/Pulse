@@ -525,15 +525,63 @@ function borrowed(id){
   root.userData.dispose=()=>model.userData.dispose()
   return root
 }
+// These fittings are baked into the base rig once per champion. Their
+// silhouettes and weapons follow the same bones used by the combat pose.
+function regalia(root,skin){
+  const body=root.getObjectByName('body'),head=root.getObjectByName('head')
+  if(skin==='mirrorwing'){
+    for(const k of side){
+      const wing=root.getObjectByName('wing'+k)
+      for(let i=0;i<4;i++){
+        const x=k*(.1+i*.19),y=.14-.023*i
+        gem(wing,i%2?cyan:gold,x,y,.21-.135*i,.095,.18,.28)
+        face(wing,glacier,[x,y,-.12],[x+k*.16,y,-.24],[x+k*.47,y+.21,-.91])
+      }
+      pipe(head,gold,[.19*k,.13,.12],[k*.52,.39,.09],.088,.024)
+      gem(head,cyan,k*.52,.43,.09,.087,.26,.087)
+    }
+    gem(body,pearl,0,.36,.09,.35,.84,.29)
+    seal(body,0,.35,.29,.17,cyan)
+    return 2.12
+  }
+  if(skin==='lamplighter'){
+    pipe(head,midnight,[0,.38,0],[0,.48,0],.65,.67,10)
+    pipe(head,brass,[0,.45,0],[0,.89,0],.48,.24,10)
+    gem(head,ember,0,1.14,0,.19,.68,.19)
+    const arm=root.getObjectByName('arm-1')
+    pipe(arm,brass,[-.18,-.93,.28],[-.18,.61,.28],.06)
+    pipe(arm,iron,[-.18,.59,.28],[-.18,.74,.28],.11,.29)
+    gem(arm,gold,-.18,.95,.28,.163,.59,.163)
+    gem(arm,ember,-.18,1.26,.28,.106,.4,.106)
+    return 2.78
+  }
+  pipe(head,midnight,[0,.42,0],[0,.49,0],.77,.72,8)
+  pipe(head,midnight,[0,.46,0],[0,.83,0],.58,.49,8)
+  for(const k of side){
+    face(head,midnight,[k*.8,.41,.23],[k*.12,.93,.15],[0,.43,.72])
+    pipe(head,gold,[k*.81,.43,.23],[k*.12,.94,.15],.04)
+    gem(body,gold,k*.43,.25,0,.34,.23,.4)
+    face(body,red,[0,.22,-.37],[k*.47,.21,-.28],[k*.62,-.66,-.59])
+  }
+  seal(head,0,.58,.61,.24,cyan)
+  const arm=root.getObjectByName('arm1')
+  pipe(arm,brass,[.1,-.45,.06],[.48,-.33,.53],.055)
+  pipe(arm,gold,[.38,-.33,.32],[.38,-.33,.83],.043)
+  gem(arm,cyan,.69,.26,.59,.13,.91,.138)
+  return 2.4
+}
 export function creature(kind,skin){
   if(Object.hasOwn(skinHeights,skin))return borrowed(skin)
-  if(!templates.has(kind)){
+  const champion=['mirrorwing','lamplighter','minutehand'].includes(skin)
+  const key=champion?skin:kind
+  if(!templates.has(key)){
     const root=new T.Group()
-    const height=generators[kind](root,kind)
+    let height=generators[kind](root,kind)
+    if(champion)height=regalia(root,skin)
     finish(root)
-    templates.set(kind,{root,height})
+    templates.set(key,{root,height})
   }
-  const model=templates.get(kind)
+  const model=templates.get(key)
   const root=model.root.clone(), joints={}
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.54,metalness:.095})
   material.onBeforeCompile=shader=>{

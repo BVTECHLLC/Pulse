@@ -700,7 +700,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap,
       const pair=el('div','jr-pair')
       pair.append(el('span','',name),el('kbd','',key));keys.append(pair)
     }
-    advice.append(legend(releaseTitle),line('Willowstead','Free Sail is at the ferry. In Lumina Harbor, open Journey to explore the districts.'),legend('First steps'),line('The Heart of Lumina','Defeat Briarhart north of Dawnwell. Walk into the beam to collect the Verdant Keystone. Follow your compass through the remaining gates.'),
+    advice.append(legend(releaseTitle),line('Midnight Passage','Choose Free Sail at the ferry. Open the chart and sail north of Frostpine to Bellspire Castle.'),legend('First steps'),line('The Heart of Lumina','Defeat Briarhart north of Dawnwell. Walk into the beam to collect the Verdant Keystone. Follow your compass through the remaining gates.'),
       line('Practice against packs','Find Thornwake Thicket southeast of Dawnwell or Glassfin Shoal on the coast. Use M to track either hunt.'),
       line('Read the fight','Step out before a red ring fills. Burst reaches foes within 7 m. Hover over abilities for details, then click or press their keys.'),
       line('Choose your role','Explore the Class tab with L. Switch in Dawnwell, Aurora Quay or Mirrorhaven five seconds after combat.'),

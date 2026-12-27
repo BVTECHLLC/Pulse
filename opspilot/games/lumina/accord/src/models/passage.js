@@ -1,3 +1,5 @@
+import {bellPorts,bellColors} from '../bellspire.js'
+import {bellHorizon} from './bellspire.js'
 import {outports} from '../outer-isles.js'
 import {migrations} from './pelagic.js'
 import {outerIsles} from './archipelago.js'
@@ -14,7 +16,7 @@ import {pine,crystals} from './detail.js'
 const {sin,cos,PI}=Math,tau=2*PI
 const cream='#fff2ce',teal='#195977',wood='#955740',gold='#ffb04b',fire=[1.45,.36,.19]
 const light=[1.54,1.29,.61],foam=[.73,1.26,1.14],ice=[.34,1.36,1.65]
-const dyes=['#ffb54c','#8ce673','#fb7996','#c29eff','#8eeeff','#ffdda9','#79aaff','#ff745e','#56fbb5','#ffe294','#b692fa']
+const dyes=['#ffb54c','#8ce673','#fb7996','#c29eff','#8eeeff','#ffdda9','#79aaff','#ff745e','#56fbb5','#ffe294','#b692fa','#72ffee','#f97383','#fff0af']
 
 // Identifiable port silhouettes are the same navigation landmarks that
 // travelers find on foot. Each static skyline compiles into one mesh.
@@ -184,7 +186,7 @@ function palm(f,h){
 function body(w,q,index){
   const {rng,part,put,anim}=w
   const {x,z,id,r}=q
-  const snow=['frost','seals','aurora','rime'].includes(id),hot=id==='ember'||id==='cinder',rock=['caldera','spire','orbit'].includes(id)
+  const snow=!!bellPorts[id]||['frost','seals','aurora','rime'].includes(id),hot=id==='ember'||id==='cinder',rock=['caldera','spire','orbit'].includes(id)
   const cap=id==='gale'?'#7f7882':id==='lagoon'||id==='scribe'?'#588eb5':id==='orchid'?'#2b956c':snow?'#e6f6ff':rock?'#634373':hot?'#744544':id==='bloom'?'#93ce71':'#92be57'
   const side=snow?'#7fcde0':rock?'#4a345c':hot?'#5a3943':'#d3936a'
   part(q.name,x,z,g=>{
@@ -238,6 +240,7 @@ function body(w,q,index){
       hut.rod([2.11,.64,1.16],[2.11,1.84,1.16],.056,wood)
     }
   })
+  if(bellPorts[id])return bellHorizon(w,q)
   if(r>10)return // The outer island skylines are built as a separate group.
   part(q.name+' skyline',x,z,g=>{
     if(id==='kestrel'){
@@ -342,7 +345,7 @@ function body(w,q,index){
   }
 }
 function pier(w,p){
-  const harbor=p.id==='harbor',style=p.id==='settlement'?'#137760':outports[p.id]?.hue||(p.id==='orchid'?'#ce2c74':p.id==='lagoon'?'#1fa4af':p.id==='gale'?'#b84739':harbor?teal:p.id==='frost'?'#64bddb':p.id==='ember'?'#a92837':'#7a4fb6')
+  const harbor=p.id==='harbor',style=bellColors[p.id]||(p.id==='settlement'?'#137760':outports[p.id]?.hue||(p.id==='orchid'?'#ce2c74':p.id==='lagoon'?'#1fa4af':p.id==='gale'?'#b84739':harbor?teal:p.id==='frost'?'#64bddb':p.id==='ember'?'#a92837':'#7a4fb6'))
   w.part(p.name+' landing',p.x,p.z,g=>{
     for(let i=0;i<13;i++){
       const d=-2.313-i*.371

@@ -8,7 +8,7 @@ import {walkable,region} from '../vale/atlas.js';
 import {nearest} from '../vale/points.js';
 import {types,spawns,GATES,NODES,GUARDIANS,POWERS,MISSIONS,PRIME,ZONES,sanctuary,passGate,arenaSafe} from '../vale/luminaConfig.js';
 import {wornLook} from '../vale/kin.js';
-import {CLASSES} from '../vale/classes.js';
+import {CLASSES,basicReach} from '../vale/classes.js';
 import {worldMaps as islands,islandPoints} from '../vale/archipelago.js';
 import {createFarm,farmAct,farmBonus} from '../vale/hearth.js';
 import {gardenReach} from '../vale/fieldwork.js';
@@ -649,7 +649,7 @@ export function createRealm(store,away=()=>0) {
     const duel=p.zone==='arena';
     const candidates=duel?[...online.values()].filter(q=>
         q!==p && q.expires>now && inRing(q) && near(p,q.x,q.y,range)):
-      monsters.filter(m=>m.zone===p.zone && m.record.hp>0 && canEngage(m,p) && near(p,m.x,m.y,range));
+      monsters.filter(m=>m.zone===p.zone && m.record.hp>0 && canEngage(m,p) && near(p,m.x,m.y,single&&!skill?basicReach(range,m):range));
     const distance=q=>Math.hypot(p.x-q.x,p.y-q.y);
     candidates.sort((a,b)=>distance(a)-distance(b));
     if (id!==undefined) {

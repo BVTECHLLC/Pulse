@@ -1,5 +1,6 @@
 import * as T from 'three'
-import {skinFor,dyes,fleetStats} from '../fleet.js'
+import {newKeel,paddle} from './shipwright.js'
+import {skinFor,dyes,fleetStats,hullFor} from '../fleet.js'
 const gold=0xffc15f,ink=0x142336,ivory=0xfff5dc
 const {sin,cos,PI}=Math
 
@@ -9,8 +10,8 @@ function insignia(part,q){
  return part('Insignia · '+q.name,({oval,beam,gem,push})=>{
   const c=q.glow
   for(const side of [-1,1]){
-   const z=side===1?.398:.14
-   const pin=(x,y,d=0)=>[x,1.95+y,z+side*d+y*.16]
+   const z=side===1?.423:-.077
+   const pin=(x,y,d=0)=>[x,1.95+y,z+side*d+y*.046]
    const ball=(color,x,y,w,h=w,d=.1)=>oval(color,...pin(x,y,d),w,h,.056)
    const tri=(color,a,b,c,d=.1)=>push(color,...[a,b,c].map(([x,y])=>pin(x,y,d)))
    ball(ink,0,0,.445,.444,0)
@@ -18,7 +19,22 @@ function insignia(part,q){
     const a=PI*i/7,b=PI*(i+1)/7
     beam(gold,pin(.427*sin(a),.427*cos(a),.023),pin(.427*sin(b),.427*cos(b),.023),.019)
    }
-   if(q.id==='kitten'){
+   if(q.id==='star'){
+    for(let i=0;i<16;i++){
+     const at=j=>[sin(j*PI/8)*(j%2?.126:j%4?.216:.378),cos(j*PI/8)*(j%2?.126:j%4?.216:.378)]
+     tri(i%2?ivory:gold,[0,0],at(i),at(i+1),.077)
+    }
+    gem(c,...pin(0,0,.146),.088,.091,.06)
+   }else if(q.id==='blackwake'){
+    // Crossed harpoons on soot-black linen.
+    for(const sign of [-1,1]){
+     beam(ivory,pin(.254*sign,-.254,.084),pin(-.239*sign,.235,.084),.032)
+     tri(c,[-.276*sign,.285],[-.258*sign,.16],[-.15*sign,.253],.125)
+    }
+    ball(ivory,0,.022,.194,.162,.157)
+    for(const s of [-1,1])ball(ink,s*.084,.031,.047,.058,.184)
+    for(let i=-1;i<=1;i++)beam(ivory,pin(i*.054,-.085,.174),pin(i*.054,-.176,.174),.022)
+   }else if(q.id==='kitten'){
     ball(c,0,-.038,.277,.228)
     for(const s of [-1,1]){
      tri(c,[s*.26,0],[s*.245,.277],[s*.038,.095])
@@ -79,6 +95,9 @@ function prow(part,q){
 }
 function guns(part,n){
  return part('Deck cannon '+n,({beam,box,gem})=>{
+  beam(ink,[0,-.516,0],[0,-.145,0],.133,.079)
+  beam(gold,[0,-.344,0],[0,-.289,0],.157)
+  beam(0x763d26,[0,-.548,0],[0,-.496,0],.184)
   box(0x743c2a,0,-.172,.16,.451,.164,.578)
   beam(ink,[0,0,-.2],[0,.087,.83],.214,.143)
   beam(0x080c1c,[0,.087,.785],[0,.091,.893],.116)
@@ -97,25 +116,63 @@ function plates(part,n){
   }
  })
 }
-// Copy color buffers only once per vessel. Repainting never changes a peer's boat.
-export function rig(part,hull,boat,sail,pennant,compass){
- const originals=[boat,sail,pennant].map(mesh=>{
-  const source=mesh.geometry.attributes.color
-  mesh.geometry=mesh.geometry.clone()
-  return {mesh,source}
- })
- let lastSkin,lastDye,lastCannon,lastArmor,crest,figure,armor,cannons=[],deployed=0,sinking=0,kick=0,bearing
+// Record pigment locations once per immutable source. Refitting a second
+// ship can then copy the original colors and overwrite just its accents.
+const pigmentIndex=new WeakMap()
+function pigment(source){
+ if(!pigmentIndex.has(source)){
+  const map=new Map([0x107575,0x115268,0xdc4050,0x6eecd9,0xfff0ce].map(c=>[c,[]]))
+  const color=new T.Color()
+  for(let i=0;i<source.count;i++)map.get(color.fromBufferAttribute(source,i).getHex())?.push(i)
+  pigmentIndex.set(source,map)
+ }
+ return pigmentIndex.get(source)
+}
+const pirate={id:'blackwake',name:'Blackwake',glow:0xff6055,trim:0xc23c4c,sail:0x202236}
+// Each visible boat owns its paint. Cache only immutable geometry prototypes
+// for each silhouette, disposing the old copy on every hull change.
+export function rig(part,hull,boat,sail,pennant,compass,reduceMotion=false){
+ const fins=[]
+ let stroke=0
+ const base=[boat,sail,pennant].map(mesh=>mesh.geometry)
+ const originals=[]
+ let kind,lastSkin,lastDye,lastCannon,lastArmor,crest,figure,armor,cannons=[],deployed=0,sinking=0,kick=0,bearing
+ function replace(mesh,index,template){
+  if(originals[index])mesh.geometry.dispose()
+  mesh.geometry=template.clone()
+  originals[index]={mesh,source:template.attributes.color}
+ }
+ function refit(id){
+  kind=id
+  const standard=kind==='swift'
+  const [body,cloth,height]=standard?[null,null,3.42]:newKeel(part,kind)
+  replace(boat,0,body?.geometry||base[0])
+  replace(sail,1,cloth?.geometry||base[1])
+  if(!originals[2])replace(pennant,2,base[2])
+  boat.name=body?.name||'Honeybell skiff'
+  sail.name=cloth?.name||'Crest of the North Star'
+  pennant.position.y=height
+  for(const fin of fins)fin.removeFromParent()
+  fins.length=0
+  if(kind==='turtle')for(const side of [-1,1]){
+   const fin=paddle(part)
+   fin.scale.x=side
+   fin.position.set(side*.956,.152,0)
+   hull.add(fin)
+   fins.push(fin)
+  }
+  lastArmor=undefined
+ }
  function paint(q,dye){
   const trim=dyes[dye]||q.trim
   const colors=new Map([[0x107575,trim],[0x115268,trim],[0xdc4050,trim],[0x6eecd9,q.glow],[0xfff0ce,q.sail]])
   const tmp=new T.Color()
   for(const {mesh,source} of originals){
    const dest=mesh.geometry.attributes.color
-   for(let i=0;i<source.count;i++){
-    tmp.fromBufferAttribute(source,i)
-    const target=colors.get(tmp.getHex())
-    if(target!==undefined)tmp.setHex(target)
-    dest.setXYZ(i,tmp.r,tmp.g,tmp.b)
+   dest.array.set(source.array)
+   for(const [value,indices] of pigment(source)){
+    tmp.setHex(colors.get(value))
+    for(const i of indices)dest.setXYZ(i,tmp.r,tmp.g,tmp.b)
    }
    dest.needsUpdate=true
   }
@@ -123,19 +180,38 @@ export function rig(part,hull,boat,sail,pennant,compass){
  return {
   dispose(){for(const {mesh} of originals)mesh.geometry.dispose()},
   fire(yaw){bearing=yaw;kick=.28},
-  update(a,dt,yaw){
+  update(a,dt,yaw,speed=0){
    const f=a.fleet||{},d=a.duel
-   const {armor:n,cannon:m}=a.inv?fleetStats(a):{armor:f.armor||0,cannon:f.cannon||0}
-   if(f.skin!==lastSkin||f.dye!==lastDye||lastCannon===undefined){
-    const q=skinFor(f.skin)
+   // The duel can loan gear or apply equal tiers. Show the actual loadout.
+   const {armor:n,cannon:m}=d?.fit||(a.inv?fleetStats(a):{armor:f.armor||0,cannon:f.cannon||0})
+   const design=a.id===-2&&(f.hull==='raider'||f.skin==='blackwake')?'raider':hullFor(f.hull).id
+   if(design!==kind||f.skin!==lastSkin||f.dye!==lastDye){
+    if(design!==kind)refit(design)
+    const q=design==='raider'?pirate:skinFor(f.skin)
     crest?.removeFromParent();figure?.removeFromParent()
-    compass.visible=q.id==='star'
-    if(!compass.visible){crest=insignia(part,q);sail.add(crest);figure=prow(part,q);hull.add(figure)}
+    compass.visible=q.id==='star'&&kind==='swift'
+    if(!compass.visible){
+     crest=insignia(part,q);sail.add(crest)
+     if(kind==='swift'){figure=prow(part,q);hull.add(figure)}
+    }
     paint(q,f.dye);lastSkin=f.skin;lastDye=f.dye
+   }
+   if(fins.length&&!reduceMotion){
+    stroke+=dt*(1.35+speed*2.97)
+    for(const fin of fins){
+     fin.rotation.z=fin.scale.x*(.046+speed*.176)*sin(stroke)
+     fin.rotation.y=fin.scale.x*speed*.061*cos(stroke)
+    }
    }
    if(n!==lastArmor){
     armor?.removeFromParent()
-    if(n){armor=plates(part,n);hull.add(armor)}
+    if(n){
+     armor=plates(part,n)
+     if(kind==='turtle')armor.scale.x=1.21
+     else if(kind==='catamaran')armor.scale.x=1.2
+     else if(kind==='frigate'||kind==='raider'){armor.position.y=.265;armor.scale.x=1.036}
+     hull.add(armor)
+    }
     lastArmor=n
    }
    if(m!==lastCannon){
@@ -143,10 +219,14 @@ export function rig(part,hull,boat,sail,pennant,compass){
     cannons=[guns(part,m),guns(part,m)];hull.add(...cannons);lastCannon=m
    }
    deployed=T.MathUtils.clamp(deployed+(d?.naval?1:-1)*dt*2.7,0,1)
+   // Reef the lower canvas under fire to clear the gunner's view.
+   const reef=deployed*.34
+   sail.scale.y=1-reef
+   sail.position.y=reef*(pennant.position.y-.25)
    sinking=T.MathUtils.clamp(sinking+(d?.naval&&d.hp===0?.69:-2.8)*dt,0,1)
    hull.position.y-=sinking*sinking*4.3
    hull.rotation.x+=sinking*.78
-   hull.rotation.z-=sinking*.57+kick*.27
+   hull.rotation.z-=sinking*.57+(reduceMotion?0:kick*.27)
    if(d?.naval&&d.hp<d.maxHp*.34)hull.rotation.z-=.126
    for(let i=0;i<2;i++){
     const g=cannons[i],side=i?1:-1
@@ -173,7 +253,7 @@ export function navalEvent(view,e,audio){
    fx.spray(u,.85,v,'smoke',4,0x8c9cad,.94,1.9,.45,.76,.3)
   }
   if(!view.profile.reduceMotion&&e.who===view.state.self.id)view.shake=.123
-  audio.play('explosion')
+  audio.play('broadside')
  }else if(e.type==='splash'||e.type==='founder'){
   const sank=e.type==='founder'
   fx.mark(x,.23,z,2,sank?4.5:2.1,0x9bf6ff,.74)

@@ -4,7 +4,7 @@ import {Scene} from 'three'
 import {createWorld,join,command,persist,drain,tick} from '../src/sim.js'
 import {intent} from '../backend/protocol.mjs'
 import {castTarget,caughtSpecies,fish,ground,reefFish,trophyFish,tackle} from '../src/angling.js'
-import {Angling} from '../src/models/angling.js'
+import {catchModel,Angling} from '../src/models/angling.js'
 import {hotspots,isOpenSea} from '../src/sea.js'
 
 function boat(){
@@ -56,10 +56,10 @@ test('Landing in a shoal from outside doubles the catch. Boat location alone can
  assert.equal(p.moonElk,false)
 })
 
-test('Eleven shoals, six offshore species, free gear and three precision trophies persist',()=>{
+test('Original offshore species, free gear and three precision trophies persist',()=>{
  const {p,catchAt}=boat()
- assert.equal(fish.length,19)
- assert.equal(hotspots.length,11)
+ assert.equal(fish.length,25)
+ assert.equal(hotspots.length,14)
  assert.equal(tackle(p).range,8)
  function center(i,delta=0){
   const q=ground(i)
@@ -85,7 +85,7 @@ test('Eleven shoals, six offshore species, free gear and three precision trophie
  assert.equal(caughtSpecies(next),9)
  assert.equal(next.moonElk,false)
  assert.equal(next.fishing,null)
- for(const i of [...reefFish,...trophyFish]){
+ for(const i of [...reefFish,...trophyFish.slice(0,3)]){
   assert.ok(next.catalog['fish:'+i])
   assert.ok(next.angling.best[i]>=fish[i].min)
  }
@@ -122,4 +122,24 @@ test('Rod preview, cast trajectory, bite and retrieve animate through the same w
  for(let i=0;i<66;i++){tick(w,1/30);frame()}
  assert.equal(layer.group.visible,false)
  assert.equal(scene.children.length,1)
+})
+
+test('Northern habitats pair a resident with a precision trophy and preserve all six 3D catches',()=>{
+ const {p,catchAt}=boat()
+ p.skills.fishing=12
+ for(const i of [19,20,21]){
+  const q=ground(i)
+  p.x=q.x+4;p.z=q.z
+  assert.ok(isOpenSea(p.x,p.z))
+  assert.equal(catchAt(q).kind,i)
+  assert.equal(catchAt({...q,z:q.z+2}).kind,i)
+  assert.equal(catchAt(q).kind,i+3)
+ }
+ const next=join(createWorld(),1,persist(p))
+ assert.equal(caughtSpecies(next),6)
+ for(let i=19;i<25;i++){
+  assert.ok(next.catalog['fish:'+i])
+  assert.ok(next.angling.best[i]>=fish[i].min)
+  catchModel(i).traverse(m=>assert.ok(m.geometry.attributes.position.array.every(Number.isFinite)))
+ }
 })

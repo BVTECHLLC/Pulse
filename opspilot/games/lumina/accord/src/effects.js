@@ -1,3 +1,4 @@
+import {broadside,scatter} from './corsairs.js'
 import {navalShots} from './models/fleet.js'
 // All transient geometry lives in three fixed batches. No event owns a mesh,
 // material, texture, timer or render loop. Times and positions are simulation units.
@@ -461,6 +462,26 @@ export class Effects {
       const motif=h.kind==='bloom'||h.kind==='petal'?7:h.kind==='tide'||h.kind==='vortex'?8:h.kind==='cannon'?9:0;
       if(!motif||h.shape==='cone'||h.shape==='lane')continue;
       this.glyphs.put(h.x,FLOOR+.014,h.z,h.r,h.r,1,hue[h.kind],Math.PI/2,0,0,motif,clamp(1-h.t/max(.001,h.delay)),.81,time);
+    }
+    if(player?.duel?.ambush){
+      const foe=s.players.find(a=>a.id===player.duel.rival),alert=foe?.duel?.warning
+      if(foe?.duel?.guard>0){
+        this.glyphs.put(foe.x,.28,foe.z,2.98,2.98,1,hue.ice,Math.PI/2,0,0,6,foe.duel.guard,.9,time)
+      }
+      if(alert){
+        // The amber lanes and server shells share the same locked bearing.
+        const u=clamp(1-alert.left/alert.delay)
+        const reach=Math.hypot(alert.x-foe.x,alert.z-foe.z)*.5+2
+        for(const spread of alert.burst?scatter:broadside){
+          const heading=foe.duel.aim+spread
+          const x=foe.x+sin(heading)*reach,z=foe.z+cos(heading)*reach
+          this.glyphs.put(x,.28,z,.55,reach,1,hue.cannon,Math.PI/2,heading,0,11,u,.9,time)
+        }
+        this.glyphs.put(alert.x,.31,alert.z,2.4,2.4,1,hue.hostile,Math.PI/2,0,0,1,u,1,time)
+      }
+    }
+    if(player?.duel?.naval&&player.duel.guard>0){
+      this.glyphs.put(player.x,.28,player.z,2.98,2.98,1,hue.safe,Math.PI/2,0,0,6,player.duel.guard,.9,time)
     }
     if(s?.duelShots?.length)navalShots(this,s)
     for(const shot of s?.shots||empty) {

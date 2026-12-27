@@ -31,6 +31,16 @@ export const dyes={original:0,lagoon:0x00bcb4,rose:0xe44675,iris:0x9766ee,sun:0x
 export const skinFor=id=>liveries.find(q=>q.id===id)||liveries[0]
 export const available=(skin,earned)=>!skin.key||earned[skin.key]>=skin.goal
 
+// The same keel clearance, fittings and helm response apply across silhouettes.
+// Preserve the absence of a hull field in legacy saves and compact peer packets.
+export const hulls=[
+ {id:'swift',name:'Swift',kind:'Day sailer',symbol:'Sailboat',detail:'Gilded oars and a single lateen sail.'},
+ {id:'turtle',name:'Tideback',kind:'Turtle warship',symbol:'Shield',detail:'A scalloped jade shell with twin brass flippers.'},
+ {id:'catamaran',name:'Mistral',kind:'Catamaran',symbol:'Wind',detail:'Twin wave cutters beneath curved wing sails.'},
+ {id:'frigate',name:'Bellwether',kind:'Frigate',symbol:'Ship',detail:'Square sails and a lantern-lit stern gallery.'}
+]
+export const hullFor=id=>hulls.find(q=>q.id===id)||hulls[0]
+
 // Each tier has a solo route and a PvP route. A hull swap never consumes an unlock.
 export function equipment({quests,bosses,catches,wins,purchased}){
  const tier=(n,steps)=>steps.filter((limit,i)=>n>=limit||wins>=[1,3,6][i]).length
@@ -45,11 +55,19 @@ export function fleetStats(p){
 export function initFleet(p){
  const f=p.fleet||{},skin=skinFor(f.skin),earned=record(p),max=equipment(earned)
  p.fleet={skin:available(skin,earned)?skin.id:'star',dye:typeof f.dye==='string'&&Object.hasOwn(dyes,f.dye)?f.dye:'original'}
+ if(f.hull&&hullFor(f.hull)!==hulls[0])p.fleet.hull=f.hull
  for(const k of ['cannon','armor'])if(Number.isInteger(f[k])&&f[k]>=0&&f[k]<=max[k])p.fleet[k]=f[k]
 }
 export function fleetAct(p,{id,item}){
  if(p.duel||p.arena)return 'Finish your duel before refitting.'
  const f=p.fleet
+ if(id==='hull'){
+  const q=hullFor(item)
+  if(item!==q.id)return 'Unknown ship design.'
+  if(q===hulls[0])delete f.hull
+  else f.hull=q.id
+  return q.name+' · '+q.kind
+ }
  if(id==='skin'){
   const q=skinFor(item)
   if(q.id!==item||!available(q,record(p)))return 'That hull is still locked.'
@@ -68,5 +86,5 @@ export function fleetAct(p,{id,item}){
 }
 // Peers see only the equipped appearance and tiers.
 export function fleetView(p){
- return p.zone==='sea'?{skin:p.fleet.skin,dye:p.fleet.dye,...fleetStats(p)}:undefined
+ return p.zone==='sea'?{skin:p.fleet.skin,dye:p.fleet.dye,...(p.fleet.hull?{hull:p.fleet.hull}:{}),...fleetStats(p)}:undefined
 }

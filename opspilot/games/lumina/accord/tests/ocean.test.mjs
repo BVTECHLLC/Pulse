@@ -62,7 +62,7 @@ test('A charted skiff can visit all three lanterns, collect once and cross the o
  assert.ok(!('surge' in saved))
  const resume=join(createWorld(),2,saved)
  for(const q of lanterns)assert.ok(resume.catalog['relic:'+q.id])
- assert.equal(intent({type:'walk',x:0,z:-97,range:1}),undefined)
+ assert.equal(intent({type:'walk',x:0,z:bounds.top-1,range:1}),undefined)
 })
 
 test('The center of every spinner ejects a 1 HP skiff, including exact center, without NaN or a control lock',()=>{

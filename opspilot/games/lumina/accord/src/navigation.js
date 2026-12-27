@@ -1,3 +1,4 @@
+import {bellRooms} from './bellspire.js'
 import {districtSolids,capital} from './districts.js'
 import {streetPath} from './district-path.js'
 import {depthFree,depthWalkable,isDepth} from './depth-plan.js'
@@ -23,7 +24,9 @@ export function valid(zone,x,z) {
   if(isDepth(zone))return depthWalkable(zone,x,z)
   if(!Number.isFinite(x+z)||!Object.hasOwn(solids,zone))return false
   if(zone==='sea')return isOpenSea(x,z)
-  if(Object.hasOwn(zones,zone)){
+  if(Object.hasOwn(bellRooms,zone)){
+    if(Math.abs(x)>23||z< -22||z>20)return false
+  }else if(Object.hasOwn(zones,zone)){
     if(zone==='harbor'?(Math.abs(x)>capital.east||z<capital.north):(x < -23||x>23||z < -22))return false
     // Steering down a plank can converge on 20 plus a few floating point units.
     if(z>20+1e-7){

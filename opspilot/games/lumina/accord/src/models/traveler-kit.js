@@ -157,7 +157,7 @@ function bow(b,glow){
  b.quad(p(-1),p(1),p(1,0,.008),p(-1,0,.008),'#ffeac8')
 }
 
-export function travelKit(body,look,{job,gear,outfit,attire}){
+export function travelKit(body,look,{job,gear,outfit,attire,zone}){
  const rank=T.MathUtils.clamp(gear|0,0,3),festive=outfit==='winter'
  const weapon=armaments[job]||[3,1,4,5][look.job]||1
  const colors={'Storm ruby':'#ff6675','Prism heart':'#ee90ff','Dawn opal':'#ffdb69'}
@@ -184,13 +184,36 @@ export function travelKit(body,look,{job,gear,outfit,attire}){
  body.add(tool,guard)
  tool.visible=guard.visible=false
  let armor
- if(rank||festive){
-  armor=detail('Regalia · '+rank+' · '+festive,b=>{
+ const sea=zone==='sea'
+ if(rank||festive||sea){
+  armor=detail('Regalia · '+rank+' · '+festive+' · '+sea,b=>{
    if(festive){
-    b.cone(0,1.157,0,.325,.117,'#bc2344',16,.285)
+    b.cone(0,1.157,0,.325,.117,'#1e5287',16,.285)
     for(let i=0;i<16;i++)b.sphere(.294*Math.cos(i*Math.PI/8),1.156,.294*Math.sin(i*Math.PI/8),.063,'#fff1d2',3,6)
-    b.box(.125,.845,.247,.112,.32,.042,'#bc2344')
+    b.box(.125,.845,.247,.112,.32,.042,'#1e5287')
     b.box(.125,.861,.247,.115,.041,.044,'#ffebbf')
+    b.box(.125,.797,.247,.115,.028,.044,'#69e6e9')
+    for(let i=0;i<6;i++){
+     const x=.126*Math.sin(i*Math.PI/3),y=.126*Math.cos(i*Math.PI/3)
+     b.tri([-.091,1.124,.288],[-.091+x,1.124+y,.344],[-.091-y*.32,1.124+x*.32,.309],'#ffcf76')
+    }
+    b.sphere(-.091,1.124,.341,.048,'#7bf2ff',4,8)
+   }
+   if(sea){
+    // A navy capelet and brass pin. Keep the long tails off the avatar's tail.
+    const cut=(s,u,v)=>[s*(.019+u*.239+v*.101),1.23-.416*v+.11*u*v,
+     -.279-.166*v-.036*Math.sin(u*6)-.023*Math.sin(v*7)]
+    for(const side of [-1,1]){
+     for(let i=0;i<6;i++)for(let j=0;j<6;j++){
+      const pt=(a,d)=>cut(side,a/6,d/6)
+      b.quad(pt(i,j),pt(i+1,j),pt(i+1,j+1),pt(i,j+1),
+       i===5||j===5?'#edba68':j===4?'#59d7df':i===0?'#295585':'#153763')
+     }
+     b.sphere(.272*side,1.207,.096,.066,'#ffc771',4,7)
+     b.sphere(.282*side,1.217,.139,.046,'#83f7ff',3,6)
+    }
+    b.sphere(0,1.136,-.37,.066,'#f7c462',4,8)
+    b.sphere(0,1.136,-.412,.046,'#84eaff',4,7)
    }
    if(rank){
     for(const k of [-1,1]){

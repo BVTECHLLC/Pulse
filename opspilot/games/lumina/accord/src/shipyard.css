@@ -1,5 +1,4 @@
-.yard .keel{display:flex;align-items:center;border-radius:15px;background:radial-gradient(ellipse at 30% 100%,#207c8c,transparent 72%),linear-gradient(120deg,#36466d,#132439);border:1px solid #8ce6e948;gap:10px;padding:8px 12px}
-.yard .keel>svg{width:36%;height:auto;max-width:144px}
+.yard .keel{display:flex;align-items:center;border-radius:15px;border:1px solid #8ce6e948;padding:5px 13px 5px 4px;gap:3px;background:radial-gradient(ellipse at 29% 80%,#248b94,transparent 64%),linear-gradient(117deg,#25466c,#0b1934)}
 .yard strong{display:block;font:700 clamp(16px,4.5vw,21px)/1.35 Cinzel,Nunito,serif;color:var(--gold)}
 .yard .keel span{font-size:13px}
 .yard h3{margin:14px 0 6px;text-transform:capitalize}
@@ -17,3 +16,15 @@
 .yard .rig b{color:var(--gold)}
 .yard .rig small{font-size:13px}
 @media(max-width:420px){.yard .boats button{padding:6px;gap:4px;font-size:13px}.yard .boats svg{width:17px}.yard .paint i{width:22px;height:22px}}
+.yard .keel .ship-model{position:relative;flex:0 0 47%;max-width:214px;aspect-ratio:376 / 312;isolation:isolate}
+.yard .ship-model:after{content:"";position:absolute;z-index:-1;left:15%;bottom:11%;width:74%;height:15%;border-radius:50%;border:1px solid #affff093;box-shadow:0 0 0 4px #51d4d62e,0 0 0 7px #affff031;background:#08365e55;transform:rotate(-8deg)}
+.yard .ship-model svg,.yard .ship-model canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.yard .ship-model canvas[data-model=ready]+svg{display:none}
+.yard .keel small{display:block;margin:4px 0;color:#d2f3fe;line-height:1.3}
+.yard .keel small:first-child{color:#93efea;letter-spacing:.035em;font-weight:800}
+.yard .hulls{margin-bottom:5px;--accent:#88e7eb}
+.yard .hulls button{min-height:53px}
+.yard .hulls button small{display:block}
+.yard .hulls button[aria-pressed=true]{background:linear-gradient(125deg,#176768,#164767);--accent:#ffe7a3}
+.yard button[data-go=boat]{width:100%;margin:10px 0 3px;background:linear-gradient(110deg,#20656b,#235490);border-color:#81f6df68}
+@media(max-width:420px){.yard .keel{padding:6px}.yard .keel span{font-size:12px}.yard .keel small{font-size:11px}.yard .hulls small{font-size:11px}}

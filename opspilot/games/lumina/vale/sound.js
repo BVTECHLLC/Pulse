@@ -236,7 +236,7 @@ function phrase(t) {
   tone(b, t + .19, duration * 1.32, .024, 1.38, .31, b * .997, strings);
   const offsets = song === snowbells ? [0,1/3,2/3,5/6] :
     brief ? [0,.1875,.375,.6875] : bar % 2 ? [.055,.22,.67,.79] : [0,.11,.44,.56];
-  if (song === snowbells && !indoors && bar % 4 === 0) clip('jingle', t, .085, .23);
+
   // A lighter second pass with space for the lead.
   if (!quiet || bar % 2 === 0) notes.forEach((note,i) => {
     if (verse % 2 && i === 1) return;
@@ -308,7 +308,7 @@ function environment(t) {
       tone(f * 1.4, t + .21, .25, .008, .034, pan, f * .92);
       if (scene.birds) tone(f, t + .57, .16, .006, .03, pan, f * 1.42);
     }
-    if (!siege && Math.random() < .55) clip('bells', t + 2.3, .062, -pan, .94);
+    if (!siege && !snow && Math.random() < .18) clip('bells', t + 2.3, .038, -pan, .94);
     nextBird = t + (scene.birds ? random(9, 22) : random(14, 32));
   }
 }

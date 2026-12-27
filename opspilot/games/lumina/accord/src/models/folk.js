@@ -52,6 +52,16 @@ function hat(actor,n){
   const c=n.color;
   mount(actor,'head','hat-'+n.hat+'-'+c,({pill,ring,box,gem,blossom})=>{
     switch(n.hat){
+    case 'clockmaker':
+      pill(c,0,.77,0,.685,.417,.66)
+      ring(navy,0,.61,0,.69,.69,.13)
+      for(const x of [-.18,.18]){
+        pill(honey,x,.71,.664,.19,.174,.08)
+        pill(0x9de7ef,x,.71,.724,.141,.121,.04)
+        pill(white,x-.04,.76,.76,.028,.033,.015)
+      }
+      gem(honey,.47,1.04,0,.123,.39,.096,0,0,-.51)
+      break;
     case 'bonnet':
       pill(c,0,.71,.028,.708,.405,.713);
       ring(cream,0,.59,0,.666,.731,.095);
@@ -116,6 +126,13 @@ function hat(actor,n){
 function tradeTool(actor,n){
   const tool=mount(actor,'handslotr','tool-'+n.id,({ring,pill,box,gem})=>{
     switch(n.id){
+    case 'iona':
+      ring(0x855437,0,.1,0,.046,.05,.61)
+      pill(honey,0,.5,0,.224,.224,.08)
+      pill(navy,0,.5,.06,.174,.174,.046)
+      box(cream,0,.57,.112,.022,.14,.023)
+      box(cream,.05,.5,.112,.12,.024,.023)
+      break;
     case 'flint':
       ring(0x814423,0,.22,0,.047,.05,.845);box(navy,0,.615,0,.41,.21,.204);box(0xb4864a,0,.618,0,.099,.219,.221);break;
     case 'finch':
@@ -189,22 +206,49 @@ export function dress(actor,p){
       gem(metal,0,-.217,.422,.114,.145,.067);gem(jewel,0,-.217,.479,.082,.098,.049);
     });
   }
+  if(p.id===-2&&p.zone==='sea'){
+    mount(actor,'head','blackwake-captain',({pill,box,ring,gem})=>{
+      const felt=0x282137,brass=0xeda452
+      ring(felt,0,.773,0,.588,.649,.422)
+      ring(cherry,0,.691,0,.653,.675,.132)
+      for(const side of [-1,1]){
+        pill(felt,side*.439,.63,.045,.675,.154,.83,0,side*.34,side*.37)
+        box(felt,side*.39,.803,.639,.881,.418,.095,0,side*.27,-side*.203)
+        box(brass,side*.39,1.014,.638,.906,.063,.113,0,side*.27,-side*.203)
+      }
+      gem(cream,0,.888,.792,.143,.166,.045)
+      for(const s of [-1,1])gem(navy,.05*s,.908,.826,.028,.036,.026)
+      gem(cherry,.647,1.231,.11,.141,.487,.09,0,0,-.49)
+      gem(brass,.888,1.317,.103,.091,.328,.082,0,0,-.776)
+    })
+  }else if(p.zone==='sea'){
+    mount(actor,'chest','navigator',({box,gem,ring})=>{
+      ring(navy,0,.136,0,.48,.527,.21)
+      ring(honey,0,.102,0,.521,.526,.051)
+      for(const s of [-1,1]){
+        box(navy,.23*s,-.115,-.446,.391,.48,.112,-.21,0,-s*.228)
+        box(honey,.265*s,-.312,-.488,.403,.049,.118,-.21,0,-s*.228)
+      }
+      gem(cream,0,.135,.546,.112,.128,.048)
+      gem(0x56dedd,0,.135,.586,.078,.087,.037)
+    })
+  }
   if(p.outfit==='winter'){
     mount(actor,'chest','winter-collar',({pill,box,gem})=>{
-      pill(cherry,0,.153,0,.511,.14,.487);
+      pill(0x1e5287,0,.153,0,.511,.14,.487);
       for(let i=0;i<15;i++){
         const a=i*Math.PI*2/15;
         pill(white,Math.sin(a)*.435,.076,Math.cos(a)*.428,.119,.113,.122);
       }
       for(const dir of [-1,1]){
-        box(cherry,dir*.213,-.182,.427,.193,.582,.083,.135,0,dir*.16);
+        box(0x1e5287,dir*.213,-.182,.427,.193,.582,.083,.135,0,dir*.16);
         box(white,dir*.253,-.401,.395,.194,.081,.095,.135,0,dir*.16);
       }
       gem(honey,0,.07,.558,.134,.155,.068);gem(0x4bd9cb,0,.07,.614,.087,.102,.037);
     });
-    mount(actor,'head','winter-holly',({gem,pill})=>{
-      for(const d of [-1,1])gem(spruce,-.442+d*.083,.691,.43,.088,.197,.088,0,0,-d*.75);
-      for(const x of [-.48,-.38])pill(cherry,x,.572,.452,.093,.089,.094);
+    mount(actor,'head','midnight-star',({gem,pill})=>{
+      for(let i=0;i<4;i++)gem(honey,-.442,.691,.481,.051,i%2?.177:.255,.048,0,0,i*Math.PI*.25)
+      pill(0x82eeff,-.442,.691,.535,.092,.092,.074)
     });
   }
   return actor;

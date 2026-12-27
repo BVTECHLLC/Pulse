@@ -279,7 +279,7 @@ class Game{
   this.goal={...q,activate,area:p.zone};this.dx=this.dz=0;this.lastMove=0
   this.send({type:'walk',x:q.x,z:q.z,range:q.action==='plot'?.63:q.range||.35})
   this.walkStarted=this.world?this.world.time*1000:performance.now()
-  this.until=this.walkStarted+(p.zone==='sea'?45000:p.zone==='harbor'?77000:isDepth(p.zone)?33000:18000)
+  this.until=this.walkStarted+(p.zone==='sea'?75000:p.zone==='harbor'?77000:isDepth(p.zone)?33000:18000)
   this.hasMoved=true
  }
  reset(){
@@ -473,7 +473,7 @@ class Game{
   const yaw=this.view.angle
   let dx=x*cos(yaw)+z*sin(yaw),dz=z*cos(yaw)-x*sin(yaw)
   if(hypot(dx,dz)>.12){if(this.aiming)this.cancelAim();this.goal=null;this.hasMoved=true}
-  if(this.goal){
+  if(this.goal&&!p.duel){
    const end=this.goal
    const travelClock=this.world?this.world.time*1000:now
    if(end.area!==p.zone||travelClock>this.until){this.goal=null;return}
@@ -516,7 +516,7 @@ class Game{
    if(!pause)this.debt+=min(elapsed,.15)*(this.view.freeze>0?.18:1)
    while(this.debt>=1/30){tick(this.world,1/30);this.debt-=1/30}
    this.state=snapshot(this.world,1);this.queue.push(...drain(this.world))
-   if(now-this.lastSave>3500){this.checkpoint();this.lastSave=now}
+   if(this.world.rewardCheckpoint||now-this.lastSave>3500){this.checkpoint();this.world.rewardCheckpoint=false;this.lastSave=now}
   }
   // Keep live input, receipts and menu refreshes independent of scenery.
   // Limit background rendering while a safe player reads a panel on touch.

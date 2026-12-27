@@ -89,3 +89,10 @@ test('a cycled target receives actual basic attacks at the realm cooldown, then 
  assert.ok(!ids(survivors).includes(second))
  assert.equal(autoTarget(p.snap().self,survivors,null,range),survivors[0].id)
 })
+
+test('Large guardian edges are hittable. Standard units and out-of-reach targets stay excluded',()=>{
+ const guardian=mob('drake',5.25,{kind:'drake',boss:true})
+ assert.equal(autoTarget({...self,keys:3},[guardian],'drake',4.5),'drake')
+ assert.equal(autoTarget(self,[{...guardian,x:5.36}],null,4.5),null)
+ assert.equal(autoTarget(self,[mob('bat',4.51,{kind:'bat'})],null,4.5),null)
+})

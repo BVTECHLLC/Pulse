@@ -1,3 +1,4 @@
+import {wheel} from './shipwright.js'
 import {rig} from './fleet.js'
 import * as T from 'three'
 import {hero} from './assets.js'
@@ -55,10 +56,11 @@ function part(name,build){
  return model
 }
 
-function skiff(actor,player){
+function skiff(actor,player,reduceMotion){
  const root=new T.Group(),hull=new T.Group()
  root.add(hull)
  const boat=part('Honeybell skiff',({beam,quad,gem,box,oval})=>{
+  wheel({beam,gem})
   // Chined hull lofted through six waterline stations.
   const ribs=[[-1.82,.63,.22],[-1.38,.9,.13],[-.4,1.01,.08],[.67,.95,.12],[1.55,.58,.28],[2.18,.055,.61]]
   for(const side of [-1,1]){
@@ -148,11 +150,11 @@ function skiff(actor,player){
   push(linen,[0,0,.009],[.5,-.089,-.05],[0,-.28,.009])
  })
  pennant.position.set(0,3.42,1.21)
- const fitting=rig(part,hull,boat,sail,pennant,compass)
+ const fitting=rig(part,hull,boat,sail,pennant,compass,reduceMotion)
  const wake=sternWake()
  const spray=bowSpray(wake)
  hull.add(boat,sail,pennant,actor);root.add(wake,spray)
- actor.position.set(0,.092,-.319)
+ actor.position.set(0,.092,-.26)
  let t=0,speed=0,drive=false,prevX,prevZ
  root.userData={
   play(label,force){drive=label==='run'||label==='walk';actor.userData.play(drive?'idle':label,force)},
@@ -170,7 +172,13 @@ function skiff(actor,player){
    sail.rotation.y=.13*sin(2.3*t)-.077
    pennant.rotation.y=.32*sin(4*t)+.18*sin(11*t)+speed*.55
    pennant.rotation.z=.065*cos(5*t)
-   fitting.update(a,step,root.rotation.y)
+   if(reduceMotion){
+    hull.rotation.x=hull.rotation.z=0
+    hull.position.y*=.33
+    sail.rotation.y=-.077
+    pennant.rotation.set(0,.33,0)
+   }
+   fitting.update(a,step,root.rotation.y,speed)
    wake.userData.advance(phase,speed)
    spray.visible=speed>.1
    spray.position.y=hull.position.y
@@ -247,7 +255,7 @@ function saddle(actor,id){
  return root
 }
 
-export function rider(actor,p){
- if(p.zone==='sea')return skiff(actor,p)
+export function rider(actor,p,reduceMotion=false){
+ if(p.zone==='sea')return skiff(actor,p,reduceMotion)
  return ['stag','elk','wolf'].includes(p.mount)?saddle(actor,p.mount):actor
 }

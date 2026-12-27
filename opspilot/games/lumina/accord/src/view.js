@@ -19,6 +19,8 @@ import {buildWorld} from './models/world.js'
 import {Field} from './models/field.js'
 import {Effects} from './effects.js'
 import {Sky} from './sky.js'
+import {bellCast} from './bellspire.js'
+import {Midnight} from './midnight.js'
 import {npcList} from './town.js'
 import {points} from './passages.js'
 import {indoors,dist,voyage} from './sim.js'
@@ -90,7 +92,7 @@ export class View{
  enter(id){
   if(this.world){
    this.harbor?.dispose();this.harbor=null
-   this.lots?.dispose();this.lots=null;this.world.userData.dispose?.();this.scene.remove(this.world,this.fieldRoot)
+   this.midnight?.dispose();this.lots?.dispose();this.lots=null;this.world.userData.dispose?.();this.scene.remove(this.world,this.fieldRoot)
    for(const g of this.actors.values()){g.userData.dispose?.();this.scene.remove(g)}
    this.actors.clear();this.fx.clear();this.angling.clear();this.hits.length=0
   }
@@ -102,7 +104,8 @@ export class View{
   if(id==='harbor')this.lots=new HomesteadLayer(this.fieldRoot)
   if(id==='gale')this.lots=new SiegeLayer(this.fieldRoot)
   if(id==='settlement')this.lots=new SettlementLayer(this.fieldRoot,this.profile.reduceMotion)
-  audio.zone(this.inside?'interior':id)
+  this.midnight=new Midnight(this.fieldRoot,id,this.profile)
+  if(id!=='sea')audio.zone(this.inside?'interior':id)
   this.angle=0;this.tilt=0;this.zoom=1;this.first=true;this.shake=0;this.freeze=0
   this.orbit=0;this.intro=0;this.seenBoss=null;this.freeUntil=0;this.springPitch=0
   const ship=this.world.userData.ferry
@@ -129,7 +132,7 @@ export class View{
   const g=this.actor(a.id,variant,()=>{
     if(npc)return villager(a,npcIndex)
     const m=roster?createTraveler(a.look,{...a,remote:!local,reduceMotion:this.profile.reduceMotion}).group:dress(hero(a.job,1.86),a)
-    return riding?rider(m,a):m
+    return riding?rider(m,a,this.profile.reduceMotion):m
   })
   const gap=Math.hypot(g.position.x-a.x,g.position.z-a.z)
   const k=g.newborn||gap>3?1:1-exp(-dt*(local?28:17))
@@ -239,7 +242,7 @@ export class View{
     const d=dist(q,p)
     if(q.action==='plot'&&!p.plots[q.id].ready&&(!p.plots[q.id].crop||d>4.5))continue
     const person=q.action==='talk'||q.npc,door=q.action==='enter',bed=q.action==='plot'
-    const main=q.action==='ferry', tagDist=q.action==='reward'?21:q.action==='depth'?17:main?25:q.action==='frontier'?12:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
+    const main=q.action==='ferry', tagDist=q.action==='bell'?14:q.action==='reward'?21:q.action==='depth'?17:main?25:q.action==='frontier'?12:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
     if(d>(mobile&&!main?tagDist*.73:tagDist))continue
     if(this.inside&&d<q.range)continue
     if(q.id==='return'&&q.action==='depth'&&d<3)continue
@@ -302,6 +305,7 @@ export class View{
   for(const a of s.players)this.person(a,step)
   const quality=this.profile.q
   const townsfolkRadius=s.harborBattle?Math.max(20,14+quality*15):11+quality*6+12*T.MathUtils.smoothstep(quality,.52,1)
+  for(const n of bellCast(p))this.person(n,step,false,24)
   if(p.zone==='harbor')npcList(s).forEach((n,i)=>{
    if(s.harborBattle){
     const m=s.enemies.find(m=>m.villager===n.id)
@@ -338,9 +342,14 @@ export class View{
   }
   this.blobs.instanceMatrix.needsUpdate=true
   for(const [id,g] of this.actors)if(!g.present){g.userData.dispose?.();this.scene.remove(g);this.actors.delete(id)}
-  this.field.update(s,s.time);this.lots?.update(s,step)
+  this.midnight.update(s);this.field.update(s,s.time);this.lots?.update(s,step)
   this.marker.visible=!!goal
   if(goal){this.marker.position.set(goal.x,.095,goal.z);this.marker.scale.setScalar(1+sin(s.time*5)*.12)}
+  if(p.zone==='sea'){
+   if(p.z< -89)this.north=true
+   if(p.z> -83)this.north=false
+   audio.zone(p.duel?'skirmish':this.north?'icewater':'sea')
+  }
   const rival=p.duel&&s.players.find(a=>a.id===p.duel.rival)
   const target=rival||(p.zone==='arena'?s.players:s.enemies).find(m=>m.id===p.target&&m.hp>0)
   const cam=this.camera,travel=p.travel

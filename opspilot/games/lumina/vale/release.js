@@ -1,9 +1,14 @@
 // Keep this independent of the save format. Character slots and saves can
 // survive many client releases without a schema change.
-export const version='5.0.0'
-export const edition='Starfall Harbor'
+export const version='6.0.0'
+export const edition='Midnight Passage'
 export const releaseTitle=edition+' · v'+version
 export const changes=[
+ ['The Last Hour','At the ferry, choose Free Sail. Open the sea chart and sail north of Frostpine to Bellspire Castle. A clockmaker has stopped the year one minute before midnight.'],
+ ['Blackwake corsairs','Red flags mark ambushes. Brace for their volley, aim a cannon or sail clear. Collect five floating caches for a salvage bonus.'],
+ ['The beacon lenses','Explore Glassfin Cay and Wicklight Isle. Defeat the guardians and take both lenses to Sen after rescuing Iona.'],
+ ['Shipyard','Choose a new hull, including an armored turtle shell. Six more species await in the northern shoals.'],
+ ['New Year’s Eve','Look up over the harbor after dark. The winter lights and midnight fireworks are here.'],
  ['Starfall Harbor','A new view of the coast, from its sunlit roofs to the lights on the water. Visit the title screen to meet all four peoples.'],
  ['Travelers','Try a Vesperi hare or an antlered Hartkin in a new slot. Faces, markings and ears are cosmetic. Your existing travelers are still here.'],
  ['Sound','Sound starts with your first interaction. Use the speaker button on either shore to mute or restore it.'],

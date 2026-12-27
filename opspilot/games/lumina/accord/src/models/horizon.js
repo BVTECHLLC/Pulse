@@ -134,7 +134,7 @@ function leviathan(g,r){
 }
 // The palace at the source of the two rivers. Its honey limestone, blue
 // spires and aqueduct echo the silhouette on the traveler's title screen.
-function starfall(g){
+export function starfall(g,arches=5){
  const reef='#285577',roof='#163767',stone='#fff1cb',wall='#d3d6c5',trim='#d59a50'
  function turret(f,h,w,blueRoof=true){
   const cap=blueRoof?roof:reef
@@ -180,7 +180,7 @@ function starfall(g){
   t.box(0,6.95,-.86,8.36,.44,1.96,trim)
   for(const [x,z,h,r] of [[2,-1.2,12.48,.75],[4.6,1.34,10.42,.89],[6.36,-.63,8.27,.6],[9.51,.46,8.87,.89],[11.73,-1.45,6.84,.58]])turret(g.at(side*x,z),h,r,side>0)
   // A narrow arched causeway descends into the mountain mist.
-  for(let j=0;j<5;j++){
+  for(let j=0;j<arches;j++){
    const span=g.at(side*(13.6+j*2.84),0)
    span.box(0,4.84,0,2.86,.36,.92,stone)
    span.box(-1.42,-3,0,.41,7.91,.74,wall)
@@ -243,7 +243,8 @@ export function horizon(zone,uniforms,deep){
       g.ring(0,h*.31,0,6.9,1.96,color,16)
     }else hangingGarden(g,h,r,zone)
   }
-  if(!deep&&(zone==='harbor'||zone==='settlement'||zone==='sea')){
+  // At sea the castle is dockable world geometry, never a camera-following duplicate.
+  if(!deep&&(zone==='harbor'||zone==='settlement')){
     starfall(frame(b,zone==='settlement'?19:-16,-69,.14))
   }
   const count=b.data.length/9,positions=new Float32Array(count*3)

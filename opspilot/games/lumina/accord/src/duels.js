@@ -5,6 +5,8 @@ import {isOpenSea} from './sea.js'
 import {valid} from './navigation.js'
 import {depthFree} from './depth-plan.js'
 import {fleetStats} from './fleet.js'
+import {crossing,breakContact,salvage,raidHelm,separateKeels,escapeRange,hullContact,gunBearing,
+ cannonSpeed,shellLife,broadside,scatter} from './corsairs.js'
 
 const {sin,cos,hypot,atan2,min,max,PI}=Math
 const worlds=new WeakMap(),origins=new WeakMap()
@@ -30,6 +32,7 @@ function rank(w,{id,name,sea,land,sinks}){
 }
 export function seedDuelBoard(w,rows){for(const row of rows)rank(w,row)}
 export function initDuels(w,p){
+ state(w)
  delete p.duel
  const s=p.duelStats
  p.duelStats={sea:total(s?.sea),land:total(s?.land),sinks:total(s?.sinks),losses:total(s?.losses)}
@@ -37,7 +40,7 @@ export function initDuels(w,p){
 }
 export function duelPersist(p,saved){
  const origin=origins.get(p)
- if(origin)Object.assign(saved,origin)
+ if(origin&&!p.duel?.ambush)Object.assign(saved,origin)
  delete saved.duel
 }
 function emit(m,p,type,extra={}){
@@ -62,7 +65,7 @@ export function duelView(w,p,players){
    if(peer?.duel)q.busy=true
    if(m&&opponent(m,p)===peer){q.duel=peer.duel;q.hit=peer.hit}
  }
- if(m?.training)players.push(m.b)
+ if(m?.bot)players.push(m.b)
  if(m?.naval)result.duelShots=m.shots.map(({id,who,x,y,z,vx,vz})=>({id,who,x,y,z,vx,vz}))
  return result
 }
@@ -88,11 +91,13 @@ function reset(m){
  }
  for(const p of m.pair)p.duel.aim=p.yaw=facing(p,opponent(m,p))
  m.shots=[]
- m.think=1.1
+ m.track=new Map(m.pair.map(p=>[p,{x:p.x,z:p.z,vx:0,vz:0}]))
+ m.salvo=0
+ m.think=m.patrol ? .6 : 1.1
  m.elapsed=0
  m.phase='countdown'
  m.remaining=2.5
- emit(m,m.a,'draw')
+ if(!m.patrol)emit(m,m.a,'draw')
 }
 // Quick play uses identical fittings. In a series the harbor loans
 // equipment to keep opponents within one tier. A loan never enters a save.
@@ -102,23 +107,27 @@ export function battleFittings(p,q,mode,training){
  const own=fleetStats(p),other=fleetStats(q)
  return {armor:max(own.armor,other.armor-1),cannon:max(own.cannon,other.cannon-1)}
 }
-function begin(w,a,b,mode,stop){
- const naval=a.zone==='sea',training=!b,d=state(w)
- if(training){
+function begin(w,a,b,mode,stop,patrol){
+ const naval=a.zone==='sea',bot=!b,training=bot&&!patrol,d=state(w)
+ if(patrol){
+   b={name:patrol.captain,id:-2,zone:'sea',x:a.x,z:a.z,job:'Rogue_Hooded',mode:'farm',level:1,
+     hp:patrol.hp,maxHp:patrol.hp,yaw:0,fleet:{hull:'raider',skin:'ember',dye:'original',armor:1,cannon:2}}
+ }else if(training){
    if(!naval)return 'Launch your boat to practice gunnery.'
    b={name:'Captain Mallow',id:-1,zone:'sea',x:a.x,z:a.z,job:'Knight',mode:'farm',level:1,hp:100,maxHp:100,yaw:0,fleet:{skin:'kitten',dye:'iris',armor:0,cannon:0}}
  }
- const second=naval&&(training||distance(a,b)<5||distance(a,b)>30)?berth(a):{x:b.x,z:b.z}
+ const second=naval&&(bot||distance(a,b)<5||distance(a,b)>30)?berth(a):{x:b.x,z:b.z}
  if(!second)return 'Sail into clear water to line up both ships.'
- const m={w,a,b,stop,training,naval,pair:[a,b],humans:training?[a]:[a,b],zone:a.zone,
+ const m={w,a,b,stop,bot,patrol,naval,pair:[a,b],humans:bot?[a]:[a,b],zone:a.zone,
     spawn:[{x:a.x,z:a.z},second],shots:[],round:1,sinks:new Map([[a,0],[b,0]])}
  for(const p of m.pair){
-   const q=opponent(m,p),fit=naval?battleFittings(p,q,mode,training):null
-   const maxHp=naval?100+10*fit.armor:100
+   const q=opponent(m,p),pirate=patrol&&p===b
+   const fit=pirate?{armor:1,cannon:2}:naval?battleFittings(p,q,mode,bot):null
+   const maxHp=pirate?patrol.hp:naval?100+10*fit.armor:100
    origins.set(p,{x:p.x,z:p.z,mount:p.mount,mode:p.mode})
    p.mount=''
-   p.duel={naval,mode,training,fit,opponent:q.name,rival:q.id,maxHp,wins:0,losses:0,
-      goal:mode==='quick'?1:2,result:''}
+   p.duel={naval,mode,training,ambush:patrol?.name,fit,opponent:q.name,rival:q.id,maxHp,wins:0,losses:0,
+      goal:mode==='series'?2:1,result:''}
    d.pair.set(p,m)
  }
  d.matches.add(m)
@@ -127,10 +136,11 @@ function begin(w,a,b,mode,stop){
 function release(m){
  const d=state(m.w)
  if(!d.matches.delete(m))return
+ if(m.patrol)breakContact(m.a,m.patrol,m.w.time)
  for(const p of m.pair){
    d.pair.delete(p)
    m.stop(p)
-   if(p.zone===m.zone&&!p.travel)Object.assign(p,origins.get(p))
+   if(!m.patrol&&p.zone===m.zone&&!p.travel)Object.assign(p,origins.get(p))
    if(p.zone==='harbor'&&!p.harborFight)p.mode='farm'
    origins.delete(p)
    delete p.duel
@@ -144,7 +154,7 @@ export function duelLeave(w,p){
  if(i){clear(d,i);notice(w,opponent(i,p),'Challenge cancelled.')}
  const m=d.pair.get(p)
  if(!m)return
- if(!m.training){
+ if(!m.bot){
    const q=opponent(m,p)
    const result=!m.winner?'Draw':q===m.winner?'Victory':'Defeat'
    notice(w,q,m.scored?result+' · Match complete.':'Opponent disconnected · No result.')
@@ -184,14 +194,16 @@ function damage(m,p,n){
 function shoot(m,p,burst,msg){
  const u=p.duel,q=opponent(m,p)
  // Aim is a bearing sampled once, never a homing target.
- const yaw=Number.isFinite(msg.x)&&Number.isFinite(msg.z)?facing(p,msg):facing(p,q)
+ const yaw=gunBearing(p,q,msg,m.track.get(q))
  const tier=u.fit.cannon
  u.aim=yaw
  u.reload=1.2
  if(burst)u.cooldown=4
- for(const offset of burst?[-.17,0,.17]:[0]){
+ const corsair=m.patrol&&p===m.b
+ const power=corsair?(burst?8:18)+(m.patrol.id==='watch'?2:0):burst?12+tier:25+tier*3
+ for(const offset of burst?scatter:broadside){
    m.shots.push({id:++state(m.w).serial,who:p.id,x:p.x,y:.8,z:p.z,age:0,
-     vx:28*sin(yaw+offset),vz:28*cos(yaw+offset),power:burst?12+tier:25+tier*3})
+     vx:cannonSpeed*sin(yaw+offset),vz:cannonSpeed*cos(yaw+offset),power})
  }
  emit(m,p,'broadside',{yaw,burst})
 }
@@ -223,13 +235,13 @@ export function duelAct(w,p,msg,stop){
  if(!m)return respond(w,p,msg,stop)
  const item=msg.action==='duel'?msg.item:msg.action
  if(item==='leave'){
-   if(!m.training){
+   if(!m.bot){
      const q=opponent(m,p)
      const result=!m.winner?'Draw':q===m.winner?'Victory':'Defeat'
      notice(w,q,m.scored?result+' · Match complete.':'Opponent withdrew · No result.')
    }
    release(m)
-   return 'Back to your voyage.'
+   return m.patrol?'Slipped the blockade · Safe passage for 14 s.':'Back to your voyage.'
  }
  if(m.phase!=='fight')return
  const u=p.duel
@@ -251,20 +263,27 @@ function flight(m,s,p,q,dt){
    if(clearPath(p,q,s.range))damage(m,q,s.power)
    return false
  }
- // Sweep the shell in small increments against skiff, shoals and piers.
- const steps=Math.ceil(dt*28/.28)
- for(let i=0;i<steps;i++){
-   s.age+=dt/steps
-   s.x+=s.vx*dt/steps;s.z+=s.vz*dt/steps
-   const t=min(1,s.age/1.5)
-   s.y=.8*(1-t)+8*t*(1-t)
-   const miss=t===1||!isOpenSea(s.x,s.z)
-   if(!miss&&distance(s,q)>1.66)continue
-   if(!miss)damage(m,q,s.power)
-   emit(m,p,'splash',{x:s.x,z:s.z,impact:!miss})
-   return false
+ // Clip the swept contact at the first pier, shoal or range limit.
+ const contact=hullContact(s,q,m.track.get(q),dt)
+ const end=min(1,(shellLife-s.age)/dt,contact)
+ const steps=max(1,Math.ceil(dt*cannonSpeed*end/.18))
+ const x=s.x,z=s.z
+ for(let i=1;i<=steps;i++){
+   const travel=dt*end*i/steps
+   s.x=x+s.vx*travel;s.z=z+s.vz*travel
+   if(!isOpenSea(s.x,s.z)){
+     emit(m,p,'splash',{x:s.x,z:s.z,impact:false})
+     return false
+   }
  }
- return true
+ s.age+=dt*end
+ const t=s.age/shellLife
+ s.y=.8*(1-t)+4.6*t*(1-t)
+ const hit=contact<=end
+ if(!hit&&s.age<shellLife-1e-9)return true
+ if(hit)damage(m,q,s.power)
+ emit(m,p,'splash',{x:s.x,z:s.z,impact:hit})
+ return false
 }
 function guide(m,dt){
  const p=m.b,q=m.a,d=distance(p,q),angle=facing(p,q)
@@ -291,7 +310,9 @@ function phase(m,name,remaining){
 function roundEnd(m){
  const {a,b}=m
  const diff=a.duel.hp/a.duel.maxHp-b.duel.hp/b.duel.maxHp
- const winner=diff===0?null:diff>0?a:b
+ // The corsair must actually sink to drop cargo. Running out the clock
+ // with intact armor, steering out of range or withdrawing is never a kill.
+ const winner=diff===0||m.patrol&&a.duel.hp&&b.duel.hp?null:diff>0?a:b
  if(winner){winner.duel.wins++;opponent(m,winner).duel.losses++}
  for(const p of m.pair)if(m.naval&&p.duel.hp===0){
    const q=opponent(m,p)
@@ -302,11 +323,19 @@ function roundEnd(m){
  // Commit wins on the decisive hit. A disconnect during the sinking
  // animation cannot roll back either record or create an extra credit.
  if(max(a.duel.wins,b.duel.wins)>=a.duel.goal||m.round>=a.duel.goal*2-1)score(m)
+ if(m.patrol){
+   const loot=winner===a&&salvage(m.w,a,m.patrol)
+   a.duel.result=winner===a?'Victory':winner===b?'Defeat':'Draw'
+   a.duel.loot=loot||''
+   delete b.duel.warning
+   phase(m,'result',2.6)
+   return
+ }
  phase(m,'respawn',2.3)
  for(const p of m.pair){
    p.duel.roundResult=!winner?'Draw':winner===p?'Victory':'Defeat'
    p.duel.final=!!m.scored
-   if(m.training&&p===m.b)continue
+   if(m.bot&&p===m.b)continue
    const msg=!winner?'Draw':winner===p?'Round won':'Round lost'
    notice(m.w,p,msg+' · '+p.duel.wins+' – '+p.duel.losses)
  }
@@ -315,7 +344,7 @@ function score(m){
  const {a,b}=m
  m.scored=true
  m.winner=a.duel.wins===b.duel.wins?null:a.duel.wins>b.duel.wins?a:b
- if(m.training||!m.winner)return
+ if(m.bot||!m.winner)return
  for(const p of m.pair){
    const stats=p.duelStats
    if(m.winner===p)stats[m.naval?'sea':'land']++
@@ -346,7 +375,7 @@ function step(m,dt){
      m.round++
      return reset(m)
    }
-   phase(m,'fight',90)
+   phase(m,'fight',m.patrol?45:90)
  }
  m.elapsed+=dt
  for(const p of m.pair){
@@ -356,14 +385,32 @@ function step(m,dt){
    p.hit=max(0,p.hit-dt)
    if(!u.guard)p.block=false
  }
- if(m.training)guide(m,dt)
+ if(m.patrol){
+   if(distance(a,b)>=escapeRange){
+     release(m)
+     notice(m.w,a,'Outran the Blackwake · Safe passage for 14 s.')
+     return
+   }
+   raidHelm(m,dt,shoot)
+ }else if(m.bot)guide(m,dt)
+ if(m.naval)separateKeels(m)
  // Resolve all simultaneous shots before deciding the winner.
  m.shots=m.shots.filter(s=>s.who===a.id?flight(m,s,a,b,dt):flight(m,s,b,a,dt))
+ if(m.naval)for(const p of m.pair){
+   const last=m.track.get(p)
+   last.vx=(p.x-last.x)/dt;last.vz=(p.z-last.z)/dt
+   last.x=p.x;last.z=p.z
+ }
  if(!a.duel.hp||!b.duel.hp||m.remaining<1e-6)roundEnd(m)
 }
-export function tickDuels(w,dt){
+export function tickDuels(w,dt,stop){
  const d=worlds.get(w)
  if(!d)return
  for(const i of d.pending.values())if(!current(w,i))clear(d,i)
  for(const m of d.matches)step(m,dt)
+ if(stop)for(const p of w.players){
+   if(d.pending.has(p))continue
+   const patrol=crossing(p,w.time)
+   if(patrol)begin(w,p,null,'raid',stop,patrol)
+ }
 }

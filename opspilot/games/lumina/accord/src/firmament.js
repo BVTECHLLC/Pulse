@@ -3,6 +3,7 @@ import {random} from './models/honeybell/geometry.js'
 import {horizon} from './models/horizon.js'
 
 const zenith={
+  glassfin:0x175890,wicklight:0x4f3c8c,bellspire:0x243e86,gearhall:0x0d1a39,belfry:0x171441,
   rime:0x3053ad,cinder:0x5d2048,falls:0x226c88,solar:0x2a5783,orbit:0x100e45,
   sea:0x0a489e,harbor:0x0f54b3,settlement:0x11589c,orchid:0x319f94,
   frost:0x435da9,gale:0x20758f,arena:0x9b5a87,ember:0x642f5f,caldera:0x33175f,lagoon:0x08395e
@@ -288,7 +289,7 @@ export class Firmament{
       (zone==='harbor'||zone==='settlement'||zone==='sea'||zone==='falls'||zone==='solar')
     u.day.value=light;u.storm.value=storm;u.bloom.value=duskLight
     u.clockTime.value=t;u.detail.value=q
-    u.aurora.value=(zone==='rime'||zone==='orbit'||zone==='frost'||zone==='caldera'?1-.48*light:zone==='sea'?.58*(1-light):0)*(1-storm)
+    u.aurora.value=(zone==='rime'||zone==='orbit'||zone==='bellspire'||zone==='belfry'||zone==='glassfin'||zone==='frost'||zone==='caldera'?1-.48*light:zone==='sea'?.58*(1-light):0)*(1-storm)
     const pitch=cam?Math.abs(cam.getWorldDirection(view).dot(up)):0
     u.rays.value=(1-T.MathUtils.smoothstep(pitch,.21,.71))*(zone==='lagoon'?1.7:.42+.58*day)
     const at=cam?.position||s.self

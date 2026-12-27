@@ -1,4 +1,5 @@
 // Local intent only. The realm remains responsible for reach, PvP and damage.
+import {basicReach} from './classes.js'
 import {islands} from './archipelago.js'
 import {arenaSafe,GUARDIANS} from './luminaConfig.js'
 
@@ -44,6 +45,6 @@ export function autoTarget(player,nearby,lock,range){
  if(player.safe||player.pvp||player.zone==='arena'||Object.hasOwn(islands,player.zone)||player.hp<=0)return null
  // A distant lock must not accidentally pull a different monster.
  const q=nearby.find(m=>m.alive&&m.hp>0&&(lock===null||lock===m.id))
- if(!q||distance(player,q)>range)return null
+ if(!q||distance(player,q)>basicReach(range,q))return null
  return q.id
 }

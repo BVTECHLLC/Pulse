@@ -74,9 +74,12 @@ test('Cast, steer away, reel timed catches and restore all six entries',()=>{
   run(3.5);act('fish','reel')
   assert.equal(p.fishing,null)
  }
- assert.equal(p.inv.fish,23);assert.equal(p.inv.shard,2);assert.equal(p.inv.pearl,14)
- assert.equal(p.counts['fish:fish'],23)
- assert.equal(p.skills.fishing,12);assert.deepEqual([...p.fishBook].sort(),[...catchList].sort())
+ const reels=1+hotspots.length
+ assert.equal(p.inv.fish,1+2*hotspots.length)
+ assert.equal(p.inv.shard,Math.floor(reels/6))
+ assert.equal(p.inv.pearl,hotspots.length+Math.floor(reels/4))
+ assert.equal(p.counts['fish:fish'],1+2*hotspots.length)
+ assert.equal(p.skills.fishing,reels);assert.deepEqual([...p.fishBook].sort(),[...catchList].sort())
  assert.ok(p.moonElk)
  p.x=0;p.z=22;act('land','','harbor');act('mount','stag')
  assert.equal(p.mount,'elk')
@@ -99,6 +102,12 @@ test('Shared simulation carries remote mounts, steers all chart points and persi
   command(w,p.id,{type:'walk',...goal})
   for(let i=0;i<900;i++){
    run(1)
+   if(p.duel?.ambush){
+    act('duel',null,'leave')
+    run(6)
+    command(w,p.id,{type:'walk',...goal})
+    continue
+   }
    if(!p.moving&&i>3)break
   }
   assert.ok(Math.hypot(p.x-goal.x,p.z-goal.z)<goal.range,goal.name)

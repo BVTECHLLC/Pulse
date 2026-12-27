@@ -1,3 +1,4 @@
+import {bellScenery} from './bellspire.js'
 import {ateliers} from './frontier-houses.js'
 import {frontierSolids} from './frontier-solids.js'
 import {settlementPlots,settlementSites} from './map.js'
@@ -6,6 +7,7 @@ const sigil=q=>['sigil',q.x,q.z,1.6,1.6]
 // Measured in metres at floor level. The visual builders use the same transforms
 // as the simulation. Posts, low lamps and overhanging canopies are nonblocking.
 export const scenery = {
+  ...bellScenery,
   sea:[],
   ...Object.fromEntries(Object.values(ateliers).map(h=>[h.id,h.scenery])),
   ...Object.fromEntries(Object.entries(frontierSolids).map(([id,list])=>[id,list.map(({x,z,w,d})=>['quay',x,z,w,d])])),
