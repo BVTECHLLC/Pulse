@@ -10,9 +10,15 @@ In Lumina Harbor, open **Journey** to sail to **Nine Shores** or take the skiff 
 
 Ride a stag or wolf in Explore mode. The ferry reaches Willowstead and the battle ports. Press P in the harbor for an opt-in arena duel. The [field guide](docs/field-guide.md) covers combat. See [Willowstead](docs/willowstead.md) for the eight homestead lots. Your original district still has its own building positions, structures and vaults.
 
-## v5.0.0 · Starfall Harbor
+## v6.0.0 · Midnight Passage
 
-Look for **v5.0.0** on the loading screen and the lower rim of the minimap. In Grand Voyage, open **Settings → What’s new** for the release notes. On Nine Shores, open the Guide. Your game version is independent of the save format.
+**Sail north.** Choose **Ferry → Free Sail** and open **Chart → Rescue Iona at Bellspire**. Pick **Tideback** in the Shipyard for the turtle warship. All four hulls share base handling and hitboxes. Upgrade guns and armor separately.
+
+**Cross the patrols.** Red flags mark three Blackwake ambushes. Take the outer channels to slip by, or tap the water to fire and brace before a volley. Flee to disengage. Sail over turquoise diamonds for cargo. Three northern shoals hold six new fish.
+
+**Reach the belfry.** Dock at Bellspire, walk through the courtyard and listen for the chimes in the Hall of Hours. Rescue Iona from Captain Minutehand. Look for the two beacon lenses on Glassfin Cay and Wicklight Isle, then visit Sen.
+
+Look for **v6.0.0** on the loading screen and the lower rim of the minimap. In Grand Voyage, open **Settings → What’s new** for the release notes. On Nine Shores, open the Guide. Your game version is independent of the save format.
 
 **Choosing a traveler**. Select **Meet the races** on the signed-out Grand Voyage title to see all four 3D models. Drag to rotate or use the arrow buttons and switch stances with the crossed swords. This preview never changes a slot. On the roster, use a new slot or edit an existing look to select a Human, Kitten, Vesperi or Hartkin. Race and face options are cosmetic.
 

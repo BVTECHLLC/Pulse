@@ -24,11 +24,11 @@ _LINKS = {path: game[:2] for path, game in _GAMES.items()}
 # metadata. The wrapper and the game share one canonical, on the save origin.
 _COPY = {
     "/arcade/lumina/": (
-        "Realm of Lumina · Starfall Harbor · v5.0.0",
-        "Choose a traveler, sail between islands, tend your farm and battle monsters in this 3D browser RPG for adults aged 18 and older."),
+        "Realm of Lumina · Midnight Passage · v6.0.0",
+        "Sail north to Bellspire Castle, fend off pirates and rescue the clockmaker in this 3D browser RPG for adults aged 18 and older."),
     "/arcade/lumina/accord/": (
-        "Lumina · Grand Voyage · Starfall Harbor · v5.0.0",
-        "Set sail across Lumina, track quests and challenge island bosses in this 3D browser adventure for adults aged 18 and older."),
+        "Lumina · Grand Voyage · Midnight Passage · v6.0.0",
+        "Choose a ship, explore the northern shoals and battle the Blackwake corsairs in this 3D browser adventure for adults aged 18 and older."),
     "/arena/": (
         "Breach Protocol · Blood Moon",
         "Hold three seals against the horde, evolve weapons and defeat the Gravekeeper in this free 3D survival game."),
