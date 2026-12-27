@@ -89,7 +89,8 @@ class Clients(unittest.TestCase):
             self.assertEqual(self.db.query(Payment).count(),1)
             self.assertEqual(self.db.query(ServiceNotice).filter_by(kind="paid").count(),1)
 
-    def test_appointment(self):
+    @patch.object(service_windows,"check_free")
+    def test_appointment(self, calendar_check):
         from icalendar import Calendar
         day=(svc.now().astimezone(svc.CT)+timedelta(days=3)).replace(hour=11,minute=0,second=0,microsecond=0)
         while day.weekday()>4:

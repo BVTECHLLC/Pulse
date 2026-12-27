@@ -80,14 +80,14 @@ class Selection(BaseModel):
     review: bool = False
 
 
-def check_free(dt):
+def check_free(dt, *, confirmed_hold=False):
     # Confirm the public Worker has shared-calendar support before offering times.
     try:
         with request.urlopen("https://bvtech.org/api/book/slots", timeout=6) as r:
             data = json.loads(r.read(64000))
         if data.get("calendar") != "shared-v1":
             raise ValueError()
-        free = set(data["slots"])
+        free = set(data["introOpen" if confirmed_hold else "slots"])
     except Exception:
         raise HTTPException(503, "Could not verify the intro calendar. Please retry later.")
     if not all((dt+timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%S.000Z") in free for m in (0,30)):
@@ -147,6 +147,10 @@ def book(iid: int, body: Selection, db: Session = Depends(get_db),
     dt = datetime.fromisoformat(w.slot)
     if dt < svc.now()+timedelta(hours=4):
         raise HTTPException(409,"That option has expired. Ask BVTech for new times.")
+    # The free calendar and paid reservations live in separate stores.
+    # Reconcile a simultaneous free booking before finalizing the visit.
+    check_free(dt,confirmed_hold=True)
+    db.query(Client).filter_by(id=i.client_id).with_for_update().one()
     svc.seed_guides(db,i.client_id)
     local = dt.astimezone(svc.CT).strftime("%a %b %d, %Y at %I:%M %p Central")
     t = SupportTicket(client_id=i.client_id,created_by_user_id=user.id, priority="normal",
@@ -155,7 +159,7 @@ def book(iid: int, body: Selection, db: Session = Depends(get_db),
         created_at=svc.now())
     sla.stamp_due_dates(db,t)
     t.resolution_due_at = dt + timedelta(hours=1)
-    t.first_responded_at = svc.now()  # immediate portal confirmation
+    t.first_response_due_at = dt  # the scheduled session starts the service window
     db.add(t)
     db.flush()
     w.booked_by, w.ticket_id, w.confirmed_for, w.wants_review = user.id, t.id, i.id, body.review

@@ -131,7 +131,9 @@ def invoice_pay_options(invoice_id: int, db: Session = Depends(get_db),
 
     mconn = secure_config.get_platform(db, METHODS_PROVIDER)
     mcfg = (mconn.config if mconn else None) or {}
-    options = [] if paid or not eligible else payment_methods.pay_options(mcfg, ctx)
+    # Preserve the staff preview of alternative payment instructions on drafts.
+    preview = is_staff(user) and inv.status == InvoiceStatus.DRAFT
+    options = [] if paid or not (eligible or preview) else payment_methods.pay_options(mcfg, ctx)
 
     return {"invoice_id": inv.id, "number": inv.number, "total": inv.total,
             "amount_paid": round(amount_paid, 2), "balance": round(max(bal, 0.0), 2),
