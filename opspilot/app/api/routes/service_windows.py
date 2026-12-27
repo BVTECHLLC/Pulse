@@ -34,10 +34,19 @@ def readiness(db: Session = Depends(get_db), user: User = Depends(staff)):
     counts = dict(db.query(ServiceNotice.state, svc.func.count(ServiceNotice.key))
                   .group_by(ServiceNotice.state).all())
     required = svc.ADMIN_DOCS + svc.STAFF_DOCS
-    ready = {d.doc_id for d in db.query(svc.LibraryDoc).filter_by(visibility="client")
-             if d.doc_id in required and library.resolve_path(d)}
+    manifest = library.load_manifest()
+    indexed = {d.doc_id:d for d in db.query(svc.LibraryDoc).all()}
+    missing, ready = [], set()
+    for row in manifest:
+        doc = indexed.get(row["doc_id"])
+        path = library.resolve_path(doc) if doc else None
+        if not path or path.name != row["filename"] or path.stat().st_size != row["size"]:
+            missing.append(row["doc_id"])
+        elif doc.visibility == "client":
+            ready.add(doc.doc_id)
     return {"stripe": bool(secure_config.configured(cfg, ("secret_key","webhook_secret"))),
             "mail": bool(svc.mailbox(db) or svc.get_settings().email_enabled),
+            "catalog": {"total": len(manifest), "exceptions": missing},
             "notices": counts, "missing": sorted(set(required)-ready),
             "check": [{"key": n.key, "state":n.state} for n in db.query(ServiceNotice).filter(
                 ServiceNotice.state.in_(["uncertain", "skipped"])).order_by(ServiceNotice.changed.desc()).limit(12)]}

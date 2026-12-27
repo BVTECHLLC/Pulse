@@ -15,7 +15,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.db import Base, get_db
 from app.core.deps import current_user
-from app.api.routes import payments, service_windows, tickets, invoices
+from app.api.routes import payments, service_windows, tickets, invoices, resources
 from app.models import (Client, Document, Invoice, InvoiceStatus, Payment, Role,
     ServiceNotice, SupportTicket, TicketStatus, User)
 from app.services import client_service as svc, secure_config, stripe_pay, suppression
@@ -37,7 +37,7 @@ class Clients(unittest.TestCase):
         self.actor = self.users[0]
         secure_config.upsert_platform(db,"stripe","Stripe","payments",{"secret_key":"sk_test_mock","webhook_secret":"whsec_fixture"})
         app = FastAPI()
-        for mod in (payments,service_windows,tickets,invoices):
+        for mod in (payments,service_windows,tickets,invoices,resources):
             app.include_router(mod.router)
         app.dependency_overrides[get_db] = lambda: db
         app.dependency_overrides[current_user] = lambda: self.actor
@@ -162,6 +162,21 @@ class Clients(unittest.TestCase):
         svc.welcome(self.db,u)
         u.is_active=False
         self.assertIsNone(svc.prepare(self.db,self.db.query(ServiceNotice).one()))
+
+    def test_org_setup(self):
+        self.actor=self.users[3]
+        payload={"name":"Training","contact_email":"ops@green-grove-test.org","verified_sso_admin":True}
+        url="/api/clients/onboard"
+        with patch.object(svc.email,"send_invite",side_effect=AssertionError("unexpected email")):
+            self.assertEqual(self.c.post(url,json={**payload,"contact_email":"a@gmail.com"}).status_code,409)
+            result=self.c.post(url,json=payload)
+            self.assertEqual(result.status_code,201,result.text)
+            self.assertIsNone(result.json()["temp_password"])
+            self.assertTrue(result.json()["welcome_queued"])
+            self.assertEqual(self.c.post(url,json={**payload,"contact_email":"b@green-grove-test.org"}).status_code,409)
+        self.assertEqual(self.db.query(ServiceNotice).count(),1)
+        self.assertEqual(self.db.query(Document).count(),4)
+        self.assertEqual(self.c.get("/api/service/readiness").json()["catalog"]["total"],193)
 
     def test_roster(self):
         self.db.get(Client,1).sso_domains=["clientalpha.org"]
