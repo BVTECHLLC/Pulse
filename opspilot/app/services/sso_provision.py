@@ -156,6 +156,8 @@ def maybe_autoprovision(db: Session, email: str | None, *, full_name: str | None
         provisioned_via="sso",                            # flagged for the admin view
     )
     db.add(user)
+    from .client_service import welcome
+    welcome(db, user)
     db.commit()
     db.refresh(user)
     return user

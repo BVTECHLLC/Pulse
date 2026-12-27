@@ -103,6 +103,9 @@ def onboard_client(body: OnboardIn, request: Request, db: Session = Depends(get_
                  password_hash=hash_password(temp_pw), role=Role.CLIENT_ADMIN,
                  client_id=c.id, is_active=True)
     db.add(admin)
+    from ...services import client_service
+    client_service.seed_guides(db, c.id)
+    client_service.welcome(db, admin)
     db.commit()
 
     emailed = email_svc.send_invite(email_l, body.contact_name, temp_pw, "client admin")

@@ -91,6 +91,12 @@
 <div class="wrap">
   <p id="client-notice" class="status-note" role="status" hidden></p>
 
+  <details class="card" style="margin:0 0 18px" id="client-start">
+    <summary style="cursor:pointer;font-weight:700;padding:8px 0">First day with BVTech · Setup and software</summary>
+    <p id="start-copy" class="muted" role="status">Open your work account to view your guides.</p>
+    <div id="start-links" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+    <div id="start-guides"></div>
+  </details>
   <!-- Hero: greeting + security grade -->
   <div class="hero">
     <div>
@@ -206,6 +212,7 @@
       <option value="low">Low</option><option value="normal" selected>Normal</option>
       <option value="high">High</option><option value="urgent">Urgent</option>
     </select>
+    <label style="display:flex;gap:10px;align-items:center"><input style="width:18px;height:18px" type="checkbox" id="t-review">Email me one optional Google review reminder after this request is resolved.</label>
     <div class="err" id="t-msg" role="status"></div>
     <button class="btn" style="margin-top:14px" id="ticket-submit" onclick="submitTicket()">Submit request</button>
   </div>
@@ -316,10 +323,11 @@ async function submitTicket(){
   const fields=[send,el('t-subject'),el('t-body'),el('t-prio'),el('ticket-fields')];
   fields.forEach(f=>f.disabled=true);msg.textContent='Sending…';
   try{
-    const r=await post('/api/tickets',{subject,body,priority:el('t-prio').value});
+    const r=await post('/api/tickets',{subject,body,priority:el('t-prio').value,review_reminder:el('t-review').checked});
     const d=await r.json().catch(()=>({}));
     if(!r.ok){msg.textContent=typeof d.detail==='string'?d.detail:'Unable to send. Your draft is still here.';return}
     el('t-subject').value='';el('t-body').value='';el('t-prio').value='normal';
+    el('t-review').checked=false;
     clearContext(); el('ticket-guide').open=false; el('ticket-match').replaceChildren();
     el('ticket-filter').value='';el('ticket-kind').value='';
     msg.classList.add('success');msg.textContent='Request '+(d.id?'#'+d.id+' ':'')+'submitted.';
@@ -375,6 +383,7 @@ async function openTicket(id){
     <label for="td-reply">Add a reply</label><textarea id="td-reply" placeholder="Add more detail or a follow-up…"></textarea>
     <button id="reply-send" class="btn" style="margin-top:10px" onclick="sendReply(${t.id})">Send reply</button>
     <div id="reply-status" role="status" class="status-note"></div>
+    ${finished(t)?'<p><a class="pill-btn ghost" href="https://bvtech.org/review/" target="_blank" rel="noopener noreferrer">Share a Google review ↗</a> Optional. Please omit private details.</p>':''}
     ${csatBlock(t)}`;
   const input=el('td-reply');input.value=drafts.get(id)||'';
   input.oninput=()=>input.value?drafts.set(id,input.value):drafts.delete(id);
@@ -505,12 +514,27 @@ async function loadAlerts(){
      <td>${esc(a.kind)}</td><td style="color:var(--muted)">${esc(a.message)}</td>
      <td style="color:var(--muted)">${ago(a.first_seen)}</td></tr>`).join('');
 }
+async function setupGuide(){
+  const r=await api('/api/service/start');
+  if(!r){el('start-copy').textContent='If your guides do not load, contact help@bvtech.org.';return}
+  el('start-copy').textContent='Use only the apps your organization assigns. For Microsoft 365, sign in with your work account. If your company uses another provider, check with your administrator. Ask BVTech to coordinate monitoring installation.';
+  const links=el('start-links'),guides=el('start-guides');
+  links.replaceChildren();guides.replaceChildren();
+  for(const item of [...r.docs,...r.apps]){
+    const a=document.createElement('a');a.className='pill-btn ghost';a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=item.title+' ↗';a.style.cssText='white-space:normal;max-width:100%;overflow-wrap:anywhere;min-height:44px';links.append(a);
+  }
+  for(const item of r.guides){
+    const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p');
+    s.textContent=item.title;s.style.cssText='padding:14px 0;cursor:pointer';
+    p.textContent=item.body;p.style.lineHeight='1.65';d.append(s,p);guides.append(d);
+  }
+}
 async function load(){
   ME=await api('/api/auth/me'); if(!ME){el('client-notice').hidden=false;el('client-notice').textContent='Could not load your account. Reload the page to try again.';return}
   document.getElementById('who').textContent=ME.email;
   document.getElementById('greet').textContent='Welcome, '+((ME.full_name||ME.email).split('@')[0])+' 👋';
   loadDevices();
-  loadPosture();loadTickets();loadAlerts();loadKB();loadSecurity();loadInvoices();loadLibraryDocs();loadTraining();
+  setupGuide().catch(()=>{});loadPosture();loadTickets();loadAlerts();loadKB();loadSecurity();loadInvoices();loadLibraryDocs();loadTraining();
 }
 let DEVICES=null;
 async function loadDevices(){

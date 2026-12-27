@@ -249,17 +249,24 @@ def _transition(db: Session, user: User, request: Request, invoice_id: int,
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invoice not found")
     if inv.status not in allowed_from:
         raise HTTPException(status.HTTP_409_CONFLICT, f"Cannot move a {inv.status.value} invoice to {to.value}")
+    from ...services import client_service
+    from ...models import ServiceWindow
+    if to == InvoiceStatus.VOID:
+        db.query(ServiceWindow).filter_by(invoice_id=inv.id,confirmed_for=None).delete()
+    queued = 0
     inv.status = to
     now = datetime.now(timezone.utc)
     if to == InvoiceStatus.SENT:
         inv.sent_at = now
+        queued = client_service.billing_notice(db, inv, "invoice")
     if to == InvoiceStatus.PAID:
         inv.paid_at = now
+        queued = client_service.billing_notice(db, inv, "paid")
     db.commit()
     audit.record(db, action=f"invoice.{to.value}", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="invoice", target_id=str(inv.id),
                  client_id=inv.client_id, ip=_ip(request))
-    return {"id": inv.id, "status": inv.status.value}
+    return {"id": inv.id, "status": inv.status.value, "queued": queued}
 
 
 @router.post("/invoices/{invoice_id}/send")

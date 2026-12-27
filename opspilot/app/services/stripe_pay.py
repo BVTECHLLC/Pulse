@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+from decimal import Decimal
 import time
 from urllib import error, parse
 from urllib import request as urlrequest
@@ -23,8 +24,13 @@ class StripeError(Exception):
 
 def _post(secret_key: str, path: str, form: dict) -> dict:
     body = parse.urlencode(form).encode()
+    # Same invoice and remaining balance share a Checkout Session during
+    # its lifetime, including double clicks and retries from another browser.
+    headers = {}
+    if path == "checkout/sessions":
+        headers["Idempotency-Key"] = "pulse-invoice-" + hashlib.sha256(body).hexdigest()
     req = urlrequest.Request(f"{API}/{path}", data=body, method="POST", headers={
-        "Authorization": f"Bearer {secret_key}",
+        **headers, "Authorization": f"Bearer {secret_key}",
         "Content-Type": "application/x-www-form-urlencoded"})
     try:
         with urlrequest.urlopen(req, timeout=30) as r:
@@ -41,7 +47,9 @@ def checkout_session_form(invoice, success_url: str, cancel_url: str,
     """Build the form for a one-line Checkout Session. Charges `amount` (the
     remaining balance) when given, else the full invoice total."""
     charge = float(amount) if amount is not None else float(invoice.total or 0)
-    amount_cents = int(round(charge * 100))
+    if (invoice.currency or "USD").upper() != "USD":
+        raise StripeError("Card checkout currently supports USD invoices only")
+    amount_cents = int(Decimal(str(round(charge, 2))) * 100)
     if amount_cents <= 0:
         raise StripeError("amount to charge must be greater than zero")
     label = f"Invoice {invoice.number or invoice.id}"
@@ -58,9 +66,29 @@ def checkout_session_form(invoice, success_url: str, cancel_url: str,
     }
 
 
+def existing_session(secret_key, session_id):
+    req = urlrequest.Request(f"{API}/checkout/sessions/{parse.quote(session_id, safe='')}",
+                            headers={"Authorization": f"Bearer {secret_key}"})
+    try:
+        with urlrequest.urlopen(req, timeout=10) as response:
+            return json.loads(response.read())
+    except Exception as exc:
+        raise StripeError("Could not confirm previous checkout") from exc
+
+
 def create_checkout(secret_key: str, invoice, success_url: str, cancel_url: str,
-                    amount: float | None = None) -> dict:
+                    amount: float | None = None, previous: str | None = None) -> dict:
     form = checkout_session_form(invoice, success_url, cancel_url, amount=amount)
+    if previous:
+        old = existing_session(secret_key, previous)
+        if old.get("status") == "open":
+            if (old.get("amount_total") != int(form["line_items[0][price_data][unit_amount]"])
+                    or old.get("currency") != "usd" or old.get("client_reference_id") != str(invoice.id)):
+                raise StripeError("Existing session balance changed")
+            return {"id": old["id"], "url": old.get("url")}
+        if old.get("status") != "expired":
+            raise StripeError("Awaiting reconciliation")
+        form["metadata[previous]"] = previous
     res = _post(secret_key, "checkout/sessions", form)
     return {"id": res.get("id"), "url": res.get("url")}
 
@@ -82,7 +110,9 @@ def verify_webhook(payload: bytes, sig_header: str, signing_secret: str,
     body = payload if isinstance(payload, (bytes, bytearray)) else str(payload).encode()
     signed = f"{ts}.".encode() + body
     expected = hmac.new(signing_secret.encode(), signed, hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, sent):
+    if not ts.isdigit() or len(ts) > 12 or not any(
+            hmac.compare_digest(expected, part[3:]) for part in sig_header.split(",")
+            if part.startswith("v1=") and part.isascii()):
         raise StripeError("signature mismatch")
     cur = now if now is not None else int(time.time())
     if abs(cur - int(ts)) > tolerance:

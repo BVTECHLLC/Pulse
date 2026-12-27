@@ -216,6 +216,13 @@ def _work(db: Session, now: datetime, automatic: bool) -> dict:
         try:
             from . import heartbeat
             result = heartbeat.run_all(db, now, automatic=automatic)
+            if automatic:
+                try:
+                    from . import client_service
+                    result["service_accepted"] = client_service.process(db)
+                except Exception:
+                    db.rollback()
+                    result.setdefault("failed_jobs", []).append("client_service")
         except Exception as exc:
             db.rollback()
             result = {"error": "Maintenance failed", "failed_jobs": ["heartbeat"]}

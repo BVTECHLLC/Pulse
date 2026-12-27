@@ -537,6 +537,12 @@
   </section>
 
   <section id="clients" class="hidden">
+    <div class="card" style="margin-bottom:14px">
+      <h3>Client delivery</h3>
+      <p>Offer appointment times from an invoice. Client admins can book once it is paid. Check your calendar before offering hours.</p>
+      <button class="btn sm ghost" type="button" onclick="checkDelivery()">Check billing, email and guides</button>
+      <p id="delivery-health" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></p>
+    </div>
     <div class="card" style="margin-bottom:16px">
       <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
         <div id="ch-gauge" style="width:74px;height:74px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;background:#0c1430">
@@ -3150,7 +3156,15 @@ async function generateInvoice(){
   if(r.ok){loadInvoices();window.open(`/invoice/${j.id}`,'_blank');}
   else alert(j.detail||'Generate failed');
 }
-async function invAction(id,a){await post(`/api/invoices/${id}/${a}`);loadInvoices();loadBilling();}
+async function invAction(id,a){
+  try{
+    const r=await post(`/api/invoices/${id}/${a}`),j=await r.json();
+    if(!r.ok){alert(j.detail||'Could not update the invoice.');return}
+    if(!j.queued)alert('Status updated, but no billing admin was notified. Invite the client administrator in Users & Access, then share the invoice link.');
+    else alert('Status updated. Notifications queued for '+j.queued+' client administrator(s). See Clients for delivery checks.');
+  }catch{alert('Could not confirm the change. Refresh invoices before trying again.')}
+  loadInvoices();loadBilling();
+}
 async function invPay(id){
   const r=await post(`/api/payments/invoices/${id}/checkout`); const j=await r.json().catch(()=>({}));
   if(r.ok&&j.url){const w=window.open(j.url,'_blank');try{await navigator.clipboard.writeText(j.url);}catch(e){}
@@ -3487,6 +3501,18 @@ async function guardzSync(){
 }
 
 // ---- Clients ----
+async function checkDelivery(){
+  const out=document.getElementById('delivery-health');
+  out.textContent='Checking…';
+  try{
+    const r=await api('/api/service/readiness');
+    out.textContent=['Stripe keys '+(r.stripe?'present':'missing'),'Mail transport '+(r.mail?'configured':'missing'),
+      r.missing.length?'Review guide availability · '+r.missing.join(', '):'All seven starter PDFs available',
+      'Notice counts · '+(Object.entries(r.notices).map(([k,v])=>k+' '+v).join(', ')||'none yet'),
+      'Accepted means submitted to the mail provider. Check Sent Items before following up on uncertain deliveries.',
+      ...r.check.map(x=>x.state+' · '+x.key)].join('\n');
+  }catch{out.textContent='Unable to check. Reload to try again.'}
+}
 async function onboardClient(){
   const msg=document.getElementById('ob-msg'); msg.textContent='';
   const name=val('ob-name'), email=val('ob-email');

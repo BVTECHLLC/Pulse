@@ -5853,7 +5853,9 @@ def main():
         _pdb.add(_iv); _pdb.commit(); _iv_id = _iv.id; _pdb.close()
         _ts = str(int(_tm.time()))
         _body = _js.dumps({"type": "checkout.session.completed",
-                           "data": {"object": {"metadata": {"invoice_id": str(_iv_id)}}}}).encode()
+                           "livemode": False, "data": {"object": {"metadata": {"invoice_id": str(_iv_id)},
+                           "id": "cs_test_smoke", "client_reference_id": str(_iv_id), "mode": "payment",
+                           "amount_total": 9900, "currency": "usd", "payment_status": "paid"}}}).encode()
         _sig = _hm.new(b"whsec_smoke", _ts.encode() + b"." + _body, _hh.sha256).hexdigest()
         wr = c.post("/api/payments/webhook", content=_body,
                     headers={"stripe-signature": f"t={_ts},v1={_sig}", "content-type": "application/json"})

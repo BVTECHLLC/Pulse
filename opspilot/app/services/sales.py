@@ -215,6 +215,8 @@ def _ensure_client_for_deal(db: Session, deal: Deal) -> Client:
     )
     db.add(client)
     db.flush()
+    from .client_service import seed_guides
+    seed_guides(db, client.id)
     deal.client_id = client.id
     if contact and not contact.client_id:
         contact.client_id = client.id
