@@ -54,6 +54,8 @@ def record_payment(db: Session, invoice: Invoice, amount: float, method: str, *,
         if invoice.status != InvoiceStatus.PAID:
             invoice.status = InvoiceStatus.PAID
             invoice.paid_at = datetime.now(timezone.utc)
+            from .client_service import billing_notice
+            billing_notice(db, invoice, "paid")
     db.commit()
     return {"payment_id": pay.id, "amount": amt, "method": method,
             "amount_paid": paid, "balance": max(bal, 0.0),

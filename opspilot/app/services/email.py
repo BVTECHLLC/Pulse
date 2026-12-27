@@ -20,7 +20,7 @@ SIGNATURE_VERSION = "bvtech-v2"
 # arbitrary links in submitted text into navigation or signature fields.
 _PORTAL_ACTION = re.compile(
     r"(?<=>)(Sign in:  |Review in the dashboard: |Save it here: |Full interactive report: |  )"
-    r"(https://portal\.bvtech\.org(?:/(?:academy|dashboard|invoice/[0-9]+|report/[0-9]+)?)?)"
+    r"(https://portal\.bvtech\.org(?:/(?:portal|academy|dashboard|invoice/[0-9]+|report/[0-9]+)?)?|https://bvtech\.org/review/)"
     r"(?=<br>|</div>)"
 )
 

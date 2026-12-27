@@ -68,7 +68,8 @@ class OnboardIn(BaseModel):
     contact_name: str | None = None
     phone: str | None = None
     site_address: str | None = None
-    sso_domains: list[str] | str | None = None   # authorize zero-touch SSO (v0.91)
+    sso_domains: list[str] | str | None = None
+    verified_sso_admin: bool = False
 
 
 @router.post("/clients/onboard", status_code=201)
@@ -79,7 +80,7 @@ def onboard_client(body: OnboardIn, request: Request, db: Session = Depends(get_
     token — so a new client (or a new franchise location's client) is fully set up
     in a single step, the same way every time."""
     from ...core.security import hash_password, random_token, mint_enrollment_token
-    from ...services import email as email_svc, sso_provision
+    from ...services import sso_provision
 
     email_l = (body.contact_email or "").strip().lower()
     if "@" not in email_l:
@@ -93,19 +94,37 @@ def onboard_client(body: OnboardIn, request: Request, db: Session = Depends(get_
     domains = sso_provision.normalize_domains(body.sso_domains) if body.sso_domains is not None \
         else sso_provision.normalize_domains(email_l.rsplit("@", 1)[-1])
 
+    if body.verified_sso_admin:
+        from ...core.config import get_settings
+        from email_validator import EmailNotValidError, validate_email
+        try:
+            email_l = validate_email(email_l, check_deliverability=False, allow_smtputf8=False).normalized.lower()
+        except EmailNotValidError:
+            raise HTTPException(400, "Check the administrator's work email.")
+        domain = email_l.rsplit("@", 1)[1]
+        if (domain not in domains or not sso_provision.get_config(db).get("enabled")
+                or any(d in get_settings().staff_sso_domains() or sso_provision._explicit_client_ids(db, d)
+                       or sso_provision._anchor_client_id(db, d) is not None for d in domains)
+                or db.query(User).filter(func.lower(User.email) == email_l).first()):
+            raise HTTPException(409, "Review SSO, existing clients and the authorized domains first.")
     c = Client(name=body.name[:200], primary_contact=body.contact_name, email=email_l,
                phone=body.phone, site_address=body.site_address, sso_domains=domains)
     db.add(c)
     db.flush()
 
-    temp_pw = random_token(12)
+    temp_pw = random_token(32 if body.verified_sso_admin else 12)
     admin = User(email=email_l, full_name=body.contact_name,
                  password_hash=hash_password(temp_pw), role=Role.CLIENT_ADMIN,
                  client_id=c.id, is_active=True)
+    if body.verified_sso_admin:
+        admin.provisioned_via = "sso"
     db.add(admin)
+    from ...services import client_service
+    client_service.seed_guides(db, c.id)
+    client_service.welcome(db, admin)
     db.commit()
 
-    emailed = email_svc.send_invite(email_l, body.contact_name, temp_pw, "client admin")
+    # The queued setup guide never includes credentials or enrollment tokens.
     # A ready-to-use enrollment token so the client can install the agent now.
     try:
         enroll_token = mint_enrollment_token(client_id=c.id)
@@ -114,8 +133,10 @@ def onboard_client(body: OnboardIn, request: Request, db: Session = Depends(get_
     audit.record(db, action="client.onboard", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="client", target_id=str(c.id),
                  client_id=c.id, ip=_ip(request), detail=f"onboarded {c.name}")
-    return {"client_id": c.id, "portal_user": email_l, "temp_password": temp_pw,
-            "emailed": emailed, "enroll_token": enroll_token, "sso_domains": domains}
+    return {"client_id": c.id, "portal_user": email_l,
+            "temp_password": None if body.verified_sso_admin else temp_pw,
+            "sso_admin": body.verified_sso_admin, "emailed": False, "welcome_queued": True,
+            "enroll_token": enroll_token, "sso_domains": domains}
 
 
 class SSODomainsIn(BaseModel):

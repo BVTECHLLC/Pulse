@@ -537,6 +537,23 @@
   </section>
 
   <section id="clients" class="hidden">
+    <div class="card" style="margin-bottom:14px">
+      <h3>Client delivery</h3>
+      <p>Offer appointment times from an invoice. Client admins can book once it is paid. Check your calendar before offering hours.</p>
+      <button class="btn sm ghost" type="button" onclick="checkDelivery()">Check billing, email and guides</button>
+      <details style="margin:16px 0">
+        <summary style="cursor:pointer">Set up a team with Microsoft or Google sign-in</summary>
+        <p>After you confirm the company’s domain and sign-in method, add up to 50 approved staff members at once. Each new person gets viewer access and a queued setup email. Existing users are unchanged.</p>
+        <label for="roster-org">Client organization</label>
+        <select id="roster-org" style="width:100%"></select>
+        <label for="roster-emails">Work emails · one per line</label>
+        <textarea id="roster-emails" rows="5" style="width:100%" maxlength="10100"></textarea>
+        <label><input type="checkbox" style="width:auto" id="roster-ok"> I checked these recipients and confirmed SSO works for this client.</label>
+        <button class="btn sm" type="button" onclick="inviteRoster(this)">Add viewers and queue guides</button>
+        <p role="status" id="roster-status"></p>
+      </details>
+      <p id="delivery-health" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></p>
+    </div>
     <div class="card" style="margin-bottom:16px">
       <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
         <div id="ch-gauge" style="width:74px;height:74px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;background:#0c1430">
@@ -551,7 +568,7 @@
     </div>
     <div class="card" style="margin-bottom:16px">
       <h3 style="margin-top:0">🚀 Onboard a new client <span class="pill">one step</span></h3>
-      <p class="muted" style="margin:4px 0 8px">Creates the client, sets up their portal login, emails a welcome, and gives you an agent-install token — the same way every time.</p>
+      <p class="muted" style="margin:4px 0 8px">Creates the organization and its first administrator. The queued setup guide contains no password. For an accepted quote, use the existing organization instead.</p>
       <div class="flex" style="flex-wrap:wrap;gap:8px">
         <input id="ob-name" placeholder="Client / company name" style="flex:1;min-width:150px">
         <input id="ob-contact" placeholder="Contact name" style="flex:1;min-width:130px">
@@ -561,6 +578,7 @@
       </div>
       <input id="ob-domains" placeholder="Authorized SSO domains (comma-separated · blank = use contact's domain)" style="margin-top:8px;width:100%">
       <div class="muted" style="font-size:11px;margin-top:4px">Anyone with an M365 account on these domains can sign in themselves as a read-only viewer (zero-touch). Free mailbox domains are ignored.</div>
+      <label style="display:block;margin:10px 0"><input id="ob-sso" type="checkbox" style="width:auto"> I verified the authorized domains and sign-in provider. Use SSO for this administrator without issuing a password.</label>
       <div id="ob-result" class="hidden" style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(34,197,94,.08)"></div>
       <div class="err" id="ob-msg"></div>
     </div>
@@ -3150,7 +3168,15 @@ async function generateInvoice(){
   if(r.ok){loadInvoices();window.open(`/invoice/${j.id}`,'_blank');}
   else alert(j.detail||'Generate failed');
 }
-async function invAction(id,a){await post(`/api/invoices/${id}/${a}`);loadInvoices();loadBilling();}
+async function invAction(id,a){
+  try{
+    const r=await post(`/api/invoices/${id}/${a}`),j=await r.json();
+    if(!r.ok){alert(j.detail||'Could not update the invoice.');return}
+    if(!j.queued)alert('Status updated, but no billing admin was notified. Invite the client administrator in Users & Access, then share the invoice link.');
+    else alert('Status updated. Notifications queued for '+j.queued+' client administrator(s). See Clients for delivery checks.');
+  }catch{alert('Could not confirm the change. Refresh invoices before trying again.')}
+  loadInvoices();loadBilling();
+}
 async function invPay(id){
   const r=await post(`/api/payments/invoices/${id}/checkout`); const j=await r.json().catch(()=>({}));
   if(r.ok&&j.url){const w=window.open(j.url,'_blank');try{await navigator.clipboard.writeText(j.url);}catch(e){}
@@ -3487,24 +3513,63 @@ async function guardzSync(){
 }
 
 // ---- Clients ----
+async function inviteRoster(button){
+  const form=document.getElementById('roster-emails'),sel=document.getElementById('roster-org');
+  const approved=document.getElementById('roster-ok'),out=document.getElementById('roster-status');
+  const emails=[...new Set(form.value.toLowerCase().split(/\s+/).filter(Boolean))];
+  if(!sel.value||!emails.length||emails.length>50||!approved.checked){out.textContent='Select a client, review 1–50 addresses and confirm sign-in.';return}
+  if(!confirm('Add viewer access and queue a guide for each new member of '+sel.selectedOptions[0].text+'?\n\n'+emails.join('\n')))return;
+  button.disabled=form.disabled=sel.disabled=approved.disabled=true;
+  out.textContent='Checking the roster…';
+  try{
+    const res=await post('/api/service/team/'+Number(sel.value),{emails,approved:true});
+    const data=await res.json();
+    if(!res.ok){out.textContent=typeof data.detail==='string'?data.detail:'Check the email addresses.';return}
+    out.textContent=data.created+' new viewers and setup emails queued. '+data.existing+' existing accounts unchanged.';
+    form.value='';approved.checked=false;
+  }catch{out.textContent='Could not confirm. Check Users & Access before trying again.'}
+  finally{button.disabled=form.disabled=sel.disabled=approved.disabled=false}
+}
+async function checkDelivery(){
+  const out=document.getElementById('delivery-health');
+  out.textContent='Checking…';
+  try{
+    const r=await api('/api/service/readiness');
+    out.textContent=['Stripe keys '+(r.stripe?'present':'missing'),'Mail transport '+(r.mail?'configured':'missing'),
+      r.missing.length?'Review guide availability · '+r.missing.join(', '):'All seven starter PDFs available',
+      r.catalog?.total?'Catalog verified by filename and size · '+(r.catalog.total-r.catalog.exceptions.length)+' of '+r.catalog.total+(r.catalog.exceptions.length?' · review '+r.catalog.exceptions.join(', '):''):'Catalog unavailable',
+      'Notice counts · '+(Object.entries(r.notices).map(([k,v])=>k+' '+v).join(', ')||'none yet'),
+      'Accepted means submitted to the mail provider. Check Sent Items before following up on uncertain deliveries.',
+      ...r.check.map(x=>x.state+' · '+x.key)].join('\n');
+  }catch{out.textContent='Unable to check. Reload to try again.'}
+}
+for(const field of ['ob-name','ob-email','ob-domains','ob-contact','ob-phone']){
+  document.getElementById(field)?.addEventListener('input',()=>{
+    document.getElementById('ob-sso').checked=false;
+    const result=document.getElementById('ob-result');
+    result.replaceChildren();
+    result.classList.add('hidden');
+  });
+}
 async function onboardClient(){
   const msg=document.getElementById('ob-msg'); msg.textContent='';
   const name=val('ob-name'), email=val('ob-email');
   if(!name||!email){msg.textContent='Client name and contact email are required.';return;}
   msg.textContent='onboarding…';
-  const r=await post('/api/clients/onboard',{name,contact_email:email,contact_name:val('ob-contact')||null,phone:val('ob-phone')||null,sso_domains:val('ob-domains')||null});
+  const r=await post('/api/clients/onboard',{name,contact_email:email,contact_name:val('ob-contact')||null,phone:val('ob-phone')||null,sso_domains:val('ob-domains')||null,verified_sso_admin:document.getElementById('ob-sso').checked});
   const j=await r.json().catch(()=>({}));
   if(r.ok){
     msg.textContent='';
     ['ob-name','ob-contact','ob-email','ob-phone','ob-domains'].forEach(i=>document.getElementById(i).value='');
     const box=document.getElementById('ob-result'); box.classList.remove('hidden');
-    box.innerHTML=`<b>✅ ${esc(name)} is onboarded!</b>
-      <div style="font-size:13px;margin-top:6px">Portal login: <b>${esc(j.portal_user)}</b>${j.emailed?' (welcome email sent)':' — <span class="muted">set SMTP to auto-email; share these now:</span>'}</div>
-      <div style="font-size:13px">Temp password: <code>${esc(j.temp_password)}</code></div>
+    document.getElementById('ob-sso').checked=false;
+    box.innerHTML=`<b>${esc(name)} · administrator created</b>
+      <div style="font-size:13px;margin-top:6px">Login <b>${esc(j.portal_user)}</b> · setup guide queued</div>
+      ${j.sso_admin?'<div>Use the verified work sign-in. No password was issued.</div>':`<details><summary>Private handoff · temporary password</summary>Verify the recipient and use a separate secure channel. Have them change this at first login and enable MFA. <code>${esc(j.temp_password)}</code></details>`}
       ${(j.sso_domains&&j.sso_domains.length)?`<div style="font-size:12px;margin-top:4px">🔑 Zero-touch SSO enabled for: <b>${esc(j.sso_domains.join(', '))}</b></div>`:''}
       ${j.enroll_token?`<div style="font-size:12px;margin-top:6px"><a class="btn sm ghost" href="/download/deploy.cmd?token=${encodeURIComponent(j.enroll_token)}">⬇️ Download their agent installer</a></div>`:''}
       ${j.client_id?`<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)"><button class="btn sm" onclick="openOnboarding(${j.client_id},'${esc(name).replace(/'/g,'')}')">🚀 Finish setting them up →</button> <span class="muted" style="font-size:12px">— guided checklist: team, agent, posture, reporting</span></div>`:''}`;
-    loadClients&&loadClients();
+    try{await load()}catch{msg.textContent='Client created. Refresh the page to reload the list.'}
   } else msg.textContent=j.detail||'Onboarding failed';
 }
 async function createClient(){
@@ -7290,6 +7355,15 @@ async function load(){
   // Never let one failing/500 endpoint white-screen the whole dashboard.
   clients=_arr(clients); devices=_arr(devices); licenses=_arr(licenses); audit=_arr(audit);
   clients.forEach(c=>CLIENTS[c.id]=c.name);
+  const roster=document.getElementById('roster-org');
+  if(roster){
+    const selected=roster.value;
+    roster.replaceChildren(new Option('Choose a client',''),...clients.filter(c=>c.is_active!==false).map(c=>new Option(c.name,c.id)));
+    if(selected&&clients.some(c=>String(c.id)===selected&&c.is_active!==false))roster.value=selected;
+    else document.getElementById('roster-ok').checked=false;
+    document.getElementById('roster-emails').oninput=()=>{document.getElementById('roster-ok').checked=false};
+    roster.onchange=()=>{document.getElementById('roster-ok').checked=false};
+  }
   // Populate the KB "client" selector (blank = all clients).
   const kbSel=document.getElementById('kb-client');
   if(kbSel)kbSel.innerHTML='<option value="">All clients</option>'+clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');

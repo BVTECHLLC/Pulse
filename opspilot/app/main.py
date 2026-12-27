@@ -215,6 +215,8 @@ app.include_router(download.router)
 app.include_router(contracts.router)
 app.include_router(psa.router)
 app.include_router(vcio.router)
+from .api.routes import service_windows
+app.include_router(service_windows.router)
 app.include_router(onboarding.router)
 app.include_router(coop.router)
 app.include_router(memorial.router)

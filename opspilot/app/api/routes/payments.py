@@ -8,8 +8,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ...core.db import get_db
+from ...core.config import get_settings as app_settings
 from ...core.deps import current_user, is_staff, require_roles
-from ...models import Invoice, InvoiceStatus, Role, User
+from ...models import AuditLog, Client, Invoice, InvoiceStatus, Payment, Role, User
 from ...services import audit, billing_payments, payment_methods, secure_config, stripe_pay
 
 router = APIRouter(prefix="/api/payments", tags=["payments"])
@@ -23,9 +24,15 @@ def _ip(req: Request) -> str:
 
 
 def _base_url(request: Request) -> str:
-    proto = request.headers.get("x-forwarded-proto", request.url.scheme)
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
-    return f"{proto}://{host}".rstrip("/")
+    return app_settings().PUBLIC_BASE_URL.rstrip("/")
+
+
+def _can_bill(db, user, inv):
+    if is_staff(user):
+        return True
+    client = db.get(Client, inv.client_id)
+    return bool(client and client.is_active and user.role == Role.CLIENT_ADMIN
+                and user.client_id == inv.client_id)
 
 
 class StripeSettingsIn(BaseModel):
@@ -115,46 +122,53 @@ def invoice_pay_options(invoice_id: int, db: Session = Depends(get_db),
     # Pay links bill the REMAINING balance (partial payments shrink it).
     ctx = {"id": inv.id, "number": inv.number, "total": bal, "currency": inv.currency}
 
+    eligible = _can_bill(db, user, inv) and inv.status == InvoiceStatus.SENT
     # Stripe (card) shows as a checkout button when the secret key is present.
     stripe_conn = secure_config.get_platform(db, PROVIDER)
     stripe_cfg = (stripe_conn.config if stripe_conn else None) or {}
-    stripe_on = secure_config.configured(stripe_cfg, ("secret_key",))
+    stripe_on = (bool(stripe_conn and stripe_conn.enabled) and eligible and inv.currency.upper() == "USD" and
+                 secure_config.configured(stripe_cfg, ("secret_key", "webhook_secret")))
 
     mconn = secure_config.get_platform(db, METHODS_PROVIDER)
     mcfg = (mconn.config if mconn else None) or {}
-    options = [] if paid else payment_methods.pay_options(mcfg, ctx)
+    # Preserve the staff preview of alternative payment instructions on drafts.
+    preview = is_staff(user) and inv.status == InvoiceStatus.DRAFT
+    options = [] if paid or not (eligible or preview) else payment_methods.pay_options(mcfg, ctx)
 
     return {"invoice_id": inv.id, "number": inv.number, "total": inv.total,
             "amount_paid": round(amount_paid, 2), "balance": round(max(bal, 0.0), 2),
             "currency": inv.currency, "status": inv.status.value, "paid": paid,
-            "stripe": stripe_on and not paid,
+            "can_bill": eligible, "stripe": stripe_on and not paid,
             "note": (mcfg.get("methods_note") or "").strip(), "options": options}
 
 
 @router.post("/invoices/{invoice_id}/checkout")
 def create_checkout(invoice_id: int, request: Request, db: Session = Depends(get_db),
-                    user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
-    inv = db.get(Invoice, invoice_id)
-    if not inv:
+                    user: User = Depends(require_roles(Role.OWNER, Role.TECH, Role.CLIENT_ADMIN))):
+    inv = db.query(Invoice).filter_by(id=invoice_id).with_for_update().first()
+    if not inv or not _can_bill(db, user, inv) or (not is_staff(user) and inv.status == InvoiceStatus.DRAFT):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Invoice not found")
-    if inv.status == InvoiceStatus.PAID:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Invoice is already paid")
+    if inv.status != InvoiceStatus.SENT or inv.currency.upper() != "USD":
+        raise HTTPException(409, "Only issued, unpaid USD invoices can use card checkout.")
     conn = secure_config.get_platform(db, PROVIDER)
     cfg = (conn.config if conn else None) or {}
     secret = secure_config.get_secret(cfg, "secret_key")
-    if not secret:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                            "Stripe not configured — add your secret key in Settings → Payments.")
+    if not conn or not conn.enabled or not secret or not secure_config.get_secret(cfg, "webhook_secret"):
+        raise HTTPException(503, "Card checkout is unavailable. Contact help@bvtech.org.")
     bal = billing_payments.balance(inv, billing_payments.amount_paid(db, inv.id))
     if bal <= 0:
         raise HTTPException(status.HTTP_409_CONFLICT, "Invoice has no remaining balance")
+    last = db.query(AuditLog).filter_by(action="stripe.checkout",target_type="invoice",
+           target_id=str(inv.id), client_id=inv.client_id, success=True).order_by(AuditLog.id.desc()).first()
     base = _base_url(request)
     try:
         sess = stripe_pay.create_checkout(str(secret), inv,
-                                          f"{base}/dashboard?paid={inv.id}", f"{base}/dashboard",
-                                          amount=bal)
-    except stripe_pay.StripeError as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e))
+                                          f"{base}/invoice/{inv.id}?checkout=return", f"{base}/invoice/{inv.id}",
+                                          amount=bal, previous=last.detail if last else None)
+        if not (sess.get("id") or "").startswith("cs_") or not (sess.get("url") or "").startswith("https://checkout.stripe.com/"):
+            raise stripe_pay.StripeError("Missing checkout URL")
+    except stripe_pay.StripeError:
+        raise HTTPException(502, "Could not start checkout. Contact help@bvtech.org.")
     audit.record(db, action="stripe.checkout", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="invoice", target_id=str(inv.id),
                  client_id=inv.client_id, ip=_ip(request), detail=sess.get("id") or "")
@@ -177,21 +191,37 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Webhook verification failed: {e}")
 
     etype = event.get("type")
-    if etype in ("checkout.session.completed", "checkout.session.async_payment_succeeded",
-                 "payment_intent.succeeded"):
-        inv_id = stripe_pay.invoice_id_from_event(event)
-        if inv_id:
-            inv = db.get(Invoice, inv_id)
-            if inv and inv.status != InvoiceStatus.VOID:
-                # Record the card payment (idempotent on the Stripe object id) and
-                # let the ledger reconcile the invoice to paid.
-                obj = (event.get("data") or {}).get("object") or {}
-                ref = obj.get("id") or obj.get("payment_intent")
-                amt = obj.get("amount_total")
-                amount = round(amt / 100.0, 2) if isinstance(amt, (int, float)) else None
-                res = billing_payments.reconcile_from_external(db, inv, amount, "card", ref)
-                audit.record(db, action="stripe.invoice_paid", target_type="invoice",
-                             target_id=str(inv.id), client_id=inv.client_id, ip=_ip(request),
-                             detail=f"event={etype} balance={(res or {}).get('balance')}")
-                return {"ok": True, "invoice_paid": inv.id, "reconciled": bool(res)}
-    return {"ok": True, "ignored": etype}
+    if etype not in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+        return {"ok": True, "ignored": etype}
+    obj = (event.get("data") or {}).get("object") or {}
+    inv_id = (obj.get("metadata") or {}).get("invoice_id")
+    if not isinstance(inv_id, str) or not inv_id.isdecimal() or len(inv_id) > 10:
+        return {"ok": True, "ignored": "unrelated"}
+    if obj.get("payment_status") != "paid":
+        return {"ok": True, "ignored": "awaiting_settlement"}
+    inv = db.query(Invoice).filter(Invoice.id == int(inv_id)).with_for_update().first()
+    ref, cents = obj.get("id"), obj.get("amount_total")
+    key = secure_config.get_secret(cfg, "secret_key") or ""
+    if (not inv or obj.get("mode") != "payment" or obj.get("client_reference_id") != inv_id
+            or not isinstance(ref, str) or not ref.startswith("cs_") or len(ref) > 160
+            or type(cents) is not int or cents <= 0
+            or obj.get("currency") != "usd" or inv.currency.upper() != "USD"
+            or not key or event.get("livemode") is not key.startswith(("sk_live_", "rk_live_"))):
+        raise HTTPException(400, "Checkout details do not match this invoice")
+    if db.query(Payment.id).filter_by(invoice_id=inv.id, reference=ref).first():
+        return {"ok": True, "reconciled": False}
+    if db.query(AuditLog).filter_by(action="stripe.checkout",target_type="invoice",
+            target_id=str(inv.id),client_id=inv.client_id).first() and not db.query(AuditLog).filter_by(
+            action="stripe.checkout",target_type="invoice",target_id=str(inv.id),
+            client_id=inv.client_id, detail=ref).first():
+        raise HTTPException(409, "No matching checkout for this invoice")
+    remaining = billing_payments.balance(inv, billing_payments.amount_paid(db, inv.id))
+    if inv.status != InvoiceStatus.SENT or cents != round(remaining * 100):
+        audit.record(db, action="stripe.review", target_type="invoice", target_id=str(inv.id),
+                     client_id=inv.client_id, success=False, detail=f"Check session {ref}")
+        raise HTTPException(409, "Reconcile payment and current invoice balance")
+    result = billing_payments.reconcile_from_external(db, inv, cents / 100, "card", ref)
+    audit.record(db, action="stripe.invoice_paid", target_type="invoice",
+                 target_id=str(inv.id), client_id=inv.client_id, ip=_ip(request),
+                 detail=f"event={etype} session={ref}")
+    return {"ok": True, "invoice_paid": inv.id, "reconciled": bool(result)}

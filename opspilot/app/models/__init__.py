@@ -1651,3 +1651,28 @@ class Quote(Base):
     created_by_user_id: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class ServiceWindow(Base):
+    """One reserved hour on the shared team calendar. ISO UTC primary key."""
+    __tablename__ = "service_windows"
+    slot: Mapped[str] = mapped_column(String(32), primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"))
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"), index=True)
+    booked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    ticket_id: Mapped[int | None] = mapped_column(ForeignKey("support_tickets.id"))
+    confirmed_for: Mapped[int | None] = mapped_column(Integer, unique=True)
+    wants_review: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ServiceNotice(Base):
+    """Event receipt and transactional outbox. Never persist mail bodies or credentials."""
+    __tablename__ = "service_notices"
+    key: Mapped[str] = mapped_column(String(110), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"))
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    source_id: Mapped[int] = mapped_column(Integer)
+    state: Mapped[str] = mapped_column(String(20), default="waiting")
+    due: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
+    changed: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)

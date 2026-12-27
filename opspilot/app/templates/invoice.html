@@ -31,15 +31,22 @@
   </div>
   <div class="inv-card" id="inv" role="status">Loading…</div>
 </div>
+<script src="/static/js/service-hours.js?v={{ version }}"></script>
 <script>
 const ID={{ invoice_id }};
 function money(v,cur){return (cur||'USD')+' '+(v||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
 function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
 async function load(){
-  const r=await fetch(`/api/invoices/${ID}`);
-  if(r.status===401){location.href='/';return;}
-  if(!r.ok){document.getElementById('inv').textContent='Invoice not found.';return;}
-  const i=await r.json();
+  let i;
+  try{
+    const r=await fetch(`/api/invoices/${ID}`);
+    if(r.status===401){location.href='/';return;}
+    if(r.status===404){document.getElementById('inv').textContent='Invoice not found.';return;}
+    if(!r.ok)throw Error();
+    i=await r.json();
+  }catch{
+    document.getElementById('inv').textContent='Unable to confirm invoice status. Refresh or call (210) 538-3669 before making another payment.';return;
+  }
   const rows=(i.line_items||[]).map(li=>
     `<tr><td>${esc(li.description)}</td><td class="right">${li.quantity}</td>
      <td class="right">${money(li.unit_price,i.currency)}</td><td class="right">${money(li.amount,i.currency)}</td></tr>`).join('');
@@ -64,14 +71,24 @@ async function load(){
       <div class="inv-total" style="margin-top:6px">Total: ${money(i.total,i.currency)}</div>
     </div>
     ${i.notes?`<p class="muted" style="margin-top:18px">${esc(i.notes)}</p>`:''}
-    <div id="paybox"></div>`;
+    <div id="paybox"></div><section id="service-hours" aria-live="polite"></section>`;
   loadPay(i);
+  serviceHours(ID);
 }
 
 async function loadPay(i){
   const box=document.getElementById('paybox'); if(!box) return;
-  let p; try{ const r=await fetch(`/api/payments/invoices/${ID}/options`); if(!r.ok) return; p=await r.json(); }catch(e){ return; }
+  let p; try{ const r=await fetch(`/api/payments/invoices/${ID}/options`); if(!r.ok)throw Error(); p=await r.json(); }catch(e){
+    box.textContent='Payment status could not be confirmed. Refresh or call (210) 538-3669 before trying another payment.';return;
+  }
+  if(p.status==='void'){box.textContent='This invoice is void. No payment is due.';return}
   if(p.paid){ box.innerHTML=`<div class="noprint" style="margin-top:22px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(34,197,94,.08)"><b>✓ Paid in full.</b> Thank you!</div>`; return; }
+  if(location.search==='?checkout=return'){
+    box.innerHTML='<p role="status">Waiting for payment confirmation. Please do not pay again. Check your receipt or contact help@bvtech.org if this takes more than a few minutes.</p>';
+    if(++pollCount<=10)setTimeout(()=>load(),3000);
+    return;
+  }
+  if(!p.can_bill){box.textContent=p.status==='draft'?'Draft invoice. Issue it before collecting payment.':'Your organization’s portal admin can pay this invoice.';return}
   const balLine=(p.amount_paid>0)?`<p class="muted" style="margin:0 0 10px">Paid ${money(p.amount_paid,p.currency)} of ${money(p.total,p.currency)} · <b>Balance due ${money(p.balance,p.currency)}</b></p>`:'';
   const cards=[];
   if(p.stripe){
@@ -89,7 +106,7 @@ async function loadPay(i){
     }
     cards.push(`<div class="pay-card"><div class="pay-h">${esc(o.emoji||'•')} ${esc(o.label)}</div>${body}</div>`);
   });
-  if(!cards.length){ return; }
+  if(!cards.length){box.innerHTML='<p>Contact <a href="mailto:help@bvtech.org">help@bvtech.org</a> for payment options. Never email card details.</p>';return;}
   box.innerHTML=`<div class="noprint" style="margin-top:24px">
     <h3 style="margin:0 0 4px">Pay this invoice</h3>
     ${balLine}
@@ -107,6 +124,7 @@ async function payStripe(btn){
   }catch(e){ alert('Could not start card checkout.'); }
   btn.disabled=false; btn.textContent=old;
 }
+let pollCount=0;
 load();
 </script>
 </body>

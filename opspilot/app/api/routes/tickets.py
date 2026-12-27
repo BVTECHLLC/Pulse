@@ -15,7 +15,7 @@ from ...models import (
     Client, Device, DeviceCheckin, PRIORITIES, Role, STAFF_ROLES, SupportTicket,
     TicketComment, TicketStatus, TimeEntry, User,
 )
-from ...services import audit, automation, email, sla
+from ...services import audit, automation, email, sla, client_service
 
 router = APIRouter(prefix="/api", tags=["tickets"])
 
@@ -45,6 +45,7 @@ def _serialize_ticket(t: SupportTicket, now: datetime) -> dict:
 # Support tickets
 # --------------------------------------------------------------------------- #
 class TicketIn(BaseModel):
+    review_reminder: bool = False
     subject: str
     body: str | None = None
     priority: str = "normal"
@@ -72,6 +73,9 @@ def create_ticket(body: TicketIn, request: Request, db: Session = Depends(get_db
                       body=body.body, priority=body.priority, created_at=datetime.now(timezone.utc))
     sla.stamp_due_dates(db, t)  # set response/resolution due targets from policy
     db.add(t)
+    if body.review_reminder and not is_staff(user):
+        db.flush()
+        client_service.enqueue(db, "review", user, t.id, state="consented")
     db.commit()
     audit.record(db, action="ticket.create", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="ticket", target_id=str(t.id),
@@ -285,6 +289,7 @@ def update_ticket(ticket_id: int, body: TicketUpdate, request: Request,
         if body.status in (TicketStatus.OPEN, TicketStatus.IN_PROGRESS):
             t.resolved_at = None  # reopened
             t.sla_breach_alerted = False  # allow the engine to re-flag if it breaches again
+        client_service.on_resolution(db, t)
     db.commit()
     audit.record(db, action="ticket.update", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="ticket", target_id=str(t.id),
@@ -527,6 +532,7 @@ def invite_client_user(body: InviteIn, request: Request, db: Session = Depends(g
         client_id=target_client, is_active=True,
     )
     db.add(new_user)
+    client_service.welcome(db, new_user)
     db.commit()
     audit.record(db, action="client_user.invite", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="user", target_id=str(new_user.id),

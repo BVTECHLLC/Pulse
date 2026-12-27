@@ -96,7 +96,7 @@ def wizard(db: Session, client: Client) -> dict:
     # progress is measured against required steps (optional ones are bonus)
     total_req = len(required) or 1
     pct = round(100 * len(req_done) / total_req)
-    nxt = next((s for s in steps if not s["done"]), None)
+    nxt = next((s for s in required if not s["done"]), None)
     return {
         "client_id": client.id, "client": client.name,
         "generated_at": datetime.now(timezone.utc).isoformat(),
