@@ -3543,6 +3543,14 @@ async function checkDelivery(){
       ...r.check.map(x=>x.state+' · '+x.key)].join('\n');
   }catch{out.textContent='Unable to check. Reload to try again.'}
 }
+for(const field of ['ob-name','ob-email','ob-domains','ob-contact','ob-phone']){
+  document.getElementById(field)?.addEventListener('input',()=>{
+    document.getElementById('ob-sso').checked=false;
+    const result=document.getElementById('ob-result');
+    result.replaceChildren();
+    result.classList.add('hidden');
+  });
+}
 async function onboardClient(){
   const msg=document.getElementById('ob-msg'); msg.textContent='';
   const name=val('ob-name'), email=val('ob-email');
