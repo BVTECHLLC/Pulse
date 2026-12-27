@@ -541,6 +541,17 @@
       <h3>Client delivery</h3>
       <p>Offer appointment times from an invoice. Client admins can book once it is paid. Check your calendar before offering hours.</p>
       <button class="btn sm ghost" type="button" onclick="checkDelivery()">Check billing, email and guides</button>
+      <details style="margin:16px 0">
+        <summary style="cursor:pointer">Set up a team with Microsoft or Google sign-in</summary>
+        <p>After you confirm the company’s domain and sign-in method, add up to 50 approved staff members at once. Each new person gets viewer access and a queued setup email. Existing users are unchanged.</p>
+        <label for="roster-org">Client organization</label>
+        <select id="roster-org" style="width:100%"></select>
+        <label for="roster-emails">Work emails · one per line</label>
+        <textarea id="roster-emails" rows="5" style="width:100%" maxlength="10100"></textarea>
+        <label><input type="checkbox" style="width:auto" id="roster-ok"> I checked these recipients and confirmed SSO works for this client.</label>
+        <button class="btn sm" type="button" onclick="inviteRoster(this)">Add viewers and queue guides</button>
+        <p role="status" id="roster-status"></p>
+      </details>
       <p id="delivery-health" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></p>
     </div>
     <div class="card" style="margin-bottom:16px">
@@ -3501,6 +3512,23 @@ async function guardzSync(){
 }
 
 // ---- Clients ----
+async function inviteRoster(button){
+  const form=document.getElementById('roster-emails'),sel=document.getElementById('roster-org');
+  const approved=document.getElementById('roster-ok'),out=document.getElementById('roster-status');
+  const emails=[...new Set(form.value.toLowerCase().split(/\s+/).filter(Boolean))];
+  if(!sel.value||!emails.length||emails.length>50||!approved.checked){out.textContent='Select a client, review 1–50 addresses and confirm sign-in.';return}
+  if(!confirm('Add viewer access and queue a guide for each new member of '+sel.selectedOptions[0].text+'?\n\n'+emails.join('\n')))return;
+  button.disabled=form.disabled=sel.disabled=approved.disabled=true;
+  out.textContent='Checking the roster…';
+  try{
+    const res=await post('/api/service/team/'+Number(sel.value),{emails,approved:true});
+    const data=await res.json();
+    if(!res.ok){out.textContent=typeof data.detail==='string'?data.detail:'Check the email addresses.';return}
+    out.textContent=data.created+' new viewers and setup emails queued. '+data.existing+' existing accounts unchanged.';
+    form.value='';approved.checked=false;
+  }catch{out.textContent='Could not confirm. Check Users & Access before trying again.'}
+  finally{button.disabled=form.disabled=sel.disabled=approved.disabled=false}
+}
 async function checkDelivery(){
   const out=document.getElementById('delivery-health');
   out.textContent='Checking…';
@@ -7316,6 +7344,11 @@ async function load(){
   // Never let one failing/500 endpoint white-screen the whole dashboard.
   clients=_arr(clients); devices=_arr(devices); licenses=_arr(licenses); audit=_arr(audit);
   clients.forEach(c=>CLIENTS[c.id]=c.name);
+  const roster=document.getElementById('roster-org');
+  if(roster){
+    roster.replaceChildren(new Option('Choose a client',''),...clients.map(c=>new Option(c.name,c.id)));
+    roster.onchange=()=>{document.getElementById('roster-ok').checked=false};
+  }
   // Populate the KB "client" selector (blank = all clients).
   const kbSel=document.getElementById('kb-client');
   if(kbSel)kbSel.innerHTML='<option value="">All clients</option>'+clients.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join('');

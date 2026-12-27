@@ -162,3 +162,23 @@ class Clients(unittest.TestCase):
         svc.welcome(self.db,u)
         u.is_active=False
         self.assertIsNone(svc.prepare(self.db,self.db.query(ServiceNotice).one()))
+
+    def test_roster(self):
+        self.db.get(Client,1).sso_domains=["clientalpha.org"]
+        self.db.commit()
+        addr="staff@clientalpha.org"
+        payload={"approved":True,"emails":[addr,addr.upper()]}
+        url="/api/service/team/1"
+        self.assertEqual(self.c.post(url,json=payload).status_code,403)
+        self.actor=self.users[3]
+        for bad in (dict(approved=False),dict(emails=[addr,"anyone@other.org"])):
+            self.assertEqual(self.c.post(url,json={**payload,**bad}).status_code,409)
+        self.assertEqual(self.db.query(ServiceNotice).count(),0)
+        self.assertEqual(self.c.post(url,json=payload).json(),{"created":1,"existing":0})
+        self.assertEqual(self.c.post(url,json=payload).json(),{"created":0,"existing":1})
+        self.assertEqual(self.db.query(ServiceNotice).count(),1)
+        member=self.db.query(User).filter_by(email=addr).one()
+        self.assertEqual((member.role,member.client_id),(Role.CLIENT_VIEWER,1))
+        self.db.get(Client,2).sso_domains=["clientalpha.org"]
+        self.db.commit()
+        self.assertEqual(self.c.post(url,json=payload).status_code,409)

@@ -118,7 +118,7 @@ def prepare(db, job):
             "Thank you for working with us. You asked for a reminder to share your experience. "
             "All feedback is welcome. Please leave out private business or support details.\n\n"
             "Share an optional Google review\n  https://bvtech.org/review/\n\n"
-            "For private feedback reply to this email.\n" + suppression.unsubscribe_line(dest))
+            "For private feedback reply to this email.\n\n—\n" + suppression.unsubscribe_line(dest))
     inv = db.get(Invoice, job.source_id)
     if not inv or inv.client_id != c.id or u.role != Role.CLIENT_ADMIN:
         return

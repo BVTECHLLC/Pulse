@@ -199,3 +199,53 @@ def calendar(iid: int, db: Session = Depends(get_db), user: User = Depends(admin
     cal.add_component(event)
     return Response(cal.to_ical(), media_type="text/calendar",
         headers={"Content-Disposition":'attachment; filename="BVTech-service.ics"', "Cache-Control":"no-store"})
+
+
+class Roster(BaseModel):
+    emails: list[str] = Field(min_length=1, max_length=50)
+    approved: bool = False
+
+
+@router.post("/team/{cid}")
+def roster(cid: int, body: Roster, db: Session = Depends(get_db), user: User = Depends(staff)):
+    """Explicitly reviewed roster only. No password, staff role or domain inference."""
+    from email_validator import validate_email, EmailNotValidError
+    from ...core.security import hash_password, random_token
+    from ...services import sso_provision
+    c = db.query(Client).filter_by(id=cid, is_active=True).with_for_update().first()
+    if not c:
+        raise HTTPException(404, "Active client not found.")
+    if not body.approved or not sso_provision.get_config(db).get("enabled"):
+        raise HTTPException(409, "Confirm approval and enable client SSO before inviting a team.")
+    if not db.query(User).filter_by(client_id=cid,role=Role.CLIENT_ADMIN,is_active=True).first():
+        raise HTTPException(409, "Set up the client administrator first.")
+    allowed = set(sso_provision.normalize_domains(c.sso_domains)) - svc.get_settings().staff_sso_domains()
+    allowed = {d for d in allowed if sso_provision._explicit_client_ids(db,d) == {cid}}
+    emails = set()
+    for entry in body.emails:
+        try:
+            addr = validate_email(entry.strip(),check_deliverability=False,allow_smtputf8=False).normalized.lower()
+        except EmailNotValidError:
+            raise HTTPException(422, "Check each address. Use one work email per line.")
+        if len(addr)>200 or addr.rsplit("@",1)[1] not in allowed:
+            raise HTTPException(409, "Check every address against this client's authorized SSO domains.")
+        emails.add(addr)
+    existing = db.query(User).filter(svc.func.lower(User.email).in_(emails)).all()
+    if any(u.client_id!=cid or not u.is_active or u.role not in svc.CLIENT_ROLES for u in existing):
+        raise HTTPException(409,"An address cannot be invited. Review existing users before retrying.")
+    todo = emails - {u.email.lower() for u in existing}
+    if todo:
+        # No shared password. Each account has an independent unknown secret.
+        try:
+            for addr in sorted(todo):
+                person = User(client_id=cid,email=addr,role=Role.CLIENT_VIEWER,is_active=True,
+                              provisioned_via="sso",password_hash=hash_password(random_token(32)))
+                db.add(person)
+                svc.welcome(db,person)
+            svc.seed_guides(db,cid)
+            audit.record(db,action="service.team",actor_user_id=user.id,client_id=cid,
+                         target_type="client",target_id=str(cid),detail=f"SSO viewers added: {len(todo)}")
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409,"Team changed. Review your roster and retry.")
+    return {"created":len(todo),"existing":len(existing)}

@@ -320,7 +320,7 @@ async function submitTicket(){
   const subject=el('t-subject').value.trim();
   if(!subject){msg.textContent='Add a subject first.';el('t-subject').focus();return}
   const body=[el('t-body').value,el('context-preview').textContent].filter(Boolean).join('\n\n');
-  const fields=[send,el('t-subject'),el('t-body'),el('t-prio'),el('ticket-fields')];
+  const fields=[send,el('t-review'),el('t-subject'),el('t-body'),el('t-prio'),el('ticket-fields')];
   fields.forEach(f=>f.disabled=true);msg.textContent='Sending…';
   try{
     const r=await post('/api/tickets',{subject,body,priority:el('t-prio').value,review_reminder:el('t-review').checked});
@@ -441,11 +441,11 @@ async function loadInvoices(){
   document.getElementById('inv-card').classList.toggle('hidden',rows.length===0);
   let due=0,dueCount=0,firstOpen=null;
   document.getElementById('t-invoices').innerHTML=rows.map(i=>{
-    const bal=Number(i.balance!=null?i.balance:(i.status==='paid'?0:i.total));
+    const bal=['paid','void'].includes(i.status)?0:Number(i.balance!=null?i.balance:i.total);
     if(i.status!=='paid'&&i.status!=='void'&&bal>0){due+=bal;dueCount++;if(firstOpen==null)firstOpen=i.id;}
-    const payable=i.status!=='paid'&&i.status!=='void'&&bal>0;
+    const payable=ME.role==='client_admin'&&i.status==='sent'&&bal>0;
     return `<tr><td>${esc(i.number||('#'+i.id))}</td><td>${money(i.total)}</td>
-     <td>${payable&&bal<i.total?`<b>${money(bal)}</b>`:(i.status==='paid'?'<span class="muted">$0.00</span>':money(bal))}</td>
+     <td>${bal>0&&bal<i.total?`<b>${money(bal)}</b>`:(i.status==='paid'?'<span class="muted">$0.00</span>':money(bal))}</td>
      <td><span class="badge ${i.status==='paid'?'ok':(i.status==='void'?'bad':'warn')}">${esc(i.status)}</span></td>
      <td>${i.issued_at?new Date(i.issued_at).toLocaleDateString():'—'}</td>
      <td><a class="${payable?'':'muted'}" href="/invoice/${i.id}" target="_blank">${payable?'Pay / view →':'view →'}</a></td></tr>`;}).join('');
@@ -455,6 +455,7 @@ async function loadInvoices(){
   const banner=document.getElementById('bal-banner');
   if(due>0){banner.classList.remove('hidden');
     el('bal-amount').textContent=money(due);
+    el('bal-pay').textContent=ME.role==='client_admin'?'Pay an invoice →':'View invoice →';
     document.getElementById('bal-count').textContent=dueCount+' invoice'+(dueCount===1?'':'s');
     if(firstOpen!=null)document.getElementById('bal-pay').href=`/invoice/${firstOpen}`;
   } else banner.classList.add('hidden');

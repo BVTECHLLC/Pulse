@@ -18,7 +18,13 @@ async function serviceHours(id) {
   }
   el.replaceChildren();
   const booked=data.windows.find(w=>w.ticket);
-  if(!data.staff&&!data.windows.length)return;
+  if(!data.staff&&!data.windows.length){
+    if(data.paid){
+      create(el,'p','Need an appointment? Ask the service desk for available times.');
+      create(el,'a','Open a support request').href='/portal#sec-requests';
+    }
+    return;
+  }
   el.style.cssText='border-top:1px solid var(--line);margin-top:20px;padding-top:12px;overflow-wrap:anywhere';
   create(el,'h3',booked?'Appointment confirmed':'One-hour service appointment');
   if(booked){
