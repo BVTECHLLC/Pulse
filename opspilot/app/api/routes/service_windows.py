@@ -2,8 +2,10 @@
 from datetime import datetime, timedelta
 from urllib import request
 import json
+import secrets
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from email_validator import EmailNotValidError, validate_email
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
@@ -12,7 +14,7 @@ from sqlalchemy.orm import Session
 from ...core.db import get_db
 from ...core.deps import require_roles, is_staff
 from ...models import Client, Invoice, InvoiceStatus, Role, ServiceWindow, ServiceNotice, SupportTicket, User
-from ...models import CLIENT_ROLES, Device, SoftwareDevice, SoftwarePlan
+from ...models import AuditLog, CLIENT_ROLES, Device, IntegrationConnection, SoftwareDevice, SoftwarePlan
 from ...services import audit, client_service as svc, library, secure_config, sla, software, stripe_pay
 
 router = APIRouter(prefix="/api/service", tags=["client service"])
@@ -52,6 +54,51 @@ def readiness(db: Session = Depends(get_db), user: User = Depends(staff)):
             "notices": counts, "missing": sorted(set(required)-ready),
             "check": [{"key": n.key, "state":n.state} for n in db.query(ServiceNotice).filter(
                 ServiceNotice.state.in_(["uncertain", "skipped"])).order_by(ServiceNotice.changed.desc()).limit(12)]}
+
+
+@router.post("/test-portal-mail")
+def test_portal_mail(request: Request, body: dict | None = None, db: Session = Depends(get_db),
+                     user: User = Depends(require_roles(Role.OWNER))):
+    """Owner-initiated Graph loopback. No caller-controlled recipient or content."""
+    from ...services.m365 import GraphClient
+
+    if body or request.query_params:
+        raise HTTPException(400, "This check takes no options.")
+    # Serialize checks on the single platform connection across workers. The
+    # audit commit below releases the lock before any external request.
+    conn = (db.query(IntegrationConnection).filter_by(provider="m365_mailbox", client_id=None)
+            .order_by(IntegrationConnection.id).with_for_update().first())
+    cfg = conn.config if conn and conn.enabled and isinstance(conn.config, dict) else {}
+    setup_error = "Connect the BVTech support mailbox in Microsoft 365 before testing portal mail."
+    if not secure_config.configured(cfg, ("tenant_id", "client_id", "client_secret", "mailbox")):
+        raise HTTPException(409, setup_error)
+    try:
+        sender = validate_email(str(cfg["mailbox"]).strip(), check_deliverability=False,
+                                allow_smtputf8=False).normalized.lower()
+    except EmailNotValidError:
+        raise HTTPException(409, setup_error) from None
+    if not sender.endswith("@bvtech.org") or sender != svc.get_settings().SUPPORT_EMAIL.strip().lower():
+        raise HTTPException(409, setup_error)
+    action = "service.portal_mail.attempt"
+    if db.query(AuditLog.id).filter(AuditLog.action == action,
+                                    AuditLog.ts >= svc.now()-timedelta(minutes=5)).first():
+        raise HTTPException(429, "A portal mail check was attempted in the last five minutes. Check the support inbox.")
+
+    reference = secrets.token_hex(6).upper()
+    fields = dict(actor_user_id=user.id, actor_role=user.role.value,
+                  target_type="portal_mail", target_id=reference)
+    audit.record(db, action=action, **fields)
+    try:
+        graph = GraphClient(cfg["tenant_id"], cfg["client_id"], secure_config.get_secret(cfg, "client_secret"))
+        graph.send_mail(sender, [sender], f"BVTech portal mail check {reference}",
+                        "This is an internal BVTech delivery check. Confirm that the received message "
+                        "has one portal signature and no personal sign-off. No reply is needed.", service="portal")
+    except Exception:
+        # The provider may already have accepted the message. Never fall back or retry.
+        audit.record(db, action="service.portal_mail.uncertain", success=False, **fields)
+        raise HTTPException(502, f"Delivery is uncertain. Check the support inbox for {reference} before retrying.") from None
+    audit.record(db, action="service.portal_mail.accepted", **fields)
+    return {"accepted": True, "reference": reference}
 
 
 def invoice(db, user, iid, lock=False):
@@ -220,7 +267,6 @@ class Roster(BaseModel):
 @router.post("/team/{cid}")
 def roster(cid: int, body: Roster, db: Session = Depends(get_db), user: User = Depends(staff)):
     """Explicitly reviewed roster only. No password, staff role or domain inference."""
-    from email_validator import validate_email, EmailNotValidError
     from ...core.security import hash_password, random_token
     from ...services import sso_provision
     c = db.query(Client).filter_by(id=cid, is_active=True).with_for_update().first()

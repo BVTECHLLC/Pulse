@@ -9,6 +9,8 @@ from pathlib import Path
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .core.config import get_settings
 from .core.db import Base, SessionLocal, engine
@@ -184,12 +186,41 @@ async def basic_rate_limit(request: Request, call_next):
 
 
 # --------------------------------------------------------------------------- #
-# v1.94 Request guard (PHP2Shell response) — registered LAST so it is the
-# outermost layer: oversized bodies (413), inbound multipart (415) and PHP/
+# v1.94 Request guard (PHP2Shell response) — first request filter.
+# Oversized bodies (413), inbound multipart (415) and PHP/
 # WordPress probe paths (404) are dropped before audit, rate limit or the DB.
 # --------------------------------------------------------------------------- #
 from .core.request_guard import RequestGuard  # noqa: E402
 app.add_middleware(RequestGuard)
+
+
+class _PrivateApiCache:
+    """Set the policy at response start, including guard and rate-limit replies."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+        if scope["type"] != "http" or not scope["path"].startswith("/api/"):
+            return await self.app(scope, receive, send)
+
+        request = Request(scope)
+        section = scope["path"].split("/", 3)[2]
+
+        async def send_response(message: Message):
+            if message["type"] == "http.response.start" and (
+                section in {"auth", "signup-requests", "audit"}
+                or "authorization" in request.headers
+                or "x-api-key" in request.headers
+                or "access_token" in request.cookies
+            ):
+                MutableHeaders(scope=message)["Cache-Control"] = "private, no-store"
+            await send(message)
+
+        await self.app(scope, receive, send_response)
+
+
+app.add_middleware(_PrivateApiCache)
 
 
 # --------------------------------------------------------------------------- #

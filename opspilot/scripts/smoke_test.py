@@ -45,12 +45,35 @@ def _human_pow():
         n += 1
 
 
+def _check_api_cache(c):
+    private = "private, no-store"
+    # Before login, failed access to these paths must not be stored either.
+    for path in ("/api/auth/me", "/api/signup-requests", "/api/audit?limit=1"):
+        r = c.get(path)
+        assert r.status_code == 401 and r.headers.get("cache-control") == private, path
+    # Public routes keep their own policy unless credentials accompany the request.
+    for headers in ({"Authorization": "Bearer fixture"}, {"X-API-Key": "fixture"},
+                    {"Cookie": "access_token=fixture"}):
+        r = c.get("/api/health", headers=headers)
+        assert r.headers.get("cache-control") == private, headers.keys()
+    for path in ("/api/health", "/static/js/brand.js"):
+        plain = c.get(path)
+        assert plain.status_code == 200 and plain.headers.get("cache-control") != private
+        extra = {"Cookie": "preference=compact"} if path.startswith("/api/") else {"Cookie": "access_token=fixture"}
+        assert c.get(path, headers=extra).headers.get("cache-control") == plain.headers.get("cache-control")
+
+
 def main():
     with TestClient(app) as c:
         assert c.get("/api/health").json()["ok"], "health failed"
+        _check_api_cache(c)
         owner_email = os.environ.get("BOOTSTRAP_ADMIN_EMAIL","admin@bvtech.org")
         pw = os.environ.get("BOOTSTRAP_ADMIN_PASSWORD","")
-        assert c.post("/api/auth/login", json={"email":owner_email,"password":pw}).status_code==200
+        login = c.post("/api/auth/login", json={"email":owner_email,"password":pw})
+        assert login.status_code == 200 and login.headers["cache-control"] == "private, no-store"
+        for path in ("/api/clients", "/api/signup-requests", "/api/audit?limit=1"):
+            result = c.get(path)
+            assert result.status_code == 200 and result.headers["cache-control"] == "private, no-store", path
 
         # v1.33: daily content autopilot is ON by default. Disable it for the
         # suite so heartbeat ticks inside later blocks never attempt real
@@ -4624,6 +4647,7 @@ def main():
         assert kc.get("/api/clients").status_code==401                       # no auth
         rk=kc.get("/api/clients", headers={"X-API-Key":raw})
         assert rk.status_code==200 and isinstance(rk.json(),list), rk.text    # key works everywhere
+        assert rk.headers["cache-control"] == "private, no-store"
         c.delete(f"/api/integrations/api-keys/{kid}")
         assert kc.get("/api/clients", headers={"X-API-Key":raw}).status_code==401  # revoked
         assert ca_c.get("/api/integrations/api-keys").status_code==403        # staff-only

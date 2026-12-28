@@ -10,13 +10,14 @@ import logging
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import String, and_, cast, func
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from ...core.config import get_settings
 from ...core.db import get_db
 from ...core.deps import require_roles
-from ...models import Role, SignupRequest, User
+from ...models import AuditLog, Role, SignupRequest, User
 from ...services import audit, captcha, client_service, email, secure_config, suppression
 
 router = APIRouter(prefix="/api", tags=["signup"])
@@ -105,36 +106,58 @@ def submit_signup(body: SignupIn, request: Request, tasks: BackgroundTasks,
     return {"ok": True, "message": "Thanks! We'll be in touch shortly."}
 
 
+def _staff_notice(detail: str | None) -> str:
+    states = [part[6:] for part in (detail or "").split() if part.startswith("staff=")]
+    if len(states) == 1 and states[0] in ("accepted", "uncertain", "disabled"):
+        return states[0]
+    return "unknown"
+
+
 @router.get("/signup-requests")
 def list_signups(status_filter: str | None = None, db: Session = Depends(get_db),
                  user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
-    q = db.query(SignupRequest)
+    notices = db.query(
+        AuditLog.target_id, AuditLog.detail,
+        func.row_number().over(partition_by=AuditLog.target_id,
+                               order_by=(AuditLog.ts.desc(), AuditLog.id.desc())).label("position"),
+    ).filter_by(action="signup.notifications", target_type="signup_request").subquery()
+    q = db.query(SignupRequest, notices.c.detail).outerjoin(notices, and_(
+        notices.c.target_id == cast(SignupRequest.id, String), notices.c.position == 1))
     if status_filter:
         q = q.filter(SignupRequest.status == status_filter)
-    rows = q.order_by(SignupRequest.created_at.desc()).limit(200).all()
+    else:
+        q = q.order_by(SignupRequest.status.in_(("new", "contacted")).desc())
+    rows = q.order_by(SignupRequest.created_at.desc(), SignupRequest.id.desc()).limit(200).all()
     return [
         {"id": r.id, "name": r.name, "email": r.email, "company": r.company,
-         "message": r.message, "status": r.status, "created_at": r.created_at.isoformat()}
-        for r in rows
+         "message": r.message, "status": r.status, "created_at": r.created_at.isoformat(),
+         "notice": _staff_notice(detail)}
+        for r, detail in rows
     ]
 
 
 class SignupUpdate(BaseModel):
     status: str
+    expected_status: str | None = None
 
 
 @router.patch("/signup-requests/{req_id}")
 def update_signup(req_id: int, body: SignupUpdate, request: Request,
                   db: Session = Depends(get_db),
                   user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
-    if body.status not in ("new", "contacted", "approved", "rejected"):
+    valid = ("new", "contacted", "approved", "rejected")
+    if body.status not in valid or (body.expected_status is not None and body.expected_status not in valid):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid status")
-    r = db.get(SignupRequest, req_id)
-    if not r:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Request not found")
-    r.status = body.status
-    db.commit()
+    q = db.query(SignupRequest).filter_by(id=req_id)
+    if body.expected_status is not None:
+        q = q.filter_by(status=body.expected_status)
+    if not q.update({SignupRequest.status: body.status}, synchronize_session="fetch"):
+        db.rollback()
+        if db.get(SignupRequest, req_id) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Request not found")
+        raise HTTPException(status.HTTP_409_CONFLICT, "Request changed. Refresh and review the latest status.")
+    # The audit entry and the conditional update commit together.
     audit.record(db, action="signup.update", actor_user_id=user.id, actor_email=user.email,
-                 actor_role=user.role.value, target_type="signup_request", target_id=str(r.id),
-                 ip=_ip(request), detail=f"status={r.status}")
-    return {"id": r.id, "status": r.status}
+                 actor_role=user.role.value, target_type="signup_request", target_id=str(req_id),
+                 ip=_ip(request), detail=f"status={body.status}")
+    return {"id": req_id, "status": body.status}
