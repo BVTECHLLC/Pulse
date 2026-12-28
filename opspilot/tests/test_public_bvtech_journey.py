@@ -19,7 +19,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from icalendar import Calendar
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -28,7 +28,7 @@ from app.api.routes import (
 )
 from app.core.db import Base, get_db
 from app.core.deps import current_user
-from app.models import Client, LibraryDoc, Role, ServiceNotice, SupportTicket, User
+from app.models import AuditLog, Client, LibraryDoc, Role, ServiceNotice, SignupRequest, SupportTicket, User
 from app.services import client_service as svc, m365, secure_config, stripe_pay, suppression
 
 
@@ -80,9 +80,57 @@ class BVTechJourney(unittest.TestCase):
             return response.json()
         return response.content
 
-    @staticmethod
-    def mime(post):
-        return BytesParser(policy=policy.default).parsebytes(base64.b64decode(post.args[1]))
+    def mime(self, post):
+        message = BytesParser(policy=policy.default).parsebytes(base64.b64decode(post.args[1]))
+        self.assertEqual(message["X-BVTech-Signature"], "bvtech-v2")
+        return message
+
+    def test_signup_queue_and_safe_staff_notice(self):
+        path = "/api/signup-requests"
+        # Older open requests must survive the 200-row cap even after a large closed batch.
+        states = ["new", "contacted", "new", "contacted", "new"] + ["approved"] * 201
+        for i, state in enumerate(states, 1):
+            self.db.add(SignupRequest(id=i, name="Pilot", email=f"user{i}@example.org", status=state,
+                                      created_at=svc.now() + timedelta(seconds=i)))
+        for target, detail in [(1, "staff=accepted"), (1, "confirmation=accepted staff=uncertain"),
+                               (2, "confirmation=disabled staff=accepted"), (3, "staff=disabled"),
+                               (4, "confirmation=accepted staff=sensitive_fixture")]:
+            self.db.add(AuditLog(action="signup.notifications", target_type="signup_request",
+                                 target_id=str(target), detail=detail, ts=svc.now()))
+        self.db.add(AuditLog(action="signup.notifications", target_type="other",
+                             target_id="1", detail="staff=disabled"))
+        self.db.commit()
+        queries = []
+
+        def record_query(conn, cursor, statement, *args):
+            queries.append(statement)
+
+        event.listen(self.db.bind, "before_cursor_execute", record_query)
+        try:
+            rows = self.call(self.tech, "GET", path)
+        finally:
+            event.remove(self.db.bind, "before_cursor_execute", record_query)
+        self.assertEqual(len(queries), 1)
+        self.assertEqual(len(rows), 200)
+        self.assertEqual([(r["id"], r["notice"]) for r in rows[:5]],
+                         [(5, "unknown"), (4, "unknown"), (3, "disabled"), (2, "accepted"), (1, "uncertain")])
+        self.assertNotIn("sensitive_fixture", json.dumps(rows))
+        filtered = self.call(self.tech, "GET", path + "?status_filter=contacted")
+        self.assertEqual([r["id"] for r in filtered], [4, 2])
+
+    def test_signup_stale_decision_preserves_newer_status(self):
+        self.call(None, "POST", "/api/signup", dict(name="Pilot", email="pilot@example.org"), 201)
+        lead, = self.call(self.tech, "GET", "/api/signup-requests")
+        self.assertEqual(lead["notice"], "accepted")
+        path = f"/api/signup-requests/{lead['id']}"
+        self.call(self.tech, "PATCH", path, dict(status="contacted", expected_status="new"))
+        self.call(self.tech, "PATCH", path, dict(status="rejected", expected_status="new"), 409)
+        self.call(self.tech, "PATCH", path, dict(status="rejected", expected_status="invalid"), 400)
+        self.call(self.tech, "PATCH", "/api/signup-requests/999", dict(status="approved", expected_status="new"), 404)
+        current, = self.call(self.tech, "GET", "/api/signup-requests")
+        self.assertEqual(current["status"], "contacted")
+        self.assertEqual(self.db.query(AuditLog).filter_by(action="signup.update").count(), 1)
+        self.assertEqual(self.call(self.tech, "PATCH", path, {"status": "approved"})["status"], "approved")
 
     def test_intake_suppression_and_transport_choice(self):
         data = dict(name="Pilot", email="muted@bvtech-pilot.example.org")

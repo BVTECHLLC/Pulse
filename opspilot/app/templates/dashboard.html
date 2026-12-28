@@ -6,6 +6,14 @@
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/pulse.css?v={{ version }}">
 <style>
+#signups-card[hidden]{display:none}
+.signup-entry{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.signup-entry>div{min-width:0;max-width:100%}
+.signup-entry .muted{font-size:13px;margin:4px 0}
+.signup-entry summary{cursor:pointer;padding:6px 0}
+.signup-entry button,#signup-refresh{min-height:40px}
+#signup-status:empty{display:none}
+#t-signups{max-height:32rem;overflow:auto}
 /* The native monitoring view and its optional external connector. */
 #rmm {min-width:0;--pf-cyan:#8be7ff;--pf-sub:#b8c1e8}
 #rmm [hidden] {display:none!important}
@@ -272,6 +280,18 @@
   <h1 class="bv-current" tabindex="-1" id="bv-title">Overview</h1>
 
   <section id="overview">
+    <div class="card" id="signups-card" hidden tabindex="-1" style="margin-bottom:16px;scroll-margin-top:90px">
+      <div class="flex" style="justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <h3 style="margin:0">Access requests <span class="pill" id="signup-count"></span></h3>
+        <div class="flex" style="gap:12px;flex-wrap:wrap">
+          <label><input type="checkbox" id="signup-history" style="width:auto" onchange="renderSignups()"> Include closed requests</label>
+          <button type="button" class="btn sm ghost" id="signup-refresh" onclick="loadSignups()">Refresh requests</button>
+        </div>
+      </div>
+      <p class="muted" style="margin:8px 0">Review requests here. Approval alone grants no access and sends no email.</p>
+      <p role="status" id="signup-status"></p>
+      <div id="t-signups"></div>
+    </div>
     <div class="card" id="setup-card" style="margin-bottom:16px;display:none">
       <div class="flex" style="justify-content:space-between;flex-wrap:wrap">
         <h3 style="margin:0">🚀 Getting started <span class="pill" id="setup-pill">—</span></h3>
@@ -391,11 +411,6 @@
       </div>
       <table style="margin-top:12px"><thead><tr><th>Automation</th><th>Client</th><th>Runs</th><th>Success</th><th>Trust level</th><th>Last verdict</th></tr></thead>
       <tbody id="t-autonomy"><tr><td colspan=6 class="muted">No graded actions yet — Pulse starts building its track record as automations run.</td></tr></tbody></table>
-    </div>
-    <div class="card hidden" id="signups-card" style="margin-top:16px">
-      <h3>Access Requests</h3>
-      <table><thead><tr><th>When</th><th>Name</th><th>Email</th><th>Company</th><th>Status</th><th></th></tr></thead>
-      <tbody id="t-signups"></tbody></table>
     </div>
     <div class="card" style="margin-top:16px">
       <h3>Live Activity <span class="pill">audit stream</span></h3>
@@ -1950,6 +1965,12 @@
       <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveMailboxCfg()">Save</button>
         <button class="btn sm ghost" onclick="testMailboxCfg()">Test connection</button>
         <span class="muted" id="set-mb-msg" style="font-size:12px"></span></div>
+      <div style="margin-top:18px;border-top:1px solid var(--line);padding-top:12px">
+        <b>Portal email delivery</b>
+        <p class="muted">Send one signed message from the saved BVTech support mailbox to itself. Check Outlook for a single Client Portal footer. No customer receives this test.</p>
+        <button type="button" class="btn sm ghost" data-owner-edit disabled onclick="testPortalMail(this)">Send internal email check</button>
+        <p role="status" id="portal-mail-status"></p>
+      </div>
     </div>
 
     <div class="card" data-pref="contact" data-terms="contact dialpad dialer calling" style="margin-bottom:16px">
@@ -2405,6 +2426,7 @@ function tab(name){
   document.getElementById(name).classList.remove('hidden');
   document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.tab===name));
   // Lazy-load tabs that hit external services so we don't call them on every page load.
+  if(name==='overview'){loadSignups();}
   if(name==='mailbox'){loadMailbox();}
   if(name==='helpers'){loadHelpers();}
   if(name==='docs'){loadDocs();}
@@ -3343,18 +3365,99 @@ async function m365UserAction(userId,action,name){
 }
 
 // ---- Access requests (signups) ----
-async function loadSignups(){
-  const rows=await api('/api/signup-requests');if(!rows)return;
-  document.getElementById('signups-card').classList.toggle('hidden',rows.length===0);
-  document.getElementById('t-signups').innerHTML=rows.map(r=>
-    `<tr><td class="muted">${new Date(r.created_at).toLocaleDateString()}</td><td>${esc(r.name)}</td>
-     <td>${esc(r.email)}</td><td>${esc(r.company||'—')}</td>
-     <td><span class="badge ${r.status==='approved'?'ok':(r.status==='rejected'?'bad':'warn')}">${esc(r.status)}</span></td>
-     <td class="flex">${r.status==='new'||r.status==='contacted'?
-        `<button class="btn sm" onclick="setSignup(${r.id},'approved')">approve</button>
-         <button class="btn sm ghost" onclick="setSignup(${r.id},'rejected')">reject</button>`:''}</td></tr>`).join('');
+let signupSeq=0, signupBusy=false, signupRows=new Map(), signupStale=true, signupJumped=false;
+const signupBy=id=>document.getElementById(id);
+async function freshStaffData(path){
+  const r=await _req(path+(path.includes('?')?'&':'?')+'ts='+Date.now(),{cache:'no-store'});
+  return r?.ok?r.json().catch(()=>null):null;
 }
-async function setSignup(id,st){await patch(`/api/signup-requests/${id}`,{status:st});loadSignups();}
+function renderSignups(){
+  const open=r=>['new','contacted'].includes(r.status);
+  const rows=[...signupRows.values()], count=rows.filter(open).length;
+  const all=signupBy('signup-history').checked;
+  signupBy('signup-count').textContent=signupStale?'Unavailable':count+' open';
+  signupBy('signup-refresh').disabled=signupBusy;
+  signupBy('signup-history').disabled=signupBusy;
+  const locked=signupBusy||signupStale?' disabled':'';
+  const notes={accepted:'Staff email accepted',uncertain:'Check staff inbox',disabled:'Mail disabled',unknown:'Delivery unconfirmed'};
+  signupBy('t-signups').innerHTML=rows.filter(r=>all||open(r)).map(r=>{
+    const action=(status,label)=>`<button type="button" class="btn sm ghost" onclick="setSignup(${r.id},'${status}')"${locked}>${label}</button>`;
+    return `<article class="signup-entry">
+      <div><b>${esc(r.company||r.name)}</b> <span class="pill">#${r.id} · ${esc(r.status)}</span>
+      <div>${esc(r.name)} · ${esc(r.email)}</div>
+      <div class="muted">${esc(new Date(r.created_at).toLocaleString())} · ${notes[r.notice]||notes.unknown}</div>
+      ${r.message?`<details><summary>Request details</summary><div style="white-space:pre-wrap;max-height:14em;overflow:auto">${esc(r.message)}</div></details>`:''}</div>
+      <div class="flex" style="flex-wrap:wrap;gap:8px">
+      ${open(r)?(r.status==='new'?action('contacted','Mark contacted'):'')+action('approved','Approve request')+action('rejected','Close without access'):
+        (r.status==='approved'?`<button type="button" class="btn sm" onclick="prepareSignup(${r.id})"${locked}>Prepare onboarding</button>`:'')+action('new','Reopen')}
+      </div></article>`;
+  }).join('')||(signupStale?'':'<p class="muted">No open requests in this view.</p>');
+}
+async function loadSignups(feedback=''){
+  if(signupBusy||!['owner','tech'].includes(prefUser))return;
+  const seq=++signupSeq;
+  const rows=await freshStaffData('/api/signup-requests');
+  if(seq!==signupSeq)return;
+  const status=signupBy('signup-status');
+  signupStale=!Array.isArray(rows)||rows.some(r=>!Number.isSafeInteger(r?.id));
+  if(signupStale){
+    signupRows.clear();
+    status.textContent='Could not refresh. Check your session and refresh before making changes.';
+    signupBy('signups-card').hidden=false;
+    renderSignups();
+    return;
+  }
+  // Avoid disrupting a keyboard user or collapsing an open request on a quiet refresh.
+  const changed=JSON.stringify([...signupRows.values()])!==JSON.stringify(rows);
+  signupRows=new Map(rows.map(r=>[r.id,r]));
+  signupBy('signups-card').hidden=false;
+  if(changed||!signupBy('t-signups').innerHTML||signupBy('signup-refresh').disabled||signupBy('t-signups').querySelector('button:disabled'))renderSignups();
+  status.textContent=feedback||(rows.length===200?'Showing 200 requests, open first.':'');
+  if(!signupJumped&&location.hash==='#signups-card'){
+    signupJumped=true;
+    signupBy('signups-card').focus();
+  }
+}
+async function setSignup(id,status){
+  const r=signupRows.get(id);
+  if(!r||signupBusy||signupStale)return;
+  signupBusy=true;
+  ++signupSeq;
+  renderSignups();
+  let feedback='Could not confirm the change. Check the latest status before trying again.';
+  try{
+    const response=await patch('/api/signup-requests/'+id,{status,expected_status:r.status});
+    if(response.ok){
+      const saved=await response.json();
+      if(saved.id===id&&saved.status===status){
+        feedback=status==='approved'?'Request approved. Verify the company and contact before creating an administrator.':'Request #'+id+' updated.';
+        if(status==='approved')signupBy('signup-history').checked=true;
+      }
+    }else if(response.status===409)feedback='Another staff member updated this request. Review the latest status.';
+  }catch{}finally{
+    signupBusy=false;
+    await loadSignups(feedback);
+  }
+}
+function prepareSignup(id){
+  const r=signupRows.get(id);
+  if(!r||r.status!=='approved'||signupBusy||signupStale)return;
+  const fields=['ob-name','ob-contact','ob-email','ob-phone','ob-domains'];
+  if(fields.some(k=>signupBy(k).value.trim())||!signupBy('ob-result').classList.contains('hidden')){
+    signupBy('signup-status').textContent='Finish the current onboarding form or securely save its results and reload before starting another.';
+    return;
+  }
+  signupBy('ob-name').value=r.company||'';
+  signupBy('ob-contact').value=r.name;
+  signupBy('ob-email').value=r.email;
+  signupBy('ob-sso').checked=false;
+  signupBy('ob-msg').textContent='Verify this contact independently, check for an existing client and confirm authorized domains before continuing.';
+  tab('clients');
+  signupBy('ob-name').focus();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&!signupBy('overview').classList.contains('hidden'))loadSignups();
+});
 
 // ---- Scripts & deployments ----
 async function loadScripts(){
@@ -4299,7 +4402,7 @@ async function loadOverview(){
 function toggleOvAuto(){
   const on=document.getElementById('ov-auto').checked;
   if(OV_TIMER){clearInterval(OV_TIMER);OV_TIMER=null;}
-  if(on)OV_TIMER=setInterval(()=>{loadOverview();loadActionCenter();},30000);
+  if(on)OV_TIMER=setInterval(()=>{loadOverview();loadActionCenter();if(!document.hidden&&!signupBy('overview').classList.contains('hidden'))loadSignups();},30000);
 }
 
 // ---- Action Center (the "what to do next" brain) ----
@@ -7372,6 +7475,20 @@ async function saveMailboxCfg(){
   if(r.ok){msg.textContent='Saved ✓';setPill('set-mb-pill',j.configured);document.getElementById('set-mb-secret').value='';}
   else msg.textContent=j.detail||'Save failed';
 }
+async function testPortalMail(button){
+  if(button.disabled||prefUser!=='owner')return;
+  const out=document.getElementById('portal-mail-status');
+  button.disabled=true;
+  out.textContent='Sending one test message…';
+  try{
+    const r=await post('/api/service/test-portal-mail');
+    const j=await r.json().catch(()=>({}));
+    if(r.ok&&j.accepted&&j.reference)out.textContent='Accepted by Microsoft 365. Check Inbox and Sent Items for '+j.reference+'.';
+    else if(r.status===502&&typeof j.detail==='string')out.textContent=j.detail;
+    else out.textContent=r.status===429?'A check was requested recently. Wait five minutes before trying again.':'Delivery unconfirmed. Check Sent Items and the saved mailbox configuration before trying again.';
+  }catch{out.textContent='Delivery unconfirmed. Check Sent Items before retrying.'}
+  finally{button.disabled=false}
+}
 async function testMailboxCfg(){
   const msg=document.getElementById('set-mb-msg'); msg.textContent='testing…';
   const r=await post('/api/mailbox/test'); const j=await r.json().catch(()=>({}));
@@ -7591,7 +7708,7 @@ async function load(){
   }
   const _arr=x=>Array.isArray(x)?x:[];
   let [clients,devices,licenses,audit]=await Promise.all([
-    api('/api/clients'),api('/api/devices'),api('/api/licenses'),api('/api/audit?limit=100')
+    api('/api/clients'),api('/api/devices'),api('/api/licenses'),freshStaffData('/api/audit?limit=100')
   ]);
   const deviceListAvailable=Array.isArray(devices);
   // Never let one failing/500 endpoint white-screen the whole dashboard.
