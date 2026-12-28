@@ -16,6 +16,32 @@ from urllib import error, parse
 from urllib import request as urlrequest
 
 API = "https://api.stripe.com/v1"
+API_VERSION = "2026-12-16.endive"
+
+
+def sandbox_enabled():
+    """The real ledger accepts live keys only. Permit fixture ledgers in disposable CI."""
+    from ..core.config import get_settings
+    settings = get_settings()
+    return settings.ENV == "test" and settings.DATABASE_URL in ("sqlite://", "sqlite:///:memory:")
+
+
+def key_mode(key):
+    if isinstance(key, str):
+        if key.startswith(("rk_live_", "sk_live_")):
+            return "live"
+        if key.startswith(("rk_test_", "sk_test_")):
+            return "test"
+    return "missing"
+
+
+def ledger_ready(conn):
+    from . import secure_config
+    cfg = conn.config if conn and conn.enabled else {}
+    mode = key_mode(secure_config.get_secret(cfg, "secret_key"))
+    signing = secure_config.get_secret(cfg, "webhook_secret") or ""
+    return (mode == "live" or (mode == "test" and sandbox_enabled())) and signing.startswith("whsec_")
+
 
 
 class StripeError(Exception):
@@ -30,16 +56,15 @@ def _post(secret_key: str, path: str, form: dict) -> dict:
     if path == "checkout/sessions":
         headers["Idempotency-Key"] = "pulse-invoice-" + hashlib.sha256(body).hexdigest()
     req = urlrequest.Request(f"{API}/{path}", data=body, method="POST", headers={
-        **headers, "Authorization": f"Bearer {secret_key}",
+        **headers, "Stripe-Version": API_VERSION, "Authorization": f"Bearer {secret_key}",
         "Content-Type": "application/x-www-form-urlencoded"})
     try:
         with urlrequest.urlopen(req, timeout=30) as r:
             return json.loads(r.read().decode())
     except error.HTTPError as e:
-        detail = e.read().decode(errors="replace")[:300]
-        raise StripeError(f"Stripe HTTP {e.code}: {detail}")
+        raise StripeError(f"Stripe HTTP {e.code}") from None
     except Exception as e:  # noqa: BLE001
-        raise StripeError(f"Stripe request failed: {e}")
+        raise StripeError("Stripe request failed") from None
 
 
 def checkout_session_form(invoice, success_url: str, cancel_url: str,
@@ -55,6 +80,10 @@ def checkout_session_form(invoice, success_url: str, cancel_url: str,
     label = f"Invoice {invoice.number or invoice.id}"
     return {
         "mode": "payment",
+        "integration_identifier": "hosted_web_0001",
+        "origin_context": "web",
+        "billing_address_collection": "required",
+        "metadata[pulse_client]": str(invoice.client_id),
         "success_url": success_url,
         "cancel_url": cancel_url,
         "client_reference_id": str(invoice.id),
@@ -117,7 +146,15 @@ def verify_webhook(payload: bytes, sig_header: str, signing_secret: str,
     cur = now if now is not None else int(time.time())
     if abs(cur - int(ts)) > tolerance:
         raise StripeError("timestamp outside tolerance")
-    return json.loads(body.decode())
+    try:
+        event = json.loads(body.decode())
+        if not isinstance(event, dict) or not isinstance(event.get("data"), dict):
+            raise ValueError
+        if not isinstance(event["data"].get("object"), dict):
+            raise ValueError
+        return event
+    except ValueError:
+        raise StripeError("invalid event") from None
 
 
 def invoice_id_from_event(event: dict) -> int | None:

@@ -4,14 +4,16 @@ from urllib import request
 import json
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, StrictInt
+from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ...core.db import get_db
 from ...core.deps import require_roles, is_staff
 from ...models import Client, Invoice, InvoiceStatus, Role, ServiceWindow, ServiceNotice, SupportTicket, User
-from ...services import audit, client_service as svc, library, secure_config, sla
+from ...models import CLIENT_ROLES, Device, SoftwareDevice, SoftwarePlan
+from ...services import audit, client_service as svc, library, secure_config, sla, software, stripe_pay
 
 router = APIRouter(prefix="/api/service", tags=["client service"])
 admins = require_roles(Role.OWNER, Role.TECH, Role.CLIENT_ADMIN)
@@ -20,9 +22,10 @@ clients = require_roles(Role.CLIENT_ADMIN, Role.CLIENT_VIEWER)
 
 
 @router.get("/start")
-def start(db: Session = Depends(get_db), user: User = Depends(clients)):
+def start(response: Response, db: Session = Depends(get_db), user: User = Depends(clients)):
+    response.headers["Cache-Control"] = "private, no-store"
     c = db.get(Client, user.client_id) if user.client_id else None
-    if not c or not c.is_active:
+    if not user.is_active or not c or not c.is_active:
         raise HTTPException(403, "Contact the service desk.")
     return svc.materials(db, user)
 
@@ -30,7 +33,6 @@ def start(db: Session = Depends(get_db), user: User = Depends(clients)):
 @router.get("/readiness")
 def readiness(db: Session = Depends(get_db), user: User = Depends(staff)):
     conn = secure_config.get_platform(db, "stripe")
-    cfg = conn.config if conn and conn.enabled else {}
     counts = dict(db.query(ServiceNotice.state, svc.func.count(ServiceNotice.key))
                   .group_by(ServiceNotice.state).all())
     required = svc.ADMIN_DOCS + svc.STAFF_DOCS
@@ -44,7 +46,7 @@ def readiness(db: Session = Depends(get_db), user: User = Depends(staff)):
             missing.append(row["doc_id"])
         elif doc.visibility == "client":
             ready.add(doc.doc_id)
-    return {"stripe": bool(secure_config.configured(cfg, ("secret_key","webhook_secret"))),
+    return {"stripe": stripe_pay.ledger_ready(conn),
             "mail": bool(svc.mailbox(db) or svc.get_settings().email_enabled),
             "catalog": {"total": len(manifest), "exceptions": missing},
             "notices": counts, "missing": sorted(set(required)-ready),
@@ -258,3 +260,105 @@ def roster(cid: int, body: Roster, db: Session = Depends(get_db), user: User = D
             db.rollback()
             raise HTTPException(409,"Team changed. Review your roster and retry.")
     return {"created":len(todo),"existing":len(existing)}
+
+
+@router.get("/software/winget.json")
+def windows_manifest(db: Session = Depends(get_db), user: User = Depends(clients)):
+    c = db.get(Client, user.client_id) if user.client_id else None
+    if not c or not c.is_active or not user.is_active:
+        raise HTTPException(403, "Contact the service desk.")
+    ids = software.packages_for(db.get(SoftwarePlan, c.id), user)
+    if not ids:
+        raise HTTPException(404, "No Windows apps are assigned to your account.")
+    audit.record(db, action="software.manifest", actor_user_id=user.id, client_id=c.id,
+                 target_type="user", target_id=str(user.id), detail=", ".join(ids))
+    return JSONResponse(software.manifest(ids), headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": 'attachment; filename="BVTech-apps.json"'})
+
+
+def _software_client(db, cid, *, lock=False):
+    q = db.query(Client).filter_by(id=cid, is_active=True)
+    if not (q.with_for_update() if lock else q).first():
+        raise HTTPException(404, "Active client not found.")
+
+
+@router.get("/software/{cid}")
+def software_team(cid: int, response: Response, db: Session = Depends(get_db), user: User = Depends(staff)):
+    _software_client(db, cid)
+    response.headers["Cache-Control"] = "private, no-store"
+    return software.team(db, cid, db.get(SoftwarePlan, cid))
+
+
+class PlanIn(BaseModel, extra="forbid"):
+    approved: StrictBool = False
+    packages: list[str] = Field(max_length=len(software.CATALOG))
+    admin_packages: list[str] = Field(default_factory=list, max_length=len(software.CATALOG))
+    microsoft365: StrictBool = False
+    company_portal: StrictBool = False
+    revision: StrictInt = Field(default=0, ge=0)
+
+
+@router.put("/software/{cid}")
+def save_software_plan(cid: int, body: PlanIn, db: Session = Depends(get_db), user: User = Depends(staff)):
+    if not body.approved:
+        raise HTTPException(409, "Confirm client approval before saving.")
+    all_ids = body.packages + body.admin_packages
+    if len(set(all_ids)) != len(all_ids) or any(key not in software.CATALOG for key in all_ids):
+        raise HTTPException(422, "Choose each app once from the approved catalog.")
+    _software_client(db, cid, lock=True)
+    plan = db.get(SoftwarePlan, cid)
+    values = body.model_dump(exclude={"approved", "revision"})
+    if plan and all(getattr(plan, k) == v for k, v in values.items()):
+        return {"revision": plan.revision}
+    if body.revision != (plan.revision if plan else 0):
+        raise HTTPException(409, "The plan changed. Reload and review the latest choices.")
+    if not plan:
+        plan = SoftwarePlan(client_id=cid)
+        db.add(plan)
+    for k, v in values.items():
+        setattr(plan, k, v)
+    plan.approved_by, plan.approved_at, plan.revision = user.id, software.now(), body.revision + 1
+    audit.record(db, action="software.plan", actor_user_id=user.id, client_id=cid,
+                 target_type="client", target_id=str(cid), detail=json.dumps(values))
+    return {"revision": plan.revision}
+
+
+class DeviceAssignment(BaseModel, extra="forbid"):
+    approved: StrictBool = False
+    user_id: StrictInt | None = Field(ge=1)
+    previous_user_id: StrictInt | None = Field(default=None, ge=1)
+
+
+@router.put("/software/{cid}/devices/{did}")
+def assign_software_device(cid: int, did: int, body: DeviceAssignment,
+                           db: Session = Depends(get_db), user: User = Depends(staff)):
+    if not body.approved:
+        raise HTTPException(409, "Verify the device and its custodian first.")
+    _software_client(db, cid, lock=True)
+    d = db.query(Device).filter_by(id=did, client_id=cid).with_for_update().first()
+    link = db.get(SoftwareDevice, did)
+    if not d or (link and link.client_id != cid):
+        raise HTTPException(404, "Device unavailable.")
+    if body.user_id is not None:
+        if not db.query(User.id).filter(User.id == body.user_id, User.client_id == cid,
+                User.is_active.is_(True), User.role.in_(CLIENT_ROLES)).first():
+            raise HTTPException(404, "Active client user unavailable.")
+        if not db.query(Device.id).filter(Device.id == did, Device.client_id == cid, software.eligible()).first():
+            raise HTTPException(409, "Wait for this Windows agent to check in.")
+    previous = link.user_id if link else None
+    if previous == body.user_id:
+        return {"user_id": previous}
+    if previous != body.previous_user_id:
+        raise HTTPException(409, "The device assignment changed. Reload and verify ownership.")
+    if body.user_id is None:
+        db.delete(link)
+    else:
+        if not link:
+            link = SoftwareDevice(client_id=cid, device_id=did)
+            db.add(link)
+        link.user_id, link.approved_by, link.assigned_at = body.user_id, user.id, software.now()
+    audit.record(db, action="software.device", actor_user_id=user.id, client_id=cid,
+                 target_type="device", target_id=str(did),
+                 detail=f"User ID {previous} to {body.user_id}")
+    return {"user_id": body.user_id}

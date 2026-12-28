@@ -14,7 +14,7 @@ from ...core.config import get_settings
 from ...core.db import get_db
 from ...core.deps import require_roles
 from ...models import Device, M365Connection, Role, SocialPost, User
-from ...services import autopost, secure_config
+from ...services import autopost, secure_config, stripe_pay
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
 _s = get_settings()
@@ -50,7 +50,7 @@ def setup_status(db: Session = Depends(get_db),
          "done": db.query(M365Connection).count() > 0, "tab": "billing",
          "hint": "Billing → Microsoft 365 → Connect a client tenant for Secure Score."},
         {"key": "stripe", "label": "Accept card payments (Stripe)",
-         "done": _configured(db, "stripe", ("secret_key",)), "tab": "settings",
+         "done": stripe_pay.ledger_ready(secure_config.get_platform(db, "stripe")), "tab": "settings",
          "hint": "Settings → Stripe Payments so clients can pay invoices online."},
         {"key": "payment_methods", "label": "Add payment methods (PayPal/wire/…)",
          "done": _payment_methods_set(db), "tab": "settings",
@@ -273,7 +273,7 @@ def connection_center(db: Session = Depends(get_db),
         "pub_linkedin": li or vault_has("pub_linkedin", "li_client_id"),
         "gbp": google_week.connection(db)["authorized"],
         "gbp_personal": google_week.connection(db, "gbp_personal")["authorized"],
-        "stripe": vault_has("stripe", "secret_key"),
+        "stripe": stripe_pay.ledger_ready(secure_config.get_platform(db, "stripe")),
         "smtp": bool(_s.SMTP_HOST),
         "quickbooks": qb or vault_has("quickbooks", "client_id"),
         "hubspot": vault_has("hubspot", "token"),
@@ -430,9 +430,10 @@ CONNECTORS = [
     {"key": "stripe", "name": "Stripe payments", "priority": 2,
      "unlocks": "Clients pay invoices online; payments auto-reconcile.",
      "console_url": "https://dashboard.stripe.com/apikeys",
-     "console_hint": "Developers -> API keys -> copy the Secret key (sk_live_...)",
+     "console_hint": "Use the Billing panel for sandbox tests. Customer checkout requires a live server key and the signing secret for https://portal.bvtech.org/api/payments/webhook.",
      "save": "stripe", "secret_provider": "stripe", "secret_field": "secret_key",
-     "fields": [{"key": "secret_key", "label": "Stripe Secret key", "secret": True}]},
+     "fields": [{"key": "secret_key", "label": "Live server key", "secret": True},
+                {"key": "webhook_secret", "label": "Live webhook signing secret", "secret": True}]},
     {"key": "smtp", "name": "Outbound email (SMTP)", "priority": 2,
      "unlocks": "Client reports, invoices, SLA alerts, weekly digest, payment reminders BY EMAIL.",
      "console_url": None,
@@ -540,6 +541,19 @@ def save_connection(key: str, body: SaveCredIn, db: Session = Depends(get_db),
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Nothing to save - fill in a field.")
 
     prov = spec["save"]
+    if prov == "stripe":
+        if "secret_key" in payload and stripe_pay.key_mode(payload["secret_key"]) != "live":
+            raise HTTPException(400, "Use the Billing sandbox panel for test keys.")
+        if "webhook_secret" in payload and not payload["webhook_secret"].startswith("whsec_"):
+            raise HTTPException(400, "Enter a webhook signing secret.")
+        prior = secure_config.get_platform(db, "stripe")
+        if prior and "secret_key" in payload and "webhook_secret" not in payload and (
+                stripe_pay.key_mode(secure_config.get_secret(prior.config, "secret_key")) == "test"):
+            raise HTTPException(400, "Replace both credentials when moving to live mode.")
+        conn = secure_config.upsert_platform(db, "stripe", "Stripe", "Payments", payload)
+        ready = stripe_pay.ledger_ready(conn)
+        return {"key": key, "connected": ready, "detail": "Credentials saved." if ready else
+                "Still needed — live server key and matching webhook signing secret."}
     if prov == "anthropic":
         from ...services import ai as ai_svc
         secure_config.upsert_platform(db, "anthropic", "Claude (Anthropic)", "AI",

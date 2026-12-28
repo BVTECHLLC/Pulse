@@ -6,14 +6,18 @@ deliberately. Open self-provisioning into an MSP console would be unsafe.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, EmailStr
+import logging
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from ...core.config import get_settings
 from ...core.db import get_db
 from ...core.deps import require_roles
 from ...models import Role, SignupRequest, User
-from ...services import audit, captcha, email
+from ...services import audit, captcha, client_service, email, secure_config, suppression
 
 router = APIRouter(prefix="/api", tags=["signup"])
 
@@ -24,8 +28,8 @@ def _ip(req: Request) -> str:
 
 class SignupIn(BaseModel):
     name: str
-    email: EmailStr
-    company: str | None = None
+    email: EmailStr = Field(max_length=200)
+    company: str | None = Field(default=None, max_length=200)
     message: str | None = None
     # In-house human check (filled by /human.js). Optional on the model so a
     # malformed/absent token yields a friendly 400 rather than a 422.
@@ -33,8 +37,55 @@ class SignupIn(BaseModel):
     hp_url: str | None = None
 
 
+def _notify_signup(engine: Engine, request_id: int) -> None:
+    """Choose one transport before sending. An uncertain delivery needs staff review."""
+    try:
+        with Session(engine) as db:
+            lead = db.get(SignupRequest, request_id)
+            if not lead:
+                return
+            settings = get_settings()
+            muted = suppression.is_suppressed(db, lead.email)
+            same_address = lead.email == settings.SUPPORT_EMAIL.strip().lower()
+            cfg = client_service.mailbox(db)
+            db.expunge(lead)
+
+        # Release the database connection before contacting any mail provider.
+        sender = email.send if settings.email_enabled else None
+        if cfg:
+            from ...services.m365 import GraphClient
+            graph = GraphClient(cfg["tenant_id"], cfg["client_id"],
+                                secure_config.get_secret(cfg, "client_secret"))
+
+            def send_graph(to, subject, body, *, service):
+                graph.send_mail(cfg["mailbox"], [to], subject, body, service=service)
+                return True
+
+            sender = send_graph
+
+        def attempt(compose, *args):
+            if not sender:
+                return "disabled"
+            try:
+                return "accepted" if compose(*args, sender=sender) else "uncertain"
+            except Exception:
+                # A timeout may follow acceptance. Never retry via a second provider.
+                return "uncertain"
+
+        confirmation = "skipped" if muted or same_address else attempt(
+            email.send_signup_confirmation, lead.email, lead.name)
+        staff = attempt(email.send_signup_notice, lead.name, lead.email, lead.company, lead.message)
+        with Session(engine) as db:
+            audit.record(db, action="signup.notifications", target_type="signup_request",
+                         target_id=str(request_id), detail=f"confirmation={confirmation} staff={staff}",
+                         success=staff == "accepted" and confirmation in ("accepted", "skipped"))
+    except Exception:
+        logging.getLogger(__name__).error("Review notification status for access request %s", request_id)
+
+
 @router.post("/signup", status_code=201)
-def submit_signup(body: SignupIn, request: Request, db: Session = Depends(get_db)):
+def submit_signup(body: SignupIn, request: Request, tasks: BackgroundTasks,
+                  db: Session = Depends(get_db)):
     """PUBLIC — no auth. Rate-limited in middleware (see main.py), gated by the
     in-house bot check + disposable-email block so the inbox stays spam-free."""
     if not body.name.strip():
@@ -50,9 +101,7 @@ def submit_signup(body: SignupIn, request: Request, db: Session = Depends(get_db
     audit.record(db, action="signup.request", actor_email=req.email, ip=_ip(request),
                  target_type="signup_request", target_id=str(req.id),
                  detail=f"company={req.company or '-'}")
-    # Fire-and-forget notifications (no-op if SMTP unconfigured).
-    email.send_signup_confirmation(req.email, req.name)
-    email.send_signup_notice(req.name, req.email, req.company, req.message)
+    tasks.add_task(_notify_signup, db.get_bind(), req.id)
     return {"ok": True, "message": "Thanks! We'll be in touch shortly."}
 
 

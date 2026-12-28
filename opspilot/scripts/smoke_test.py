@@ -5844,17 +5844,21 @@ def main():
         from app.core.db import SessionLocal as _SLp
         from app.models import Invoice as _Inv, InvoiceStatus as _IS
         assert c.get("/api/payments/settings").json()["configured"] is False
-        assert c.put("/api/payments/settings", json={"secret_key": "sk_test_x",
+        assert c.put("/api/payments/settings", json={"secret_key": "sk_live_offline_fixture",
                      "webhook_secret": "whsec_smoke"}).json()["configured"] is True
         assert c.get("/api/payments/settings").json()["fields"]["secret_key"]["value"] is None
         # seed a SENT invoice, then post a valid Stripe webhook -> it auto-marks paid
         _pdb = _SLp()
         _iv = _Inv(client_id=cid, number="PAYME-1", status=_IS.SENT, total=99.0, currency="USD")
-        _pdb.add(_iv); _pdb.commit(); _iv_id = _iv.id; _pdb.close()
+        _pdb.add(_iv); _pdb.commit(); _iv_id = _iv.id
+        from app.models import AuditLog as _CheckoutAudit
+        _pdb.add(_CheckoutAudit(action="stripe.checkout", target_type="invoice", target_id=str(_iv_id),
+                                client_id=cid, success=True, detail="cs_live_smoke"))
+        _pdb.commit(); _pdb.close()
         _ts = str(int(_tm.time()))
         _body = _js.dumps({"type": "checkout.session.completed",
-                           "livemode": False, "data": {"object": {"metadata": {"invoice_id": str(_iv_id)},
-                           "id": "cs_test_smoke", "client_reference_id": str(_iv_id), "mode": "payment",
+                           "livemode": True, "data": {"object": {"metadata": {"invoice_id": str(_iv_id)},
+                           "id": "cs_live_smoke", "client_reference_id": str(_iv_id), "mode": "payment",
                            "amount_total": 9900, "currency": "usd", "payment_status": "paid"}}}).encode()
         _sig = _hm.new(b"whsec_smoke", _ts.encode() + b"." + _body, _hh.sha256).hexdigest()
         wr = c.post("/api/payments/webhook", content=_body,
@@ -8615,7 +8619,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.191.0"
+    assert _gs101().APP_VERSION == "1.192.0"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9080,7 +9084,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.191.0"
+    assert _gs101().APP_VERSION == "1.192.0"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9116,7 +9120,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.191.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.192.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9136,7 +9140,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.191.0" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.192.0" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9765,7 +9769,7 @@ def main():
     for _pin in ('data-work="settings"', 'data-work="integrations"', 'id="pref-connect"', 'id="pref-find"'):
         assert _pin in _boot
     assert _boot.count(' data-pref="') == 16
-    print("\n=== OpsPilot v1.191.0 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.192.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     from datetime import datetime
