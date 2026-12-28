@@ -98,3 +98,17 @@ test('The complete model pack is byte-identical to its inventory, with no loose 
  assert.equal(Object.keys(index.models).length,190)
 })
 
+test('Both launcher titles and badges reflect the running chapter even with older HTML',async()=>{
+ const {displayRelease,releaseTitle,version}=await import('../../vale/release.js')
+ for(const [file,canvas,game] of [['../../vale/index.html','view','Realm of Lumina'],['../src/index.html','game','Lumina · Grand Voyage']]){
+  const title=game+' · '+releaseTitle+' | BVTech Arcade'
+  const html=readFileSync(new URL(file,import.meta.url),'utf8')
+  assert.ok(html.includes('<title>'+title+'</title>'))
+  assert.ok(html.includes('<canvas id="'+canvas+'"'))
+  const badge={textContent:'old'}
+  const page={title:'Previous voyage',getElementById:id=>id===canvas?{}:null,querySelectorAll:()=>[badge]}
+  displayRelease(page,false)
+  assert.equal(page.title,title)
+  assert.equal(badge.textContent,'v'+version)
+ }
+})

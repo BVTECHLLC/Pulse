@@ -26,6 +26,11 @@ export const changes=[
 // Only make a read when the player returns from a backgrounded tab. A newly
 // published world must never force a reload during play or discard input.
 export function displayRelease(root,online,health){
+ // A cached launcher can still carry an earlier chapter in its tab title.
+ // Keep the title and the visible badges on the same running release.
+ const game=root.getElementById('view')?'Realm of Lumina':'Lumina · Grand Voyage'
+ const title=game+' · '+releaseTitle+' | BVTech Arcade'
+ if(root.title!==title)root.title=title
  for(const label of root.querySelectorAll('.version-label'))label.textContent='v'+version
  /* @network */
  if(!online||!health)return
