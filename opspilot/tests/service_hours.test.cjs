@@ -33,7 +33,8 @@ function invoice(...replies){
     if(!result)throw Error('Missing response');
     return {ok:!result.status,status:result.status||200,json:async()=>result};
   };
-  const ctx=vm.createContext({document,fetch});
+  const played=[];
+  const ctx=vm.createContext({document,fetch,SiteSound:{play:name=>played.push(name)}});
   vm.runInContext(script,ctx);
   const all=tags=>area.querySelectorAll(tags);
   const inputs=type=>all('input').filter(i=>i.type===type);
@@ -41,7 +42,7 @@ function invoice(...replies){
   function select(index){
     const radio=inputs('radio')[index];radio.checked=true;radio.onchange();
   }
-  return {load:()=>ctx.serviceHours(4),area,requests,all,inputs,button,select};
+  return {load:()=>ctx.serviceHours(4),area,requests,all,inputs,button,select,played};
 }
 
 test('clients select a full Central date then separately confirm without default review consent',async()=>{
@@ -55,6 +56,7 @@ test('clients select a full Central date then separately confirm without default
   assert.equal(t.button().disabled,false);
   assert.match(t.area.text(),/Confirm one hour starting .*Jan 4, 2027/);
   assert.equal(t.requests.length,1);
+  assert.deepEqual(t.played,[]);
   const submit=t.button();
   const run=submit.onclick();
   assert.ok(t.all('button,input').every(n=>n.disabled));
@@ -64,6 +66,7 @@ test('clients select a full Central date then separately confirm without default
   assert.deepEqual(t.requests[1].body,{slot:next,review:false});
   assert.equal(t.requests[1].url,root+'/book');
   assert.match(t.area.text(),/Appointment confirmed.*Ticket #83.*24 hours/);
+  assert.deepEqual(t.played,['complete']);
   assert.deepEqual(t.all('a').map(a=>a.href),[root+'/calendar.ics','/portal#my-requests','/portal#client-start']);
   const portal=fs.readFileSync(__dirname+'/../app/templates/portal.html','utf8');
   for(const hash of ['client-start','my-requests','sec-requests'])assert.ok(portal.includes('id="'+hash+'"'));
@@ -83,6 +86,18 @@ test('lost POST and failed status check only permit a read, even on repeated cli
   assert.deepEqual(t.requests.map(r=>r.method),['GET','POST','GET','GET']);
   assert.ok(t.requests.filter(r=>r.method==='GET').every(r=>r.cache==='no-store'&&r.url===root));
   assert.match(t.area.text(),/Ticket #83/);
+  assert.deepEqual(t.played,[]);
+});
+
+test('no appointment cue for a prior booking or a mismatched time or ticket',async()=>{
+  const existing=invoice(confirmed);
+  await existing.load();
+  assert.deepEqual(existing.played,[]);
+  for(const window of [hour(first,83),hour(next,84)]){
+    const t=invoice(offered,{ticket:83},{...offered,windows:[window]});
+    await t.load();t.select(1);await t.button().onclick();
+    assert.deepEqual(t.played,[]);
+  }
 });
 
 test('accepted POST with a stale read never reopens booking',async()=>{
@@ -90,8 +105,10 @@ test('accepted POST with a stale read never reopens booking',async()=>{
   await t.load();t.select(1);await t.button().onclick();
   assert.equal(t.button().textContent,'Check appointment status');
   assert.equal(t.all('input').length,0);
+  assert.deepEqual(t.played,[]);
   await t.button().onclick();
   assert.match(t.area.text(),/Ticket #83/);
+  assert.deepEqual(t.played,['complete']);
   assert.equal(t.requests.filter(r=>r.method==='POST').length,1);
 });
 

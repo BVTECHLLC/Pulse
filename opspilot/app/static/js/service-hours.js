@@ -59,6 +59,10 @@ async function serviceHours(id,previous={},message='',expectedTicket=null) {
       create(el,'p','If you opted in, a Google review reminder may arrive by email at least 24 hours after both the appointment ends and your ticket is resolved.');
     }
     create(el,'p','Need a different time? Reply in the ticket or call (210) 538-3669.');
+    // A fresh read must confirm both the ticket and the hour the client chose.
+    if(!data.staff&&data.paid&&booked.ticket===expectedTicket&&booked.slot===previous.slot){
+      try{globalThis.SiteSound?.play?.('complete')}catch{/* The confirmed booking stands. */}
+    }
     return;
   }
   const status=create(el,'p',message);
@@ -79,7 +83,7 @@ async function serviceHours(id,previous={},message='',expectedTicket=null) {
         detail='';
       }else if(!r.ok&&typeof result.detail==='string')detail=result.detail;
     }catch{/* Never replay a write after a lost response. Read the current state first. */}
-    if(active())await serviceHours(id,detail?{slot,review,kind}:{},detail,ticket);
+    if(active())await serviceHours(id,detail||ticket?{slot,review,kind}:{},detail,ticket);
   }
   if(data.staff){
     create(el,'p','Offer up to five verified openings. Each reserves one hour on the intro calendar. Choose a weekday on the hour, 9 AM to 4 PM Central, 5 hours to 13 days ahead. Check personal calendar conflicts first.');
