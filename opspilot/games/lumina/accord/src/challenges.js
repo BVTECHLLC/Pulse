@@ -18,7 +18,7 @@ export function challenges(ui){
  const stats=p.duelStats||{}
  let html=`<div class="rivals"><div class="pennant">${icon(sea?'Sailboat':'Swords',38)}<div><small>${sea?'CANNON BATTLES':'PLAYER DUELS'}</small><strong>${sea?'Battle at sea':'Challenge a traveler'}</strong></div></div>`
  if(a?.ambush){
-  html+='<h3>Blackwake · '+esc(a.ambush)+'</h3><p>'+esc(a.opponent)+' is guarding the northern passage. Move out of the marked line or brace just before a shell connects. Sink the ship for salvage, or open a '+escapeRange+' m gap to escape. Your pack and health stay safe.</p>'
+  html+='<h3>Blackwake · '+esc(a.ambush)+'</h3><p>'+esc(a.opponent)+' is guarding this crossing. Move out of the marked line or brace just before a shell connects. Sink the ship for salvage, or open a '+escapeRange+' m gap to escape. Your pack and health stay safe.</p>'
   if(a.state!=='result')html+=btn('yield','Flag','Break away','Leave the fight and resume sailing')
  }else if(a){
   html+=`<p>${format(a.mode)} against ${esc(a.opponent)} · ${a.wins} – ${a.losses}</p>`
@@ -31,8 +31,13 @@ export function challenges(ui){
   else html+=`<p class="quiet">${ui.game.offline?'Solo voyage. Practice here, or play online to invite a friend.':sea?'No other skiffs available. Ask a friend to launch from a dock.':'No free challengers here yet. Meet a friend in the same area.'}</p>`
   if(sea){
    const secured=patrols.filter(q=>p.catalog?.['corsair:'+q.id]).length
-   html+='<h3>Blackwake patrols · '+secured+'/3</h3><p>North of Frostpine, corsairs guard the stolen hour. Each victory clears a passage for your traveler.</p>'
-   for(const q of patrols)html+='<small>'+q.name+' · '+(p.catalog?.['corsair:'+q.id]?'Clear':q.captain+' · '+q.spoils+' crystals + supplies')+'</small>'
+   html+='<h3>Blackwake patrols · '+secured+'/'+patrols.length+'</h3><p>Choose a captain to intercept at sea. Watch for other red flags along the route. Sink a ship to clear its station permanently.</p>'
+   for(const q of [...patrols].sort((a,b)=>range(p,a)-range(p,b))){
+    const cleared=p.catalog?.['corsair:'+q.id]
+    const price=q.spoils+' crystals · '+(p.catalog?.['case:finch']?'4 scrap with Pilot’s Hook':'2 scrap')
+    html+=cleared?'<details><summary>'+icon('Check',17)+q.captain+' · '+q.name+'</summary><article>Log recovered<br>“'+esc(q.record)+'”</article></details>':
+     btn('intercept-'+q.id,'Flag',q.captain+' · '+q.name,Math.round(range(p,q))+' m · '+price)
+   }
   }
   if(sea)html+=btn('spar','Crosshair','Cannon practice','Best of three against the training skiff · Unranked')+btn('shipyard','Anchor','Shipyard','Choose your hull, paint and weapons')
   else if(p.zone==='harbor')html+=btn('boat','Sailboat','Launch skiff','Practice cannon fire or battle a friend')+btn('arena','Swords','Sunspire Arena','Practice with Orra or join the arena queue')
@@ -51,6 +56,13 @@ function answer(c){
 
 export function handleChallenge(ui,k){
  const {p,s,game:g}=ui,c=s.challenge
+ if(k.startsWith('intercept-')){
+  const lane=patrols.find(q=>q.id===k.slice(10))
+  if(lane&&p.zone==='sea'&&!p.duel&&!p.catalog?.['corsair:'+lane.id]){
+   g.go({x:lane.x,z:lane.z,range:1,intercept:lane.name},false)
+  }
+  return true
+ }
  if(k.startsWith('ask-')){
   const [,mode,id]=k.split('-'),q=peer(s,id)
   if(q&&!c&&!p.duel){ui.close();g.act('duel',q.id,mode)}
@@ -84,7 +96,7 @@ export function prompt(ui){
  if(d&&!ui.inMatch){
   // Starting a match clears controls and the server walk. Keep just the
   // chosen chart destination so players needn't plot the same voyage twice.
-  ui.voyageGoal=d.ambush&&g.goal?.area==='sea'?{...g.goal}:null
+  ui.voyageGoal=d.ambush&&g.goal?.area==='sea'&&g.goal.intercept!==d.ambush?{...g.goal}:null
   ui.close()
   if(d.ambush)audio.play('horn')
  }
@@ -118,7 +130,7 @@ export function prompt(ui){
   phase.hidden=d.state==='fight'
   if(!phase.hidden){
    const title=d.state!=='result'?'Blackwake ambush':d.result==='Victory'?'Passage clear':d.result==='Draw'?'Fog rolls in':'Crew rescued'
-   const tip=d.state!=='result'?'Fire or steer clear · '+seconds+'s':d.loot||'Your pack is safe · Returning to sea'
+   const tip=d.state!=='result'?esc(patrols.find(q=>q.name===d.ambush)?.hail||'Fire or steer clear')+' · '+seconds+'s':d.loot||'Your pack is safe · Returning to sea'
    set(phase,'<small>'+esc(d.ambush)+'</small><b>'+title+'</b><span>'+esc(tip)+'</span>')
   }
   if(d.state!==ui.roundState&&d.result==='Victory')audio.play('victory')

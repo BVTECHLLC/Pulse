@@ -23,8 +23,9 @@ test('All cave tiers have unique floors and traversable branches with no gate by
  const layouts=new Set()
  for(const port of tuning.depth.ports)for(let tier=1;tier<=tuning.depth.tiers;tier++){
   const zone='deep-'+port+'-'+tier,plan=depthPlan(zone),occupied=new Set()
+  assert.ok(Math.abs(plan.spring.x)>=29)
   let floor=''
-  for(let x=-24;x<=24;x+=.5)for(let z=-38;z<=21;z+=.5){
+  for(let x=-34;x<=34;x+=.5)for(let z=-38;z<=21;z+=.5){
    const walkable=depthWalkable(zone,x,z)
    floor+=walkable?'1':'0'
    if(walkable&&!plan.props.some(([,a,b])=>Math.abs(a-x)<.98&&Math.abs(b-z)<.95))occupied.add(x*256+z)

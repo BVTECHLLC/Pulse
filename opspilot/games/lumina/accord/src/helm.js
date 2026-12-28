@@ -1,3 +1,18 @@
+import {tuning} from './voyage.js'
+import {patrols} from './corsairs.js'
+
+export function boostHint(p){
+ if(p.duel||p.fishing)return ''
+ const percentage=Math.max(0,Math.round(p.boost/tuning.sailing.duration*100))
+ const danger=patrols.find(q=>!p.catalog?.['corsair:'+q.id]&&Math.hypot(p.x-q.x,p.z-q.z)<q.r+27)
+ if(danger)return danger.captain+' · '+Math.max(0,Math.ceil(Math.hypot(p.x-danger.x,p.z-danger.z)-danger.r))+' m to ambush'
+ if(p.boosting)return 'Boost '+percentage+'%'+(p.surge>0?' · Tailwind':'')
+ if(p.sprint&&p.moving&&percentage===0)return 'Ease off to recharge'
+ if(percentage<100)return 'Boost charging · '+percentage+'%'
+ if(p.moving&&!p.surge&&!p.sonar)return 'Boost ready · Shift or stick rim'
+ return ''
+}
+
 // The same helm is the first action on the ferry and the journey page.
 const skiff=`<svg class="helm-art" viewBox="0 0 96 80" aria-hidden="true">
   <circle cx="40" cy="36" r="32" fill="#79e2dc" opacity=".22"/>

@@ -1,3 +1,4 @@
+import {caseFile,testimonyLine,recordTestimony} from './glass-lane.js'
 import {initHomestead,designs,supplies,growGarden,masteryTier,plotSeconds,plotStage} from './homestead.js'
 import {landFish} from './angling.js'
 // Honeybell and the Accord use one inventory. All mutations run in the same
@@ -234,6 +235,7 @@ export function dialogue(p,id,ctx={},topic){
     && p.voice.until>ctx.time && p.voice.until<=ctx.time+45?p.lines[id]:'greet' 
   if(!own(villagers,id))return ''
   const v=villagers[id], hour=ctx.hour??10
+  if(topic==='glass')return testimonyLine(p,id)
   if(topic==='decision')return v.decision.question
   if(topic==='answer'&&own(p.answers,id))return v.decision.answers[p.answers[id]].reply
   if(topic==='story')return v.tales[min(3,p.bonds[id]||0)]
@@ -265,6 +267,11 @@ function choices(p,{action,id},ctx={}){
       p.voice={id,context:conversationKey(p,ctx),until:t+45}
       return dialogue(p,id,ctx,topic)
     }
+    const file=caseFile(p,id)
+    offer('glass',file?.ready?'File evidence · +24 crystals and 30 XP':file?.title||'What happened on Glass Lane?',file?.next||'Hear a witness',false,()=>{
+      recordTestimony(p,id)
+      return reply('glass')
+    })
     for(const q of open.filter(q=>goalMet(p,q))){
       offer('quest:'+q.id,'Complete · '+q.title,label(q.reward),false,()=>{
         p.claims[q.id]=true

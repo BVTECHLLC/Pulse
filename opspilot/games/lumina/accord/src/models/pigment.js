@@ -38,11 +38,11 @@ function pigment(){
 }
 export function lightAtlas(id,inside,quality){
  const harbor=id==='harbor',low=quality<.64
- const span=harbor?222:inside?14:56
- const depth=harbor?128:inside?12:56
+ const span=harbor?274:inside?14:80
+ const depth=harbor?144:inside?12:56
  const width=(harbor?1024:inside?256:512)/(low?2:1)
  const height=harbor?width/2:width
- const u=width/span,v=height/depth,mid=harbor?-.5*76:0
+ const u=width/span,v=height/depth,mid=harbor?-47.5:0
  const pixels=new Uint8Array(width*height*4)
  // R is occlusion, G is gold bounce, B is cool window bounce.
  function pool(x,z,rx,rz,strength=.58,channel=0){

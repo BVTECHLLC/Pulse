@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {bellPorts} from './bellspire.js'
 import {drift} from './drift.js'
 import {flag,barrel} from './cargo-mesh.js'
 
@@ -99,9 +100,9 @@ export class Midnight{
   if(!this.fireworks)return
   const atSea=p.zone==='sea',tower=p.zone==='belfry'
   const holiday=p.zone==='bellspire'||atSea||tower||s.hour>18||s.hour<6
-  const active=!p.duel&&!p.travel&&!s.harborBattle&&holiday&&(!tower||p.catalog?.['bell:rescue'])&&(!atSea||Math.hypot(p.x,p.z+145)<42)
+  const active=!p.duel&&!p.travel&&!s.harborBattle&&holiday&&(!tower||p.catalog?.['bell:rescue'])&&(!atSea||Math.hypot(p.x-bellPorts.bellspire.x,p.z-bellPorts.bellspire.z)<42)
   this.fireworks.points.visible=!!active
-  if(active)this.fireworks.draw(t,0,atSea?-152:tower?-19:-13)
+  if(active)this.fireworks.draw(t,atSea?bellPorts.bellspire.x:0,atSea?bellPorts.bellspire.z-8:tower?-19:-13)
  }
  dispose(){
   for(const obj of [this.fireworks?.points,this.chest])if(obj){obj.material.dispose();obj.geometry.dispose()}

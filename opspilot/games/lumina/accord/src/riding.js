@@ -17,6 +17,8 @@ const places=[...ports.map(q=>({...q,action:'land',name:'Dock · '+q.name})),
 export function seaPoints(){return places}
 export function initRide(p){
  p.startled=p.spinGrace=p.surge=0
+ p.boost=tuning.sailing.duration
+ p.boosting=false
  p.fishBook=catchList.filter(f=>Array.isArray(p.fishBook)&&p.fishBook.includes(f))
  p.moonElk=!!p.moonElk||p.fishBook.length===catchList.length
  if(p.zone==='sea'){p.mode='farm';p.mount='';if(!isOpenSea(p.x,p.z)){p.x=0;p.z=18}}
@@ -80,6 +82,7 @@ export function rideAct(p,msg,ctx,{stop,go,toast}){
    if(!destination||dist(p,destination)>destination.range)return tell('Sail closer to the landing.')
    p.mount=''
    p.surge=p.startled=p.spinGrace=0
+   p.boosting=false
    currents.delete(p)
    go(destination.id,0,18.5)
    p.mode=destination.id==='harbor'||destination.id==='settlement'||outports[destination.id]?'farm':'fight'
@@ -98,7 +101,7 @@ export function rideAct(p,msg,ctx,{stop,go,toast}){
   go('sea',port.x,port.z+dir*4)
   p.yaw=dir<0?Math.PI:0
   event(p,ctx,'horn')
-  return tell('Skiff launched · Fish near shoals for double catches.')
+  return tell('Full sail · Hold Shift or push the stick to its rim to boost.')
  }
  if(action==='mount'){
   if(!ports.some(q=>q.id===p.zone))return tell('Call your mount outdoors.')
@@ -167,14 +170,30 @@ function sail(p,dt,ctx){
  }
  state.lantern=beacon
 }
+// Host-owned charge, in seconds. A redlined helm must ease off before
+// re-engaging. Regain charge at normal speed or at rest. No duel movement,
+// aim assist or steering path can spend or regenerate this reserve mid-match.
+function throttle(p,dt){
+ const cfg=tuning.sailing
+ const full=p.moving&&p.sprint&&!p.startled&&!p.fishing&&!p.walkDistance
+ let burning=0
+ if(full&&p.boost>1e-6){
+  burning=Math.min(p.boost,dt)
+  p.boost=Math.max(0,p.boost-burning)
+ }else if(!full)p.boost=Math.min(cfg.duration,p.boost+dt*cfg.duration/cfg.recharge)
+ p.boosting=burning>0
+ // Partial final tick spends only the actual remaining fraction.
+ const burst=dt>0?cfg.boost*burning/dt:0
+ return (cfg.cruise+burst+(p.surge>0?cfg.tailwind:0))*(p.comfort>=2?1.1:1)
+}
 export function rideStep(p,dt,ctx){
  dt=Number.isFinite(dt)?Math.min(.05,Math.max(0,dt)):0
  const sailing=p.zone==='sea'
  if(!sailing&&!p.mount)return false
  if(!sailing&&(p.mode!=='farm'||!Object.hasOwn(speeds,p.mount))){p.mount='';return false}
  if(sailing)sail(p,dt,ctx)
+ const speed=sailing?throttle(p,dt):speeds[p.mount]
  if(p.moving&&Number.isFinite(p.dx+p.dz)){
-  const speed=sailing?(10+(p.surge>0?4:0))*(p.comfort>=2?1.1:1):speeds[p.mount]
   const step=Math.min(speed*dt,p.walkDistance>0?p.walkDistance:Infinity)
   const wobble=sailing&&p.startled>0?.19*Math.sin(16*p.startled)*p.startled/tuning.spinner.wobble:0
   const c=Math.cos(wobble),s=Math.sin(wobble)

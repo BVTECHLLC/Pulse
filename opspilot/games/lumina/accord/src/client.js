@@ -279,7 +279,7 @@ class Game{
   this.goal={...q,activate,area:p.zone};this.dx=this.dz=0;this.lastMove=0
   this.send({type:'walk',x:q.x,z:q.z,range:q.action==='plot'?.63:q.range||.35})
   this.walkStarted=this.world?this.world.time*1000:performance.now()
-  this.until=this.walkStarted+(p.zone==='sea'?75000:p.zone==='harbor'?77000:isDepth(p.zone)?33000:18000)
+  this.until=this.walkStarted+(p.zone==='sea'?75000:p.zone==='harbor'?77000:isDepth(p.zone)?39000:27000)
   this.hasMoved=true
  }
  reset(){
@@ -347,7 +347,7 @@ class Game{
     else if(this.state)this.ui.open('settings')
     return
    }
-   if(this.ui.modal||e.target.closest?.('input,select,textarea,[contenteditable]'))return
+   if(this.ui.modal&&(!this.ui.chatting||!/^((Key[WASD])|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code))||e.target.closest?.('input,select,textarea,[contenteditable]'))return
    if(!this.state){if(e.code==='Enter'&&!e.target.matches('button')&&!$('start').disabled)$('start').click();return}
    if(e.altKey||e.ctrlKey||e.metaKey)return
    if(e.code==='Space'||e.code==='Tab'||e.code.startsWith('Arrow'))e.preventDefault()
@@ -358,7 +358,7 @@ class Game{
   })
   window.addEventListener('keyup',e=>this.keys.delete(e.code))
   document.addEventListener('contextmenu',e=>{if(e.target.closest?.('#game,#hud,#labels'))e.preventDefault()})
-  const canPlay=()=>this.state&&!this.departing&&!this.contextLost&&!this.ui.modal&&!this.state.self.travel&&this.state.self.hp>0
+  const canPlay=()=>this.state&&!this.departing&&!this.contextLost&&(!this.ui.modal||this.ui.chatting)&&!this.state.self.travel&&this.state.self.hp>0
   const guard=(node,e)=>{
    if(this.guardID!=null||!canPlay())return
    this.guarding=true;this.guardID=e.pointerId;capture(node,e.pointerId);this.act('block')
@@ -465,7 +465,7 @@ class Game{
    })
    this.pad=pressed
   }
-  if(this.ui.modal||p.travel||p.hp<=0){this.goal=null;return}
+  if((this.ui.modal&&!this.ui.chatting)||p.travel||p.hp<=0){this.goal=null;return}
   if(axis(2)||axis(3))this.view.rotate(axis(2)*dt*380,axis(3)*dt*280)
   const k=(a,b)=>Number(keys.has(a)||keys.has(b))
   const x=k('KeyD','ArrowRight')-k('KeyA','ArrowLeft')+this.stick[0]+axis(0)
@@ -494,7 +494,7 @@ class Game{
    }
    return
   }
-  const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||hypot(...this.stick)>.94
+  const sprint=keys.has('ShiftLeft')||keys.has('ShiftRight')||hypot(...this.stick)>.94||(p.zone==='sea'&&hypot(axis(0),axis(1))>.94)
   const changed=Math.abs((this.dx||0)-dx)+Math.abs((this.dz||0)-dz)>.008||this.sprint!==sprint
   if(changed||now-this.lastMove>180){
    this.dx=dx;this.dz=dz;this.sprint=sprint;this.lastMove=now

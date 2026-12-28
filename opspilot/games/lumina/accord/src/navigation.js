@@ -27,7 +27,7 @@ export function valid(zone,x,z) {
   if(Object.hasOwn(bellRooms,zone)){
     if(Math.abs(x)>23||z< -22||z>20)return false
   }else if(Object.hasOwn(zones,zone)){
-    if(zone==='harbor'?(Math.abs(x)>capital.east||z<capital.north):(x < -23||x>23||z < -22))return false
+    if(zone==='harbor'?(Math.abs(x)>capital.east||z<capital.north):(Math.abs(x)>37||z < -22))return false
     // Steering down a plank can converge on 20 plus a few floating point units.
     if(z>20+1e-7){
       const ferry=Math.abs(x)<=1.44&&z<=24.5
@@ -49,13 +49,13 @@ export function path(p,end,props=[]){
  if(p.zone==='sea')return seaPath(p,end)
  const free=(x,z)=>valid(p.zone,x,z)&&depthFree(p,x,z)&&
    (p.zone!=='harbor'||!collidesDecor(p,x,z))&&!props.some(q=>q.hp>0&&Math.abs(q.x-x)<(q.kind==='wall'?1.82:.98)&&Math.abs(q.z-z)<.95)
- if(p.zone==='harbor')return streetPath(p,end,free)
+ if(p.zone==='harbor'||(Object.hasOwn(zones,p.zone)&&p.zone!=='arena'))return streetPath(p,end,free)
  const stride=.5
  const start={x:Math.round(p.x/stride)*stride,z:Math.round(p.z/stride)*stride}
  const key=(x,z)=>(x+30)*256+z
  const list=[start], visited=new Set([key(start.x,start.z)])
  let best=start,error=dist(start,end)
- for(let i=0;i<list.length&&i<10000;i++){
+ for(let i=0;i<list.length&&i<16000;i++){
   const a=list[i],d=dist(a,end)
   if(d<error){error=d;best=a}
   if(d<Math.max(.32,(end.range||0)*.68))break

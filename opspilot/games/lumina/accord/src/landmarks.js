@@ -1,3 +1,4 @@
+import {stations} from './glass-lane.js'
 import {bellScenery} from './bellspire.js'
 import {ateliers} from './frontier-houses.js'
 import {frontierSolids} from './frontier-solids.js'
@@ -75,4 +76,5 @@ export const scenery = {
   forge:[['furnace',-2.8,-3.6,3.4,2],['anvil',-2.9,-.6,1.3,1.2],['tools',2.8,-3.8,3.8,1.1],['arms',4.55,.7,1.25,3.3],['ores',-4,2,1.9,2.1]],
   market:[['wares',-3.1,-2.5,3.5,2.7],['crystals',3.5,-3,2.7,2.7],['bar',3.9,.2,3,1],['potions',-4.2,1,2,2.5]]
 }
+for(const q of stations)scenery[q.zone].push(['tideStation',q.x,q.z-1.55,2.4,2.25])
 export const obstacles=Object.fromEntries(Object.entries(scenery).map(([zone,objects])=>[zone,objects.map(([,x,z,w,d])=>({x,z,w,d}))]))

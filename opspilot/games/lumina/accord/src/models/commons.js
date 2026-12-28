@@ -185,7 +185,7 @@ export function willowstead(w){
   board(w)
   sunwings(w,[[-5,17],[5,16],[-7,3],[6,-9],[-15,6],[16,-8]])
   for(const s of [-1,1]){
-    orchardTrees(w,23.9*s,10.6,s<0?'pink':'gold',7.96)
+    orchardTrees(w,39.8*s,10.6,s<0?'pink':'gold',7.96)
     for(let j=0;j<18;j++){
       const x=s*(3.34+.24*sin(j)),z=18.78-j*1.94
       if(![-14,-5,4,13].some(q=>abs(q-z)<1.1))clump(f.at(x,z),j+s+4,.86,.34,b.simple)
@@ -229,6 +229,12 @@ export function willowstead(w){
   const rotor=part('Mill sails',19,-15.223,g=>sails(g,styles[3]),1,1,1,5.716)
   anim.push(t=>rotor.rotation.z=t*.576)
   part('Wood store',-19,-19,g=>cottage(g,3.07,'barn',styles[1],rng))
+  // A line of kerbstones leads from each plot row out to its headland.
+  for(const s of [-1,1])for(const z of [8.5,-.5,-9.5]){
+    for(let j=0;j<15;j++){
+      f.box(s*(14.5+j),.018,z,.91,.009,.29,j%4===0?brass:cream)
+    }
+  }
   // Keep the open front of the trophy lodge clear.
   for(let j=0;j<4;j++){
     const z=16.317-j*8.441
@@ -246,7 +252,7 @@ export function willowstead(w){
   }
   for(let j=0;j<8;j++){
     const s=j%2===1?1:-1
-    const x=s*(20.917+rng()*.826),z=-5.911+Math.floor(j/2)*6.681
+    const x=s*(40.11+rng()*.826),z=-5.911+Math.floor(j/2)*6.681
     pine(f.at(x,z),3.517+rng()*2.166)
     if(b.simple)clump(f.at(x-s*1.671,z+.413),j,.84,.68)
     else put('Bush_Common_Flowers',x-s*1.671,z+.413,1.069)

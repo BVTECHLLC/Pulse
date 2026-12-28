@@ -165,7 +165,8 @@ test('Shared renderer and live commands reach Willowstead, build, visit, depart 
    assert.equal(hero.mode,'farm')
    const rows=points(snapshot(w,hero.id))
    assert.equal(rows.filter(r=>r.action==='ferry').length,1)
-   assert.equal(new Set(rows.map(q=>q.id)).size,15)
+   assert.equal(rows.filter(q=>q.action==='witness').length,2)
+   assert.equal(new Set(rows.map(q=>q.id)).size,17)
  }
  walk(p,'plot7')
  act(p,'settle','plot7','build:cabin')

@@ -10,13 +10,13 @@ export const HEROES=[
 ]
 export const ZONES={
  ...islands,
- field:{name:'Dawnwell Vale',required:0,bounds:[-12,-83,71,58],color:'#5ee6ff'},
- mine:{name:'Gilded Deep',required:1,bounds:[-13,-52,15,16],color:'#62ffbd'},
- caldera:{name:'Ember Crucible',required:2,bounds:[-13,-52,15,16],color:'#ff6744'},
- astral:{name:'Skyglass Vault',required:3,bounds:[-13,-52,15,16],color:'#b785ff'},
- heart:{name:'Prime Cavern',required:4,bounds:[-13,-52,15,16],color:'#70fff5'},
- arena:{name:'Halo Court',required:0,bounds:[-16,-16,16,16],color:'#ffd880'},
- coast:{name:'Tideglass Reach',required:0,bounds:[-12,-83,71,58],color:'#62dbf7'}
+ field:{name:'Dawnwell Vale',required:0,bounds:[-12,-95,83,70],color:'#5ee6ff'},
+ mine:{name:'Gilded Deep',required:1,bounds:[-18,-56,18,16],color:'#62ffbd'},
+ caldera:{name:'Ember Crucible',required:2,bounds:[-18,-56,18,16],color:'#ff6744'},
+ astral:{name:'Skyglass Vault',required:3,bounds:[-18,-56,18,16],color:'#b785ff'},
+ heart:{name:'Prime Cavern',required:4,bounds:[-18,-56,18,16],color:'#70fff5'},
+ arena:{name:'Halo Court',required:0,bounds:[-19,-19,19,19],color:'#ffd880'},
+ coast:{name:'Tideglass Reach',required:0,bounds:[-12,-95,83,70],color:'#62dbf7'}
 }
 export const types={
  stag:{name:'Briarhart',hp:105,range:4.5,power:30,xp:45,gold:15,boss:true,lumen:8},
@@ -70,9 +70,9 @@ export const GATES=[
  ['home','coast',0,14,'field',54,2,'Sail to Aurora Quay']
 ].map(([id,zone,x,y,to,tx,ty,verb])=>({id,zone,x,y,to,tx,ty,verb,range:2.45,name:ZONES[to].name,required:ZONES[to].required}))
 export const NODES=Object.entries({
- field:[[-3,3],[6,-10],[3,-22],[18,2],[42,2],[3,27],[32,23],[5,-47],[-2,-58]],
- mine:[[-3,1],[4,-24]],caldera:[[-5,-11],[4,-23]],astral:[[-5,-11],[4,-23]],
- coast:[[4,5],[12,7],[0,-29],[29,-14],[44,-1],[5,33],[39,30],[2,-58]]
+ field:[[-3,3],[6,-10],[3,-22],[18,2],[42,2],[3,27],[32,23],[5,-47],[-2,-58],[76,-26],[27,65],[11,-88]],
+ mine:[[-3,1],[4,-24],[-16,-21]],caldera:[[-5,-11],[4,-23],[16,-3]],astral:[[-5,-11],[4,-23],[-16,-13]],
+ coast:[[4,5],[12,7],[0,-29],[29,-14],[44,-1],[5,33],[39,30],[2,-58],[76,21],[24,64],[16,-88]]
 }).flatMap(([zone,coords])=>coords.map(([x,y],i)=>({id:'vein_'+zone+'_'+i,zone,x,y,name:'Crystal cluster',verb:'Harvest crystals',range:2.15,amount:5+ZONES[zone].required*3,cooldown:30000})))
 export const POWERS=[
  {id:'flare',damage:60,reach:7,duelDamage:34,name:'Solar Flare',color:'#ffbe45',cooldown:7500,required:0,detail:'Burn nearby foes in a golden nova.'},

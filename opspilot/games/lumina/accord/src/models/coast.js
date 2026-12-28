@@ -32,9 +32,9 @@ const palette={
 }
 function ground({scene,id,zone,rng,quality,anim,atlas}){
   const extended=zone==='harbor'
-  const width=extended?capital.east*2+1:49,depth=extended?capital.south-capital.north+1:44
+  const width=extended?capital.east*2+1:77,depth=extended?capital.south-capital.north+1:44
   const low=quality<.64
-  const geom=new T.PlaneGeometry(width,depth,extended?(low?68:98):46,extended?(low?36:52):40)
+  const geom=new T.PlaneGeometry(width,depth,extended?(low?86:120):70,extended?(low?36:52):40)
   geom.rotateX(-PI/2)
   geom.translate(0,-.03,extended?20.3-depth/2:-1.7)
   const pos=geom.attributes.position
@@ -358,7 +358,7 @@ export function coast(ctx){
   ocean(ctx)
   const frost=id==='frost'&&ctx.zone!=='lagoon',peace=id==='harbor'
   const stone=peace?'#b9917b':frost?'#8fb1cd':id==='caldera'?'#473445':'#836660'
-  for(let j=0;j<48;j++){
+  for(let j=ctx.zone==='harbor'?0:-14;j<(ctx.zone==='harbor'?48:62);j++){
     const x=j-23.5
     f.box(x,-1.9,20.06,.99,1.847,.45,stone)
     f.box(x,-.164,20.08,.977,.164,.56,frost?'#e4f9ff':'#c0a899')

@@ -111,7 +111,7 @@ function begin(w,a,b,mode,stop,patrol){
  const naval=a.zone==='sea',bot=!b,training=bot&&!patrol,d=state(w)
  if(patrol){
    b={name:patrol.captain,id:-2,zone:'sea',x:a.x,z:a.z,job:'Rogue_Hooded',mode:'farm',level:1,
-     hp:patrol.hp,maxHp:patrol.hp,yaw:0,fleet:{hull:'raider',skin:'ember',dye:'original',armor:1,cannon:2}}
+     hp:patrol.hp,maxHp:patrol.hp,yaw:0,fleet:{hull:'raider',skin:'ember',dye:patrol.dye,armor:1,cannon:2}}
  }else if(training){
    if(!naval)return 'Launch your boat to practice gunnery.'
    b={name:'Captain Mallow',id:-1,zone:'sea',x:a.x,z:a.z,job:'Knight',mode:'farm',level:1,hp:100,maxHp:100,yaw:0,fleet:{skin:'kitten',dye:'iris',armor:0,cannon:0}}
@@ -126,6 +126,7 @@ function begin(w,a,b,mode,stop,patrol){
    const maxHp=pirate?patrol.hp:naval?100+10*fit.armor:100
    origins.set(p,{x:p.x,z:p.z,mount:p.mount,mode:p.mode})
    p.mount=''
+   p.boosting=false
    p.duel={naval,mode,training,ambush:patrol?.name,fit,opponent:q.name,rival:q.id,maxHp,wins:0,losses:0,
       goal:mode==='series'?2:1,result:''}
    d.pair.set(p,m)

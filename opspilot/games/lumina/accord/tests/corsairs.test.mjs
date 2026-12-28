@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createWorld,join,leave,command,tick,snapshot,persist,dist,drain} from '../src/sim.js'
 import {patrols,hullContact,gunBearing} from '../src/corsairs.js'
-import {ports,isOpenSea} from '../src/sea.js'
+import {ports,isOpenSea,islands} from '../src/sea.js'
 import {intent,inView} from '../backend/protocol.mjs'
 
 function start(lane){
@@ -156,8 +156,9 @@ test('The ambush HUD restores a charted destination once after an encounter',asy
 })
 test('A captured warning cannot damage a ship through an island',()=>{
  const w=createWorld(),p=join(w,1),q=join(w,2)
- Object.assign(p,{zone:'sea',x:-25,z:-1})
- Object.assign(q,{zone:'sea',x:-7,z:-1})
+ const {x,z,r}=islands.find(q=>q.id==='bloom')
+ Object.assign(p,{zone:'sea',x:x-r-2,z})
+ Object.assign(q,{zone:'sea',x:x+r+2,z})
  command(w,1,{type:'act',action:'duel',item:'quick',id:2})
  command(w,2,{type:'act',action:'duel',item:'yes',id:snapshot(w,2).challenge.token})
  for(let i=0;i<80;i++)tick(w,1/30)

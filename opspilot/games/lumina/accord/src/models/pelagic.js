@@ -59,8 +59,11 @@ export function migrations(w){
  // Elliptical tracks pass between the hazard zones and approach channels.
  const tracks=[
   [true,-16,17,9,4],[false,15,11,5,3.7],
-  [true,65,-46,8,6],[false,-46,-64,8,6],[false,-53,30,9,5],
-  [true,33,54,12,6],[true,-93,-33,9,6],[false,19,82,6,4]
+  [true,154,-80,12,8],[false,-45,-74,11,6],[false,-84,11,13,5],
+  [true,48,77,12,6],[true,-209,-72,14,7],[false,41,156,12,5],
+  [false,-157,127,12,7],[true,207,111,12,8],[false,100,-150,10,6],
+  [true,-101,-223,11,8],[true,18,-260,12,6],[false,-25,-185,9,5],
+  [true,-13,89,11,7],[false,32,-114,11,5],[true,110,13,13,7]
  ]
  for(const [whale,x,z,rx,rz] of tracks){
   let model=models.get(whale)

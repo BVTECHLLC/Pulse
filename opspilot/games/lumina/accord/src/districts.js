@@ -1,7 +1,8 @@
 // The south quay is unchanged. All streets run in the original harbor scene.
 // This table drives map pins, placement, trades and the host's proximity checks.
+import {inEarshot} from './earshot.js'
 import crops from './data/lore/crops.json' with {type:'json'}
-export const capital={east:110,north:-95,south:20}
+export const capital={east:135,north:-115,south:20}
 const records=[
  ['brine',-88,0,'Brinewatch','Anchor','#137a92','#7cdcc9',
  'Jory Della Eel Marn Tav Wren','navy angler builder','fish ore fir apple turnip pearl',
@@ -83,6 +84,9 @@ const layouts=[
 const hats=['bonnet','straw','chef','cap','crown','sailor','flower','hood','wizard']
 const lines={}
 export const districts=records.map(([id,x,z,name,icon,dye,silk,names,stores,needs,title,story,riddle,options,ending,seal,prize],i)=>{
+ // Preserve district and merchant IDs while spacing their centers farther apart.
+ x=x/44*54
+ z=z/38*46
  const types=stores.split(' '),layout=layouts[i%3],requests=needs.split(' ')
  const merchants=names.split(' ').map((person,j)=>{
   const [u,v]=layout[j],side=Math.sign(v),need=requests[j]
@@ -136,7 +140,7 @@ export function districtAct(p,{id,item},go){
   return home?'Honeybell Square':d.name+' · Beacon passage'
  }
  const point=districtPoints.find(q=>q.id===id)
- if(!d||!point||Math.hypot(point.x-p.x,point.z-p.z)>point.range+.15)return 'Move closer to interact.'
+ if(!d||!point||Math.hypot(point.x-p.x,point.z-p.z)>point.range+.15&&!inEarshot(p,point))return 'Move closer to interact.'
  const flags=districtFlags(p,d)
  const mark=bit=>{p.wardBook??={};p.wardBook[d.id]=flags|bit}
  if(id===d.id){

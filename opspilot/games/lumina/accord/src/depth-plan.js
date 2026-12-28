@@ -90,11 +90,16 @@ function makePlan(port,tier,index){
  // A detour beside the sanctuary supplies one emergency refill per traveler.
  const bend=room(sign*(rand()<.5?12:14),-12,'Aqueduct')
  const branch=room(bend.x,-18,'Sluice')
- const spring=room(18*sign,-18-(tier%3)*4,'Tidewell',3)
+ // The reservoir now sits at the end of a sheltered spillway. This branch
+ // connects only to the far side of the second gate, away from the sanctum.
+ const head=room(21*sign,-18,'Headgate',3)
+ const pier=room(29*sign,-18,'Spillway',3)
+ const spring=room(29*sign,-26-(tier%3)*3,'Tidewell',4)
  link(crossing,bend);link(bend,branch)
- const elbow=spring.z===-18?spring:room(spring.x,-18,'Ledge')
- link(branch,elbow)
- if(elbow.z!==spring.z)link(elbow,spring)
+ link(branch,head);link(head,pier);link(pier,spring)
+ // An enlarged warden gallery on the opposite wall gives room to dodge.
+ const balcony=room(-28*sign,0,'Watch gallery',4)
+ link(warden,balcony,5)
  const gates=[{x:a,z:5.5},{x:b,z:-6},{x:0,z:-17}]
  const breach={x:b/2,z:-12,w:4,d:2}
  const hazards=[cells[8],cells[11],cells[12],turn,{x:b,z:-8.5},{x:b/2,z:-10},{x:b/2,z:0},branch]

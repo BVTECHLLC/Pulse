@@ -43,7 +43,7 @@ test('Only board at the dock and land at a reachable port',()=>{
  assert.equal(isOpenSea(p.x,p.z),true)
  act('land','','ember');assert.equal(p.zone,'sea')
  act('mount','stag');assert.equal(p.mount,'')
- run(1,0,-1);assert.ok(Math.abs(p.z-8)<.01)
+ run(1,0,-1);assert.ok(Math.abs(p.z-3)<.01)
  assert.equal(seaPoints(p).length,ports.length+hotspots.length)
  for(const q of [...ports,...hotspots]){
   assert.ok(isOpenSea(q.x,q.z))

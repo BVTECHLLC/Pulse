@@ -83,7 +83,7 @@ function abyss(w,base,rim,light){
 function streets(w,plan,base,rim,stone,light){
  const {b,f,rng,id}=w
  const up=[0,1,0]
- for(let i=-24;i<24;i++)for(let j=-38;j<21;j++){
+ for(let i=-34;i<34;i++)for(let j=-38;j<21;j++){
   const x=i+.5,z=j+.5
   if(!depthWalkable(id,x,z))continue
   const at=(u,v,y)=>[x+u,y,z+v]
@@ -328,11 +328,11 @@ export function hall(w){
  rosette(f.at(0,18),1.27,[stone,rim,light])
  arch(f.at(0,20.67),rim,aqua,2.57,false)
  for(const s of [-1,1]){
-  for(const [x,z,h] of [[12,-33,6],[6.4,-41,7],[25,8,4],[25,-13,5]]){
+  for(const [x,z,h] of [[12,-33,6],[6.4,-41,7],[36,8,4],[36,-13,5]]){
    monument(f.at(s*x,z,-s*.49),plan,h,rim,stone,light)
   }
   for(let i=0;i<(b.simple?8:18);i++){
-   const x=s*(27+rng()*6),z=22-rng()*64,y=rng()*12
+   const x=s*(39+rng()*6),z=22-rng()*64,y=rng()*12
    f.spire(x,-9,z,2+rng()*3,9+y,base,.46,5)
    f.jewel(x,y,z,.61,3.6,i%4?rim:light)
   }

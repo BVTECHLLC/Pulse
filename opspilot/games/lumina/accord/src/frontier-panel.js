@@ -1,3 +1,4 @@
+import {earshot} from './earshot.js'
 import {itemArt} from './boutique.js'
 import {designs} from './homestead.js'
 import {atelier,sealGifts,districtsByPort,indoorPoints,nextTask,offers,phase,progressInTown,sealCount} from './frontier-houses.js'
@@ -67,7 +68,7 @@ function sealBook(p,port){
 function journal(ui,d,a){
  const p=ui.p,points=frontierPoints(ui.s)
  const q=points.find(n=>n.id===ui.subject?.id)
- const near=q&&Math.hypot(p.x-q.x,p.z-q.z)<=q.range+.12
+ const near=q&&Math.hypot(p.x-q.x,p.z-q.z)<=(q.npc&&ui.chatting?earshot:q.range+.12)
  const path=(point,sym,label,detail)=>button('isle-'+point.id,sym,label,detail+' · '+distances(p,point))
  const local=outports[d.id]
  let html='<div class="isle-banner">'+icon(d.icon,35)+'<div><small>'+d.name+' / '+d.town+'</small><strong>'+d.quest+'</strong></div></div>'
@@ -111,7 +112,7 @@ const stockLinks=[
 function workshop(ui,h){
  const p=ui.p,stage=phase(p,h),d=outer[h.port]
  const subject=indoorPoints(h).find(q=>q.action==='frontier'&&q.id===ui.subject?.id)
- const here=subject&&Math.hypot(subject.x-p.x,subject.z-p.z)<=subject.range+.12?subject:null
+ const here=subject&&Math.hypot(subject.x-p.x,subject.z-p.z)<=(subject.npc&&ui.chatting?earshot:subject.range+.12)?subject:null
  const walk=(q,sym,txt,sub)=>button('isle-'+q.id,sym,txt,sub)
  const act=(item,txt,sub,sym,off=false,art='')=>ui.option({action:'frontier',id:here.id,item},txt,sub,sym,off,art)
  const owner=here?.npc

@@ -69,9 +69,11 @@ export function ridge({id,rng,b,f}){
   for(let j=0;j<86;j++){
     const a=(j/86-.5)*PI*1.5
     const far=j%2===1, R=far?42+rng()*11:32+rng()*4
-    let x=sin(a)*R,z=-cos(a)*R
+    // The playable shore reaches x ±37. Stretch the cirque east and west
+    // only, then include the largest possible rock foot in the setback.
+    const x=sin(a)*R*1.54,z=-cos(a)*R
     const r=4.3+rng()*5,h=(far?9:4)+rng()*(winter||!green?14:9)
-    if(Math.abs(x)<24+r&&z>-23-r)continue
+    if(Math.abs(x)<38+1.31*r&&z>-23-1.31*r)continue
     const g=frame(b,x,z,rng()*6)
     // Uneven cirques with a branching snow line. A valley on the north
     // face keeps the palace and the stream that feeds the mill visible.
@@ -98,7 +100,7 @@ export function ridge({id,rng,b,f}){
     if(!winter&&!green)g.spire(...top,.39,.46,[1.52,.32,.11],0,5)
   }
   for(let j=0;j<64;j++){
-    const t=j%3,z=t?19.5-Math.floor(j/3)*2.05:-25.39-rng()*.71,x=t?(t>1?-1:1)*(25.32+rng()*.94):-24+j*.753
+    const t=j%3,z=t?19.5-Math.floor(j/3)*2.05:-25.39-rng()*.71,x=t?(t>1?-1:1)*(40.32+rng()*.94):-37+j*1.175
     const g=f.at(x,z,rng()*6)
     g.spire(0,-1.3,0,2.34,1.43+rng()*.81,winter?'#b8d6eb':faces[j%3],1.18,5)
     if(green||winter){

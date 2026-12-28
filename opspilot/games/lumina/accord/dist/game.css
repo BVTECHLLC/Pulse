@@ -1437,6 +1437,21 @@ body.in-match #hud #corner .square:not([data-go=sound]){display:none}
  body.touch #hud #bar .slot{gap:1px}
 }
 
+#panel main .casebook{
+ padding:18px 20px;border:1px solid #6caeac88;border-radius:15px;
+ background:radial-gradient(ellipse at top right,#305e78,transparent 68%),linear-gradient(128deg,#143c50,#122335);
+ box-shadow:inset 0 0 0 4px #10233780
+}
+#panel main .casebook small,#panel main .earshot{color:#94f1dc;letter-spacing:.065em}
+#panel main .casebook h3{font:700 22px Cinzel,serif;margin:8px 0}
+#panel main .casebook p{margin-bottom:0}
+#panel main .earshot{display:block;font-size:12px;margin:0 0 12px}
+body:has(#panel:not([hidden]) .earshot) #veil{pointer-events:none;backdrop-filter:none;background:transparent}
+body.touch #panel:has(.earshot){width:min(420px,60vw)}
+@media(max-width:600px) and (orientation:portrait){
+ body.touch #panel:has(.earshot){width:auto;left:var(--west);bottom:auto;max-height:50dvh}
+}
+
 #map .mapVersion,#radar .mapVersion{
  position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);width:max-content;
  border:1px solid #edd396a6;border-radius:12px;padding:2px 8px;

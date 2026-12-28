@@ -146,12 +146,12 @@ function grove(f,d,i){
 }
 function square(f,b,d,i){
  // Keep roads continuous at block edges. Inlay six rays to point at traders.
- const north=d.z===-38&&!d.x
- flatten(f,0,0,44,3.38,'#bda076',.002)
- flatten(f,0,north?-2:0,3.37,north?34:38,'#caa778',.004)
+ const north=d.z===-46&&!d.x
+ flatten(f,0,0,54,3.38,'#bda076',.002)
+ flatten(f,0,north?-2:0,3.37,north?42:46,'#caa778',.004)
  for(const s of [-1,1]){
-  flatten(f,0,s*1.52,44,.13,'#fbdfa7',.007)
-  flatten(f,s*1.52,north?-2:0,.13,north?34:38,'#fbdfa7',.008)
+  flatten(f,0,s*1.52,54,.13,'#fbdfa7',.007)
+  flatten(f,s*1.52,north?-2:0,.13,north?42:46,'#fbdfa7',.008)
  }
  for(const m of d.merchants){
   const u=m.x-d.x,v=m.z-d.z,r=hypot(u,v)
@@ -187,16 +187,16 @@ function square(f,b,d,i){
 }
 function coastRim(w){
  const {part}=w
- for(let i=-2;i<3;i++)part('Whitecap cliffs',44*i,0,f=>{
-  for(let j=0;j<11;j++){
-   const x=-20+j*4,h=6+3.4*cos(j+2*i)
+ for(let i=-2;i<3;i++)part('Whitecap cliffs',54*i,0,f=>{
+  for(let j=0;j<14;j++){
+   const x=-26+j*4,h=6+3.4*cos(j+2*i)
    f.spire(x,-2,capital.north-4,4.4,h,'#62848c',1.59,6)
    f.spire(x,h-2,capital.north-4,1.59,1.65,'#d8eeff',0,6)
    if(i)f.box(x,-1.36,20,4,1.32,.31,'#b98260')
   }
  })
  for(const s of [-1,1])part('Cliff gardens',s*capital.east,0,f=>{
-  for(let j=0;j<29;j++){
+  for(let j=0;j<34;j++){
    const z=18-4*j
    f.spire(s*3.3,-2,z,3.8,3.02,'#806d6d',2.47,7)
    f.spire(s*3.3,1,z,2.47,.18,'#87a85b',2.35,7)

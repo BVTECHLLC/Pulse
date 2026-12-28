@@ -196,7 +196,7 @@ function peaks(b){
       const a=T*i/n, ridge=(band?17:12)*(1+.21*sin(11*a)+.17*cos(19*a)+.45*r())
       rows.push(Array.from({length:4},(_,j)=>{
         const d=band*18+j*3+r()*2
-        return [27+(61+d)*cos(a),j?ridge*j/3+(j<3?r()*4:0):-5,-12+(77+d)*sin(a)]
+        return [35+(82+d)*cos(a),j?ridge*j/3+(j<3?r()*4:0):-5,-12+(114+d)*sin(a)]
       }))
     }
     for(let i=0;i<n;i++)for(let j=0;j<3;j++){
@@ -359,7 +359,7 @@ export function landscape(add){
   for(const [x,y,z,s] of [[-27,18,-51,4.6],[17,16,-42,3.3],[55,19,-24,5.3],[34,14,37,3.2],[-37,15,12,4.35]]){
     add(b=>skyRuin(b,x,y,z,s),x,z,s*2.24,'chunk')
   }
-  for(let z=-84;z<60;z+=12)for(let x=-12;x<72;x+=12){
+  for(let z=-96;z<72;z+=12)for(let x=-12;x<84;x+=12){
     const seed=1+(z+84)*131+(x+12)
     add(b=>fields(b,x,z,random(seed*31)),x+6,z+6,11.65,'chunk')
     add(b=>grass(b,x,z,random(seed*61)),x+6,z+6,8.62,'grass')
@@ -396,15 +396,15 @@ function geode(b,x,y,z,h,r,ore=false) {
 }
 function vault(b){
   const r=random(48815)
-  b.box(0,-1.4,-15,45,1.38,81,'#34274b')
-  b.box(0,17,-15,45,3,81,'#111630')
+  b.box(0,-1.4,-20,45,1.38,84,'#34274b')
+  b.box(0,17,-20,45,3,84,'#111630')
   for(const k of [-1,1]){
-    b.box(k*20.8,-1,-15,2.35,21,81,'#171635')
-    b.box(0,-1,-15+k*37,45,21,2.34,'#171635')
+    b.box(k*21.8,-1,-20,2.35,21,84,'#171635')
+    b.box(0,-1,-20+k*40,45,21,2.34,'#171635')
   }
-  for(let j=0;j<62;j++){
-    const z=j-46
-    for(let i=-15;i<15;i++){
+  for(let j=0;j<74;j++){
+    const z=j-57
+    for(let i=-19;i<19;i++){
       const x=i
       const shade=.85+sin(.47*z+x*.5)*.053+cos(x*1.07-z*.29)*.064
       const c=tint(abs(x)<3?'#756877':'#544964',shade)
@@ -419,13 +419,13 @@ function vault(b){
     post(b,x,y-3.72-r()*2,z,.018,5.14,.62+r(),'#433953',5)
   }
   for(let k of [-1,1])for(let i=0;i<32;i++){
-    const X=k*(15.77+r()*.83),Z=i*2-46
+    const X=k*(21.77+r()*.83),Z=i*2-55
     crown(b,X,2,Z,2.54+r()*1.27,4.8+r()*5.46,2.73,pick(r,['#543e63','#433659','#353c5a']),r,6,true)
     crown(b,X,9.35,Z,3.17,5.07,3.05,'#42395b',r,5)
-    if(i%3===0)geode(b,k*12.64,1.21+r()*4,Z,1.25+r()*2.73,r)
+    if(i%3===0)geode(b,k*20.64,1.21+r()*4,Z,1.25+r()*2.73,r)
   }
   for(let k of [-1,1])for(let i=0;i<15;i++){
-    const X=i*2-14,Z=-15+k*(k>0?34.3:30.94)
+    const X=i*2-14,Z=-20+k*40.3
     crown(b,X,2.66,Z,2.43,6.45+r()*4.26,3.26,'#514669',r,6,true)
     crown(b,X,10.5,Z,2.12,5.53,3.26,'#352c52',r,5)
     if(i%2)geode(b,X,3+r()*3,Z-3*k,2.01+r()*2.86,r)

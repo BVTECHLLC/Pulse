@@ -1,3 +1,4 @@
+import {inEarshot} from './earshot.js'
 // Addresses are persistent. Always append new addresses, never re-order a street.
 // Doors face the landing. The four houses beyond the tide line are occupied
 // watchtowers (tree dwellings in Reedhaven), with their own stairs and shops.
@@ -145,7 +146,7 @@ export function atelierAct(w,p,msg,ctx){
  const h=atelier(p.zone)
  if(!h||p.duel||p.arena||p.travel||!(p.hp>0))return
  const q=indoorPoints(h).find(q=>q.action==='frontier'&&q.id===msg.id)
- if(!q||!(Math.hypot(p.x-q.x,p.z-q.z)<=q.range+.12))return 'Step closer first.'
+ if(!q||!(Math.hypot(p.x-q.x,p.z-q.z)<=q.range+.12||inEarshot(p,q)))return 'Step closer first.'
  const stage=phase(p,h),slot=q.slot
  const advance=(type,text)=>{
   p.frontier[h.port].shops[h.index]=stage+1

@@ -178,10 +178,11 @@ function award(w,p,d,ctx,kind){
  ctx.progress?.(p,'quest',d.id+'-'+kind)
  ctx.emit?.({type:'quest',to:p.id,who:p.id,zone:p.zone,x:p.x,z:p.z})
 }
+import {inEarshot} from './earshot.js'
 export function frontierAct(w,p,msg,ctx){
  if(p.duel||p.arena||p.travel||!(p.hp>0)||!Object.hasOwn(outer,p.zone))return
  const q=frontierPoints({self:p}).find(q=>q.id===msg.id)
- if(!q||!(Math.hypot(p.x-q.x,p.z-q.z)<=q.range+.12))return 'Move closer to interact.'
+ if(!q||!(Math.hypot(p.x-q.x,p.z-q.z)<=q.range+.12||inEarshot(p,q)))return 'Move closer to interact.'
  const d=outer[p.zone],a=p.frontier?.[p.zone]
  if(!a)return
  const item=msg.item
