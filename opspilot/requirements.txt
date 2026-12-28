@@ -18,3 +18,4 @@ tzdata
 httpx==0.28.1
 
 icalendar==7.3.3
+stripe==17.2.0

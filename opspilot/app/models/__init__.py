@@ -1676,3 +1676,26 @@ class ServiceNotice(Base):
     state: Mapped[str] = mapped_column(String(20), default="waiting")
     due: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, index=True)
     changed: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class SoftwarePlan(Base):
+    """Staff-approved catalog choices, evaluated at request time for every role."""
+    __tablename__ = "software_plans"
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), primary_key=True)
+    packages: Mapped[list] = mapped_column(JSON, default=list)
+    admin_packages: Mapped[list] = mapped_column(JSON, default=list)
+    microsoft365: Mapped[bool] = mapped_column(Boolean, default=False)
+    company_portal: Mapped[bool] = mapped_column(Boolean, default=False)
+    approved_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class SoftwareDevice(Base):
+    """Only a verified, assigned device can provide evidence for a person."""
+    __tablename__ = "software_devices"
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True)
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    approved_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

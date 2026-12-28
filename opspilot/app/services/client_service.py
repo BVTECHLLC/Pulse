@@ -5,8 +5,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func
 from ..core.config import get_settings
 from ..models import (Client, Document, Invoice, InvoiceStatus, LibraryDoc, Role, ServiceNotice,
-                      ServiceWindow, SupportTicket, TicketStatus, User, CLIENT_ROLES)
-from . import email, library, secure_config, suppression
+                      ServiceWindow, SoftwarePlan, SupportTicket, TicketStatus, User, CLIENT_ROLES)
+from . import email, library, secure_config, software, suppression
 
 CT = ZoneInfo("America/Chicago")
 UTC = timezone.utc
@@ -51,10 +51,17 @@ def materials(db, user):
     rows = {d.doc_id: d for d in db.query(LibraryDoc).filter(LibraryDoc.doc_id.in_(ids))}
     docs = [{"title": rows[i].title, "url": f"/api/library/{i}/download"} for i in ids
             if i in rows and library.can_access(user, rows[i]) and library.resolve_path(rows[i])]
-    return {"docs": docs, "guides": [dict(title=k, body=v) for k, v in GUIDES],
-            "apps": [{"title": "Work email and apps · Microsoft 365", "url": "https://www.microsoft365.com/"},
-                     {"title": "Company Portal · assigned apps", "url": "https://portal.manage.microsoft.com/"},
-                     {"title": "BVTech training", "url": "/academy"}]}
+    plan = db.get(SoftwarePlan, user.client_id)
+    apps = [{"title": "BVTech training", "url": "/academy"}]
+    if plan and plan.microsoft365:
+        apps.append({"title": "Work email and apps · Microsoft 365", "url": "https://www.microsoft365.com/"})
+    if plan and plan.company_portal:
+        apps.append({"title": "Company Portal · assigned apps", "url": "https://portal.manage.microsoft.com/"})
+    saved = db.query(Document).filter(Document.client_id == user.client_id, Document.kind == "article",
+                                      Document.title.in_([k for k, _ in GUIDES])).order_by(Document.id)
+    custom = {d.title: d.content for d in saved if d.content and "getting-started" in (d.tags or [])}
+    return {"docs": docs, "guides": [dict(title=k, body=custom.get(k, v)) for k, v in GUIDES],
+            "apps": apps, "software": software.personal(db, plan, user)}
 
 
 def enqueue(db, kind, u, source, *, due=None, state="waiting"):
@@ -104,7 +111,7 @@ def prepare(db, job):
         return dest, "Your BVTech setup guide", (
             "Open your client portal and choose First day with BVTech. Use your own work login. "
             "You will find your setup steps, training and software links there.\n\n"
-            f"  {base}/portal\n\nIf access is missing, contact help@bvtech.org. Never email a sign-in code.")
+            f"  {base}/portal#client-start\n\nIf access is missing, contact help@bvtech.org. Never email a sign-in code.")
     if job.kind == "review":
         t = db.get(SupportTicket, job.source_id)
         if (not t or t.created_by_user_id != u.id or t.client_id != c.id

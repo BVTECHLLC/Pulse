@@ -20,7 +20,7 @@ SIGNATURE_VERSION = "bvtech-v2"
 # arbitrary links in submitted text into navigation or signature fields.
 _PORTAL_ACTION = re.compile(
     r"(?<=>)(Sign in:  |Review in the dashboard: |Save it here: |Full interactive report: |  )"
-    r"(https://portal\.bvtech\.org(?:/(?:portal|academy|dashboard|invoice/[0-9]+|report/[0-9]+)?)?|https://bvtech\.org/review/)"
+    r"(https://portal\.bvtech\.org(?:/(?:portal(?:#client-start)?|academy|dashboard|invoice/[0-9]+|report/[0-9]+)?)?|https://bvtech\.org/review/)"
     r"(?=<br>|</div>)"
 )
 
@@ -127,20 +127,22 @@ def send_invite(to: str, full_name: str | None, temp_password: str, role: str) -
     return send(to, "Your BVTech OpsPilot account", body, service="portal")
 
 
-def send_signup_confirmation(to: str, name: str) -> bool:
+def send_signup_confirmation(to: str, name: str, *, sender=None) -> bool:
     s = get_settings()
+    # A public form must not relay arbitrary names or links to the recipient.
     body = (
-        f"Hi {name},\n\n"
+        "Hello,\n\n"
         "Thanks for requesting access to BVTech OpsPilot. Our team will review "
         "your request and reach out shortly.\n\n"
         f"Questions? Reply to this email or contact {s.SUPPORT_EMAIL}.\n\n"
         "— BVTech Client Portal\n"
         f"{s.PUBLIC_BASE_URL}"
     )
-    return send(to, "We received your BVTech OpsPilot request", body, service="portal")
+    return (sender or send)(to, "We received your BVTech OpsPilot request", body, service="portal")
 
 
-def send_signup_notice(name: str, email: str, company: str | None, message: str | None) -> bool:
+def send_signup_notice(name: str, email: str, company: str | None, message: str | None,
+                       *, sender=None) -> bool:
     s = get_settings()
     body = (
         "New OpsPilot access request:\n\n"
@@ -150,4 +152,4 @@ def send_signup_notice(name: str, email: str, company: str | None, message: str 
         f"Message: {message or '-'}\n\n"
         f"Review in the dashboard: {s.PUBLIC_BASE_URL}/dashboard"
     )
-    return send(s.SUPPORT_EMAIL, f"New OpsPilot signup: {name}", body, service="portal")
+    return (sender or send)(s.SUPPORT_EMAIL, "New OpsPilot access request", body, service="portal")

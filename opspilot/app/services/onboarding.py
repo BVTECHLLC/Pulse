@@ -32,11 +32,13 @@ def _steps(db: Session, client: Client) -> list[dict]:
                           User.role.in_(list(CLIENT_ROLES)),
                           User.is_active.is_(True)).scalar() or 0)
     sso_done = bool(client.sso_domains)
-    device_count = (db.query(func.count(Device.id))
-                    .filter(Device.client_id == cid).scalar() or 0)
-    checked_in = (db.query(func.count(Device.id))
-                  .filter(Device.client_id == cid,
-                          Device.last_checkin.isnot(None)).scalar() or 0)
+    # A manually created asset is not an enrollment. Enrollment itself stamps
+    # last_checkin, while the first telemetry payload sets health_score.
+    enrolled = db.query(Device.id).filter(
+        Device.client_id == cid, Device.enroll_id.isnot(None), Device.enroll_id != "",
+        Device.agent_key_hash.isnot(None), Device.agent_key_hash != "")
+    device_count = enrolled.count()
+    checked_in = enrolled.filter(Device.health_score.isnot(None)).count()
     posture_done = bool(db.query(PostureSnapshot.id)
                         .filter(PostureSnapshot.client_id == cid).first()
                         or db.query(SecurityFinding.id)

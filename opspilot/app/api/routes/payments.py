@@ -11,9 +11,12 @@ from ...core.db import get_db
 from ...core.config import get_settings as app_settings
 from ...core.deps import current_user, is_staff, require_roles
 from ...models import AuditLog, Client, Invoice, InvoiceStatus, Payment, Role, User
+from . import stripe_pilot
 from ...services import audit, billing_payments, payment_methods, secure_config, stripe_pay
 
 router = APIRouter(prefix="/api/payments", tags=["payments"])
+
+router.include_router(stripe_pilot.router)
 
 PROVIDER = "stripe"
 METHODS_PROVIDER = "payment_methods"
@@ -46,6 +49,8 @@ def get_settings(db: Session = Depends(get_db),
     conn = secure_config.get_platform(db, PROVIDER)
     cfg = (conn.config if conn else None) or {}
     return {"configured": secure_config.configured(cfg, ("secret_key",)),
+            "ready": stripe_pay.ledger_ready(conn),
+            "mode": stripe_pay.key_mode(secure_config.get_secret(cfg, "secret_key")),
             "has_webhook_secret": bool(secure_config.get_secret(cfg, "webhook_secret")),
             "fields": secure_config.public_view(cfg)}
 
@@ -53,13 +58,23 @@ def get_settings(db: Session = Depends(get_db),
 @router.put("/settings")
 def save_settings(body: StripeSettingsIn, request: Request, db: Session = Depends(get_db),
                   user: User = Depends(require_roles(Role.OWNER))):
-    payload = {k: v for k, v in body.model_dump().items() if v is not None}
+    payload = {k: v.strip() for k, v in body.model_dump().items() if v and v.strip()}
+    if not payload:
+        raise HTTPException(400, "Enter a credential to save.")
+    if "secret_key" in payload and stripe_pay.key_mode(payload["secret_key"]) != "live":
+        raise HTTPException(400, "Use a live server key here. Test keys belong in the sandbox panel.")
+    if "webhook_secret" in payload and not payload["webhook_secret"].startswith("whsec_"):
+        raise HTTPException(400, "Enter the signing secret for the live endpoint.")
+    prior = secure_config.get_platform(db, PROVIDER)
+    if prior and "secret_key" in payload and "webhook_secret" not in payload and (
+            stripe_pay.key_mode(secure_config.get_secret(prior.config, "secret_key")) == "test"):
+        raise HTTPException(400, "Replace both credentials when moving to live mode.")
     conn = secure_config.upsert_platform(db, PROVIDER, "Stripe", "Payments", payload)
     audit.record(db, action="stripe.configure", actor_user_id=user.id, actor_email=user.email,
                  actor_role=user.role.value, target_type="integration", target_id=str(conn.id),
                  ip=_ip(request), detail="stripe credentials")
     cfg = conn.config or {}
-    return {"ok": True, "configured": secure_config.configured(cfg, ("secret_key",))}
+    return {"ok": True, "configured": secure_config.configured(cfg, ("secret_key",)), "ready": stripe_pay.ledger_ready(conn)}
 
 
 # --------------------------------------------------------------------------- #
@@ -125,9 +140,8 @@ def invoice_pay_options(invoice_id: int, db: Session = Depends(get_db),
     eligible = _can_bill(db, user, inv) and inv.status == InvoiceStatus.SENT
     # Stripe (card) shows as a checkout button when the secret key is present.
     stripe_conn = secure_config.get_platform(db, PROVIDER)
-    stripe_cfg = (stripe_conn.config if stripe_conn else None) or {}
     stripe_on = (bool(stripe_conn and stripe_conn.enabled) and eligible and inv.currency.upper() == "USD" and
-                 secure_config.configured(stripe_cfg, ("secret_key", "webhook_secret")))
+                 stripe_pay.ledger_ready(stripe_conn))
 
     mconn = secure_config.get_platform(db, METHODS_PROVIDER)
     mcfg = (mconn.config if mconn else None) or {}
@@ -153,7 +167,7 @@ def create_checkout(invoice_id: int, request: Request, db: Session = Depends(get
     conn = secure_config.get_platform(db, PROVIDER)
     cfg = (conn.config if conn else None) or {}
     secret = secure_config.get_secret(cfg, "secret_key")
-    if not conn or not conn.enabled or not secret or not secure_config.get_secret(cfg, "webhook_secret"):
+    if not stripe_pay.ledger_ready(conn):
         raise HTTPException(503, "Card checkout is unavailable. Contact help@bvtech.org.")
     bal = billing_payments.balance(inv, billing_payments.amount_paid(db, inv.id))
     if bal <= 0:
@@ -165,7 +179,7 @@ def create_checkout(invoice_id: int, request: Request, db: Session = Depends(get
         sess = stripe_pay.create_checkout(str(secret), inv,
                                           f"{base}/invoice/{inv.id}?checkout=return", f"{base}/invoice/{inv.id}",
                                           amount=bal, previous=last.detail if last else None)
-        if not (sess.get("id") or "").startswith("cs_") or not (sess.get("url") or "").startswith("https://checkout.stripe.com/"):
+        if not (sess.get("id") or "").startswith("cs_live_" if stripe_pay.key_mode(secret) == "live" else "cs_test_") or not (sess.get("url") or "").startswith("https://checkout.stripe.com/"):
             raise stripe_pay.StripeError("Missing checkout URL")
     except stripe_pay.StripeError:
         raise HTTPException(502, "Could not start checkout. Contact help@bvtech.org.")
@@ -181,7 +195,7 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     conn = secure_config.get_platform(db, PROVIDER)
     cfg = (conn.config if conn else None) or {}
     signing = secure_config.get_secret(cfg, "webhook_secret")
-    if not signing:
+    if not stripe_pay.ledger_ready(conn):
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Stripe webhook secret not configured")
     raw = await request.body()
     sig = request.headers.get("stripe-signature", "")
@@ -194,7 +208,8 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     if etype not in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         return {"ok": True, "ignored": etype}
     obj = (event.get("data") or {}).get("object") or {}
-    inv_id = (obj.get("metadata") or {}).get("invoice_id")
+    meta = obj.get("metadata")
+    inv_id = meta.get("invoice_id") if isinstance(meta, dict) else None
     if not isinstance(inv_id, str) or not inv_id.isdecimal() or len(inv_id) > 10:
         return {"ok": True, "ignored": "unrelated"}
     if obj.get("payment_status") != "paid":
@@ -203,17 +218,18 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
     ref, cents = obj.get("id"), obj.get("amount_total")
     key = secure_config.get_secret(cfg, "secret_key") or ""
     if (not inv or obj.get("mode") != "payment" or obj.get("client_reference_id") != inv_id
-            or not isinstance(ref, str) or not ref.startswith("cs_") or len(ref) > 160
+            or not isinstance(ref, str) or len(ref) > 160
+            or not ref.startswith("cs_live_" if stripe_pay.key_mode(key) == "live" else "cs_test_")
+            or ("pulse_client" in meta and meta["pulse_client"] != str(inv.client_id))
             or type(cents) is not int or cents <= 0
             or obj.get("currency") != "usd" or inv.currency.upper() != "USD"
             or not key or event.get("livemode") is not key.startswith(("sk_live_", "rk_live_"))):
         raise HTTPException(400, "Checkout details do not match this invoice")
     if db.query(Payment.id).filter_by(invoice_id=inv.id, reference=ref).first():
         return {"ok": True, "reconciled": False}
-    if db.query(AuditLog).filter_by(action="stripe.checkout",target_type="invoice",
-            target_id=str(inv.id),client_id=inv.client_id).first() and not db.query(AuditLog).filter_by(
-            action="stripe.checkout",target_type="invoice",target_id=str(inv.id),
-            client_id=inv.client_id, detail=ref).first():
+    matching = db.query(AuditLog.id).filter_by(action="stripe.checkout", target_type="invoice",
+        target_id=str(inv.id), client_id=inv.client_id, detail=ref, success=True).first()
+    if not matching:
         raise HTTPException(409, "No matching checkout for this invoice")
     remaining = billing_payments.balance(inv, billing_payments.amount_paid(db, inv.id))
     if inv.status != InvoiceStatus.SENT or cents != round(remaining * 100):

@@ -23,6 +23,7 @@ from app.services import client_service as svc, secure_config, stripe_pay, suppr
 
 class Clients(unittest.TestCase):
     def setUp(self):
+        self.sandbox = self.enterContext(patch.object(stripe_pay, "sandbox_enabled",return_value=True))
         self.engine = create_engine("sqlite://",poolclass=StaticPool,connect_args={"check_same_thread":False})
         Base.metadata.create_all(self.engine)
         self.db = db = Session(self.engine, expire_on_commit=False, autoflush=False)
@@ -57,6 +58,13 @@ class Clients(unittest.TestCase):
         stamp = str(int(time.time()))
         signature = hmac.new(b"whsec_fixture",stamp.encode()+b"."+raw,hashlib.sha256).hexdigest()
         return self.c.post("/api/payments/webhook",content=raw,headers={"stripe-signature":f"t={stamp},v1={signature}"})
+
+    def test_test_credentials_do_not_unlock_real_ledger(self):
+        self.sandbox.return_value = False
+        self.assertFalse(self.c.get("/api/payments/invoices/1/options").json()["stripe"])
+        self.assertEqual(self.c.post(self.card).status_code,503)
+        self.assertEqual(self.webhook().status_code,503)
+        self.assertEqual(self.db.query(Payment).count(),0)
 
     def test_checkout(self):
         first = dict(id="cs_test_A",url="https://checkout.stripe.com/c/pay/test")
@@ -107,6 +115,10 @@ class Clients(unittest.TestCase):
         choice={"slot":busy["reserved"][0],"review":True}
         self.actor=self.users[0]
         self.assertEqual(self.c.post(self.root+"/book",json=choice).status_code,409)
+        self.assertEqual(self.webhook().status_code,409)
+        first = dict(id="cs_test_A",url="https://checkout.stripe.com/c/pay/test")
+        with patch.object(stripe_pay, "_post", return_value=first):
+            self.assertEqual(self.c.post(self.card).status_code,200)
         self.assertEqual(self.webhook().status_code,200)
         self.actor=self.users[1]
         self.assertEqual(self.c.post(self.root+"/book",json=choice).status_code,404)

@@ -542,10 +542,29 @@
       <p>Offer appointment times from an invoice. Client admins can book once it is paid. Check your calendar before offering hours.</p>
       <button class="btn sm ghost" type="button" onclick="checkDelivery()">Check billing, email and guides</button>
       <details style="margin:16px 0">
-        <summary style="cursor:pointer">Set up a team with Microsoft or Google sign-in</summary>
+        <summary style="cursor:pointer">Set up team software and sign-in</summary>
         <p>After you confirm the company’s domain and sign-in method, add up to 50 approved staff members at once. Each new person gets viewer access and a queued setup email. Existing users are unchanged.</p>
         <label for="roster-org">Client organization</label>
         <select id="roster-org" style="width:100%"></select>
+        <div style="padding:14px;border:1px solid var(--line);border-radius:12px;margin:14px 0">
+          <button type="button" class="btn sm ghost" onclick="loadTeamApps()">Review software and devices</button>
+          <p id="team-app-status" role="status"></p>
+          <div id="team-app-plan" hidden>
+            <p>Assignments apply immediately to current and future members. Staff must confirm existing Microsoft access before showing its links. This does not purchase licenses or install software remotely.</p>
+            <div id="team-app-choices" style="display:flex;flex-wrap:wrap;gap:14px"></div>
+            <label><input id="team-app-m365" type="checkbox" style="width:auto"> All members have Microsoft 365 access</label>
+            <label><input id="team-app-company" type="checkbox" style="width:auto"> All members use Company Portal</label>
+            <button type="button" class="btn sm" id="team-app-save">Approve assignments</button>
+            <h4>Check Windows installations</h4>
+            <p>Verify the custodian and device ID before linking a PC. Confirmation requires a matching inventory report from the last day, after the latest assignment and plan change.</p>
+            <label for="team-app-pc">Enrolled Windows PC</label>
+            <select id="team-app-pc" style="width:100%"></select>
+            <label for="team-app-person">Verified custodian</label>
+            <select id="team-app-person" style="width:100%"></select>
+            <p role="status" id="team-app-result"></p>
+            <button type="button" class="btn sm ghost" id="team-app-assign">Confirm device link</button>
+          </div>
+        </div>
         <label for="roster-emails">Work emails · one per line</label>
         <textarea id="roster-emails" rows="5" style="width:100%" maxlength="10100"></textarea>
         <label><input type="checkbox" style="width:auto" id="roster-ok"> I checked these recipients and confirmed SSO works for this client.</label>
@@ -1815,7 +1834,7 @@
       </div>
     </div>
 
-    <div class="card" data-pref="connections" data-terms="connections connection center services status integrations cloudflare github providers credentials" style="margin-bottom:16px;border:1px solid var(--brand,#6c5ce7)" id="cc-card">
+    <div class="card" data-pref="connections" data-terms="connections connection center services status integrations cloudflare github providers credentials google business profile listing gbp" style="margin-bottom:16px;border:1px solid var(--brand,#6c5ce7)" id="cc-card">
       <div class="flex" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
         <h3 style="margin:0">🔌 Connection Center <span class="pill" id="cc-score">—</span></h3>
         <span class="muted" style="font-size:12px" id="cc-golive"></span>
@@ -1991,7 +2010,11 @@
 
     <div class="card" data-pref="publish" data-terms="publish google business profile listing" style="margin-bottom:16px">
       <h3>📍 Google Business Profile <span class="pill" id="set-gbp-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Publish updates to your Google listing. 1) paste your OAuth Client ID + secret &amp; Save · 2) <b>Connect</b> in the Connections card above · 3) click <b>Load my locations</b> and pick yours — no ID typing.</p>
+      <p class="muted" style="margin:4px 0 10px">Use the <a href="/dashboard?tab=settings&amp;panel=gbp">Google Business setup guide</a> or save your web app credentials below. Connect with the account that manages BVTech and choose your listing. Authorization can resume scheduled posts.</p>
+      <div class="pref-row">
+        <a id="set-gbp-connect" class="btn sm" hidden>Connect with Google</a>
+        <span id="set-gbp-step" class="muted" role="status"></span>
+      </div>
       <div class="grid2">
         <label>Client ID<input id="set-gbp-cid" placeholder="(unchanged)"></label>
         <label>Client secret<input id="set-gbp-secret" type="password" placeholder="(unchanged)"></label>
@@ -2003,22 +2026,49 @@
         <label>Account name<input id="set-gbp-acct" placeholder="accounts/123"></label>
         <label>Location name<input id="set-gbp-loc" placeholder="locations/456"></label>
       </div>
-      <div class="flex" style="margin-top:10px"><button class="btn sm" onclick="saveGbp()">Save</button>
+      <div class="flex" style="margin-top:10px"><button class="btn sm" data-owner-edit disabled onclick="saveGbp()">Save</button>
         <input id="set-gbp-text" placeholder="post an update now…" style="flex:1;min-width:140px">
         <input id="set-gbp-img" placeholder="image URL (optional)" style="flex:1;min-width:140px">
         <button class="btn sm ghost" onclick="postGbp()">Post now</button>
         <span class="muted" id="set-gbp-msg" style="font-size:12px"></span></div>
     </div>
-    <div class="card" data-pref="billing" data-terms="billing stripe payments" style="margin-bottom:16px">
-      <h3>💳 Stripe Payments <span class="pill" id="set-sp-pill">not configured</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Let clients pay invoices online; paid invoices auto-reconcile via webhook. From your Stripe dashboard: a secret key + the webhook signing secret.</p>
-      <div class="grid2">
-        <label>Secret key (sk_…)<input id="set-sp-key" type="password" placeholder="(unchanged)"></label>
-        <label>Webhook signing secret (whsec_…)<input id="set-sp-wh" type="password" placeholder="(unchanged)"></label>
+    <div class="card" data-pref="billing" data-terms="billing stripe payments pilot sandbox invoices tax" style="margin-bottom:16px">
+      <h3>Stripe sandbox <span class="pill" id="pilot-pill">Internal testing</span></h3>
+      <p class="muted">Test the BVTech LLC checkout without changing customer balances or booking appointments. Use synthetic details only.</p>
+      <div id="pilot-owner" hidden>
+        <div class="grid2" style="margin-top:12px">
+          <label>Sandbox server key<input id="pilot-key" type="password" autocomplete="new-password" placeholder="Restricted test key or test secret"></label>
+          <label>Existing signing secret, if needed<input id="pilot-hook" type="password" autocomplete="new-password" placeholder="Leave blank on first connection"></label>
+        </div>
+        <p class="muted" style="font-size:13px">Connecting verifies both test prices and creates a sandbox webhook if absent. Pulse encrypts both secrets. The key needs read access to Prices, Products and webhook endpoints, plus write access to Checkout Sessions and webhook endpoints. Tax settings and registrations use read access.</p>
+        <div class="flex" style="flex-wrap:wrap;gap:8px;margin-block:12px">
+          <button class="btn sm" onclick="pilotAction('connect',this)">Connect sandbox</button>
+          <button class="btn sm" onclick="pilotAction('status',this)">Check status</button>
+          <a href="https://dashboard.stripe.com/test/apikeys" rel="noopener noreferrer" target="_blank">Stripe test keys ↗</a>
+        </div>
+        <div id="pilot-report" aria-live="polite" style="overflow-wrap:anywhere"></div>
+        <div id="pilot-runs" hidden style="margin-top:14px">
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="pilot-tax" style="width:auto" disabled>Include test tax where applicable. Exclusive tax can increase totals.</label>
+          <div class="flex" style="flex-wrap:wrap;gap:8px;margin-block:10px">
+            <button class="btn sm" onclick="pilotAction('appointment',this)">Test $85 appointment and invoice</button>
+            <button class="btn sm" onclick="pilotAction('seat',this)">Test 3 seats · $255/month</button>
+          </div>
+          <p class="muted">Use the same session for retries today. Completing the seat test starts a recurring subscription in the sandbox. End that test subscription from Stripe Billing when finished.</p>
+        </div>
       </div>
-      <input id="set-sp-webhook-url" readonly onclick="this.select()" style="font-family:monospace;font-size:11px;margin-top:6px">
-      <div class="flex" style="margin-top:8px"><button class="btn sm" onclick="saveStripe()">Save</button>
-        <span class="muted" id="set-sp-msg" style="font-size:12px"></span></div>
+      <p id="pilot-msg" class="muted" role="status">Only an owner can run a sandbox test.</p>
+    </div>
+    <div class="card" data-pref="billing" data-terms="billing stripe payments" style="margin-bottom:16px">
+      <h3>Customer payments <span class="pill" id="set-sp-pill">Checking live credentials</span></h3>
+      <p class="muted" style="margin:4px 0 10px">Saving both live credentials enables real USD payments on issued invoices. The total already includes any tax on the invoice. Only a verified paid session unlocks booking.</p>
+      <div class="grid2">
+        <label>Live server key<input data-owner-edit id="set-sp-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep existing"></label>
+        <label>Live webhook signing secret<input data-owner-edit id="set-sp-wh" type="password" autocomplete="new-password" placeholder="Leave blank to keep existing"></label>
+      </div>
+      <label>Live endpoint<input id="set-sp-webhook-url" readonly onclick="this.select()" style="font-family:monospace;font-size:12px;margin-top:6px"></label>
+      <p class="muted" style="overflow-wrap:anywhere">Subscribe to checkout.session.completed and checkout.session.async_payment_succeeded.</p>
+      <div class="flex" style="margin-top:8px"><button class="btn sm" data-owner-edit onclick="saveStripe()">Save live credentials</button>
+        <span class="muted" id="set-sp-msg" role="status" style="font-size:12px"></span></div>
     </div>
 
     <div class="card" data-pref="billing" data-terms="billing payment methods" style="margin-bottom:16px">
@@ -2237,25 +2287,35 @@
 </div>
 
 <script>
-// Silent session refresh: the 30-min access token expires while you sit on a
-// page (getting an API key, etc.). Instead of a cryptic "Not authenticated" on
-// the next Save, every request that 401s transparently refreshes the session
-// once and retries. Only if the 14-day refresh is truly gone do we send to login.
+// A provider can return 401 while the dashboard session is still healthy.
+// Check the session before rotating its cookie or retrying the failed request.
 let _refreshing=null;
-async function _refreshSession(){
+async function _recoverSession(meRejected){
+  const me=()=>fetch('/api/auth/me',{cache:'no-store',redirect:'error'});
+  if(!meRejected&&(await me()).status!==401)return 'unchanged';
+  const refresh=await fetch('/api/auth/refresh',{method:'POST',redirect:'error'});
+  if(refresh.ok)return 'retry';
+  if(refresh.status!==401)return 'unavailable';
+  // Another tab may have rotated the refresh cookie while this request ran.
+  const latest=await me();
+  return latest.ok?'retry':latest.status===401?'expired':'unavailable';
+}
+async function _refreshSession(meRejected){
   if(!_refreshing){
-    _refreshing=fetch('/api/auth/refresh',{method:'POST'})
-      .then(r=>r.ok).catch(()=>false)
-      .finally(()=>{ setTimeout(()=>{_refreshing=null;},100); });
+    _refreshing=_recoverSession(meRejected).catch(()=>'unavailable')
+      .finally(()=>{_refreshing=null});
   }
   return _refreshing;
 }
 async function _req(p,opts){
   let r; try{ r=await fetch(p,opts); }catch(e){ return null; }
   if(r.status===401 && (!p.startsWith('/api/auth/')||p==='/api/auth/me')){
-    const ok=await _refreshSession();
-    if(ok){ try{ r=await fetch(p,opts); }catch(e){ return null; } }
-    else { if(p!=='/api/auth/me')location.href='/';else if(typeof prefSessionExpired!=='undefined')prefSessionExpired=true; return null; }
+    const state=await _refreshSession(p==='/api/auth/me');
+    if(state==='retry'){ try{ r=await fetch(p,opts); }catch(e){ return null; } }
+    else if(state==='expired'&&!prefSessionExpired){
+      prefSessionExpired=true;
+      if(p!=='/api/auth/me')location.replace('/login?as=staff&next='+encodeURIComponent(prefTarget||'/dashboard'));
+    }
   }
   return r;
 }
@@ -3513,6 +3573,86 @@ async function guardzSync(){
 }
 
 // ---- Clients ----
+const teamApp=id=>document.getElementById('team-app-'+id);
+let teamAppRequest=0;
+function clearTeamApps(){
+  teamAppRequest++;
+  teamApp('plan').hidden=true;
+  teamApp('status').textContent='';
+  for(const id of ['choices','pc','person','result'])teamApp(id).replaceChildren();
+}
+async function loadTeamApps(message=''){
+  clearTeamApps();
+  const sel=document.getElementById('roster-org'),cid=sel.value,req=teamAppRequest;
+  const out=teamApp('status'),plan=teamApp('plan'),path='/api/service/software/'+cid;
+  if(!cid){out.textContent='Choose a client first.';return}
+  const active=()=>sel.value===cid&&req===teamAppRequest;
+  out.textContent='Checking assignments…';
+  const data=await api(path);
+  if(!active())return;
+  if(!data){out.textContent='Could not load assignments. Try again.';return}
+  const client=sel.selectedOptions[0].text;
+  const count=data.people.filter(u=>u.packages.length).length;
+  out.textContent=message+' '+client+' · '+count+' of '+data.people.length+' active members assigned Windows apps.';
+  const fields=data.catalog.map(app=>{
+    const label=document.createElement('label'),choice=document.createElement('select');
+    label.append(app.title,choice);
+    choice.style.cssText='display:block;width:100%;margin-top:6px';
+    choice.append(new Option('Unassigned',''),new Option('All members','packages'),new Option('Client admins only','admin_packages'));
+    choice.value=data.packages.includes(app.id)?'packages':data.admin_packages.includes(app.id)?'admin_packages':'';
+    teamApp('choices').append(label);
+    return {app,choice};
+  });
+  const office=teamApp('m365'),company=teamApp('company'),pc=teamApp('pc'),person=teamApp('person');
+  office.checked=data.microsoft365;company.checked=data.company_portal;
+  async function save(suffix,body,success){
+    if(!active())return;
+    plan.hidden=true;out.textContent='Saving…';
+    try{
+      const result=await put(path+suffix,body);
+      const value=await result.json();
+      if(!active())return;
+      if(result.ok){await loadTeamApps(success);return}
+      out.textContent=typeof value.detail==='string'?value.detail:'Check the choices and reload.';
+    }catch{if(active())out.textContent='Could not confirm. Review the saved assignments before retrying.'}
+  }
+  teamApp('save').onclick=()=>{
+    const body={revision:data.revision,approved:true,packages:[],admin_packages:[],microsoft365:office.checked,company_portal:company.checked};
+    const summary=[];
+    for(const {app,choice} of fields){
+      if(choice.value)body[choice.value].push(app.id);
+      summary.push(app.title+' · '+choice.selectedOptions[0].text);
+    }
+    summary.push('Microsoft 365 · '+(office.checked?'All members':'Off'),'Company Portal · '+(company.checked?'All members':'Off'));
+    if(confirm('Confirm '+client+' approved these assignments for current and future members?\n\n'+summary.join('\n')))
+      save('',body,'Assignments saved.');
+  };
+  pc.append(new Option(data.devices.length?'Select a PC':'No Windows agent has checked in',''));
+  for(const d of data.devices)pc.append(new Option(d.hostname+' · #'+d.id+(d.user_id?' · '+d.verified.length+'/'+d.expected.length+' confirmed':' · Unlinked'),d.id));
+  const assigned=()=>data.devices.find(d=>d.id===Number(pc.value));
+  pc.onchange=()=>{
+    const d=assigned();
+    person.replaceChildren(new Option('Unlinked',''));
+    person.disabled=teamApp('assign').disabled=!d;
+    teamApp('result').textContent='';
+    if(!d)return;
+    if(d.eligible)for(const u of data.people)person.append(new Option(u.email,u.id));
+    const current=data.people.find(u=>u.id===d.user_id);
+    if(d.user_id && (!current||!d.eligible)){
+      person.append(new Option('Previous custodian · unlink required',d.user_id));
+    }
+    person.value=d.user_id||'';
+    teamApp('result').textContent=d.expected.map(id=>data.catalog.find(a=>a.id===id).title+' · '+(d.verified.includes(id)?'Reported':'Pending')).join(' / ')||'No apps assigned to this PC.';
+  };
+  pc.onchange();
+  teamApp('assign').onclick=()=>{
+    const d=assigned(),uid=Number(person.value)||null;
+    if(!d||uid===d.user_id){teamApp('result').textContent='Choose a different custodian or unlink the device.';return}
+    if(confirm('Have you verified this assignment with '+client+'?\n\n'+d.hostname+' (#'+d.id+') · '+person.selectedOptions[0].text))
+      save('/devices/'+d.id,{approved:true,user_id:uid,previous_user_id:d.user_id},'Device link updated.');
+  };
+  plan.hidden=false;
+}
 async function inviteRoster(button){
   const form=document.getElementById('roster-emails'),sel=document.getElementById('roster-org');
   const approved=document.getElementById('roster-ok'),out=document.getElementById('roster-status');
@@ -3527,6 +3667,7 @@ async function inviteRoster(button){
     if(!res.ok){out.textContent=typeof data.detail==='string'?data.detail:'Check the email addresses.';return}
     out.textContent=data.created+' new viewers and setup emails queued. '+data.existing+' existing accounts unchanged.';
     form.value='';approved.checked=false;
+    if(!teamApp('plan').hidden)await loadTeamApps();
   }catch{out.textContent='Could not confirm. Check Users & Access before trying again.'}
   finally{button.disabled=form.disabled=sel.disabled=approved.disabled=false}
 }
@@ -5218,6 +5359,16 @@ async function loadOneClick(){
   const r=await api('/api/oauth/connections');
   if(rev!==prefSeq)return;
   prefOauth=r?.connections?.find?.(x=>x.key==='linkedin')||null;prefStatus();
+  const business=r?.connections?.find?.(x=>x.key==='google_gbp');
+  const connect=prefBy('set-gbp-connect');
+  connect.hidden=!business?.app_configured||business.google_state==='disabled';
+  if(connect.hidden)connect.removeAttribute('href');
+  else{
+    connect.href='/api/oauth/google_gbp/connect';
+    connect.textContent=business.connected?'Reconnect with Google':'Connect with Google';
+  }
+  prefBy('set-gbp-step').textContent=business?.next_action||
+    (business?.google_state==='ready'?'Listing configured. Check Connection Center for publishing status.':'Refresh status to check access.');
   if(!Array.isArray(r?.connections)){prefBy('oc-grid').textContent='Authorization status unavailable. Refresh status to retry.';return}
   document.getElementById('oc-grid').innerHTML=(r.connections||[]).map(cn=>{
     const known=['linkedin','google_gbp','google_gbp_personal','microsoft','google','quickbooks'];
@@ -5225,8 +5376,9 @@ async function loadOneClick(){
     let btn=cn.connected?'<span class="badge ok">Authorization saved</span>':'';
     if(cn.key==='linkedin'){
       btn+='<button class="btn sm ghost" onclick="prefJump(\'pref-head\')">LinkedIn options ↑</button>';
-    } else if(cn.google_state&&cn.app_configured){
-      btn+='<a class="btn sm" href="/api/oauth/'+cn.key+'/connect">'+(cn.connected?'Reconnect':'Connect')+' Google</a>';
+    } else if(cn.google_state){
+      if(cn.app_configured&&cn.google_state!=='disabled')
+        btn+='<a class="btn sm" href="/api/oauth/'+cn.key+'/connect">'+(cn.connected?'Reconnect':'Connect')+' Google</a>';
     } else if(!cn.connected&&cn.app_configured) {
       btn+='<a class="btn sm" href="/api/oauth/'+cn.key+'/connect">Connect →</a>';
     }
@@ -5377,13 +5529,27 @@ async function sendWeeklyDigestNow(){
   if(r.ok)msg.textContent=`Sent to ${j.recipients} recipient(s) (${j.delivered} delivered)`;
   else msg.textContent=j.detail||'Send failed';
 }
+function markSettingSaved(input,submitted,clear=false){
+  // A later edit belongs to the next save, even when it is in the same card.
+  if(input.value!==submitted)return;
+  if(clear)input.value='';
+  delete input.dataset.inprogress;
+}
 async function saveGbp(){
+  if(prefUser!=='owner')return;
   const msg=document.getElementById('set-gbp-msg'); msg.textContent='saving…';
-  const r=await put('/api/gbp/settings',{client_id:val('set-gbp-cid'),client_secret:val('set-gbp-secret'),
-    refresh_token:val('set-gbp-refresh'),account_name:val('set-gbp-acct'),location_name:val('set-gbp-loc')});
+  const fields={client_id:'cid',client_secret:'secret',refresh_token:'refresh',account_name:'acct',location_name:'loc'};
+  const submitted=Object.entries(fields).map(([key,id])=>[key,prefBy('set-gbp-'+id)]);
+  const values=Object.fromEntries(submitted.map(([key,input])=>[key,input.value]));
+  const picker=prefBy('set-gbp-picker'),selection=picker.value;
+  const r=await put('/api/gbp/settings',values);
   const j=await r.json().catch(()=>({}));
-  if(r.ok){msg.textContent='Saved ✓';setPill('set-gbp-pill',j.configured);
-    ['set-gbp-secret','set-gbp-refresh'].forEach(i=>document.getElementById(i).value='');}
+  if(r.ok&&j.ok){
+    msg.textContent='Settings saved.';setPill('set-gbp-pill',j.configured);
+    for(const [key,input] of submitted)markSettingSaved(input,values[key],input.type==='password');
+    markSettingSaved(picker,selection);
+    await prefRefresh();
+  }
   else msg.textContent=j.detail||'Save failed';
 }
 async function postGbp(){
@@ -5397,7 +5563,7 @@ async function postGbp(){
 }
 async function loadGbpLocations(){
   const msg=document.getElementById('set-gbp-msg'); msg.textContent='loading locations…';
-  const r=await fetch('/api/gbp/locations'); const j=await r.json().catch(()=>({}));
+  const r=_resp(await _req('/api/gbp/locations')); const j=await r.json().catch(()=>({}));
   if(!r.ok){msg.textContent=j.detail||'Could not load — connect Google Business first.';return;}
   const sel=document.getElementById('set-gbp-picker');
   const locs=j.locations||[];
@@ -5406,17 +5572,54 @@ async function loadGbpLocations(){
   msg.textContent=locs.length?`Found ${locs.length} location(s) — pick one.`:'No locations on this account.';
 }
 function pickGbpLocation(){
+  if(prefUser!=='owner'){prefBy('set-gbp-msg').textContent='An owner must save the listing.';return}
   const v=document.getElementById('set-gbp-picker').value; if(!v)return;
   const [acct,loc]=v.split('|');
   document.getElementById('set-gbp-acct').value=acct;
   document.getElementById('set-gbp-loc').value=loc;
   saveGbp();
 }
+function stripeLiveBadge(info){
+  const el=prefBy('set-sp-pill');
+  el.textContent=info.ready?'Live credentials saved':info.mode==='test'?'Test key blocked':'Live setup incomplete';
+}
+async function pilotAction(action,button){
+  const msg=prefBy('pilot-msg'),prefix='/api/payments/sandbox/';
+  if(prefUser!=='owner')return;
+  if(button)button.disabled=true;
+  msg.textContent='Checking the sandbox…';
+  try{
+    const connect=action==='connect',read=action==='status';
+    const payload=connect?{secret_key:val('pilot-key'),webhook_secret:val('pilot-hook')}:
+      {kind:action,tax:prefBy('pilot-tax').checked};
+    if(connect){prefBy('pilot-key').value='';prefBy('pilot-hook').value='';}
+    const r=read?await fetch(prefix+'status',{cache:'no-store'}):await post(prefix+(connect?'connect':'checkout'),payload);
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){msg.textContent=typeof j.detail==='string'?j.detail:'Connection unavailable. Check your owner session.';return}
+    if(connect){await pilotAction('status');return}
+    if(!read){
+      if(!j.test||!String(j.url).startsWith('https://checkout.stripe.com/'))throw Error();
+      location.assign(j.url);return
+    }
+    prefBy('pilot-pill').textContent=j.configured?'Test credentials saved':'Ready for setup';
+    prefBy('pilot-runs').hidden=!j.configured;
+    const tax=j.tax||{};
+    prefBy('pilot-tax').disabled=!tax.eligible;
+    if(!tax.eligible)prefBy('pilot-tax').checked=false;
+    prefBy('pilot-report').textContent=j.configured?
+      ['Stripe Tax '+(tax.status||'unavailable'),(tax.missing||[]).join(', ').replaceAll('_',' '),
+       (tax.registrations??'Unknown')+' active registrations',
+       tax.prices_classified?'Prices classified':'Review product tax codes and tax behavior',
+       'Recent webhook events '+((j.received||[]).join(', ')||'— none received')].filter(Boolean).join(' · '):'';
+    msg.textContent=j.configured?'Both pilot prices verified.':'Connect using a fresh BVTech LLC sandbox key.';
+  }catch{msg.textContent='Could not confirm the sandbox status. Check Stripe before retrying.'}
+  finally{if(button)button.disabled=false}
+}
 async function saveStripe(){
   const msg=document.getElementById('set-sp-msg'); msg.textContent='saving…';
   const r=await put('/api/payments/settings',{secret_key:val('set-sp-key'),webhook_secret:val('set-sp-wh')});
   const j=await r.json().catch(()=>({}));
-  if(r.ok){msg.textContent='Saved ✓';setPill('set-sp-pill',j.configured);['set-sp-key','set-sp-wh'].forEach(i=>document.getElementById(i).value='');}
+  if(r.ok){msg.textContent='Saved ✓';stripeLiveBadge(j);['set-sp-key','set-sp-wh'].forEach(i=>document.getElementById(i).value='');}
   else msg.textContent=j.detail||'Save failed';
 }
 const PM_FIELDS=['paypal_handle','paypal_email','venmo_handle','cashapp_cashtag','zelle_handle','zelle_name',
@@ -6918,13 +7121,21 @@ async function loadConnCenter(){
   prefHealth=d?.items?.find?.(x=>x.key==='pub_linkedin')||null;prefStatus();
   if(!d||!Array.isArray(d.items)){prefBy('cc-score').textContent='Unavailable';
     if(!prefBy('cc-grid').querySelector('input'))prefBy('cc-grid').textContent='Could not load connection details. Use Refresh status above to retry.';return}
-  if(prefBy('cc-grid').querySelector('[data-inprogress]')){prefBy('cc-score').textContent='Unsaved edits retained';return}
+  const grid=prefBy('cc-grid');
+  const pr={1:'P1 · go-live',2:'P2 · growth & billing',3:'P3 · optional'};
+  if(grid.querySelector('[data-inprogress]')){
+    // A draft on another provider must not hide Google's next step.
+    for(const it of d.items.filter(x=>x.key==='gbp'||x.key==='gbp_personal')){
+      const card=grid.querySelector('[data-cc="'+it.key+'"]')?.closest('.card');
+      if(card&&!card.querySelector('[data-inprogress]'))card.outerHTML=_ccCard(it);
+    }
+    prefBy('cc-score').textContent='Unsaved edits retained';return;
+  }
   document.getElementById('cc-score').textContent=`${d.connected}/${d.total} connected`;
   document.getElementById('cc-bar').style.width=(d.score_pct||0)+'%';
   const gl=document.getElementById('cc-golive');
   gl.textContent=d.go_live_ready?'✅ Go-live ready — Priority 1 complete':'🎯 Finish Priority 1 to go live';
   gl.style.color=d.go_live_ready?'var(--good,#2ecc71)':'var(--warn)';
-  const pr={1:'P1 · go-live',2:'P2 · growth & billing',3:'P3 · optional'};
   // v1.145: a compact "needs a step" banner at the top so you see at a glance
   // exactly which tiles aren't finished and what to do next.
   const na=d.needs_action||[];
@@ -6959,7 +7170,9 @@ async function loadConnCenter(){
           placeholder="${esc(f.label)}${it.connected&&!unreadable?' (leave blank to keep)':''}"
           style="width:100%;font-size:11px;padding:6px;margin-top:4px">`).join('');
       const testBtn=it.testable?`<button class="btn sm ghost" onclick="ccTest('${esc(it.key)}',this)">Test</button>`:'';
-      const note=it.needs_connect?`<div class="muted" style="font-size:10px;margin-top:3px">After saving, click <b>Connect</b> on this provider's One-click tile below.</div>`:'';
+      const note=it.key==='gbp'||it.key==='gbp_personal'
+        ?'<p class="muted" style="font-size:11px">Only an owner can save credentials and select a listing. Approval can resume scheduled posts.</p>'
+        :it.needs_connect?'<div class="muted" style="font-size:10px;margin-top:3px">After saving, use One-click Connect for this provider.</div>':'';
       enter=`<div data-cc="${esc(it.key)}" style="margin-top:8px;border-top:1px dashed var(--line);padding-top:8px">
         <div class="muted" style="font-size:10px;margin-bottom:2px">🔐 Enter credential (stored encrypted):</div>
         ${inputs}
@@ -6999,7 +7212,7 @@ async function loadConnCenter(){
           <select data-gbploc="${listing}" style="display:none;font-size:11px;padding:5px;max-width:100%;flex:1 1 180px"></select>
           <button class="btn sm" data-gbpsave="${listing}" style="display:none" onclick="gbpApply('${listing}',this)">Use this location</button>
         </div>
-        <span class="gbp-msg muted" style="font-size:11px;display:block;margin-top:4px"></span></div>`;
+        <span role="status" class="gbp-msg muted" style="font-size:11px;display:block;margin-top:4px"></span></div>`;
     }
     return `<div class="card" style="background:#0c1430${it.priority===1?';border:1px solid var(--brand,#6c5ce7)':''}">
       <div class="flex" style="justify-content:space-between;gap:6px">
@@ -7033,24 +7246,34 @@ async function gbpPick(listing,btn){
   sel.style.display='none'; saveBtn.style.display='none';
   let r;
   try{
-    const response=await fetch('/api/gbp/locations?listing='+encodeURIComponent(listing));
+    const response=_resp(await _req('/api/gbp/locations?listing='+encodeURIComponent(listing)));
     r=await response.json();
     if(!response.ok){msg.textContent=r.detail||'Google could not load the listing. Check the app and API access.';msg.style.color='var(--warn)';return;}
   }catch(e){msg.textContent='Could not reach the portal. Retry when connected.';return;}
   finally{btn.disabled=false;btn.textContent=old;}
   const locs=r.locations||[];
   if(!locs.length){ msg.textContent='No locations on this Google account. Make sure you Connected the account that manages the listing.'; msg.style.color='var(--warn)'; return; }
-  sel.innerHTML=locs.map(l=>`<option value="${esc(l.account)}|${esc(l.location)}">${esc(l.title)}${l.address?' — '+esc(l.address):''}</option>`).join('');
+  sel.innerHTML='<option value="">Choose a listing</option>'+locs.map(l=>`<option value="${esc(l.account)}|${esc(l.location)}">${esc(l.title)}${l.address?' — '+esc(l.address):''}</option>`).join('');
+  delete sel.dataset.inprogress;
   sel.style.display=''; saveBtn.style.display=''; msg.textContent=`Found ${locs.length} — pick one, then "Use this location".`; msg.style.color='';
 }
 async function gbpApply(listing,btn){
   const card=btn.closest('.card'); const sel=card.querySelector('[data-gbploc]'); const msg=card.querySelector('.gbp-msg');
-  const v=(sel.value||'').split('|'); if(v.length!==2||!v[0]||!v[1]){return;}
+  if(prefUser!=='owner'){msg.textContent='An owner must save the listing.';return;}
+  const selection=sel.value,v=selection.split('|');
+  if(v.length!==2||!v[0]||!v[1]){msg.textContent='Choose your listing first.';return;}
   btn.disabled=true;
-  const r=await fetch('/api/gbp/settings?listing='+encodeURIComponent(listing),
-    {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({account_name:v[0],location_name:v[1]})});
+  const r=await put('/api/gbp/settings?listing='+encodeURIComponent(listing),{account_name:v[0],location_name:v[1]});
   btn.disabled=false; const j=await r.json().catch(()=>({}));
-  if(r.ok){ msg.textContent='Location saved. Check the publishing dashboard for confirmation.'; msg.style.color='var(--good,#2ecc71)'; setTimeout(loadConnCenter,1200); }
+  if(r.ok&&j.ok){
+    markSettingSaved(sel,selection);
+    if(listing==='business'){
+      setPill('set-gbp-pill',j.configured);
+      ['acct','loc'].forEach((id,i)=>{const el=prefBy('set-gbp-'+id);if(!el.dataset.inprogress)el.value=v[i]});
+    }
+    msg.textContent='Location saved. Check the publishing dashboard for confirmation.';msg.style.color='var(--good,#2ecc71)';
+    await prefRefresh();
+  }
   else { msg.textContent=j.detail||'Save failed (Owner only).'; msg.style.color='var(--warn)'; }
 }
 async function ccTest(key,btn){
@@ -7063,17 +7286,20 @@ async function ccTest(key,btn){
 }
 async function ccSave(key,btn){
   const box=btn.closest('[data-cc]'); const msg=box.querySelector('.cc-msg');
-  const values={}; box.querySelectorAll('input[data-k]').forEach(i=>{ if(i.value.trim()) values[i.dataset.k]=i.value.trim(); });
+  const submitted=Array.from(box.querySelectorAll('input[data-k]'),i=>[i,i.value]);
+  const values={};for(const [input,value] of submitted)if(value.trim())values[input.dataset.k]=value.trim();
   if(!Object.keys(values).length){msg.textContent='Fill in a field first.';return;}
   btn.disabled=true; const old=btn.textContent; btn.textContent='Saving…';
   const r=await post('/api/setup/connections/'+encodeURIComponent(key),{values}); const j=await r.json().catch(()=>({}));
   if(r.ok){
     // Prefer the live-verify detail (the honest result) over "saved".
-    if(key==='gbp'||key==='gbp_personal'){msg.textContent=j.detail||'Settings saved.';loadOneClick();}
+    if(key==='gbp'||key==='gbp_personal'){msg.textContent=j.detail||'Settings saved.';}
     else if(j.verified===false){ msg.textContent='⚠ Saved, but '+(j.detail||'it did not verify'); msg.style.color='var(--warn)'; }
     else if(j.verified===true){ msg.textContent='✓ '+(j.detail||'Verified & connected'); msg.style.color='var(--good,#2ecc71)'; }
     else { msg.textContent=j.connected?'✓ Saved & connected':(j.needs_connect?'✓ Saved — now click Connect below':'✓ Saved'); }
-    box.querySelectorAll('input[data-k]').forEach(i=>i.value=''); setTimeout(loadConnCenter,1200);
+    for(const [input,value] of submitted)markSettingSaved(input,value,true);
+    if(key==='gbp'||key==='gbp_personal')await prefRefresh();
+    else setTimeout(loadConnCenter,1200);
   }
   else { msg.textContent=j.detail||'Save failed'; msg.style.color='var(--warn)'; }
   btn.disabled=false; btn.textContent=old;
@@ -7124,7 +7350,8 @@ async function loadSettings(){
     document.getElementById('set-qb-realm').value=fv(qb.fields,'realm_id');
     document.getElementById('set-qb-sandbox').checked=!!qb.sandbox;}
   const sp=await api('/api/payments/settings');
-  if(sp){setPill('set-sp-pill',sp.configured);
+  if(prefUser==='owner'){prefBy('pilot-owner').hidden=false;pilotAction('status')}
+  if(sp){stripeLiveBadge(sp);
     document.getElementById('set-sp-webhook-url').value=location.origin+'/api/payments/webhook';}
   await loadPayMethods();
   await loadBranding();
@@ -7133,8 +7360,8 @@ async function loadSettings(){
   const hs=await api('/api/hubspot/settings'); if(hs)setPill('set-hs-pill',hs.configured);
   const gb=await api('/api/gbp/settings');
   if(gb){setPill('set-gbp-pill',gb.configured);
-    document.getElementById('set-gbp-acct').value=fv(gb.fields,'account_name');
-    document.getElementById('set-gbp-loc').value=fv(gb.fields,'location_name');}
+    if(!prefBy('set-gbp-acct').dataset.inprogress)prefBy('set-gbp-acct').value=fv(gb.fields,'account_name');
+    if(!prefBy('set-gbp-loc').dataset.inprogress)prefBy('set-gbp-loc').value=fv(gb.fields,'location_name');}
   await loadSSO();
 }
 async function saveMailboxCfg(){
@@ -7215,7 +7442,11 @@ const prefBy=id=>document.getElementById(id);
 let prefUser='',prefOauth=null,prefHealth=null,prefSeq=0,prefHealthSeq=0,prefGroup='all';
 const prefQuery=new URLSearchParams(location.search);
 const prefLink='/dashboard?tab=settings&panel=linkedin';
-const prefTarget=prefQuery.get('tab')==='integrations'?'/dashboard?tab=integrations':prefQuery.get('tab')==='settings'?(prefQuery.get('panel')==='linkedin'?prefLink:'/dashboard?tab=settings'):'';
+const prefGbp=prefQuery.get('tab')==='settings'&&['gbp','gbp_personal'].includes(prefQuery.get('panel'))?prefQuery.get('panel'):'';
+const prefBilling=prefQuery.get('tab')==='settings'&&prefQuery.get('panel')==='billing';
+const prefTarget=prefGbp?'/dashboard?tab=settings&panel='+prefGbp:
+  prefBilling?'/dashboard?tab=settings&panel=billing':
+  prefQuery.get('tab')==='integrations'?'/dashboard?tab=integrations':prefQuery.get('tab')==='settings'?(prefQuery.get('panel')==='linkedin'?prefLink:'/dashboard?tab=settings'):'';
 function prefIntent(write){
   try{
     const k='bv.openLinkedInUntil',now=Date.now();
@@ -7237,7 +7468,7 @@ function prefView(group,keep=false){
   }
   prefBy('pref-li').hidden=parts.length?!parts.every(t=>'linkedin oauth publishing connection authorization'.includes(t)):!['all','connections','linkedin','publish'].includes(group);
   for(const btn of document.querySelectorAll('#pref-nav [data-group]'))btn.setAttribute('aria-pressed',String(!parts.length&&btn.dataset.group===group));
-  prefBy('pref-count').textContent=shown?shown+' of 16 settings panels':'No match. Try Microsoft, billing or LinkedIn.';
+  prefBy('pref-count').textContent=shown?shown+' of '+document.querySelectorAll('#settings > [data-pref]').length+' settings panels':'No match. Try Microsoft, billing or LinkedIn.';
 }
 function prefOpen(group){
   if(prefBy('settings').classList.contains('hidden'))tab('settings');
@@ -7256,6 +7487,9 @@ function prefInit(me){
   for(const el of document.querySelectorAll('#settings [data-owner-edit]'))el.disabled=me.role!=='owner';
   prefBy('pref-owner').hidden=me.role==='owner';
   if(prefTarget==='/dashboard?tab=integrations'){requestAnimationFrame(()=>tab('integrations'));return}
+  // workspaces.js focuses the matching business or personal tile once it renders.
+  if(prefGbp){requestAnimationFrame(()=>prefOpen('connections'));return}
+  if(prefBilling){requestAnimationFrame(()=>prefOpen('billing'));return}
   if(prefTarget||resume||prefQuery.get('oauth_provider')==='linkedin'){
     const li=prefTarget===prefLink||resume||prefQuery.get('oauth_provider')==='linkedin';
     requestAnimationFrame(()=>prefOpen(li?'linkedin':'all'));
@@ -7301,6 +7535,10 @@ prefBy('pref-connect').addEventListener('click',e=>{
   prefIntent(true);
 });
 prefBy('settings').addEventListener('input',e=>{if(e.target.matches('input:not([type="search"]),textarea,select'))e.target.dataset.inprogress='1'});
+prefBy('settings').addEventListener('click',e=>{
+  if(!e.target.closest('a[href^="/api/oauth/google_gbp"],a[href="/dashboard?tab=settings&panel=gbp"]'))return;
+  if(document.querySelector('#settings [data-inprogress]')&&!confirm('Leave Settings? Google setup will discard unsaved edits.'))e.preventDefault();
+});
 prefView(prefGroup);
 
 
@@ -7321,7 +7559,11 @@ async function load(){
   if(typeof prefInit==="function")prefInit(me);
   // A failed one-click Connect bounces back here with ?oauth_error=…
   const _qp=new URLSearchParams(location.search);
-  if(_qp.get('oauth_error')){
+  // Keep the allowlisted panel on reload. The listing tile reads prefQuery and
+  // explains the Google result, while the server supplies the actual status.
+  if(prefGbp&&(_qp.get('oauth_provider')==='google_'+prefGbp||_qp.get('oauth_connected')==='google_'+prefGbp)){
+    history.replaceState(null,'',prefTarget);
+  }else if(_qp.get('oauth_error')){
     const prov=_qp.get('oauth_provider')||'the provider';
     const err=_qp.get('oauth_error');
     // v1.185: name the actual fix for the actual error.
@@ -7360,9 +7602,9 @@ async function load(){
     const selected=roster.value;
     roster.replaceChildren(new Option('Choose a client',''),...clients.filter(c=>c.is_active!==false).map(c=>new Option(c.name,c.id)));
     if(selected&&clients.some(c=>String(c.id)===selected&&c.is_active!==false))roster.value=selected;
-    else document.getElementById('roster-ok').checked=false;
+    else{document.getElementById('roster-ok').checked=false;clearTeamApps()}
     document.getElementById('roster-emails').oninput=()=>{document.getElementById('roster-ok').checked=false};
-    roster.onchange=()=>{document.getElementById('roster-ok').checked=false};
+    roster.onchange=()=>{document.getElementById('roster-ok').checked=false;clearTeamApps()};
   }
   // Populate the KB "client" selector (blank = all clients).
   const kbSel=document.getElementById('kb-client');

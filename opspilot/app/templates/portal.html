@@ -56,6 +56,12 @@
     .wrap td,.wrap th{padding:8px 6px}
     .wrap .domain-grid{grid-template-columns:1fr}
   }
+  #client-start{scroll-margin-top:120px}
+  #pc-setup{border:1px solid var(--line);border-radius:14px;background:#0c1430;padding:16px;margin:18px 0;line-height:1.55}
+  #pc-setup h3{margin:0} #pc-setup li{margin:7px 0}
+  #pc-setup code{display:block;background:#080e20;padding:10px 12px;border-radius:8px;color:#b7e7ff;margin:10px 0;user-select:all}
+  #pc-setup .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  #pc-setup .actions a,#pc-setup .actions button{min-height:44px;display:inline-flex;align-items:center}
   #ticket-guide{background:#0f1531;border:1px solid #98a8f545;border-radius:13px;margin:12px 0}
   #ticket-guide summary{min-height:46px;padding:13px 14px;cursor:pointer;color:#9be7ff;font:600 14px/1.45 system-ui,sans-serif}
   #ticket-guide fieldset{border:0;margin:0;padding:0 14px 8px;min-width:0}
@@ -95,6 +101,24 @@
     <summary style="cursor:pointer;font-weight:700;padding:8px 0">First day with BVTech · Setup and software</summary>
     <p id="start-copy" class="muted" role="status">Open your work account to view your guides.</p>
     <div id="start-links" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+    <section id="pc-setup" hidden aria-labelledby="pc-heading">
+      <h3 id="pc-heading">Your Windows apps</h3>
+      <ul id="pc-apps"></ul>
+      <p id="pc-status" role="status"></p>
+      <details id="pc-instructions">
+        <summary style="cursor:pointer;padding:10px 0">Install approved apps on your work PC</summary>
+        <ol>
+          <li>Review the apps above. Save the <a class="clickable" id="pc-download" download="BVTech-apps.json">Windows app list</a> as <strong>BVTech-apps.json</strong> in a new folder.</li>
+          <li>Open that folder in File Explorer. Right-click the background and choose <strong>Open in Terminal</strong>. Run this command in the terminal.
+            <code id="pc-command">winget import --import-file .\BVTech-apps.json --no-upgrade</code>
+            <button class="btn ghost" id="pc-copy" type="button">Copy command</button></li>
+          <li>Review any prompts. Windows Package Manager skips apps already installed. If you need administrator access, use a Mac or see an error, ask BVTech for help.</li>
+        </ol>
+      </details>
+      <p class="muted">Your managed PC reports installed apps periodically. Allow up to six hours. We show matches from the past day.</p>
+      <div class="actions"><button type="button" class="btn ghost" id="pc-refresh">Refresh status</button>
+        <a class="clickable" href="#sec-requests">Ask for setup help</a></div>
+    </section>
     <div id="start-guides"></div>
   </details>
   <!-- Hero: greeting + security grade -->
@@ -515,10 +539,41 @@ async function loadAlerts(){
      <td>${esc(a.kind)}</td><td style="color:var(--muted)">${esc(a.message)}</td>
      <td style="color:var(--muted)">${ago(a.first_seen)}</td></tr>`).join('');
 }
+el('pc-copy').onclick=async function(){
+  try{await navigator.clipboard.writeText(el('pc-command').textContent);this.textContent='Copied'}
+  catch{this.textContent='Select the command above to copy it'}
+};
+el('pc-refresh').onclick=async function(){
+  this.disabled=true;
+  try{await setupGuide()}finally{this.disabled=false}
+};
+if(location.hash==='#client-start')el('client-start').open=true;
 async function setupGuide(){
   const r=await api('/api/service/start');
-  if(!r){el('start-copy').textContent='If your guides do not load, contact help@bvtech.org.';return}
-  el('start-copy').textContent='Use only the apps your organization assigns. For Microsoft 365, sign in with your work account. If your company uses another provider, check with your administrator. Ask BVTech to coordinate monitoring installation.';
+  el('pc-setup').hidden=true;
+  el('pc-download').removeAttribute('href');
+  if(!r){
+    el('start-links').replaceChildren();el('start-guides').replaceChildren();
+    el('start-copy').textContent='Unable to refresh your guides. Reload or contact help@bvtech.org.';return;
+  }
+  el('start-copy').textContent='Use your work account for the resources below. Your administrator can request additional apps or device setup.';
+  const kit=r.software;
+  if(kit?.packages.length && kit.manifest_url){
+    el('pc-apps').replaceChildren(...kit.packages.map(app=>{
+      const li=document.createElement('li');
+      const missing=kit.devices.filter(d=>!d.verified.includes(app.id)).map(d=>d.hostname);
+      li.textContent=app.title+(app.verified?' · Reported on all linked PCs':missing.length?' · Waiting for confirmation on '+missing.join(', '):' · Assigned');
+      if(app.verified)li.className='success';
+      return li;
+    }));
+    const ready=kit.packages.filter(x=>x.verified).length;
+    el('pc-status').textContent=kit.devices.length
+      ?ready+' of '+kit.packages.length+' confirmed across '+kit.devices.map(d=>d.hostname).join(', ')
+      :'BVTech needs to link your PC before we can confirm installations.';
+    el('pc-download').href=kit.manifest_url;
+    el('pc-instructions').open=ready<kit.packages.length;
+    el('pc-setup').hidden=false;
+  }
   const links=el('start-links'),guides=el('start-guides');
   links.replaceChildren();guides.replaceChildren();
   for(const item of [...r.docs,...r.apps]){
