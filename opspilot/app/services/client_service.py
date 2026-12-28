@@ -36,6 +36,15 @@ def now():
     return datetime.now(UTC)
 
 
+def slot_start(value):
+    """A damaged or timezone-less record must never hold up the rest of the outbox."""
+    try:
+        start = datetime.fromisoformat(value)
+        return start.astimezone(UTC) if start.tzinfo else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def seed_guides(db, cid):
     """Caller holds the new or locked client. Preserve tenant edits."""
     existing = {row.title for row in db.query(Document.title).filter_by(client_id=cid, kind="article")}
@@ -64,10 +73,12 @@ def materials(db, user):
             "apps": apps, "software": software.personal(db, plan, user)}
 
 
-def enqueue(db, kind, u, source, *, due=None, state="waiting"):
+def enqueue(db, kind, u, source, *, due=None, state="waiting", generation=0):
     if not u or not u.client_id or not u.is_active or u.role not in CLIENT_ROLES:
         return
     key = f"{kind}:{u.client_id}:{u.id}:{source}"
+    if generation:
+        key += f":{generation}"
     if not db.get(ServiceNotice, key):
         db.add(ServiceNotice(key=key, client_id=u.client_id, user_id=u.id, source_id=source,
                              kind=kind, due=due or now(), state=state))
@@ -79,10 +90,27 @@ def welcome(db, user):
     enqueue(db, "welcome", user, user.id)
 
 
-def billing_notice(db, inv, kind):
+def billing_notice(db, inv, kind, *, new_offer=False):
     users = db.query(User).filter_by(client_id=inv.client_id, role=Role.CLIENT_ADMIN, is_active=True).all()
+    history = {}
+    if kind == "options":
+        # The caller holds the invoice lock. Group multiple hours in one message.
+        # Once every earlier option is gone, retain its receipt and notify the
+        # customer about the replacement set. Never replay an ambiguous attempt.
+        for notice in db.query(ServiceNotice).filter_by(
+                client_id=inv.client_id, source_id=inv.id, kind="options"):
+            history.setdefault(notice.user_id, []).append(notice)
     for u in users:
-        enqueue(db, kind, u, inv.id)
+        prior = history.get(u.id, [])
+        if prior:
+            if not new_offer:
+                continue
+            for item in prior:
+                if item.state == "waiting":
+                    item.due = now()
+            if any(n.state not in ("accepted", "skipped") for n in prior):
+                continue
+        enqueue(db, kind, u, inv.id, generation=len(prior))
     return len(users)
 
 
@@ -94,10 +122,34 @@ def on_resolution(db, ticket):
     if notice and notice.state in ("consented", "waiting"):
         if ticket.status in (TicketStatus.CLOSED, TicketStatus.RESOLVED):
             if notice.state == "consented":
+                completed = now()
+                window = db.query(ServiceWindow).filter_by(ticket_id=ticket.id).first()
+                if window:
+                    start = slot_start(window.slot)
+                    if not start:
+                        notice.state = "skipped"
+                        return
+                    completed = max(completed, start + timedelta(hours=1))
                 notice.state = "waiting"
-                notice.due = now() + timedelta(hours=24)
+                notice.due = completed + timedelta(hours=24)
         else:
             notice.state = "consented"
+
+
+def welcome_copy(base):
+    return "Your BVTech setup guide", (
+        "Open your client portal and choose First day with BVTech. Use your own work login. "
+        "You will find your setup steps, training and software links there.\n\n"
+        f"  {base}/portal#client-start\n\nIf access is missing, contact help@bvtech.org. Never email a sign-in code.")
+
+
+def review_copy():
+    """Share just the copy. Only a real recipient gets a personalized unsubscribe action."""
+    return "How was your service from BVTech?", (
+        "Thank you for working with us. You asked for a reminder to share your experience. "
+        "All feedback is welcome. Please leave out private business or support details.\n\n"
+        "Share an optional Google review\n  https://bvtech.org/review/\n\n"
+        "For private feedback reply to this email.")
 
 
 def prepare(db, job):
@@ -108,30 +160,34 @@ def prepare(db, job):
     base = get_settings().PUBLIC_BASE_URL.rstrip("/")
     dest = u.email
     if job.kind == "welcome":
-        return dest, "Your BVTech setup guide", (
-            "Open your client portal and choose First day with BVTech. Use your own work login. "
-            "You will find your setup steps, training and software links there.\n\n"
-            f"  {base}/portal#client-start\n\nIf access is missing, contact help@bvtech.org. Never email a sign-in code.")
+        subject, text = welcome_copy(base)
+        return dest, subject, text
     if job.kind == "review":
         t = db.get(SupportTicket, job.source_id)
         if (not t or t.created_by_user_id != u.id or t.client_id != c.id
                 or t.status not in (TicketStatus.RESOLVED, TicketStatus.CLOSED)
                 or suppression.is_suppressed(db, dest)):
             return
+        window = db.query(ServiceWindow).filter_by(ticket_id=t.id).first()
+        if window:
+            start = slot_start(window.slot)
+            if (not window.wants_review or window.client_id != c.id or window.booked_by != u.id
+                    or window.confirmed_for != window.invoice_id or not start
+                    or start > now() - timedelta(hours=25)):
+                return
         if db.query(ServiceNotice).filter(ServiceNotice.user_id == u.id, ServiceNotice.kind == "review",
-                 ServiceNotice.state == "accepted", ServiceNotice.changed >= now()-timedelta(days=90)).first():
+                 ServiceNotice.state.in_(("accepted", "sending", "uncertain")),
+                 ServiceNotice.changed >= now()-timedelta(days=90)).first():
             return
-        return dest, "How was your service from BVTech?", (
-            "Thank you for working with us. You asked for a reminder to share your experience. "
-            "All feedback is welcome. Please leave out private business or support details.\n\n"
-            "Share an optional Google review\n  https://bvtech.org/review/\n\n"
-            "For private feedback reply to this email.\n\n—\n" + suppression.unsubscribe_line(dest))
+        subject, text = review_copy()
+        return dest, subject, text + "\n\n—\n" + suppression.unsubscribe_line(dest)
     inv = db.get(Invoice, job.source_id)
     if not inv or inv.client_id != c.id or u.role != Role.CLIENT_ADMIN:
         return
     if job.kind == "options" and inv.status in (InvoiceStatus.SENT, InvoiceStatus.PAID):
-        if not db.query(ServiceWindow).filter(ServiceWindow.invoice_id == inv.id,
-                ServiceWindow.confirmed_for.is_(None), ServiceWindow.slot >= (now()+timedelta(hours=4)).isoformat()).first():
+        offers = db.query(ServiceWindow.slot).filter_by(invoice_id=inv.id, client_id=c.id, confirmed_for=None)
+        cutoff = now() + timedelta(hours=4)
+        if not any((start := slot_start(value)) and start >= cutoff for (value,) in offers):
             return
         return dest, "BVTech service times available", (
             f"Open invoice #{inv.id} to see the available hours. You can select a time once payment is recorded.\n\n"
@@ -146,15 +202,22 @@ def prepare(db, job):
         return dest, "BVTech payment recorded", (
             f"Invoice #{inv.id} is paid. Open the invoice for your receipt and any available service times.\n\n"
             f"  {base}/invoice/{inv.id}")
-    w = db.query(ServiceWindow).filter_by(confirmed_for=inv.id, booked_by=u.id).first()
-    if not w or datetime.fromisoformat(w.slot) <= now():
+    if job.kind not in ("dispatch", "confirmed", "reminder"):
         return
-    when = datetime.fromisoformat(w.slot).astimezone(CT).strftime("%A %B %d at %I:%M %p Central")
+    w = db.query(ServiceWindow).filter_by(invoice_id=inv.id, client_id=c.id, confirmed_for=inv.id,
+                                          booked_by=u.id).first()
+    start = slot_start(w.slot) if w else None
+    if not start or not w.ticket_id or start <= now():
+        return
+    when = start.astimezone(CT).strftime("%A %B %d at %I:%M %p Central")
     if job.kind == "dispatch":
-        dest = get_settings().SUPPORT_EMAIL
+        return get_settings().SUPPORT_EMAIL, "Paid service visit booked", (
+            f"A client booked one hour on {when}. Open ticket #{w.ticket_id} to confirm "
+            f"the contact, scope and assigned technician for invoice #{inv.id}.\n\n"
+            f"  {base}/dashboard")
     return dest, "BVTech service reminder" if job.kind == "reminder" else "BVTech service confirmed", (
         f"Your one-hour appointment is scheduled for {when}. See ticket #{w.ticket_id} for coordination. "
-        "To request a change, reply or call (210) 538-3669.\n\n"
+        "Open your invoice to add the visit to your calendar. To request a change, reply or call (210) 538-3669.\n\n"
         f"  {base}/invoice/{inv.id}")
 
 

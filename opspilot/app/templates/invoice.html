@@ -7,124 +7,257 @@
 <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/pulse.css?v={{ version }}">
 <style>
-  @media print{.noprint{display:none}body{background:#fff}.inv-card{box-shadow:none;border:none}}
-  .inv-wrap{max-width:820px;margin:24px auto;padding:0 16px}
-  .inv-card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:32px}
+  .inv-wrap{max-width:850px;margin:24px auto;padding:0 16px;overflow-wrap:anywhere}
+  .inv-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:clamp(14px,4vw,32px)}
   .inv-head{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:16px}
   .inv-total{font-size:28px;font-weight:800;color:var(--ink)}
   .right{text-align:right}
-  .pay-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+  .pay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
   .pay-card{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card)}
   .pay-h{font-weight:700;margin-bottom:6px}
   .pay-row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:13px;border-bottom:1px dashed var(--line)}
   .pay-row b{text-align:right;word-break:break-word}
+  .inv-wrap [hidden]{display:none!important}
+  .inv-wrap :is(.btn,a.btn){min-height:44px;display:inline-flex;align-items:center;justify-content:center;max-width:100%;line-height:1.35;white-space:normal}
+  .inv-wrap :is(button,a).btn:not(.ghost){background:#4a43cd;color:#fff}
+  .inv-wrap .btn.ghost{border-color:#6a6e9b}
+  .inv-wrap a:not(.btn){color:#9eeaff}
+  .inv-wrap p{line-height:1.55}
+  .inv-wrap .badge{font-size:13px;text-transform:capitalize}
+  .inv-wrap .badge.ok{color:#80f0ce}
+  .inv-wrap :is(.btn:disabled,button:disabled){opacity:.7;cursor:wait}
+  .inv-wrap h1{font-size:22px;margin:0}
+  .inv-wrap h2,.inv-wrap h3{font-size:18px;line-height:1.3}
+  .inv-wrap table{font-variant-numeric:tabular-nums}
+  .inv-wrap .line-items td:first-child{min-width:95px}
+  .inv-wrap .line-items td:not(:first-child){white-space:nowrap}
+  .inv-wrap .item-scroll{overflow:auto}
+  .inv-wrap .receipt,.inv-wrap .pending{margin-top:20px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#202449}
+  .inv-wrap .receipt{background:#12313d;border-color:#4c887e}
+  .inv-wrap .receipt strong{color:#9af4d6}
+  .inv-wrap #payment-error{color:#ffc2d0;line-height:1.55}
+  #service-hours .btn{height:auto;padding:10px 14px}
+  #service-hours label{font-size:15px}
+  #service-hours input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+  @media screen and (max-width:600px){
+    .inv-wrap{padding:0 10px;margin:14px auto}
+    .inv-wrap .inv-total{font-size:23px}
+    .inv-wrap .line-items thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .inv-wrap .line-items :is(table,tbody){display:block}
+    .line-items tr{display:block;border-block:1px solid var(--line);padding:6px 0}
+    .inv-wrap .line-items td{display:flex;justify-content:space-between;gap:8px;border:0;padding:5px 0}
+    .inv-wrap .line-items td:not(:first-child){white-space:normal}
+    .line-items td:first-child{font-weight:700}
+    .line-items td[data-label]:before{content:attr(data-label);color:var(--muted)}
+  }
+  @media print{
+    .inv-wrap .noprint,#service-hours,#payment-error{display:none!important}
+    body.bv-ui.bv-invoice,.inv-wrap,.inv-card,.inv-wrap .receipt{background:#fff;box-shadow:none;border:none;margin:0;padding:0}
+    .inv-wrap,.inv-wrap *{color:#111!important}
+    .inv-wrap .item-scroll{overflow:visible}
+    .inv-wrap tr,.inv-wrap .receipt{break-inside:avoid}
+  }
 </style>
 <link rel="stylesheet" href="/static/css/workspaces.css?v={{ version }}">
 </head>
 <body class="bv-ui bv-invoice">
 <nav id="bv-sections" aria-label="BVTech sections"><div><a referrerpolicy="no-referrer" href="https://bvtech.org/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V8l9-5v18m0-11h5v11M9 10v1m0 4v1"/></svg>Business</a><a referrerpolicy="no-referrer" href="https://bvtech.org/academy/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4 22 9 12 14zM6 12v5q6 5 12 0v-5M22 9v8"/></svg>Academy</a><a referrerpolicy="no-referrer" href="/" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/></svg>Portal</a><a referrerpolicy="no-referrer" href="https://bvtech.org/explore/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-3 5-5 3 3-5z"/></svg>Explore</a><span class="extras"><a referrerpolicy="no-referrer" href="https://bvtech.org/tools/">Free tools</a><a referrerpolicy="no-referrer" href="/status">Status</a><a referrerpolicy="no-referrer" href="/">Workspaces</a></span></div></nav>
-<div class="inv-wrap">
+<main class="inv-wrap">
   <div class="noprint flex" style="justify-content:space-between;margin-bottom:12px">
-    <a class="lockup" href="/dashboard"><img src="/static/img/mark.svg" alt=""><span class="wm"><b>BVTech</b> OpsPilot</span></a>
-    <div class="flex"><button class="btn sm" onclick="window.print()">Print / Save PDF</button>
-      <a class="btn sm ghost" href="/dashboard">Back</a></div>
+    <a class="lockup" id="billing-home" href="/portal"><img src="/static/img/mark.svg" alt=""><span class="wm"><b>BVTech</b> OpsPilot</span></a>
+    <div class="flex"><button type="button" class="btn sm" id="print-invoice" onclick="window.print()" disabled>Print / Save PDF</button>
+      <a class="btn sm ghost" id="billing-back" href="/portal">Back to portal</a></div>
   </div>
-  <div class="inv-card" id="inv" role="status">Loading…</div>
-</div>
+  <div class="inv-card" id="inv"><p role="status">Loading invoice…</p></div>
+  <p role="alert" id="payment-error"></p>
+  <button class="btn ghost noprint" id="retry-invoice" type="button" hidden onclick="refreshInvoice()">Check invoice status</button>
+</main>
 <script src="/static/js/service-hours.js?v={{ version }}"></script>
 <script>
 const ID={{ invoice_id }};
-function money(v,cur){return (cur||'USD')+' '+(v||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});}
+const byId=id=>document.getElementById(id);
+const returning=new URLSearchParams(location.search).getAll('checkout').includes('return');
+let requestVersion=0,pollCount=0,timer,checkoutBusy=false;
+function money(v,cur){
+  if(!Number.isFinite(v))return '—';
+  const currency=/^[A-Za-z]{3}$/.test(cur)?cur.toUpperCase():'';
+  return currency+' '+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
 function esc(s){return (s==null?'':String(s)).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
-async function load(){
+function safePaymentLink(value,stripe=false){
+  if(typeof value!=='string'||!value.startsWith('https://')||/[\s\\]/.test(value))return null;
+  try{
+    const u=new URL(value);
+    if(u.protocol!=='https:'||u.username||u.password)return null;
+    if(stripe&&(u.origin!=='https://checkout.stripe.com'||u.pathname==='/'))return null;
+    return u.href;
+  }catch{return null}
+}
+function billingHome(staff){
+  const home=staff?'/dashboard':'/portal';
+  byId('billing-back').href=byId('billing-home').href=home;
+  byId('billing-back').textContent=staff?'Back to dashboard':'Back to portal';
+}
+function paymentError(text){
+  byId('payment-error').textContent=text;
+  byId('retry-invoice').hidden=false;
+}
+function refreshInvoice(){
+  if(checkoutBusy)return;
+  pollCount=0;
+  load();
+}
+async function load(recheck=true){
+  const version=++requestVersion;
+  clearTimeout(timer);
+  checkoutBusy=false;
+  byId('retry-invoice').hidden=true;
+  byId('payment-error').textContent='';
+  byId('print-invoice').disabled=true;
+  billingHome(false);
+  const inv=byId('inv');
+  if(!pollCount)inv.innerHTML='<p role="status">Checking invoice…</p>';
   let i;
   try{
-    const r=await fetch(`/api/invoices/${ID}`);
+    const r=await fetch(`/api/invoices/${ID}`,{cache:'no-store',redirect:'error'});
+    if(version!==requestVersion)return;
     if(r.status===401){location.href='/';return;}
-    if(r.status===404){document.getElementById('inv').textContent='Invoice not found.';return;}
+    if(r.status===404){inv.textContent='Invoice not found.';return;}
     if(!r.ok)throw Error();
     i=await r.json();
+    if(i?.id!==ID||!Array.isArray(i.line_items)||!Number.isFinite(i.total)||!/^[a-z]{3}$/i.test(i.currency)||
+       !['sent','draft','void','paid'].includes(i.status))throw Error();
   }catch{
-    document.getElementById('inv').textContent='Unable to confirm invoice status. Refresh or call (210) 538-3669 before making another payment.';return;
+    if(version!==requestVersion)return;
+    inv.textContent='Invoice unavailable.';
+    paymentError('Check the status or call (210) 538-3669 before making another payment.');return;
   }
-  const rows=(i.line_items||[]).map(li=>
-    `<tr><td>${esc(li.description)}</td><td class="right">${li.quantity}</td>
-     <td class="right">${money(li.unit_price,i.currency)}</td><td class="right">${money(li.amount,i.currency)}</td></tr>`).join('');
-  document.getElementById('inv').innerHTML=`
+  if(version!==requestVersion)return;
+  const rows=i.line_items.map(li=>
+    `<tr><td>${esc(li.description)}</td><td class="right" data-label="Quantity">${esc(li.quantity)}</td>
+     <td class="right" data-label="Unit">${money(li.unit_price,i.currency)}</td><td class="right" data-label="Amount">${money(li.amount,i.currency)}</td></tr>`).join('');
+  inv.innerHTML=`
     <div class="inv-head">
-      <div><div class="lockup"><img src="/static/img/mark.svg" style="width:40px;height:40px"><span class="wm"><b>BVTech</b> OpsPilot</span></div>
+      <div><div class="lockup"><img src="/static/img/mark.svg" alt="" style="width:40px;height:40px"><span class="wm"><b>BVTech</b> OpsPilot</span></div>
         <p class="muted" style="margin:10px 0 0">BVTech LLC · Sugar Land, TX · help@bvtech.org</p></div>
-      <div class="right"><h2 style="margin:0">INVOICE</h2>
-        <p class="muted" style="margin:4px 0">${esc(i.number||('#'+i.id))}</p>
+      <div class="right"><h1>Invoice ${esc(i.number||('#'+i.id))}</h1>
         <span class="badge ${i.status==='paid'?'ok':(i.status==='void'?'bad':'warn')}">${esc(i.status)}</span></div>
     </div>
     <div class="flex" style="justify-content:space-between;margin:18px 0;color:var(--muted)">
-      <div>Issued: ${i.issued_at?new Date(i.issued_at).toLocaleDateString():'—'}<br>
-           Due: ${i.due_at?new Date(i.due_at).toLocaleDateString():'—'}</div>
-      <div class="right">Period:<br>${i.period_start?new Date(i.period_start).toLocaleDateString():'—'} – ${i.period_end?new Date(i.period_end).toLocaleDateString():'—'}</div>
+      <div>Issued ${i.issued_at?new Date(i.issued_at).toLocaleDateString():'—'}<br>
+           Due ${i.due_at?new Date(i.due_at).toLocaleDateString():'—'}</div>
+      <div class="right">Service period<br>${i.period_start?new Date(i.period_start).toLocaleDateString():'—'} – ${i.period_end?new Date(i.period_end).toLocaleDateString():'—'}</div>
     </div>
-    <table style="margin-top:8px"><thead><tr><th>Description</th><th class="right">Qty</th><th class="right">Unit</th><th class="right">Amount</th></tr></thead>
-      <tbody>${rows||'<tr><td colspan=4 class="muted">No line items.</td></tr>'}</tbody></table>
+    <div class="line-items item-scroll" role="region" aria-label="Invoice items" tabindex="0">
+      <table><thead><tr><th scope="col">Description</th><th scope="col" class="right">Qty</th><th scope="col" class="right">Unit</th><th scope="col" class="right">Amount</th></tr></thead>
+      <tbody>${rows||'<tr><td colspan="4" class="muted">No line items.</td></tr>'}</tbody></table>
+    </div>
     <div class="right" style="margin-top:18px">
-      <div class="muted">Subtotal: ${money(i.subtotal,i.currency)}</div>
-      <div class="muted">Tax (${i.tax_rate||0}%): ${money(i.tax_amount,i.currency)}</div>
-      <div class="inv-total" style="margin-top:6px">Total: ${money(i.total,i.currency)}</div>
+      <div class="muted">Subtotal · ${money(i.subtotal,i.currency)}</div>
+      <div class="muted">Tax (${esc(i.tax_rate||0)}%) · ${money(i.tax_amount,i.currency)}</div>
+      <div class="inv-total">Total · ${money(i.total,i.currency)}</div>
     </div>
-    ${i.notes?`<p class="muted" style="margin-top:18px">${esc(i.notes)}</p>`:''}
-    <div id="paybox"></div><section id="service-hours" aria-live="polite"></section>`;
-  loadPay(i);
-  serviceHours(ID);
+    ${i.notes?`<p class="muted" style="white-space:pre-wrap">${esc(i.notes)}</p>`:''}
+    <div id="paybox" aria-live="polite"></div><section class="noprint" id="service-hours" aria-live="polite"></section>`;
+  byId('print-invoice').disabled=false;
+  await loadPay(i,version,recheck);
 }
 
-async function loadPay(i){
-  const box=document.getElementById('paybox'); if(!box) return;
-  let p; try{ const r=await fetch(`/api/payments/invoices/${ID}/options`); if(!r.ok)throw Error(); p=await r.json(); }catch(e){
-    box.textContent='Payment status could not be confirmed. Refresh or call (210) 538-3669 before trying another payment.';return;
-  }
-  if(p.status==='void'){box.textContent='This invoice is void. No payment is due.';return}
-  if(p.paid){ box.innerHTML=`<div class="noprint" style="margin-top:22px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(34,197,94,.08)"><b>✓ Paid in full.</b> Thank you!</div>`; return; }
-  if(location.search==='?checkout=return'){
-    box.innerHTML='<p role="status">Waiting for payment confirmation. Please do not pay again. Check your receipt or contact help@bvtech.org if this takes more than a few minutes.</p>';
-    if(++pollCount<=10)setTimeout(()=>load(),3000);
+async function loadPay(i,version,recheck){
+  const box=byId('paybox');
+  let p;
+  try{
+    const r=await fetch(`/api/payments/invoices/${ID}/options`,{cache:'no-store',redirect:'error'});
+    if(!r.ok)throw Error();
+    p=await r.json();
+    if(version!==requestVersion)return;
+    if(p?.invoice_id!==ID||p.currency!==i.currency||typeof p.paid!=='boolean'||typeof p.staff!=='boolean'||
+       !Number.isFinite(p.balance)||!Number.isFinite(p.amount_paid)||!Array.isArray(p.options))throw Error();
+    billingHome(p.staff);
+    // A webhook may have posted while the invoice and its payment options were loading.
+    if(p.status!==i.status||p.total!==i.total||p.amount_paid!==i.amount_paid||
+       (p.status==='sent'&&p.balance!==Math.max(0,i.balance))){
+      if(recheck)return load(false);
+      throw Error();
+    }
+  }catch{
+    if(version===requestVersion)paymentError('Payment status is unavailable. Check the invoice or call (210) 538-3669 before paying again.');
     return;
   }
-  if(!p.can_bill){box.textContent=p.status==='draft'?'Draft invoice. Issue it before collecting payment.':'Your organization’s portal admin can pay this invoice.';return}
-  const balLine=(p.amount_paid>0)?`<p class="muted" style="margin:0 0 10px">Paid ${money(p.amount_paid,p.currency)} of ${money(p.total,p.currency)} · <b>Balance due ${money(p.balance,p.currency)}</b></p>`:'';
-  const cards=[];
-  if(p.stripe){
-    cards.push(`<div class="pay-card"><div class="pay-h">💳 Pay by Card</div>
-      <p class="muted" style="margin:4px 0 10px;font-size:13px">Secure online checkout — Visa, Mastercard, Amex.</p>
-      <button class="btn" id="pay-stripe" onclick="payStripe(this)">Pay ${money(p.balance!=null?p.balance:p.total,p.currency)} now</button></div>`);
+  if(p.status==='void'){box.textContent='This invoice is void. No payment is due.';return}
+  if(returning&&p.status==='sent'&&!p.paid){
+    box.innerHTML='<div class="pending"><strong>Waiting for payment confirmation</strong><p>Please do not pay again. Check your receipt or contact help@bvtech.org if this takes more than a few minutes.</p></div>';
+    if(++pollCount<=10)timer=setTimeout(()=>load(),3000);
+    else byId('retry-invoice').hidden=false;
+    return;
   }
-  (p.options||[]).forEach(o=>{
+  if(p.can_schedule===true&&typeof serviceHours==='function')serviceHours(ID);
+  if(p.status==='draft'){box.textContent='Draft invoice. Issue it before collecting payment.';return}
+  if(p.status==='paid'&&p.paid){
+    box.innerHTML=`<div class="receipt"><strong>Paid in full</strong>
+      <p>${i.paid_at?'Recorded '+new Date(i.paid_at).toLocaleDateString()+' · ':''}Balance due ${money(0,i.currency)}</p>
+      <div class="flex noprint">
+        <button type="button" class="btn" onclick="window.print()">Save paid invoice</button>
+        ${p.staff?'':'<a class="btn ghost" href="/portal#client-start">Open your setup guide</a>'}
+      </div></div>`;
+    return;
+  }
+  if(p.paid||p.balance<=0){box.textContent='No balance is available to pay.';return}
+  if(p.can_bill!==true||p.status!=='sent'){box.textContent='Your organization’s portal administrator can check payment options.';return}
+  const balLine=p.amount_paid>0?`<p>Paid ${money(p.amount_paid,p.currency)} of ${money(p.total,p.currency)} · <b>Balance due ${money(p.balance,p.currency)}</b></p>`:'';
+  const cards=[];
+  if(p.stripe===true&&p.currency.toUpperCase()==='USD'){
+    cards.push(`<div class="pay-card"><div class="pay-h">Pay by card</div>
+      <p class="muted">Continue to Stripe to review the amount and pay securely.</p>
+      <button type="button" class="btn" id="pay-stripe" onclick="payStripe(this)">Pay ${money(p.balance,p.currency)}</button></div>`);
+  }
+  p.options.forEach(o=>{
     let body='';
-    if(o.kind==='link'){
-      body=`<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(o.url)}">${esc(o.button||('Pay with '+o.label))}</a>`;
-    }else{
-      const rows=(o.instructions||[]).map(x=>`<div class="pay-row"><span class="muted">${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join('');
-      body=`${rows}${o.note?`<p class="muted" style="margin:8px 0 0;font-size:12px">${esc(o.note)}</p>`:''}`;
-    }
-    cards.push(`<div class="pay-card"><div class="pay-h">${esc(o.emoji||'•')} ${esc(o.label)}</div>${body}</div>`);
+    if(o?.kind==='link'){
+      const url=safePaymentLink(o.url);
+      if(!url)return;
+      body=`<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(url)}">${esc(o.button||('Pay with '+o.label))}</a>`;
+    }else if(o?.kind==='instructions'&&Array.isArray(o.instructions)){
+      const details=o.instructions.map(x=>`<div class="pay-row"><span class="muted">${esc(x.label)}</span><b>${esc(x.value)}</b></div>`).join('');
+      body=`${details}${o.note?`<p class="muted">${esc(o.note)}</p>`:''}`;
+    }else return;
+    cards.push(`<div class="pay-card"><div class="pay-h">${esc(o.label)}</div>${body}</div>`);
   });
-  if(!cards.length){box.innerHTML='<p>Contact <a href="mailto:help@bvtech.org">help@bvtech.org</a> for payment options. Never email card details.</p>';return;}
-  box.innerHTML=`<div class="noprint" style="margin-top:24px">
-    <h3 style="margin:0 0 4px">Pay this invoice</h3>
-    ${balLine}
-    ${p.note?`<p class="muted" style="margin:0 0 12px;font-size:13px">${esc(p.note)}</p>`:''}
-    <div class="pay-grid">${cards.join('')}</div></div>`;
+  const fallback='<p>Contact <a href="mailto:help@bvtech.org">help@bvtech.org</a> for payment options. Never email card details.</p>';
+  box.innerHTML=`${balLine}<div class="noprint" style="margin-top:24px">
+    <h2>Pay this invoice</h2>
+    ${p.note?`<p class="muted">${esc(p.note)}</p>`:''}
+    ${cards.length?`<div class="pay-grid">${cards.join('')}</div>`:fallback}</div>`;
 }
 
 async function payStripe(btn){
-  btn.disabled=true; const old=btn.textContent; btn.textContent='Redirecting…';
+  if(returning||checkoutBusy||btn.disabled||btn!==byId('pay-stripe'))return;
+  const version=requestVersion;
+  checkoutBusy=true;
+  btn.disabled=true;btn.textContent='Opening Stripe…';
+  const box=byId('paybox');
+  box.querySelectorAll('a').forEach(link=>link.removeAttribute('href'));
   try{
-    const r=await fetch(`/api/payments/invoices/${ID}/checkout`,{method:'POST',headers:{'Content-Type':'application/json'}});
-    const j=await r.json().catch(()=>({}));
-    if(j.url){ location.href=j.url; return; }
-    alert(j.detail||'Could not start card checkout.');
-  }catch(e){ alert('Could not start card checkout.'); }
-  btn.disabled=false; btn.textContent=old;
+    const r=await fetch(`/api/payments/invoices/${ID}/checkout`,{method:'POST',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'}});
+    if(!r.ok)throw Error();
+    const j=await r.json();
+    if(version!==requestVersion)return;
+    const link=safePaymentLink(j?.url,true);
+    if(!link||j.ok!==true||!/^cs_(live|test)_/.test(j.session_id))throw Error();
+    location.assign(link);
+  }catch{
+    if(version!==requestVersion)return;
+    checkoutBusy=false;
+    box.replaceChildren();
+    paymentError('Could not open Stripe. Check your invoice status before trying again, or call (210) 538-3669.');
+    byId('retry-invoice').focus();
+  }
 }
-let pollCount=0;
+window.addEventListener('pageshow',e=>{if(e.persisted)refreshAfterReturn()});
+function refreshAfterReturn(){
+  pollCount=0;
+  load();
+}
 load();
 </script>
 </body>

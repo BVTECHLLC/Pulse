@@ -56,12 +56,38 @@
     .wrap td,.wrap th{padding:8px 6px}
     .wrap .domain-grid{grid-template-columns:1fr}
   }
-  #client-start{scroll-margin-top:120px}
-  #pc-setup{border:1px solid var(--line);border-radius:14px;background:#0c1430;padding:16px;margin:18px 0;line-height:1.55}
-  #pc-setup h3{margin:0} #pc-setup li{margin:7px 0}
+  #client-start{scroll-margin-top:12px;background:linear-gradient(120deg,#192248,#141539);font-size:15px;line-height:1.55}
+  #client-start [hidden]{display:none!important}
+  #client-start summary{cursor:pointer;min-height:44px;padding:10px 0;color:#9feaff;font-weight:600}
+  #client-start>summary{color:#fff;font-size:17px}
+  #start-brief{color:#9feaff;font-weight:500;font-size:14px;margin-left:12px}
+  #client-start .start-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px;align-items:start}
+  #client-start .start-column{display:grid;gap:14px;min-width:0}
+  #client-start section{border:1px solid var(--line);border-radius:14px;background:#0c1430;padding:clamp(12px,1.8vw,20px);min-width:0}
+  #client-start h3{margin:0;color:#a5ebff;letter-spacing:.06em}
+  #client-start p{margin:8px 0;color:#d6dffc}
+  #client-start .flex{gap:8px}
+  #client-start :is(.btn,.pill-btn){max-width:100%;min-height:44px;white-space:normal;text-align:left;overflow-wrap:anywhere;line-height:1.4}
+  #client-start .btn.ghost{border-color:#657298}
+  #client-start .btn.ghost:hover{background:#242e59}
+  #client-start .start-link{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:10px 2px;color:#a0eaff;border-top:1px solid var(--line)}
+  #client-start .start-link:after{content:"PDF";flex-shrink:0;color:#d4d9ff;font-size:11px;letter-spacing:.06em;font-weight:700}
+  #client-start .start-link:hover{text-decoration:underline}
+  #start-guides details{border-top:1px solid var(--line)}
+  #start-guides p{white-space:pre-line}
+  #pc-setup li{margin:7px 0} #pc-setup ol{padding-left:21px}
+  #pc-apps{padding:0;list-style:none;margin:10px 0}
+  #pc-apps li{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;align-items:baseline}
+  #pc-progress{display:block;width:100%;height:10px;border:0;accent-color:#68e0c7}
+  #pc-progress::-webkit-progress-bar{background:#272f55;border-radius:8px}
+  #pc-progress::-webkit-progress-value{background:#68e0c7;border-radius:8px}
+  #pc-devices p{font-size:14px;padding:9px 0;border-bottom:1px solid var(--line)}
   #pc-setup code{display:block;background:#080e20;padding:10px 12px;border-radius:8px;color:#b7e7ff;margin:10px 0;user-select:all}
-  #pc-setup .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-  #pc-setup .actions a,#pc-setup .actions button{min-height:44px;display:inline-flex;align-items:center}
+  #start-action{margin:2px 0 14px;justify-content:space-between}
+  #start-copy{flex:1 1 280px}
+  #start-invoice{margin-top:6px}
+  #start-visit .flex{margin-top:12px}
+  @media(max-width:640px){ #start-brief{display:block;margin:3px 0 0}#client-start .start-grid{grid-template-columns:minmax(0,1fr)}}
   #ticket-guide{background:#0f1531;border:1px solid #98a8f545;border-radius:13px;margin:12px 0}
   #ticket-guide summary{min-height:46px;padding:13px 14px;cursor:pointer;color:#9be7ff;font:600 14px/1.45 system-ui,sans-serif}
   #ticket-guide fieldset{border:0;margin:0;padding:0 14px 8px;min-width:0}
@@ -98,28 +124,71 @@
   <p id="client-notice" class="status-note" role="status" hidden></p>
 
   <details class="card" style="margin:0 0 18px" id="client-start">
-    <summary style="cursor:pointer;font-weight:700;padding:8px 0">First day with BVTech · Setup and software</summary>
-    <p id="start-copy" class="muted" role="status">Open your work account to view your guides.</p>
-    <div id="start-links" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+    <summary>First day with BVTech <span id="start-brief">Setup and software</span></summary>
+    <div class="flex" id="start-action">
+      <p id="start-copy" role="status">Loading your work account…</p>
+      <button type="button" class="btn ghost" id="pc-refresh">Refresh status</button>
+    </div>
+    <div class="start-grid">
+    <div class="start-column">
+    <section id="start-account" hidden aria-labelledby="start-name">
+      <h3 id="start-name">Your work account</h3>
+      <p>Check your work email, set up multifactor authentication and verify your recovery method.</p>
+      <div id="start-links" class="flex"></div>
+      <details>
+        <summary>Scan to open on another device</summary>
+        <img src="/static/img/client-start-qr.svg" width="180" height="180" loading="lazy" alt="QR code for the first-day setup page" style="display:block;background:white;padding:6px;border-radius:10px;max-width:100%;height:auto">
+        <p>Sign in with your work account on the other device. The code contains only the portal address.</p>
+        <a class="clickable" href="https://portal.bvtech.org/portal#client-start">https://portal.bvtech.org/portal#client-start</a>
+      </details>
+    </section>
     <section id="pc-setup" hidden aria-labelledby="pc-heading">
       <h3 id="pc-heading">Your Windows apps</h3>
-      <ul id="pc-apps"></ul>
       <p id="pc-status" role="status"></p>
+      <progress id="pc-progress" aria-label="Confirmed Windows installations" hidden></progress>
+      <ul id="pc-apps"></ul>
+      <div id="pc-devices"></div>
       <details id="pc-instructions">
-        <summary style="cursor:pointer;padding:10px 0">Install approved apps on your work PC</summary>
+        <summary>Install approved apps on your work PC</summary>
         <ol>
-          <li>Review the apps above. Save the <a class="clickable" id="pc-download" download="BVTech-apps.json">Windows app list</a> as <strong>BVTech-apps.json</strong> in a new folder.</li>
+          <li>On an authorized Windows PC, review the list above. Save the <a class="clickable" id="pc-download" download="BVTech-apps.json">Windows app list</a> as <strong>BVTech-apps.json</strong> in a new folder.</li>
           <li>Open that folder in File Explorer. Right-click the background and choose <strong>Open in Terminal</strong>. Run this command in the terminal.
             <code id="pc-command">winget import --import-file .\BVTech-apps.json --no-upgrade</code>
             <button class="btn ghost" id="pc-copy" type="button">Copy command</button></li>
-          <li>Review any prompts. Windows Package Manager skips apps already installed. If you need administrator access, use a Mac or see an error, ask BVTech for help.</li>
+          <li>Review each prompt. This command skips upgrades. If you use a Mac, need administrator access or see an error, ask BVTech for help.</li>
         </ol>
       </details>
-      <p class="muted">Your managed PC reports installed apps periodically. Allow up to six hours. We show matches from the past day.</p>
-      <div class="actions"><button type="button" class="btn ghost" id="pc-refresh">Refresh status</button>
-        <a class="clickable" href="#sec-requests">Ask for setup help</a></div>
+      <p>After installing, allow up to six hours for your PC to report. We show matches from the last 24 hours. An app can be installed before it appears here.</p>
     </section>
-    <div id="start-guides"></div>
+    <section aria-labelledby="start-help-heading">
+      <h3 id="start-help-heading">Get help or plan a project</h3>
+      <p>Choose a topic to start a draft. You can review it before sending.</p>
+      <div class="flex">
+        <button type="button" class="btn" id="start-help">Ask for setup help</button>
+        <button type="button" class="btn ghost" id="start-consult">IT consultation</button>
+        <button type="button" class="btn ghost" id="start-network">Network design or build</button>
+      </div>
+    </section>
+    </div>
+    <div class="start-column">
+    <section id="start-visit" hidden aria-labelledby="start-visit-heading">
+      <h3 id="start-visit-heading">Payment and appointments</h3>
+      <label for="start-invoice" id="start-invoice-label">Service invoice</label>
+      <select id="start-invoice"></select>
+      <p role="status" id="start-time"></p>
+      <div class="flex">
+        <a id="start-pay" class="btn" hidden>Open invoice</a>
+        <a id="start-calendar" class="btn ghost" hidden>Save to calendar</a>
+        <button id="start-slots" type="button" class="btn ghost" hidden>Request service times</button>
+      </div>
+    </section>
+    <section id="start-resources" hidden aria-labelledby="start-resources-heading">
+      <h3 id="start-resources-heading">Your guides and documents</h3>
+      <div id="start-guides"></div>
+      <div id="start-docs"></div>
+    </section>
+    </div>
+    </div>
   </details>
   <!-- Hero: greeting + security grade -->
   <div class="hero">
@@ -128,6 +197,7 @@
       <p class="muted" style="margin:0" id="hero-sub">Your managed IT &amp; security at a glance.</p>
       <div class="qa">
         <a class="pill-btn" href="#sec-requests">+ New request</a>
+        <a class="pill-btn ghost" href="#client-start" id="open-start">Setup and projects</a>
         <a class="pill-btn ghost" href="#my-requests">My requests</a>
         <a class="pill-btn ghost" id="invoice-link" hidden href="#inv-card">Invoices</a>
         <a class="pill-btn ghost" href="#sec-devices">Your devices</a>
@@ -150,7 +220,7 @@
 
   <!-- Balance banner (only when something is owed) -->
   <div class="bal-banner hidden" id="bal-banner" style="margin-top:16px">
-    <div><b id="bal-amount">—</b> due across <span id="bal-count">—</span>. Pay securely online by card or your preferred method.</div>
+    <div><b id="bal-amount">—</b> due across <span id="bal-count">—</span>. Open the invoice to see available payment options.</div>
     <a class="pill-btn" id="bal-pay" href="#">Pay an invoice →</a>
   </div>
 
@@ -279,7 +349,7 @@
 </div>
 <script>
 const el=id=>document.getElementById(id);
-async function api(p){try{const r=await fetch(p);if(r.status===401){location.href='/';return null;}if(!r.ok)return null;return await r.json();}catch{return null}}
+async function api(p){try{const r=await fetch(p,{cache:'no-store'});if(r.status===401){location.href='/';return null;}if(!r.ok)return null;return await r.json();}catch{return null}}
 async function post(p,b){return fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});}
 async function logout(){await fetch('/api/auth/logout',{method:'POST'});location.href='/';}
 function badge(v){if(v==null)return '—';const c=v>=80?'ok':(v>=60?'warn':'bad');return `<span class="badge ${c}">${v}</span>`;}
@@ -351,6 +421,7 @@ async function submitTicket(){
     const d=await r.json().catch(()=>({}));
     if(!r.ok){msg.textContent=typeof d.detail==='string'?d.detail:'Unable to send. Your draft is still here.';return}
     el('t-subject').value='';el('t-body').value='';el('t-prio').value='normal';
+    el('t-body').placeholder='What happened? When did it start? Which device is affected?';
     el('t-review').checked=false;
     clearContext(); el('ticket-guide').open=false; el('ticket-match').replaceChildren();
     el('ticket-filter').value='';el('ticket-kind').value='';
@@ -459,8 +530,91 @@ async function ticketAction(id,kind,payload){
     if(id===activeTicket)el('td-reply').disabled=el('reply-send').disabled=false;
   }
 }
+// Check only the selected invoice. Do not reserve a slot or initiate a charge here.
+let invoicesSeq=0,visitSeq=0,visitInvoices=[];
+function resetVisit(){
+  visitSeq++;
+  for(const id of ['start-pay','start-calendar']){
+    el(id).hidden=true;el(id).removeAttribute('href');
+  }
+  el('start-slots').hidden=true;
+  el('start-time').textContent='';
+}
+function setVisitOptions(rows){
+  resetVisit();
+  const picker=el('start-invoice'), previous=picker.value;
+  picker.replaceChildren();
+  visitInvoices=[];
+  const admin=ME?.role==='client_admin';
+  el('start-visit').hidden=!admin;
+  if(!admin)return;
+  visitInvoices=(rows||[]).filter(i=>Number.isSafeInteger(i.id)&&i.id>0&&i.total>0&&['sent','paid'].includes(i.status));
+  picker.hidden=el('start-invoice-label').hidden=!visitInvoices.length;
+  if(!visitInvoices.length){
+    el('start-time').textContent=rows?'When BVTech issues an invoice, you can check its payment status and available service times here.':'Billing unavailable. Refresh before making a payment.';
+    return;
+  }
+  for(const invoice of visitInvoices){
+    const option=document.createElement('option');
+    option.value=String(invoice.id);
+    option.textContent=(invoice.number||'#'+invoice.id)+(invoice.status==='paid'?' · Paid':' · Issued');
+    picker.append(option);
+  }
+  picker.value=visitInvoices.some(i=>String(i.id)===previous)?previous:String(visitInvoices[0].id);
+  if(el('client-start').open)showVisit();
+}
+async function showVisit(){
+  resetVisit();
+  if(ME?.role!=='client_admin')return;
+  const selected=el('start-invoice').value;
+  const invoice=visitInvoices.find(i=>String(i.id)===selected);
+  if(!invoice)return;
+  const seq=visitSeq,root='/api/service/invoice/'+selected;
+  const time=el('start-time'),link=el('start-pay'),calendar=el('start-calendar');
+  time.textContent='Checking service times…';
+  const data=await api(root);
+  if(seq!==visitSeq||selected!==el('start-invoice').value)return;
+  if(!data||data.staff!==false||typeof data.paid!=='boolean'||!Array.isArray(data.windows)||
+     data.paid!==(invoice.status==='paid')||data.windows.some(w=>!w||typeof w.slot!=='string'||!Number.isFinite(Date.parse(w.slot)))){
+    time.textContent='Could not verify the latest invoice and service times. Refresh before making a payment.';
+    return;
+  }
+  const booked=data.windows.find(w=>Number.isSafeInteger(w.ticket)&&w.ticket>0);
+  const local=slot=>new Date(slot).toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Chicago',timeZoneName:'short'});
+  link.href='/invoice/'+selected;link.hidden=false;
+  link.textContent='Open invoice';
+  if(booked&&data.paid){
+    const upcoming=Date.parse(booked.slot)>Date.now();
+    time.textContent=(upcoming?'Confirmed for ':'Scheduled for ')+local(booked.slot)+' · Request #'+booked.ticket+'.';
+    if(upcoming){calendar.href=root+'/calendar.ics';calendar.hidden=false;}
+  }else if(data.paid&&data.windows.length){
+    time.textContent='Paid. The first available hour starts '+local(data.windows[0].slot)+'. Choose a time on the invoice to confirm.';
+    link.textContent='Choose a time';
+  }else{
+    time.textContent=data.paid?'Paid. No times are currently offered.':data.windows.length?
+      'The first option starts '+local(data.windows[0].slot)+'. Once payment is recorded, choose a time on the invoice. Availability can change.':
+      'Open your invoice for payment options. No service times are currently offered.';
+    el('start-slots').hidden=!!data.windows.length;
+  }
+}
+el('start-invoice').onchange=showVisit;
+el('client-start').ontoggle=()=>{
+  if(el('client-start').open&&visitInvoices.length)showVisit();
+};
 async function loadInvoices(){
-  const rows=await api('/api/invoices');if(!Array.isArray(rows)){el('s-balance-sub').textContent='Billing unavailable';return}
+  const seq=++invoicesSeq;
+  resetVisit();
+  visitInvoices=[];el('start-visit').hidden=true;
+  const rows=await api('/api/invoices');
+  if(seq!==invoicesSeq)return;
+  setVisitOptions(Array.isArray(rows)?rows:null);
+  if(!Array.isArray(rows)){
+    el('invoice-link').hidden=true;
+    el('s-balance').textContent='—';el('s-balance-sub').textContent='Billing unavailable';
+    el('inv-card').classList.add('hidden');el('bal-banner').classList.add('hidden');
+    el('t-invoices').replaceChildren();
+    return;
+  }
   el('invoice-link').hidden=!rows.length;
   document.getElementById('inv-card').classList.toggle('hidden',rows.length===0);
   let due=0,dueCount=0,firstOpen=null;
@@ -539,50 +693,124 @@ async function loadAlerts(){
      <td>${esc(a.kind)}</td><td style="color:var(--muted)">${esc(a.message)}</td>
      <td style="color:var(--muted)">${ago(a.first_seen)}</td></tr>`).join('');
 }
+function beginSupport(subject,hint){
+  if(el('ticket-submit').disabled)return;
+  const title=el('t-subject'),body=el('t-body');
+  const fresh=!title.value.trim()&&!body.value.trim()&&!el('context-preview').textContent&&
+    !el('t-review').checked&&el('t-prio').value==='normal';
+  if(fresh){
+    title.value=subject;
+    body.placeholder=hint;
+    checkExistingRequest();
+  }
+  const message=el('t-msg');
+  message.classList.remove('success');
+  message.textContent=fresh?'Add details and review your draft before sending.':'Your current draft is still here. Review it before starting a different request.';
+  el('sec-requests').scrollIntoView({block:'start'});
+  (title.value.trim()?body:title).focus({preventScroll:true});
+}
+el('start-help').onclick=()=>beginSupport('First-day setup help','What are you trying to open or install? Include the device name, what happened and any error number.');
+el('start-consult').onclick=()=>beginSupport('IT consultation','Which business goal would you like to discuss? Include team size and a few times that work for you.');
+el('start-network').onclick=()=>beginSupport('Network design or build','Describe the location, number of users, desired coverage, cabling needs and target date. Leave out passwords and access codes.');
+el('start-slots').onclick=()=>{
+  const i=visitInvoices.find(i=>String(i.id)===el('start-invoice').value);
+  if(i&&ME?.role==='client_admin'&&!el('start-slots').hidden)beginSupport('Service times for invoice #'+i.id,'Describe the work and suggest a few days and times, including your time zone.');
+};
 el('pc-copy').onclick=async function(){
   try{await navigator.clipboard.writeText(el('pc-command').textContent);this.textContent='Copied'}
   catch{this.textContent='Select the command above to copy it'}
 };
+let guideSeq=0;
 el('pc-refresh').onclick=async function(){
   this.disabled=true;
-  try{await setupGuide()}finally{this.disabled=false}
+  try{
+    await Promise.all([setupGuide(),...(typeof loadInvoices==='function'? [loadInvoices()] : [])]);
+  }finally{this.disabled=false}
 };
 if(location.hash==='#client-start')el('client-start').open=true;
+function renderKit(kit){
+  const devices=kit.devices;
+  const apps=kit.packages;
+  const present=(d,app)=>d.verified.includes(app.id);
+  const total=apps.length*devices.length;
+  let count=0;
+  el('pc-apps').replaceChildren(...apps.map(app=>{
+    const li=document.createElement('li'),status=document.createElement('span');
+    const matched=devices.filter(d=>present(d,app)).length;
+    count+=matched;
+    li.textContent=app.title;
+    if(!devices.length)status.textContent='Assigned';
+    else if(matched===devices.length){status.textContent='Confirmed';status.className='success'}
+    else status.textContent=matched?'Partly confirmed':'Awaiting report';
+    li.append(status);
+    return li;
+  }));
+  const progress=el('pc-progress');
+  progress.hidden=!total;
+  if(total){progress.max=total;progress.value=count;}
+  el('pc-devices').replaceChildren(...devices.map(d=>{
+    const row=document.createElement('p');
+    const pending=apps.filter(app=>!present(d,app)).map(app=>app.title);
+    row.textContent=(d.hostname||'Linked PC')+' · '+(pending.length?'Waiting for '+pending.join(', '):'All assigned apps reported');
+    return row;
+  }));
+  el('pc-status').textContent=!total?'BVTech needs to link your PC before we can confirm installations.':
+    devices.length===1?count+' of '+total+' confirmed across '+(devices[0].hostname||'your PC')+'.':
+    count+' of '+total+' app installations confirmed on '+devices.length+' linked PCs.';
+  el('pc-download').href=kit.manifest_url;
+  el('pc-instructions').open=!total||count<total;
+  el('pc-setup').hidden=false;
+  if(!total)return 'Ask BVTech to link your work PC';
+  if(count===total)return 'Windows apps confirmed';
+  return 'Check your Windows apps';
+}
+function startLink(item,doc){
+  const allowed=doc?/^\/api\/library\/BVT-[A-Z]+-[0-9]+\/download$/.test(item?.url):
+    ['/academy','https://www.microsoft365.com/','https://portal.manage.microsoft.com/'].includes(item?.url);
+  if(!allowed||typeof item.title!=='string'||!item.title.trim())return;
+  const a=document.createElement('a');
+  a.className=doc?'start-link':'btn ghost';a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';
+  a.textContent=item.title;
+  el(doc?'start-docs':'start-links').append(a);
+}
 async function setupGuide(){
-  const r=await api('/api/service/start');
-  el('pc-setup').hidden=true;
+  const seq=++guideSeq;
+  for(const id of ['pc-setup','start-account','start-resources'])el(id).hidden=true;
+  for(const id of ['pc-apps','pc-devices','start-links','start-guides','start-docs'])el(id).replaceChildren();
   el('pc-download').removeAttribute('href');
-  if(!r){
-    el('start-links').replaceChildren();el('start-guides').replaceChildren();
-    el('start-copy').textContent='Unable to refresh your guides. Reload or contact help@bvtech.org.';return;
+  el('pc-copy').textContent='Copy command';
+  el('start-brief').textContent='Checking your setup…';
+  el('start-copy').textContent='Looking up your assigned apps and guides…';
+  const r=await api('/api/service/start');
+  if(seq!==guideSeq)return;
+  if(!r||![r.docs,r.apps,r.guides].every(Array.isArray)){
+    el('start-brief').textContent='Setup unavailable';
+    el('start-copy').textContent='Could not load your setup. Refresh status or ask BVTech for help.';return;
   }
-  el('start-copy').textContent='Use your work account for the resources below. Your administrator can request additional apps or device setup.';
-  const kit=r.software;
-  if(kit?.packages.length && kit.manifest_url){
-    el('pc-apps').replaceChildren(...kit.packages.map(app=>{
-      const li=document.createElement('li');
-      const missing=kit.devices.filter(d=>!d.verified.includes(app.id)).map(d=>d.hostname);
-      li.textContent=app.title+(app.verified?' · Reported on all linked PCs':missing.length?' · Waiting for confirmation on '+missing.join(', '):' · Assigned');
-      if(app.verified)li.className='success';
-      return li;
-    }));
-    const ready=kit.packages.filter(x=>x.verified).length;
-    el('pc-status').textContent=kit.devices.length
-      ?ready+' of '+kit.packages.length+' confirmed across '+kit.devices.map(d=>d.hostname).join(', ')
-      :'BVTech needs to link your PC before we can confirm installations.';
-    el('pc-download').href=kit.manifest_url;
-    el('pc-instructions').open=ready<kit.packages.length;
-    el('pc-setup').hidden=false;
-  }
-  const links=el('start-links'),guides=el('start-guides');
-  links.replaceChildren();guides.replaceChildren();
-  for(const item of [...r.docs,...r.apps]){
-    const a=document.createElement('a');a.className='pill-btn ghost';a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=item.title+' ↗';a.style.cssText='white-space:normal;max-width:100%;overflow-wrap:anywhere;min-height:44px';links.append(a);
-  }
+  const admin=typeof ME!=='undefined'&&ME?.role==='client_admin';
+  el('start-name').textContent=admin?'Your administrator account':'Your work account';
+  el('start-account').hidden=false;
+  for(const item of r.apps)startLink(item,false);
+  for(const item of r.docs)startLink(item,true);
   for(const item of r.guides){
+    if(!item?.title||!item.body)continue;
     const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('p');
-    s.textContent=item.title;s.style.cssText='padding:14px 0;cursor:pointer';
-    p.textContent=item.body;p.style.lineHeight='1.65';d.append(s,p);guides.append(d);
+    s.textContent=item.title;p.textContent=item.body;
+    d.append(s,p);el('start-guides').append(d);
+  }
+  el('start-resources').hidden=!el('start-docs').children.length&&!el('start-guides').children.length;
+  const kit=r.software;
+  const valid=Array.isArray(kit?.packages)&&Array.isArray(kit.devices)&&
+    kit.devices.every(d=>Array.isArray(d?.verified))&&
+    kit.packages.every(app=>typeof app?.id==='string'&&app.id&&typeof app.title==='string'&&app.title);
+  const message=admin?'Confirm your team’s authorized contacts with BVTech before requesting access changes.':
+    'Open your assigned apps with your work account. Tell us if anything is missing.';
+  if(!valid||(kit.packages.length&&kit.manifest_url!=='/api/service/software/winget.json')){
+    el('start-brief').textContent='App status unavailable';
+    el('start-copy').textContent='Refresh before installing apps. Your available guides are below.';
+  }else{
+    el('start-brief').textContent=kit.packages.length?renderKit(kit):'Work apps and guides';
+    el('start-copy').textContent=message+(!kit.packages.length?' No Windows software is assigned to this account.':'');
   }
 }
 async function load(){
@@ -592,6 +820,17 @@ async function load(){
   loadDevices();
   setupGuide().catch(()=>{});loadPosture();loadTickets();loadAlerts();loadKB();loadSecurity();loadInvoices();loadLibraryDocs();loadTraining();
 }
+el('open-start').onclick=()=>{el('client-start').open=true};
+// Refresh permissions, invoice status and app links when returning from another page.
+window.addEventListener('pageshow',async event=>{
+  if(!event.persisted)return;
+  const current=await api('/api/auth/me');
+  if(!ME||!current||current.id!==ME.id||current.client_id!==ME.client_id||current.role!==ME.role){
+    location.reload();
+    return;
+  }
+  await Promise.all([setupGuide(),loadInvoices(),loadTickets()]);
+});
 let DEVICES=null;
 async function loadDevices(){
   const [devices,licenses]=await Promise.all([api('/api/devices'),api('/api/licenses')]);
