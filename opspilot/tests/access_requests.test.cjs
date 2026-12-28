@@ -79,3 +79,41 @@ test('the mailbox check sends no parameters and ignores a second click',async()=
   assert.match(c.get('portal-mail-status').textContent,/CHECK/);
   assert.equal(button.disabled,false);
 });
+
+test('both previews are confined to an owner action with no recipient input',async()=>{
+  const c=fixture(),button={disabled:false};
+  let calls=0;
+  c.post=async(...args)=>{
+    calls++;assert.deepEqual(args,['/api/service/test-client-mail']);
+    return Response.json({accepted:true,reference:'PAIR'});
+  };
+  c.prefUser='tech';await c.testPortalMail(button,true);
+  assert.equal(calls,0);
+  c.prefUser='owner';
+  await Promise.all([c.testPortalMail(button,true),c.testPortalMail(button,true)]);
+  assert.equal(calls,1);
+  assert.match(c.get('preview-mail-status').textContent,/PAIR/);
+  assert.equal(button.disabled,false);
+});
+
+test('pilot hides launches on stale, unverified or broken Stripe connections',async()=>{
+  const c=fixture();
+  c.prefBy=c.get;
+  vm.runInContext(html.slice(html.indexOf('let pilotRequest='),html.indexOf('async function saveStripe(')),c);
+  let resolve;
+  c.fetch=()=>new Promise(ok=>resolve=ok);
+  const old=c.pilotAction('status');
+  c.fetch=async()=>Response.json({configured:true,destination:'disabled'});
+  await c.pilotAction('status');
+  resolve(Response.json({configured:true,destination:'enabled'})); await old;
+  assert.equal(c.get('pilot-runs').hidden,true);
+  assert.match(c.get('pilot-msg').textContent,/Enable the sandbox/);
+  c.fetch=async()=>Response.json({configured:true,destination:'enabled'});
+  await c.pilotAction('status');
+  assert.equal(c.get('pilot-runs').hidden,false);
+  assert.equal(c.get('pilot-tax').disabled,true);
+  c.fetch=async()=>{throw Error('offline')};
+  await c.pilotAction('status');
+  assert.equal(c.get('pilot-runs').hidden,true);
+  assert.equal(c.get('pilot-pill').textContent,'Unverified');
+});

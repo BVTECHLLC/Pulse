@@ -2,12 +2,14 @@
 from datetime import datetime, timedelta
 from urllib import request
 import json
+import re
 import secrets
 
 from email_validator import EmailNotValidError, validate_email
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 from fastapi.responses import JSONResponse
+from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -60,10 +62,27 @@ def readiness(db: Session = Depends(get_db), user: User = Depends(staff)):
 def test_portal_mail(request: Request, body: dict | None = None, db: Session = Depends(get_db),
                      user: User = Depends(require_roles(Role.OWNER))):
     """Owner-initiated Graph loopback. No caller-controlled recipient or content."""
-    from ...services.m365 import GraphClient
-
     if body or request.query_params:
         raise HTTPException(400, "This check takes no options.")
+    return _mail_check(db, user, preview=False)
+
+
+async def _no_preview_options(request: Request):
+    raw = await request.body()
+    if request.query_params or (raw and not re.fullmatch(rb"\s*\{\s*\}\s*", raw)):
+        raise HTTPException(400, "This check takes no options.")
+
+
+@router.post("/test-client-mail")
+def test_client_mail(db: Session = Depends(get_db), user: User = Depends(require_roles(Role.OWNER)),
+                     _=Depends(_no_preview_options)):
+    """Send internal samples only. No customer data, service notices or opt-out tokens."""
+    return _mail_check(db, user, preview=True)
+
+
+def _mail_check(db, user, *, preview):
+    from ...services.m365 import GraphClient
+
     # Serialize checks on the single platform connection across workers. The
     # audit commit below releases the lock before any external request.
     conn = (db.query(IntegrationConnection).filter_by(provider="m365_mailbox", client_id=None)
@@ -79,6 +98,8 @@ def test_portal_mail(request: Request, body: dict | None = None, db: Session = D
         raise HTTPException(409, setup_error) from None
     if not sender.endswith("@bvtech.org") or sender != svc.get_settings().SUPPORT_EMAIL.strip().lower():
         raise HTTPException(409, setup_error)
+    if preview and sender != "help@bvtech.org":
+        raise HTTPException(409, setup_error)
     action = "service.portal_mail.attempt"
     if db.query(AuditLog.id).filter(AuditLog.action == action,
                                     AuditLog.ts >= svc.now()-timedelta(minutes=5)).first():
@@ -86,18 +107,28 @@ def test_portal_mail(request: Request, body: dict | None = None, db: Session = D
 
     reference = secrets.token_hex(6).upper()
     fields = dict(actor_user_id=user.id, actor_role=user.role.value,
-                  target_type="portal_mail", target_id=reference)
+                  target_type="client_mail_preview" if preview else "portal_mail", target_id=reference)
+    if preview:
+        warning = "Internal preview only. Never post a self-review.\n\n"
+        messages = [(f"Internal preview {reference} · {subject}", warning + text)
+                    for subject, text in (svc.welcome_copy("https://portal.bvtech.org"), svc.review_copy())]
+    else:
+        messages = [(f"BVTech portal mail check {reference}",
+                     "This is an internal BVTech delivery check. Confirm that the received message "
+                     "has one portal signature and no personal sign-off. No reply is needed.")]
     audit.record(db, action=action, **fields)
+    accepted = 0
     try:
         graph = GraphClient(cfg["tenant_id"], cfg["client_id"], secure_config.get_secret(cfg, "client_secret"))
-        graph.send_mail(sender, [sender], f"BVTech portal mail check {reference}",
-                        "This is an internal BVTech delivery check. Confirm that the received message "
-                        "has one portal signature and no personal sign-off. No reply is needed.", service="portal")
+        for subject, text in messages:
+            graph.send_mail(sender, [sender], subject, text, service="portal")
+            accepted += 1
     except Exception:
         # The provider may already have accepted the message. Never fall back or retry.
-        audit.record(db, action="service.portal_mail.uncertain", success=False, **fields)
-        raise HTTPException(502, f"Delivery is uncertain. Check the support inbox for {reference} before retrying.") from None
-    audit.record(db, action="service.portal_mail.accepted", **fields)
+        audit.record(db, action="service.portal_mail.uncertain", success=False,
+                     detail=f"accepted={accepted} expected={len(messages)}", **fields)
+        raise HTTPException(502, f"Delivery is uncertain. Check Inbox and Sent Items for {reference} before retrying.") from None
+    audit.record(db, action="service.portal_mail.accepted", detail=f"accepted={accepted}", **fields)
     return {"accepted": True, "reference": reference}
 
 
@@ -120,17 +151,24 @@ def slots(db, inv):
 def busy(response: Response, db: Session = Depends(get_db)):
     # The public calendar only needs unavailable timestamps. Never return identifiers.
     response.headers["Cache-Control"] = "no-store"
-    cutoff = (svc.now() - timedelta(hours=1)).isoformat()
-    return {"reserved": [s for (s,) in db.query(ServiceWindow.slot).filter(ServiceWindow.slot >= cutoff)]}
+    clock = svc.now()
+    # Expired offers can no longer be selected. Only confirmed visits keep
+    # their reservation until the end of the hour.
+    busy_slots = db.query(ServiceWindow.slot).filter(
+        ServiceWindow.slot >= (clock - timedelta(hours=1)).isoformat(),
+        or_(ServiceWindow.confirmed_for.isnot(None),
+            ServiceWindow.slot >= (clock + timedelta(hours=4)).isoformat()))
+    return {"reserved": [s for (s,) in busy_slots if svc.slot_start(s)]}
 
 
 @router.get("/invoice/{iid}")
 def options(iid: int, db: Session = Depends(get_db), user: User = Depends(admins)):
     i = invoice(db,user,iid)
     rows = slots(db,i).order_by(ServiceWindow.slot).all()
+    cutoff = svc.now()+timedelta(hours=4)
     return {"staff":is_staff(user), "paid": i.status == InvoiceStatus.PAID,
             "windows":[{"slot": w.slot, "ticket": w.ticket_id} for w in rows
-                       if w.ticket_id or is_staff(user) or datetime.fromisoformat(w.slot) >= svc.now()+timedelta(hours=4)]}
+                       if (dt := svc.slot_start(w.slot)) and (w.ticket_id or is_staff(user) or dt >= cutoff)]}
 
 
 class Selection(BaseModel):
@@ -166,7 +204,8 @@ def offer(iid: int, body: Selection, db: Session = Depends(get_db), user: User =
     i = invoice(db,user,iid,True)
     slots(db,i).filter(ServiceWindow.confirmed_for.is_(None),
         ServiceWindow.slot < (svc.now()+timedelta(hours=4)).isoformat()).delete(synchronize_session=False)
-    if slots(db,i).filter(ServiceWindow.confirmed_for.isnot(None)).first() or slots(db,i).count() >= 5:
+    existing = slots(db,i).count()
+    if slots(db,i).filter(ServiceWindow.confirmed_for.isnot(None)).first() or existing >= 5:
         raise HTTPException(409, "Appointment confirmed or five options already offered.")
     if not db.query(User).filter_by(client_id=i.client_id,role=Role.CLIENT_ADMIN,is_active=True).first():
         raise HTTPException(409, "Add an active client administrator before offering an hour.")
@@ -174,7 +213,7 @@ def offer(iid: int, body: Selection, db: Session = Depends(get_db), user: User =
     try:
         db.flush()
         if i.status in (InvoiceStatus.SENT,InvoiceStatus.PAID):
-            svc.billing_notice(db,i,"options")
+            svc.billing_notice(db, i, "options", new_offer=existing == 0)
         audit.record(db, action="service.offer", actor_user_id=user.id, client_id=i.client_id,
                      target_id=str(i.id), target_type="invoice", detail=dt.isoformat())
     except IntegrityError:
@@ -202,8 +241,8 @@ def book(iid: int, body: Selection, db: Session = Depends(get_db),
         raise HTTPException(409, "A paid invoice and available hour are required.")
     if w.ticket_id:
         return {"ticket":w.ticket_id}
-    dt = datetime.fromisoformat(w.slot)
-    if dt < svc.now()+timedelta(hours=4):
+    dt = svc.slot_start(w.slot)
+    if not dt or dt < svc.now()+timedelta(hours=4):
         raise HTTPException(409,"That option has expired. Ask BVTech for new times.")
     # The free calendar and paid reservations live in separate stores.
     # Reconcile a simultaneous free booking before finalizing the visit.
@@ -245,7 +284,9 @@ def calendar(iid: int, db: Session = Depends(get_db), user: User = Depends(admin
     w = slots(db,i).filter_by(confirmed_for=i.id).first()
     if not w or i.status != InvoiceStatus.PAID:
         raise HTTPException(404, "No confirmed appointment")
-    dt = datetime.fromisoformat(w.slot)
+    dt = svc.slot_start(w.slot)
+    if not dt:
+        raise HTTPException(409, "Please contact BVTech to verify the appointment time.")
     cal = Calendar()
     cal.add("prodid","-//BVTech LLC//Service//EN")
     cal.add("version","2.0")

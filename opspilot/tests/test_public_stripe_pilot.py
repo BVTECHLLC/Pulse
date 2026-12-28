@@ -73,10 +73,40 @@ class StripePilot(unittest.TestCase):
 
     def connect(self):
         reply = self.post("/connect", {"secret_key": KEY})
+        self.endpoints.list.return_value.to_dict.return_value["data"] = [self.endpoint]
         self.assertEqual(reply, {"configured": True, "webhook": pilot.CALLBACK})
         self.assertIsNone(secure_config.get_platform(self.db, "stripe"))
         self.assertNotIn(SECRET, json.dumps(pilot.config(self.db)))
         self.assertNotIn(KEY, json.dumps(pilot.config(self.db)))
+
+    def test_recheck_destination_before_checkout_even_after_successful_setup(self):
+        self.connect()
+        listing = self.endpoints.list.return_value.to_dict.return_value
+        endpoint = self.endpoint
+        self.assertEqual(self.c.get(ROOT + "/status").json()["destination"], "enabled")
+        for rows, reason in [
+            ([], "missing"), ([dict(endpoint, url="https://example.org")], "missing"),
+            ([dict(endpoint, livemode=True)], "missing"),
+            ([dict(endpoint, status="disabled")], "disabled"),
+            ([dict(endpoint, id="we_replaced")], "changed"),
+            ([dict(endpoint, enabled_events=list(pilot.EVENTS[:-1]))], "incomplete"),
+            ([endpoint, endpoint], "ambiguous"),
+        ]:
+            listing["data"] = rows
+            state = self.c.get(ROOT + "/status").json()
+            self.assertTrue(state["configured"])
+            self.assertEqual(state["destination"], reason)
+            self.post("/checkout", {"kind": "appointment"}, 409)
+        listing.update(data=[endpoint], has_more=True)
+        self.post("/checkout", {"kind": "seat"}, 409)
+        self.create.assert_not_called()
+        self.endpoints.create.assert_called_once()
+
+    def test_restricted_key_error_does_not_leak_credentials(self):
+        for error in [pilot.stripe.AuthenticationError, pilot.stripe.PermissionError]:
+            self.api.prices.list.side_effect = error("fixture " + KEY)
+            self.post("/connect", {"secret_key": KEY}, 502)
+        self.endpoints.create.assert_not_called()
 
     def test_owner_boundary_and_key_modes(self):
         for role in (Role.TECH, Role.CLIENT_ADMIN, Role.CLIENT_VIEWER, Role.GUEST):

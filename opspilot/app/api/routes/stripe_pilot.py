@@ -49,6 +49,10 @@ def service(key):
 def call(method, *args):
     try:
         result = method(*args).to_dict()
+    except stripe.AuthenticationError:
+        raise HTTPException(502, "Stripe rejected the sandbox key. Reconnect with a fresh restricted test key.") from None
+    except stripe.PermissionError:
+        raise HTTPException(502, "Check the restricted key permissions shown above, including webhook endpoint access.") from None
     except stripe.StripeError:
         raise HTTPException(502, "Stripe could not complete this sandbox request. Check the key and its permissions.") from None
     if result.get("livemode") is True:
@@ -81,6 +85,24 @@ def catalogue(api):
 def config(db):
     connection = vault.get_platform(db, PROVIDER)
     return (connection.config or {}) if connection and connection.enabled else {}
+
+
+def destination_health(api, cfg):
+    """Verify current Stripe configuration independently of saved secrets and event history."""
+    listing = call(api.webhook_endpoints.list, {"limit": 100})
+    matches = [x for x in listing["data"] if x.get("url") == CALLBACK and x.get("livemode") is False]
+    if listing.get("has_more") or len(matches) > 1:
+        return "ambiguous"
+    if not matches:
+        return "missing"
+    endpoint = matches[0]
+    if not cfg.get("endpoint") or endpoint.get("id") != cfg["endpoint"]:
+        return "changed"
+    if endpoint.get("status") != "enabled":
+        return "disabled"
+    if not set(EVENTS).issubset(endpoint.get("enabled_events") or []):
+        return "incomplete"
+    return "enabled"
 
 
 def tax_check(api, prices):
@@ -135,11 +157,12 @@ def connect(body: Connect, db: Session = Depends(get_db), user: User = Depends(o
 def status(db: Session = Depends(get_db), user: User = Depends(owner)):
     cfg = config(db)
     linked = vault.configured(cfg, ("secret_key", "webhook_secret"))
-    result = {"configured": linked, "webhook": CALLBACK, "events": list(EVENTS)}
+    result = {"configured": linked, "webhook": CALLBACK, "events": list(EVENTS), "destination": "disconnected"}
     if not linked:
         return result
     api = service(vault.get_secret(cfg, "secret_key"))
     prices = catalogue(api)
+    result["destination"] = destination_health(api, cfg)
     try:
         result["tax"] = tax_check(api, prices)
     except HTTPException:
@@ -156,6 +179,8 @@ def checkout(body: Run, db: Session = Depends(get_db), user: User = Depends(owne
         raise HTTPException(409, "Connect the sandbox first.")
     api = service(vault.get_secret(cfg, "secret_key"))
     prices = catalogue(api)
+    if destination_health(api, cfg) != "enabled":
+        raise HTTPException(409, "Check status and repair the Stripe sandbox webhook before starting another test.")
     if body.tax and not tax_check(api, prices)["eligible"]:
         raise HTTPException(409, "Review tax settings, registrations and both product tax classifications first.")
     price = prices[body.kind]

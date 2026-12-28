@@ -13,6 +13,13 @@ CATALOG = {
                         re.compile(r"Mozilla Firefox(?: \d+(?:\.\d+)*)?(?: \((?:x86|x64|arm64) [a-z0-9-]+\))?", re.I)),
     "7zip.7zip": ("7-Zip", ("igor pavlov",),
                   re.compile(r"7-Zip(?: \d+(?:\.\d+)*)?(?: \((?:x86|x64|arm64|32-bit|64-bit)(?: edition)?\))?", re.I)),
+    # Match the installer display names, including the underlying WiX package.
+    # microsoft/PowerToys: installer/PowerToysSetupVNext/{Product,PowerToys}.wxs
+    "Microsoft.PowerToys": ("Microsoft PowerToys", ("microsoft corporation",),
+                            re.compile(r"PowerToys \(Preview\)(?: (?:x64|ARM64))?", re.I)),
+    # notepad-plus-plus/notepad-plus-plus: PowerEditor/installer/nsisInclude/tools.nsh
+    "Notepad++.Notepad++": ("Notepad++", ("notepad++ team",),
+                            re.compile(r"Notepad\+\+ \((?:64-bit x64|ARM 64-bit|32-bit x86)\)", re.I)),
 }
 MANIFEST_URL = "/api/service/software/winget.json"
 

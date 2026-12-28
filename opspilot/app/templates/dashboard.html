@@ -1970,6 +1970,9 @@
         <p class="muted">Send one signed message from the saved BVTech support mailbox to itself. Check Outlook for a single Client Portal footer. No customer receives this test.</p>
         <button type="button" class="btn sm ghost" data-owner-edit disabled onclick="testPortalMail(this)">Send internal email check</button>
         <p role="status" id="portal-mail-status"></p>
+        <p class="muted">Preview the welcome guide and Google review request in help@bvtech.org. Both messages stay in that inbox. Allow five minutes between checks.</p>
+        <button type="button" class="btn sm ghost" data-owner-edit disabled onclick="testPortalMail(this,true)">Send two client previews</button>
+        <p role="status" id="preview-mail-status"></p>
       </div>
     </div>
 
@@ -5686,26 +5689,42 @@ function stripeLiveBadge(info){
   const el=prefBy('set-sp-pill');
   el.textContent=info.ready?'Live credentials saved':info.mode==='test'?'Test key blocked':'Live setup incomplete';
 }
+let pilotRequest=0;
 async function pilotAction(action,button){
   const msg=prefBy('pilot-msg'),prefix='/api/payments/sandbox/';
   if(prefUser!=='owner')return;
+  const request=++pilotRequest;
   if(button)button.disabled=true;
   msg.textContent='Checking the sandbox…';
+  const read=action==='status',connect=action==='connect';
+  if(read||connect){
+    prefBy('pilot-runs').hidden=true;
+    prefBy('pilot-pill').textContent='Verification pending';
+    prefBy('pilot-report').textContent='';
+  }
   try{
-    const connect=action==='connect',read=action==='status';
     const payload=connect?{secret_key:val('pilot-key'),webhook_secret:val('pilot-hook')}:
       {kind:action,tax:prefBy('pilot-tax').checked};
     if(connect){prefBy('pilot-key').value='';prefBy('pilot-hook').value='';}
-    const r=read?await fetch(prefix+'status',{cache:'no-store'}):await post(prefix+(connect?'connect':'checkout'),payload);
+    const r=read?await fetch(prefix+'status?ts='+Date.now(),{cache:'no-store'}):await post(prefix+(connect?'connect':'checkout'),payload);
     const j=await r.json().catch(()=>({}));
-    if(!r.ok){msg.textContent=typeof j.detail==='string'?j.detail:'Connection unavailable. Check your owner session.';return}
+    if(request!==pilotRequest||prefUser!=='owner')return;
+    if(!r.ok){
+      prefBy('pilot-runs').hidden=true;
+      prefBy('pilot-pill').textContent='Check setup';
+      msg.textContent=typeof j.detail==='string'?j.detail:'Connection unavailable. Check your owner session.';return
+    }
     if(connect){await pilotAction('status');return}
     if(!read){
       if(!j.test||!String(j.url).startsWith('https://checkout.stripe.com/'))throw Error();
       location.assign(j.url);return
     }
-    prefBy('pilot-pill').textContent=j.configured?'Test credentials saved':'Ready for setup';
-    prefBy('pilot-runs').hidden=!j.configured;
+    const ready=j.configured&&j.destination==='enabled';
+    const repairs={missing:'Reconnect to create a sandbox webhook.',disabled:'Enable the sandbox endpoint in Stripe.',
+      changed:'Reconnect using the replacement endpoint’s signing secret.',incomplete:'Subscribe the sandbox endpoint to all required events.',
+      ambiguous:'Check for duplicate destinations in Stripe.'};
+    prefBy('pilot-pill').textContent=ready?'Sandbox webhook enabled':j.configured?'Webhook needs attention':'Pulse sandbox disconnected';
+    prefBy('pilot-runs').hidden=!ready;
     const tax=j.tax||{};
     prefBy('pilot-tax').disabled=!tax.eligible;
     if(!tax.eligible)prefBy('pilot-tax').checked=false;
@@ -5714,8 +5733,16 @@ async function pilotAction(action,button){
        (tax.registrations??'Unknown')+' active registrations',
        tax.prices_classified?'Prices classified':'Review product tax codes and tax behavior',
        'Recent webhook events '+((j.received||[]).join(', ')||'— none received')].filter(Boolean).join(' · '):'';
-    msg.textContent=j.configured?'Both pilot prices verified.':'Connect using a fresh BVTech LLC sandbox key.';
-  }catch{msg.textContent='Could not confirm the sandbox status. Check Stripe before retrying.'}
+    msg.textContent=ready?'Both pilot prices and the webhook configuration passed. Confirm delivery in Recent webhook events after checkout.':
+      j.configured?(repairs[j.destination]||'Check the sandbox webhook in Stripe.')+' '+(j.webhook||'')+
+      (j.destination==='incomplete'?' · '+(j.events||[]).join(', '):''):
+      'Connect Pulse here with a fresh restricted BVTech LLC sandbox key. A Stripe connection in ChatGPT does not connect your portal.';
+  }catch{
+    if(request!==pilotRequest)return;
+    prefBy('pilot-runs').hidden=true;
+    prefBy('pilot-pill').textContent='Unverified';
+    msg.textContent='Could not confirm the sandbox status. Check Stripe before retrying.';
+  }
   finally{if(button)button.disabled=false}
 }
 async function saveStripe(){
@@ -7475,16 +7502,16 @@ async function saveMailboxCfg(){
   if(r.ok){msg.textContent='Saved ✓';setPill('set-mb-pill',j.configured);document.getElementById('set-mb-secret').value='';}
   else msg.textContent=j.detail||'Save failed';
 }
-async function testPortalMail(button){
+async function testPortalMail(button,preview=false){
   if(button.disabled||prefUser!=='owner')return;
-  const out=document.getElementById('portal-mail-status');
+  const out=document.getElementById(preview?'preview-mail-status':'portal-mail-status');
   button.disabled=true;
-  out.textContent='Sending one test message…';
+  out.textContent=preview?'Sending two internal previews…':'Sending one test message…';
   try{
-    const r=await post('/api/service/test-portal-mail');
+    const r=await post(preview?'/api/service/test-client-mail':'/api/service/test-portal-mail');
     const j=await r.json().catch(()=>({}));
     if(r.ok&&j.accepted&&j.reference)out.textContent='Accepted by Microsoft 365. Check Inbox and Sent Items for '+j.reference+'.';
-    else if(r.status===502&&typeof j.detail==='string')out.textContent=j.detail;
+    else if([409,502].includes(r.status)&&typeof j.detail==='string')out.textContent=j.detail;
     else out.textContent=r.status===429?'A check was requested recently. Wait five minutes before trying again.':'Delivery unconfirmed. Check Sent Items and the saved mailbox configuration before trying again.';
   }catch{out.textContent='Delivery unconfirmed. Check Sent Items before retrying.'}
   finally{button.disabled=false}

@@ -137,23 +137,27 @@ def invoice_pay_options(invoice_id: int, db: Session = Depends(get_db),
     # Pay links bill the REMAINING balance (partial payments shrink it).
     ctx = {"id": inv.id, "number": inv.number, "total": bal, "currency": inv.currency}
 
-    eligible = _can_bill(db, user, inv) and inv.status == InvoiceStatus.SENT
-    # Stripe (card) shows as a checkout button when the secret key is present.
+    staff = is_staff(user)
+    authorized = _can_bill(db, user, inv)
+    eligible = authorized and inv.status == InvoiceStatus.SENT and not paid
+    # Only show the button once both Stripe credentials are configured.
     stripe_conn = secure_config.get_platform(db, PROVIDER)
     stripe_on = (bool(stripe_conn and stripe_conn.enabled) and eligible and inv.currency.upper() == "USD" and
                  stripe_pay.ledger_ready(stripe_conn))
 
     mconn = secure_config.get_platform(db, METHODS_PROVIDER)
-    mcfg = (mconn.config if mconn else None) or {}
+    mcfg = (mconn.config if mconn and mconn.enabled else None) or {}
     # Preserve the staff preview of alternative payment instructions on drafts.
-    preview = is_staff(user) and inv.status == InvoiceStatus.DRAFT
+    preview = staff and inv.status == InvoiceStatus.DRAFT
     options = [] if paid or not (eligible or preview) else payment_methods.pay_options(mcfg, ctx)
 
     return {"invoice_id": inv.id, "number": inv.number, "total": inv.total,
             "amount_paid": round(amount_paid, 2), "balance": round(max(bal, 0.0), 2),
             "currency": inv.currency, "status": inv.status.value, "paid": paid,
-            "can_bill": eligible, "stripe": stripe_on and not paid,
-            "note": (mcfg.get("methods_note") or "").strip(), "options": options}
+            "staff": staff, "can_bill": eligible, "stripe": stripe_on and not paid,
+            "can_schedule": authorized and inv.status != InvoiceStatus.VOID and inv.total > 0,
+            "note": (mcfg.get("methods_note") or "").strip() if eligible or preview else "",
+            "options": options}
 
 
 @router.post("/invoices/{invoice_id}/checkout")
