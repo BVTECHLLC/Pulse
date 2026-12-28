@@ -2032,7 +2032,7 @@
         <button class="btn sm ghost" onclick="postGbp()">Post now</button>
         <span class="muted" id="set-gbp-msg" style="font-size:12px"></span></div>
     </div>
-    <section class="card" data-pref="billing" data-terms="billing stripe payments pilot sandbox invoices tax" style="margin-bottom:16px">
+    <div class="card" data-pref="billing" data-terms="billing stripe payments pilot sandbox invoices tax" style="margin-bottom:16px">
       <h3>Stripe sandbox <span class="pill" id="pilot-pill">Internal testing</span></h3>
       <p class="muted">Test the BVTech LLC checkout without changing customer balances or booking appointments. Use synthetic details only.</p>
       <div id="pilot-owner" hidden>
@@ -2057,8 +2057,8 @@
         </div>
       </div>
       <p id="pilot-msg" class="muted" role="status">Only an owner can run a sandbox test.</p>
-    </section>
-    <section class="card" data-pref="billing" data-terms="billing stripe payments" style="margin-bottom:16px">
+    </div>
+    <div class="card" data-pref="billing" data-terms="billing stripe payments" style="margin-bottom:16px">
       <h3>Customer payments <span class="pill" id="set-sp-pill">Checking live credentials</span></h3>
       <p class="muted" style="margin:4px 0 10px">Saving both live credentials enables real USD payments on issued invoices. The total already includes any tax on the invoice. Only a verified paid session unlocks booking.</p>
       <div class="grid2">
@@ -2069,7 +2069,7 @@
       <p class="muted" style="overflow-wrap:anywhere">Subscribe to checkout.session.completed and checkout.session.async_payment_succeeded.</p>
       <div class="flex" style="margin-top:8px"><button class="btn sm" data-owner-edit onclick="saveStripe()">Save live credentials</button>
         <span class="muted" id="set-sp-msg" role="status" style="font-size:12px"></span></div>
-    </section>
+    </div>
 
     <div class="card" data-pref="billing" data-terms="billing payment methods" style="margin-bottom:16px">
       <h3>💰 Payment Methods <span class="pill" id="set-pm-pill">none live</span></h3>

@@ -9769,6 +9769,8 @@ def main():
     for _pin in ('data-work="settings"', 'data-work="integrations"', 'id="pref-connect"', 'id="pref-find"'):
         assert _pin in _boot
     assert _boot.count(' data-pref="') == 17
+    # tab() hides every section beneath .wrap, including accidental nested panels.
+    assert _boot.count('<div class="card" data-pref="billing" data-terms="billing stripe payments') == 2
     for _pilot_control in ('id="pilot-key"', 'id="pilot-runs"', 'id="set-sp-key"', 'id="set-sp-wh"'):
         assert _boot.count(_pilot_control) == 1
     assert _boot.index('id="pilot-key"') < _boot.index('id="set-sp-key"')
