@@ -9768,7 +9768,10 @@ def main():
     assert _boot.index("let [clients,devices,licenses,audit]") < _boot.index("const deviceListAvailable=") < _boot.index("clients=_arr(clients);")
     for _pin in ('data-work="settings"', 'data-work="integrations"', 'id="pref-connect"', 'id="pref-find"'):
         assert _pin in _boot
-    assert _boot.count(' data-pref="') == 16
+    assert _boot.count(' data-pref="') == 17
+    for _pilot_control in ('id="pilot-key"', 'id="pilot-runs"', 'id="set-sp-key"', 'id="set-sp-wh"'):
+        assert _boot.count(_pilot_control) == 1
+    assert _boot.index('id="pilot-key"') < _boot.index('id="set-sp-key"')
     print("\n=== OpsPilot v1.192.0 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
