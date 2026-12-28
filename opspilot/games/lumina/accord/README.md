@@ -10,15 +10,21 @@ In Lumina Harbor, open **Journey** to sail to **Nine Shores** or take the skiff 
 
 Ride a stag or wolf in Explore mode. The ferry reaches Willowstead and the battle ports. Press P in the harbor for an opt-in arena duel. The [field guide](docs/field-guide.md) covers combat. See [Willowstead](docs/willowstead.md) for the eight homestead lots. Your original district still has its own building positions, structures and vaults.
 
-## v6.0.0 · Midnight Passage
+## v7.0.0 · The Borrowed Hour
+
+**Open the Glass Lane cases.** Talk to Mira, Finch and Pearl in Lumina Harbor. Take a few steps while talking and the conversation stays open until you move out of earshot. Open **Quest journal → Glass Lane** to find your next witness. Look for 30 testimonies along the east and west shores of 15 islands.
+
+**Boost across open water.** The sea now spans 600 by 500 meters. Hold Shift while steering or push the stick to its rim for up to four seconds at 25 m/s. Ease off the boost for eight seconds to refill while cruising at 15 m/s.
 
 **Sail north.** Choose **Ferry → Free Sail** and open **Chart → Rescue Iona at Bellspire**. Pick **Tideback** in the Shipyard for the turtle warship. All four hulls share base handling and hitboxes. Upgrade guns and armor separately.
 
-**Cross the patrols.** Red flags mark three Blackwake ambushes. Take the outer channels to slip by, or tap the water to fire and brace before a volley. Flee to disengage. Sail over turquoise diamonds for cargo. Three northern shoals hold six new fish.
+**Cross the patrols.** Red flags mark nine Blackwake patrols. Open **Duels & rankings** (K) at sea to choose a captain or read the logs of defeated crews. Take the outer channels to slip by, or tap the water to fire and brace before a volley. Flee to disengage. Sail over turquoise diamonds for cargo. Three northern shoals hold six new fish.
 
 **Reach the belfry.** Dock at Bellspire, walk through the courtyard and listen for the chimes in the Hall of Hours. Rescue Iona from Captain Minutehand. Look for the two beacon lenses on Glassfin Cay and Wicklight Isle, then visit Sen.
 
-Look for **v6.0.0** on the loading screen and the lower rim of the minimap. In Grand Voyage, open **Settings → What’s new** for the release notes. On Nine Shores, open the Guide. Your game version is independent of the save format.
+**Take the west stair.** From the Hall of Hours, follow the laundry trail into the Drowned Registry. Use the press, defeat Caisson and balance the Tide Engine. Return after freeing Iona to choose a beam at Lantern Crown. Either relay can be selected again. The first choice pays once per traveler.
+
+Look for **v7.0.0** on the loading screen and the lower rim of the minimap. In Grand Voyage, open **Settings → What’s new** for the release notes. On Nine Shores, open the Guide. Your game version is independent of the save format.
 
 **Choosing a traveler**. Select **Meet the races** on the signed-out Grand Voyage title to see all four 3D models. Drag to rotate or use the arrow buttons and switch stances with the crossed swords. This preview never changes a slot. On the roster, use a new slot or edit an existing look to select a Human, Kitten, Vesperi or Hartkin. Race and face options are cosmetic.
 
