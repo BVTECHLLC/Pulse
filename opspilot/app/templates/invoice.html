@@ -65,6 +65,7 @@
 <main class="inv-wrap">
   <div class="noprint flex" style="justify-content:space-between;margin-bottom:12px">
     <a class="lockup" id="billing-home" href="/portal"><img src="/static/img/mark.svg" alt=""><span class="wm"><b>BVTech</b> OpsPilot</span></a>
+    <span data-site-sound></span>
     <div class="flex"><button type="button" class="btn sm" id="print-invoice" onclick="window.print()" disabled>Print / Save PDF</button>
       <a class="btn sm ghost" id="billing-back" href="/portal">Back to portal</a></div>
   </div>
@@ -72,6 +73,7 @@
   <p role="alert" id="payment-error"></p>
   <button class="btn ghost noprint" id="retry-invoice" type="button" hidden onclick="refreshInvoice()">Check invoice status</button>
 </main>
+<script defer src="/static/js/moment-audio.js?v=1"></script>
 <script src="/static/js/service-hours.js?v={{ version }}"></script>
 <script>
 const ID={{ invoice_id }};

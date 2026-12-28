@@ -117,6 +117,7 @@
   <a href="/academy" class="pill" style="text-decoration:none;border-color:#6c5ce7">🎓 Cyber Academy</a>
   <div style="display:flex;align-items:center;gap:12px">
     <span class="pill" id="who">…</span>
+    <span data-site-sound></span>
     <button class="btn ghost" onclick="logout()">Sign out</button>
   </div>
 </div>
@@ -426,6 +427,7 @@ async function submitTicket(){
     clearContext(); el('ticket-guide').open=false; el('ticket-match').replaceChildren();
     el('ticket-filter').value='';el('ticket-kind').value='';
     msg.classList.add('success');msg.textContent='Request '+(d.id?'#'+d.id+' ':'')+'submitted.';
+    if(Number.isSafeInteger(d.id)&&d.id>0)portalCue('sent');
     loadTickets();
   }catch{msg.textContent='Delivery uncertain. Refresh My requests before sending again.'}
   finally{fields.forEach(f=>f.disabled=false)}
@@ -716,19 +718,22 @@ el('start-slots').onclick=()=>{
   const i=visitInvoices.find(i=>String(i.id)===el('start-invoice').value);
   if(i&&ME?.role==='client_admin'&&!el('start-slots').hidden)beginSupport('Service times for invoice #'+i.id,'Describe the work and suggest a few days and times, including your time zone.');
 };
+function portalCue(name){
+  try{globalThis.SiteSound?.play?.(name)}catch{/* Sound is optional even after a successful write. */}
+}
 el('pc-copy').onclick=async function(){
-  try{await navigator.clipboard.writeText(el('pc-command').textContent);this.textContent='Copied'}
+  try{await navigator.clipboard.writeText(el('pc-command').textContent);this.textContent='Copied';portalCue('saved')}
   catch{this.textContent='Select the command above to copy it'}
 };
-let guideSeq=0;
+let guideSeq=0,previousKit=null;
 el('pc-refresh').onclick=async function(){
   this.disabled=true;
   try{
-    await Promise.all([setupGuide(),...(typeof loadInvoices==='function'? [loadInvoices()] : [])]);
+    await Promise.all([setupGuide(true),...(typeof loadInvoices==='function'? [loadInvoices()] : [])]);
   }finally{this.disabled=false}
 };
 if(location.hash==='#client-start')el('client-start').open=true;
-function renderKit(kit){
+function renderKit(kit,manual){
   const devices=kit.devices;
   const apps=kit.packages;
   const present=(d,app)=>d.verified.includes(app.id);
@@ -760,6 +765,11 @@ function renderKit(kit){
   el('pc-download').href=kit.manifest_url;
   el('pc-instructions').open=!total||count<total;
   el('pc-setup').hidden=false;
+  // Compare only the same assignments in this tab. A smaller list is not progress.
+  const scope=JSON.stringify([apps.map(a=>a.id).sort(),devices.map(d=>d.hostname).sort()]);
+  const prior=previousKit?.scope===scope?previousKit.count:null;
+  previousKit=total?{scope,count:Math.max(count,prior??0)}:null;
+  if(manual&&prior!==null&&count>prior)portalCue(count===total?'complete':'progress');
   if(!total)return 'Ask BVTech to link your work PC';
   if(count===total)return 'Windows apps confirmed';
   return 'Check your Windows apps';
@@ -773,7 +783,7 @@ function startLink(item,doc){
   a.textContent=item.title;
   el(doc?'start-docs':'start-links').append(a);
 }
-async function setupGuide(){
+async function setupGuide(manual=false){
   const seq=++guideSeq;
   for(const id of ['pc-setup','start-account','start-resources'])el(id).hidden=true;
   for(const id of ['pc-apps','pc-devices','start-links','start-guides','start-docs'])el(id).replaceChildren();
@@ -784,6 +794,7 @@ async function setupGuide(){
   const r=await api('/api/service/start');
   if(seq!==guideSeq)return;
   if(!r||![r.docs,r.apps,r.guides].every(Array.isArray)){
+    previousKit=null;
     el('start-brief').textContent='Setup unavailable';
     el('start-copy').textContent='Could not load your setup. Refresh status or ask BVTech for help.';return;
   }
@@ -806,10 +817,12 @@ async function setupGuide(){
   const message=admin?'Confirm your team’s authorized contacts with BVTech before requesting access changes.':
     'Open your assigned apps with your work account. Tell us if anything is missing.';
   if(!valid||(kit.packages.length&&kit.manifest_url!=='/api/service/software/winget.json')){
+    previousKit=null;
     el('start-brief').textContent='App status unavailable';
     el('start-copy').textContent='Refresh before installing apps. Your available guides are below.';
   }else{
-    el('start-brief').textContent=kit.packages.length?renderKit(kit):'Work apps and guides';
+    if(!kit.packages.length)previousKit=null;
+    el('start-brief').textContent=kit.packages.length?renderKit(kit,manual):'Work apps and guides';
     el('start-copy').textContent=message+(!kit.packages.length?' No Windows software is assigned to this account.':'');
   }
 }
@@ -896,5 +909,6 @@ async function loadLibraryDocs(){
 load();
 </script>
 <script src="/static/js/brand.js?v={{ version }}"></script>
+<script defer src="/static/js/moment-audio.js?v=1"></script>
 </body>
 </html>

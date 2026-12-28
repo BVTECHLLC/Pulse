@@ -9,7 +9,7 @@ new vm.Script(script);
 
 function scenario(role='client_viewer'){
   class Element {
-    children=[];value='';textContent='';classList={remove(){}};
+    children=[];value='';textContent='';classList={remove(){},add(){}};
     removeAttribute(k){delete this[k]}
     replaceChildren(...items){this.children=items}
     append(...items){this.children.push(...items)}
@@ -30,7 +30,8 @@ function scenario(role='client_viewer'){
     assert.ok(a>=0&&b>a,start);
     return script.slice(a,b);
   }
-  vm.runInContext(block('let invoicesSeq=','async function loadInvoices(')+
+  vm.runInContext(block('async function submitTicket(','let TICKETS=')+
+    block('let invoicesSeq=','async function loadInvoices(')+
     block('function beginSupport(','async function load(){'),ctx);
   return ctx;
 }
@@ -41,6 +42,61 @@ const kit=()=>({
   software:{manifest_url:'/api/service/software/winget.json',
     packages:[{id:'Mozilla.Firefox',title:'Firefox',verified:true},{id:'7zip.7zip',title:'7-Zip',verified:false}],
     devices:[{hostname:'East',verified:['Mozilla.Firefox','7zip.7zip']},{hostname:'West',verified:['Mozilla.Firefox']}]}
+});
+test('manual refresh cues only new verified installations for the same assigned apps and devices',async()=>{
+  const c=scenario(),data=kit(),played=[];
+  c.SiteSound={play:name=>played.push(name)};
+  c.api=async()=>data;
+  const refresh=()=>c.el('pc-refresh').onclick();
+  data.software.devices[1].verified=[];
+  await c.setupGuide();
+  await refresh();
+  assert.deepEqual(played,[]);
+  data.software.devices[1].verified.push('Mozilla.Firefox');
+  await refresh();
+  assert.deepEqual(played,['progress']);
+  data.software.devices[1].verified.push('7zip.7zip');
+  await refresh();await refresh();
+  assert.deepEqual(played,['progress','complete']);
+  data.software.devices[1].verified=[];
+  await refresh();
+  data.software.devices.pop();
+  await refresh();
+  c.api=async()=>null;await refresh();
+  c.api=async()=>data;await refresh();
+  assert.deepEqual(played,['progress','complete']);
+});
+test('clipboard confirmation is separate from installation and passive updates are silent',async()=>{
+  const c=scenario(),data=kit(),played=[];
+  c.SiteSound={play:name=>played.push(name)};
+  c.api=async()=>data;
+  await c.setupGuide();
+  c.navigator={clipboard:{writeText:async()=>{throw Error('Denied')}}};
+  await c.el('pc-copy').onclick();
+  data.software.devices[1].verified.push('7zip.7zip');
+  await c.setupGuide();
+  await c.el('pc-refresh').onclick();
+  assert.deepEqual(played,[]);
+  c.navigator.clipboard.writeText=async()=>{};
+  await c.el('pc-copy').onclick();
+  assert.deepEqual(played,['saved']);
+});
+test('only a confirmed request number cues delivery and audio cannot invalidate a receipt',async()=>{
+  const c=scenario(),played=[];
+  c.SiteSound={play:name=>played.push(name)};
+  c.loadTickets=c.clearContext=()=>{};
+  async function submit(ok,id){
+    c.el('t-subject').value='Setup help';
+    c.post=async()=>({ok,json:async()=>({id})});
+    await c.submitTicket();
+  }
+  await submit(false,10);await submit(true,null);await submit(true,-1);
+  assert.deepEqual(played,[]);
+  await submit(true,10);
+  assert.deepEqual(played,['sent']);
+  c.SiteSound.play=()=>{throw Error('Unavailable')};
+  await submit(true,11);
+  assert.match(c.el('t-msg').textContent,/#11 submitted/);
 });
 test('each assigned installation is counted once and only for a linked device',async()=>{
   const c=scenario(),data=kit();
