@@ -15,8 +15,8 @@ test('Continuous capital exceeds 10× the original mainland area after obstacles
  for(let z=capital.north;z<capital.south;z++)
   for(let x=-capital.east;x<capital.east;x++)
    if(valid('harbor',x+.5,z+.5))walkable++
- assert.ok(walkable>10*46*42,walkable)
- assert.ok(!valid('harbor',-111,-20)&&!valid('harbor',0,-95.5))
+ assert.ok(walkable>17*46*42,walkable)
+ assert.ok(valid('harbor',-111,-20)&&valid('harbor',0,-95.5) && !valid('harbor',-136,-20)&&!valid('harbor',0,-116))
  assert.ok(!valid('harbor',71,20.1)&&!valid('harbor',0,25))
  assert.ok(!valid('settlement',43,0)&&!valid('gale',0,-24))
  assert.equal(districts.length,14)

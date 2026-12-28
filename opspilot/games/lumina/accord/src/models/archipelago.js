@@ -167,7 +167,8 @@ export function outerIsles(w){
   surveyBeacon(w,q)
  }
  // Landmarks visible from the launch channel before charting the outer sea.
- w.part('Pearl crown',16,-2,g=>{
+ const shoal=islands.find(q=>q.id==='shoal')
+ w.part('Pearl crown',shoal.x,shoal.z,g=>{
   for(let i=0;i<9;i++){
    const t=g.rotate(i*tau/9),r=3+.76*cos(i)
    t.rod([0,.9,1.2],[0,2.15,r],.51,'#2a8b9d',.41,6)
@@ -177,7 +178,7 @@ export function outerIsles(w){
   g.ring(0,6.41,0,3.81,.22,gold,36)
   g.ring(0,6.41,0,3.51,.084,ice,36)
  })
- const pearl=w.part('Tide pearl',16,-2,g=>{
+ const pearl=w.part('Tide pearl',shoal.x,shoal.z,g=>{
   g.jewel(0,0,0,1.46,3.36,ice,10)
   for(let j=0;j<8;j++)g.rotate(j*PI/4).jewel(0,.47*sin(3*j),2.1,.16,.75,star)
  })

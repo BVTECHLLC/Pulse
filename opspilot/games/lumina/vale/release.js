@@ -1,9 +1,13 @@
 // Keep this independent of the save format. Character slots and saves can
 // survive many client releases without a schema change.
-export const version='6.0.0'
-export const edition='Midnight Passage'
+export const version='7.0.0'
+export const edition='The Borrowed Hour'
 export const releaseTitle=edition+' · v'+version
 export const changes=[
+ ['Glass Lane','Ask Mira, Finch or Pearl about the flood. Your journal follows their three cases. Look for tide stations on the new headlands.'],
+ ['Beyond the bells','Find the west stair in the Hall of Hours. Read the Drowned Registry, balance the Tide Engine and decide who gets the light at Lantern Crown.'],
+ ['A wider ocean','Hold Shift while steering or push the stick to its rim to boost. Cruise to recharge. Nine Blackwake patrols now guard the shipping lanes.'],
+ ['Familiar faces','Meet the new harbor cast up close. Walk while talking and the conversation ends when you get out of earshot.'],
  ['The Last Hour','At the ferry, choose Free Sail. Open the sea chart and sail north of Frostpine to Bellspire Castle. A clockmaker has stopped the year one minute before midnight.'],
  ['Blackwake corsairs','Red flags mark ambushes. Brace for their volley, aim a cannon or sail clear. Collect five floating caches for a salvage bonus.'],
  ['The beacon lenses','Explore Glassfin Cay and Wicklight Isle. Defeat the guardians and take both lenses to Sen after rescuing Iona.'],

@@ -130,8 +130,8 @@ export function seaSurface({scene,anim,quality}){
       vec3 reflected=reflect(-eye,normalWS);
       float grazing=pow(1.-clamp(dot(eye,normalWS),.0,1.),2.);
       // Tropical shelf, glacial shallows and warmer red basalt channels.
-      float north=smoothstep(36.,78.,-p.y);
-      float south=smoothstep(34.,79.,p.y);
+      float north=smoothstep(70.,148.,-p.y);
+      float south=smoothstep(52.,133.,p.y);
       water=mix(water,water.bgr*vec3(.11,1.31,.51)+vec3(.005,.14,.42),north*.47);
       water=mix(water,water*vec3(.7,1.62,1.23),south*.57);
       float plankton=0.;

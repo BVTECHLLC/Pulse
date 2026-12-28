@@ -1,3 +1,5 @@
+import {beginTalk,checkTalk,inEarshot} from './earshot.js'
+import {stationPoints,witness} from './glass-lane.js'
 import {bellRooms,bellPoints,bellAct} from './bellspire.js'
 import {collectDrift} from './drift.js'
 import {addDistrictPoints,districtAct,capital} from './districts.js'
@@ -90,7 +92,7 @@ export function persist(p){
  duelPersist(p,saved)
  delete saved.harborFight
  if(saved.zone==='harbor')saved.mode='farm'
- for(const key of ['id','depth','reward','confirm','stamina','staminaDelay','surge','startled','spinGrace','walkDistance','travel','fishing','input','target','cd','order','dx','dz','vx','vz','block','attack','roll','moving','ward','actionAt','dead','hit','sprint','doorAt','shield','invuln','parry','parryCD','combo','charge','buffUntil','action','lastEmote','gesture','gestureUntil','lastChat','pathAt'])delete saved[key]
+ for(const key of ['id','depth','reward','confirm','stamina','staminaDelay','boost','boosting','surge','startled','spinGrace','walkDistance','travel','fishing','input','target','cd','order','dx','dz','vx','vz','block','attack','roll','moving','ward','actionAt','dead','hit','sprint','doorAt','shield','invuln','parry','parryCD','combo','charge','buffUntil','action','lastEmote','gesture','gestureUntil','lastChat','pathAt'])delete saved[key]
  return structuredClone(arenaPersist(p,saved))
 }
 export function drain(w){return w.events.splice(0)}
@@ -121,7 +123,7 @@ export function points(s){
  if(bellRooms[p.zone])return [...extras,...bellPoints(p)]
  if(isDepth(p.zone))return extras
  const list=[...extras,{...dock,action:'ferry',name:'Board ferry',range:3.3,id:'dock'}]
- list.push(...bellPoints(p))
+ list.push(...bellPoints(p),...stationPoints(p))
  if(p.zone==='gale')list.push(...siegePoints(s))
  list.push(...surveyPoints(s))
  if(outports[p.zone])list.push(...frontierPoints(s),...districtsByPort[p.zone].map(h=>h.door))
@@ -160,7 +162,7 @@ export function command(w,id,msg){
   if(!Number.isFinite(msg.x)||!Number.isFinite(msg.z)||Math.abs(msg.x)>limit||Math.abs(msg.z)>limit||w.time<(p.pathAt||0))return
   p.pathAt=w.time+.15
   const steps=path(p,{x:msg.x,z:msg.z,range:Math.min(2,Math.max(.3,Number(msg.range)||.3))},w.props.filter(q=>q.zone===p.zone))
-  if(steps.length)walks.set(p,{steps,until:w.time+(p.zone==='sea'?75:p.zone==='harbor'?76:isDepth(p.zone)?32:17)})
+  if(steps.length)walks.set(p,{steps,until:w.time+(p.zone==='sea'?75:p.zone==='harbor'?76:isDepth(p.zone)?38:26)})
   return
  }
  if(msg.type==='move'){
@@ -173,6 +175,11 @@ export function command(w,id,msg){
  }
  if(msg.type!=='act'||typeof msg.action!=='string')return
  const {action:a,id:key,item}=msg
+ if(a==='listen'){
+  const q=key&&!p.duel&&points({self:p,...clock(w)}).find(v=>v.id===key&&v.action===item)
+  beginTalk(p,q)
+  return
+ }
  if(p.duel||a==='duel')return notice(w,p,duelAct(w,p,msg,stop))
  if(p.zone==='arena'||a==='arena'){
   if(a==='arena')walks.delete(p)
@@ -234,7 +241,8 @@ export function command(w,id,msg){
   toast(townAct(p,msg,ctx));emit(w,p,a==='craft'?'craft':'ui');return
  }
  const q=points({self:p,...ctx}).find(v=>v.action===a&&(v.id===key||v.id==='inside'||a==='exit'||a==='ferry'))
- if(!q||dist(p,q)>q.range+.2)return toast('Move closer to interact.')
+ if(!q||(dist(p,q)>q.range+.2&&!(a==='talk'&&inEarshot(p,q))))return toast('Move closer to interact.')
+ if(a==='witness')return toast(witness(w,p,q,ctx))
  if(a==='bell')return toast(bellAct(w,p,q,ctx,go))
  if(a==='survey')return toast(surveyAct(w,p,msg,ctx))
  if(a==='enter'){
@@ -260,6 +268,7 @@ export function command(w,id,msg){
  }
  if(!['talk','plot','gather','fish','decorate'].includes(a))return
  const response=townAct(p,msg,ctx)
+ if(a==='talk'&&item==='glass')w.rewardCheckpoint=true
  toast(response)
  emit(w,p,a==='plot'?(item==='water'||item==='harvest'?item:'plant'):a==='gather'?'harvest':a==='talk'?'talk':a==='fish'?'fish':'craft')
 }
@@ -279,6 +288,7 @@ function advance(w,dt){
  advanceHarbor(w,dt)
  const ctx=context(w)
  for(const p of w.players){
+  checkTalk(p,s=>points({self:p,...ctx}).find(a=>a.action===s.action&&a.id===s.id))
   tickTown(p,dt,ctx);tickSettlement(p,dt);tickRewards(w,p)
   if(p.zone==='arena'&&(p.arena?.state!=='fight'||p.stun>0)){walks.delete(p);p.dx=p.dz=0;p.moving=false;continue}
   if(p.hp<=0){

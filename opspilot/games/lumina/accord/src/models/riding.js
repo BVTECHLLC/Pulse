@@ -1,6 +1,7 @@
 import {wheel} from './shipwright.js'
 import {rig} from './fleet.js'
 import * as T from 'three'
+import {tuning} from '../voyage.js'
 import {hero} from './assets.js'
 import {sternWake,bowSpray} from './tidewater.js'
 
@@ -163,7 +164,7 @@ function skiff(actor,player,reduceMotion){
    const step=Math.min(dt,.05)
    t+=step
    const phase=worldTime??t,x=root.position.x,z=root.position.z
-   const rate=prevX===undefined||step<=.001?1:Math.hypot(x-prevX,z-prevZ)/(10*step)
+   const rate=prevX===undefined||step<=.001?1:Math.hypot(x-prevX,z-prevZ)/((a.duel?10:tuning.sailing.cruise)*step)
    prevX=x;prevZ=z
    speed+=((drive?T.MathUtils.clamp(rate,.33,1.54):0)-speed)*(1-Math.exp(-6*step))
    hull.position.y=.063*sin(.83*x+.39*z-phase*1.42)+.045*sin(-.35*x+1.26*z-phase*1.92)+.061*sin(.43*x-.22*z+phase*.87)
@@ -179,6 +180,9 @@ function skiff(actor,player,reduceMotion){
     pennant.rotation.set(0,.33,0)
    }
    fitting.update(a,step,root.rotation.y,speed)
+   const wash=reduceMotion?0:Math.max(0,speed-1)
+   wake.scale.set(1+wash*.33,1,1+wash*.95)
+   wake.position.z=-wash*1.65
    wake.userData.advance(phase,speed)
    spray.visible=speed>.1
    spray.position.y=hull.position.y

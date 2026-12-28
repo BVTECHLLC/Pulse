@@ -130,7 +130,7 @@ export class View{
   const riding=!!a.mount||a.zone==='sea'
   const variant=npc?'npc':[roster?'roster:'+travelerKey(a.look):'class',a.job,a.outfit,outfitKey(a),a.gear,a.mount,a.zone].join('|')
   const g=this.actor(a.id,variant,()=>{
-    if(npc)return villager(a,npcIndex)
+    if(npc)return villager(a,npcIndex,this.profile.reduceMotion)
     const m=roster?createTraveler(a.look,{...a,remote:!local,reduceMotion:this.profile.reduceMotion}).group:dress(hero(a.job,1.86),a)
     return riding?rider(m,a,this.profile.reduceMotion):m
   })
@@ -149,6 +149,7 @@ export class View{
   else if(a.moving)u.play(npc?'walk':'run')
   else u.play('idle')
   if(a.gestureUntil>this.state.time&&a.gesture==='Cheer')g.position.y+=.25*Math.abs(sin(this.state.time*8))
+  if(npc)u.watch?.(this.state.self,a)
   if(roster&&!riding)u.update(dt,gap*k,a.gestureUntil>this.state.time&&a.gesture==='Wave')
   else if(a.zone==='sea')u.update(dt,this.state.time,a)
   else u.update(dt)
@@ -242,11 +243,11 @@ export class View{
     const d=dist(q,p)
     if(q.action==='plot'&&!p.plots[q.id].ready&&(!p.plots[q.id].crop||d>4.5))continue
     const person=q.action==='talk'||q.npc,door=q.action==='enter',bed=q.action==='plot'
-    const main=q.action==='ferry', tagDist=q.action==='bell'?14:q.action==='reward'?21:q.action==='depth'?17:main?25:q.action==='frontier'?12:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
+    const main=q.action==='ferry', tagDist=q.action==='witness'?18:q.action==='bell'?14:q.action==='reward'?21:q.action==='depth'?17:main?25:q.action==='frontier'?12:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
     if(d>(mobile&&!main?tagDist*.73:tagDist))continue
     if(this.inside&&d<q.range)continue
     if(q.id==='return'&&q.action==='depth'&&d<3)continue
-    const y=q.action==='settle'&&q.id==='lodge'?4.8:q.id==='portal'?3.1:q.id==='altar'?2.6:person?2.06:door?2.5:bed?1:1.75
+    const y=q.action==='settle'&&q.id==='lodge'?4.8:q.id==='portal'?3.1:q.id==='altar'?2.6:person?2.52:door?2.5:bed?1:1.75
     // Anchor the ferry label on the planks, below the arriving traveler.
     const at=main&&d<6?this.project(q.x,.28,q.z+1.4):this.project(q.x,y,q.z)
     if(!at||at.y<78||mobile&&at.y<106||covered(at))continue
@@ -346,8 +347,8 @@ export class View{
   this.marker.visible=!!goal
   if(goal){this.marker.position.set(goal.x,.095,goal.z);this.marker.scale.setScalar(1+sin(s.time*5)*.12)}
   if(p.zone==='sea'){
-   if(p.z< -89)this.north=true
-   if(p.z> -83)this.north=false
+   if(p.z< -160)this.north=true
+   if(p.z> -152)this.north=false
    audio.zone(p.duel?'skirmish':this.north?'icewater':'sea')
   }
   const rival=p.duel&&s.players.find(a=>a.id===p.duel.rival)
@@ -370,7 +371,7 @@ export class View{
   const [fov,tilt,length]=tuning.camera[preset]||[inside?44:54,inside?.77:fight?.35:market?.74:narrow?.335:.273,p.mount?15.5:inside?12.6:fight?(boss?14.5:target?12.1:11.4):12.55]
   const snap=this.first||cam.position.distanceToSquared(main.position)>1600
   const smoothing=snap?1:1-exp(-dt*7)
-  const punch=this.orbit>2.1?11*(this.orbit-2.1)/.4:0
+  const punch=(p.zone==='sea'&&p.boosting&&!p.duel&&!this.profile.reduceMotion?6:0)+(this.orbit>2.1?11*(this.orbit-2.1)/.4:0)
   const next=ease(cam.fov,fov+punch,smoothing)
   if(Math.abs(next-cam.fov)>.002){cam.fov=next;cam.updateProjectionMatrix()}
   // Keep both ends of the fishing line visible above a pier or a skiff.

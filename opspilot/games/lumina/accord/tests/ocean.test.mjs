@@ -41,13 +41,19 @@ test('Expanded sea separates shorelines, patrol paths, hazard clusters and every
 
 test('A charted skiff can visit all three lanterns, collect once and cross the outer waters',()=>{
  const {w,p}=skiff()
- const visits=[...lanterns,...lanterns,{x:88,z:-91},{x:-87,z:43},...outerPorts]
+ const visits=[...lanterns,...lanterns,{x:212,z:-146},{x:-207,z:78},...outerPorts]
  for(const q of visits){
   const msg=intent({type:'walk',x:q.x,z:q.z,range:1})
   assert.ok(msg)
   command(w,1,msg)
   for(let j=0;j<1300;j++){
    tick(w,1/30)
+   if(p.duel?.ambush){
+    command(w,1,intent({type:'act',action:'duel',item:'leave'}))
+    sail(w,6)
+    command(w,1,msg)
+    continue
+   }
    if(!p.moving&&j>5)break
   }
   assert.ok(dist(p,q)<.5,'Missed chart point '+JSON.stringify({q,x:p.x,z:p.z}))

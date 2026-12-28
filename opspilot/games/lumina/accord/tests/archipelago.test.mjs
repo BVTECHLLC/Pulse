@@ -21,9 +21,16 @@ test('All five offshore beacons can be steered to from port and one another, and
  }
  const initial=p.inv.crystal
  const visit=(world,player,dest)=>{
-  command(world,player.id,intent({type:'walk',x:dest.x,z:dest.z,range:1}))
+  const plot=()=>command(world,player.id,intent({type:'walk',x:dest.x,z:dest.z,range:1}))
+  plot()
   for(let i=0;i<1300;i++){
    tick(world,1/30)
+   if(player.duel?.ambush){
+    command(world,player.id,intent({type:'act',action:'duel',item:'leave'}))
+    for(let j=0;j<6;j++)tick(world,1/30)
+    plot()
+    continue
+   }
    if(!player.moving&&i>5)break
   }
   assert.ok(dist(player,dest)<.55,dest.name)

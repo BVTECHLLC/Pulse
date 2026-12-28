@@ -1,6 +1,7 @@
 // Bellspire is the actual palace seen over Honeybell. Its distant stonework
 // is reused at the sea dock and behind the courtyard, including the crest.
 import {bellScenery,bellRooms,rescued} from '../bellspire.js'
+import {westWing} from './tideworks.js'
 import {starfall} from './horizon.js'
 import {lantern} from './honeybell/village.js'
 import {pine,crystals,rosette,cobble} from './detail.js'
@@ -281,13 +282,17 @@ function ward(w,x,z){
 }
 export function bellScene(w){
  const {id,f,b,rng}=w,inside=!!bellRooms[id]
- if(inside)library(w,id==='belfry')
+ if(inside){
+  if(id==='gearhall'||id==='belfry')library(w,id==='belfry')
+  if(id!=='belfry')westWing(w,{arch,driveWheel})
+  if(id!=='gearhall'&&id!=='belfry')return
+ }
  else{
   for(let j=0;j<31;j++)for(let k=-1;k<=1;k++)
    cobble(b,rng,1.21*k,18.6-j*1.09,1.17,1.05,(j+k)%2?'#a4c2da':'#bbd4e8',.013)
   for(let k=0;k<38;k++)f.box(-22.2+k*1.2,.024,15,.92,.014,.16,ice)
   for(const s of [-1,1]){
-   for(let i=0;i<7;i++)pine(f.at(24.7*s,-21+i*5.28),4+rng()*5,true)
+   for(let i=0;i<7;i++)pine(f.at(41.2*s,-21+i*5.28),4+rng()*5,true)
    for(let i=0;i<4;i++)pine(f.at((3.5+i*5.17)*s,-24.6),5+rng()*6,true)
   }
   if(id==='bellspire')gate(w)

@@ -39,8 +39,8 @@ function sigil({f,anim,part},theme){
 function threshold(w,theme){
   const {f}=w
   const {stone,rim,light}=theme
-  f.box(0,.015,15,47,.022,.26,stone)
-  f.box(0,.038,15,47,.013,.108,light)
+  f.box(0,.015,15,75,.022,.26,stone)
+  f.box(0,.038,15,75,.013,.108,light)
   for(const s of [-1,1]){
     const g=f.at(s*2.5,15)
     g.spire(0,-.04,0,.33,.54,stone,.29,8)
@@ -164,15 +164,15 @@ function understory(w){
 function margins(w,theme){
   const {f,id}=w
   for(let i=0;i<3;i++){
-    const edge=i===0?f.at(0,-24.6):f.at(i===1?-25:25,-1.5,i===1?PI/2:-PI/2)
+    const edge=i===0?f.at(0,-25.6):f.at(i===1?-40.4:40.4,-1.5,i===1?PI/2:-PI/2)
     if(id==='gale'){
-      edge.box(0,-1,0,48,2,3.16,ink)
-      edge.box(0,.91,0,48,.12,3.18,brass)
+      edge.box(0,-1,0,i?48:80,2,3.16,ink)
+      edge.box(0,.91,0,i?48:80,.12,3.18,brass)
       for(let j=-7;j<=7;j++)edge.box(j*3.1,.11,1.62,2.69,.57,.16,teal)
       continue
     }
     const wild=id==='orchid'
-    edge.box(0,-1,-2.04,50,.95,6.67,theme.stone)
+    edge.box(0,-1,-2.04,i?50:80,.95,6.67,theme.stone)
     for(let j=-7;j<=7;j++){
       const h=1.57+1.1*cos(j*1.72+i),x=3.2*j
       const g=edge.at(x,-.62)
@@ -196,7 +196,7 @@ function orchard(w){
   bloom(f.at(0,-26),10.4,false)
   for(const s of [-1,1]){
     for(let i=0;i<9;i++){
-      const x=i<6?s*(25+rng()):s*(8+i%3*6.5),z=i<6?17-i*7.21:-26
+      const x=i<6?s*(41+rng()):s*(8+i%3*6.5),z=i<6?17-i*7.21:-26
       fig(f.at(x,z,i),8.45+rng()*6.13,true)
     }
     for(let j=0;j<6;j++){
@@ -270,7 +270,7 @@ function skyline(w){
     f.spire(x,11.25,-24.37,2.74,5.6,'#21898d',.11,8)
     f.jewel(x,16.77,-24.37,.37,1.04,amber)
     for(let j=0;j<3;j++)gable(f.at(s*(10.53+j*5.74),-25.6),6.32+rng()*4.44,j%2)
-    for(let j=0;j<8;j++)gable(f.at(s*26.11,17-j*5.63,-s*PI/2),5.4+rng()*5.4,j%3)
+    for(let j=0;j<8;j++)gable(f.at(s*41.29,17-j*5.63,-s*PI/2),5.4+rng()*5.4,j%3)
     for(let j=0;j<7;j++){
       const x=s*(5.23+j*5.1),z=-33-rng()*3
       f.spire(x,-1,z,4.81,11.76+rng()*8.43,'#45576e',2.41,8)
@@ -309,7 +309,7 @@ function skyline(w){
       lamp(f.at(s*19.2,z,s<0?0:PI),3.58)
     }
     for(let k=0;k<7;k++){
-      const z=13.92-k*5.59,x=s*22.85
+      const z=13.92-k*5.59,x=s*38.21
       f.spire(x,0,z,.124,5.41,ink,.087)
       f.jewel(x,5.52,z,.19,.47,amber)
       f.rod([x,5.11,z],[x,5.11,z-1.76],.063,brass)
@@ -402,7 +402,7 @@ function depths(w){
   bell(f.at(0,-24.73),9.24)
   for(const s of [-1,1]){
     for(let i=0;i<10;i++){
-      const x=i>=7?s*(5+(i-7)*6.1):s*25.66,z=i>=7?-25.83:17-i*6.24
+      const x=i>=7?s*(5+(i-7)*6.1):s*41.66,z=i>=7?-25.83:17-i*6.24
       const g=f.at(x,z,i)
       g.spire(0,-1,0,2.62,1.67,ink,1.83,6)
       g.spire(0,.67,0,1.83,1.56,'#354e71',.51,6)

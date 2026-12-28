@@ -24,9 +24,9 @@ export const recipes={
 export const emotes=['Ahoy!','Follow me','Nice catch!','Thank you','Dance','Need help']
 export const goods=['Meat','Hide','Cedar','Antler','Obsidian','Starbloom','Star seed','Sun seed','Sunfruit','Prism',...catchList]
 export function sailing(p){return !!islands[p.zone]&&channel(p.x,p.y)}
-export function channel(x,y){return y>=28&&y<=48&&Math.abs(x)<=21&&(Math.abs(x)>2||y>30)}
+export function channel(x,y){return y>=28&&y<=68&&Math.abs(x)<=36&&(Math.abs(x)>2||y>30)}
 export function pace(p,fast){
- return p.skiff?10:p.ride==='Moon elk'?14:p.ride?11:fast?8.5:5
+ return p.skiff?(fast?25:15):p.ride==='Moon elk'?14:p.ride?11:fast?8.5:5
 }
 const cache=new Map()
 export function sites(zone){
@@ -34,7 +34,7 @@ export function sites(zone){
  const map=islands[zone]
  if(!map)return []
  const [l,t,r]=map.bounds
- const list=[[5,5,'Cedar'],[-6,10,'Hart'],[l+5,t+6,'Hart'],[r-5,t+5,'Cedar'],[l+6,11,'Cedar'],[r-5,9,'Hart'],[0,t+4,'Obsidian'],[-14,39,'Shoal'],[15,43,'Shoal'],[l+10,t+16,'Obsidian'],[r-10,t+14,'Hart'],[l*.4,t+8,'Cedar'],[r*.4,t+10,'Cedar'],[l+5,t*.43,'Hart'],[r-6,t*.4,'Obsidian'],[l+12,t+10,'Cedar'],[r-9,t+7,'Obsidian']].map(([x,y,type],i)=>({x,y,type,id:zone+i}))
+ const list=[[5,5,'Cedar'],[-6,10,'Hart'],[l+5,t+6,'Hart'],[r-5,t+5,'Cedar'],[l+6,11,'Cedar'],[r-5,9,'Hart'],[0,t+4,'Obsidian'],[-26,45,'Shoal'],[24,57,'Shoal'],[l+10,t+16,'Obsidian'],[r-10,t+14,'Hart'],[l*.4,t+8,'Cedar'],[r*.4,t+10,'Cedar'],[l+5,t*.43,'Hart'],[r-6,t*.4,'Obsidian'],[l+12,t+10,'Cedar'],[r-9,t+7,'Obsidian']].map(([x,y,type],i)=>({x,y,type,id:zone+i}))
  list.push({x:shores.indexOf(zone)%2?l+16:r-16,y:t+5,type:'Bell',id:zone+'_chime'})
  cache.set(zone,list)
  return list

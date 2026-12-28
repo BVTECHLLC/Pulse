@@ -76,6 +76,9 @@ const scenes = {
   icewater: [['water_babbling_loop',.19,.69],['ambient_wind',.13,.81],['iceSong',.14,.89]],
   skirmish: [['water_babbling_loop',.19,.69],['warSong',.14,1.02]],
   bellspire: [['ambient_wind',.13,.87],['iceSong',.14,.89]],
+  registry: [['water_babbling_loop',.24,.55],['ambient_wind',.065,.61]],
+  tideworks: [['water_babbling_loop',.22,1.32],['embers',.13,.73]],
+  lanterncrown: [['ambient_wind',.17,.72]],
   gearhall: [['embers',.088,.72],['ambient_wind',.08,.6]],
   belfry: [['ambient_wind',.12,1.12],['warSong',.14,.86]],
   rime: [['ambient_wind',.19,1.38],['iceSong',.20,.93]],
@@ -95,7 +98,7 @@ const scenes = {
   ember:    [['embers', .23, 1.21], ['ambient_wind', .10, .63], ['warSong', .16, 1]],
   caldera:  [['ambient_wind', .17, .54], ['embers', .20, .7], ['warSong', .19, .79]],
 };
-const terrain = { icewater:'wood',skirmish:'wood',glassfin:'snow',wicklight:'wood',bellspire:'concrete',gearhall:'concrete',belfry:'wood', rime:'snow',cinder:'concrete',falls:'grass',solar:'concrete',orbit:'snow',orchid:'grass',gale:'concrete',lagoon:'concrete', settlement:'grass',arena:'concrete',sea:'wood',harbor:'grass', interior:'wood', frost:'snow', ember:'concrete', caldera:'concrete' };
+const terrain = { icewater:'wood',skirmish:'wood',glassfin:'snow',wicklight:'wood',bellspire:'concrete',gearhall:'concrete',registry:'wood',tideworks:'concrete',lanterncrown:'concrete',belfry:'wood', rime:'snow',cinder:'concrete',falls:'grass',solar:'concrete',orbit:'snow',orchid:'grass',gale:'concrete',lagoon:'concrete', settlement:'grass',arena:'concrete',sea:'wood',harbor:'grass', interior:'wood', frost:'snow', ember:'concrete', caldera:'concrete' };
 const spacing = { ui:.13, fish:.42, broadside:.16, quest:.38, loot:.24, step:.22, attack:.105, hit:.12, block:.12, parry:.14, explosion:.09,
   shatter:.09, danger:.4, horn:1.2, boss:1.5, travel:.75, death:.5,
   victory:1.4, chest:.4, startle:.9, breaker:.28 };

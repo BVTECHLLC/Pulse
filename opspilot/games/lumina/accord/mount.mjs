@@ -97,9 +97,9 @@ var require_buffer_util = __commonJS({
       }
       return target;
     }
-    function _mask(source, mask, output, offset, length) {
+    function _mask(source2, mask, output, offset, length) {
       for (let i = 0; i < length; i++) {
-        output[offset + i] = source[i] ^ mask[i & 3];
+        output[offset + i] = source2[i] ^ mask[i & 3];
       }
     }
     function _unmask(buffer, mask) {
@@ -137,9 +137,9 @@ var require_buffer_util = __commonJS({
     if (!process.env.WS_NO_BUFFER_UTIL) {
       try {
         const bufferUtil = __require("bufferutil");
-        module.exports.mask = function(source, mask, output, offset, length) {
-          if (length < 48) _mask(source, mask, output, offset, length);
-          else bufferUtil.mask(source, mask, output, offset, length);
+        module.exports.mask = function(source2, mask, output, offset, length) {
+          if (length < 48) _mask(source2, mask, output, offset, length);
+          else bufferUtil.mask(source2, mask, output, offset, length);
         };
         module.exports.unmask = function(buffer, mask) {
           if (buffer.length < 32) _unmask(buffer, mask);
@@ -3662,6 +3662,128 @@ var require_websocket_server = __commonJS({
   }
 });
 
+// src/glass-lane.js
+var testimony = {
+  settlement: ["Laundry line", "A shirt has been let out at the shoulders six times. Inside the collar, in ink that survived the sea, someone wrote 47 Glass Lane.", "Lodge bench", "A carpenter has cut the legs to four different lengths. In the lower streets every floor leans toward the drain."],
+  gale: ["Pay bell", "Four brass teeth are missing from the dial. The workers still have to pull the chain through the gap.", "Red float", "A pilot has scratched a boatful of names under the red paint. The Admiralty counted this run as empty. Finch is last on the list."],
+  wicklight: ["Kiln invoice", "Six hours billed, one delivered. The other five went down a pipe marked FLOOD RELIEF. The arrow points away from Honeybell.", "Cold oven", "A little bronze pan spins on the exhaust. Three villages still send their flatbread here at low tide."],
+  glassfin: ["Diver\u2019s glove", "The fingers are quilted with lead. Clear ice gives back the last sound you made against it.", "Split lens", "Two beams through a single crack. One falls on the channel, the other on a flight of steps below the water."],
+  bellspire: ["Intake grille", "A comb, three buttons and a tooth from a child\u2019s wooden saw. The pumps draw from somewhere people live.", "Watch slate", "Sen has entered a lamp failure every midnight. Opposite each entry an unfamiliar hand has written, \u201CThank you.\u201D"],
+  orchid: ["Pollen trap", "Moths gathered in a perfect line over the drowned road. Lark traced the line onto sailcloth before sunrise.", "Bell flower", "At eleven the flowers close. At eleven they close again. A bee sleeps through the second shift."],
+  ember: ["Powder warrant", "The last blast had two fuses. The Guild paid for one. The second bears the small blue stamp of a lamp inspector.", "Three nails", "Three white nails mark a safe doorway. These have been pulled out and driven into a raft."],
+  caldera: ["Listening stool", "Sit here, the Wardens say, with both feet off the ground. The first knock you hear belongs to the quarry. The second is an answer.", "Blue tile", "Its underside bears the maker\u2019s thumbprint twice. A second firing would have cracked the glaze."],
+  frost: ["Return trail", "Two sets of tracks cross the snow, one walking backward. The Rangers count smoke on the way out and cold chimneys on the way home.", "Parcel sled", "A medicine crate stands on each runner. The runners are marked Port and Starboard in a pilot\u2019s careful hand."],
+  lagoon: ["Drowned choir", "A moon ray mouths a counting rhyme. On forty-seven it stops to listen.", "Salt organ", "One pipe smells of laundry soap. Its lowest note makes the iron gates in Honeybell shake."],
+  rime: ["Ice register", "At the first thaw the ledger floated to the surface, dry inside. Every space for a tenant had been waxed shut.", "Ranger\u2019s mitten", "A pilot embroidered a blue cross on the thumb. Hold it against the horizon to measure the reach of the hospital light."],
+  cinder: ["Glass mould", "The same mould fits a lens and a dinner plate. On the day of the flood the foundry stopped taking orders for plates.", "Foundry token", "One basket of cooling slag bought a family an hour beside the kilns. Half the tokens have been sawn in two."],
+  falls: ["Bamboo scale", "Each knot marks a winter flood. For the last six years the knots have grown closer together.", "Cradle hook", "The hook fits a windowsill. The basket beneath it holds a dozen little life belts woven from river reeds."],
+  solar: ["Court roll", "A clerk struck out every house without a deed. The fine for failing to light the stairs was left intact.", "Gold weight", "A single warm coin holds the scale level against a bowl of seawater. The balance tips when the beacon turns."],
+  orbit: ["Transit chart", "The stars crossed the meridian on time. The only clock that lost an hour was the one the ferrymen used.", "Night spool", "The watch sent six flashes to the harbor. Five came back from below the waterline."]
+};
+var stations = Object.entries(testimony).flatMap(([zone, pair2], i) => [-1, 1].map((side, j) => ({
+  zone,
+  side,
+  id: zone + (j ? "-east" : "-west"),
+  name: pair2[j * 2],
+  text: pair2[j * 2 + 1],
+  x: 31 * side,
+  z: 7 - (i + 2 * j) % 4 * 6,
+  shape: (i + j) % 3,
+  action: "witness",
+  range: 2.6
+})));
+var readMark = (p, q) => !!p.catalog?.["station:" + q.id];
+var stationCount = (p) => stations.filter((q) => readMark(p, q)).length;
+var stationPoints = (p) => stations.filter((q) => q.zone === p.zone).map((q) => ({ ...q, name: (q.side < 0 ? "West \xB7 " : "East \xB7 ") + q.name + (readMark(p, q) ? " \u2713" : "") }));
+function witness(w, p, q, ctx) {
+  if (readMark(p, q)) return q.text;
+  p.catalog["station:" + q.id] = true;
+  const total2 = stationCount(p);
+  p.inv.crystal += 3;
+  if (total2 === stations.length) p.inv.prismglass = (p.inv.prismglass || 0) + 5;
+  w.rewardCheckpoint = true;
+  ctx.emit({ type: "quest", zone: p.zone, who: p.id, x: q.x, z: q.z });
+  return total2 === stations.length ? "All 30 testimonies \xB7 +5 prism glass" : "Copied to Glass Lane \xB7 " + total2 + "/" + stations.length + " \xB7 +3 crystals";
+}
+var source = {
+  mira: [
+    "A shirt for Number 47",
+    "I let that collar out every winter. Find the laundry line west of Willowstead, then take the west stair at Bellspire. I want to see what they printed over our address.",
+    [["Check the west laundry line in Willowstead", "station:settlement-west"], ["Print the erased register at Bellspire", "bell:print"]],
+    "I thought I\u2019d put my name back first. But look. There\u2019s a whole page of lodgers. Pass me that pen."
+  ],
+  finch: [
+    "An empty boat",
+    "They paid me to tow an empty boat from Galehaven. Thirty hands helped me pull it in. Find my red float on the east headland. Take a Blackwake patrol\u2019s record to prove the run.",
+    [["Read the red float east of Galehaven", "station:gale-east"], ["Defeat any Blackwake patrol", "corsair"]],
+    "Keep my hook. I went through every window on that street. The captain called it burglary till I brought his mother aboard."
+  ],
+  pearl: [
+    "Five hours short",
+    "My light works underwater. Theirs ought to. Follow the invoice west of Wicklight and the split lens east of Glassfin, then set the beam at Lantern Crown.",
+    [["Read the west kiln invoice on Wicklight", "station:wicklight-west"], ["Inspect the east lens on Glassfin", "station:glassfin-east"], ["Choose a beam at Lantern Crown", "bell:route"]],
+    "You know who\u2019s in the dark now. Good. The rest of us can take turns carrying a lamp."
+  ]
+};
+var caseIds = Object.keys(source);
+function caseFile(p, id) {
+  if (!Object.hasOwn(source, id)) return;
+  const [title, story2, steps, end] = source[id], c = p.catalog || {};
+  const done = !!c["case:" + id], started = !!c["lead:" + id];
+  const missing = steps.find(([, key2]) => key2 === "corsair" ? !Object.keys(c).some((k) => k.startsWith("corsair:") && c[k]) : !c[key2]);
+  const ready = started && !done && !missing;
+  return {
+    title,
+    story: story2,
+    started,
+    done,
+    ready,
+    next: !started ? "Ask about Glass Lane" : done ? "Filed" : missing?.[0] || "Return with the evidence",
+    key: missing?.[1],
+    answer: done ? end : !started ? story2 : ready ? "You found it. Let me see." : story2 + " " + missing[0] + "."
+  };
+}
+var lines = {
+  pipkin: "Pay the roots, they say. Six bags of spent shards went under this bed. I know because the peas keep tapping six times against the glass.",
+  clove: "I serve supper twice at eleven. On the second sitting I leave the salt off. The rowers get enough on the way here.",
+  flint: "The Doorplate Office wanted me to melt down forty-seven. I sent back a lump of slag. One good thing about horns. Nobody asks twice.",
+  lark: "A lamp for every crossing. Our mistake was letting the lamp office decide what counted as a crossing.",
+  rosie: "Don\u2019t whistle over dry steps. My gran did it once and all the stairwells sang back.",
+  ivo: "Four jumps of a quarter hour on the quay clock. My wings recorded one uninterrupted night. Somebody owes me four tea breaks."
+};
+function testimonyLine(p, id) {
+  if (id === "pearl" && p.catalog?.["case:pearl"]) return p.catalog["bell:route"] === "homes" ? "I can see the bottom step again. I\u2019m taking my light out to the hospital boats tonight." : "The hospital boats can see the bar. I\u2019ve hung my own light over the flooded steps so the night shift can wade home.";
+  return caseFile(p, id)?.answer || lines[id];
+}
+function recordTestimony(p, id) {
+  const file = caseFile(p, id);
+  if (!file || file.done) return;
+  p.catalog ??= {};
+  if (!file.started) p.catalog["lead:" + id] = true;
+  else if (file.ready) {
+    p.catalog["case:" + id] = true;
+    p.inv.crystal += 24;
+    p.xp += 30;
+  }
+}
+
+// src/earshot.js
+var earshot = 5.8;
+var speaker = (q) => q?.action === "talk" || !!q?.npc && ["frontier", "district"].includes(q.action);
+var listening = /* @__PURE__ */ new WeakMap();
+function beginTalk(p, q) {
+  listening.delete(p);
+  if (speaker(q) && Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.2) listening.set(p, { zone: p.zone, id: q.id, action: q.action });
+}
+function inEarshot(p, q) {
+  const s = listening.get(p);
+  return !!s && !!q && s.zone === p.zone && s.id === q.id && s.action === q.action && Math.hypot(p.x - q.x, p.z - q.z) <= earshot;
+}
+function checkTalk(p, lookup) {
+  const s = listening.get(p);
+  if (s && (p.travel || p.hp <= 0 || p.duel || s.zone !== p.zone || !inEarshot(p, lookup(s)))) listening.delete(p);
+}
+
 // src/frontier-solids.js
 var streets = {
   rime: { shops: [-16, -8, 8, 16], landmarks: [[-17, 7], [-17, -8], [17, 7], [17, -8]] },
@@ -3771,11 +3893,11 @@ function address(port, index2, entry, isle) {
   const target = (slot, title, x, z, npc = false) => ({ action: "frontier", id: id + "-" + slot, name: title, x, z, range: npc ? 2.48 : 1.88, npc, slot });
   const side = (index2 + isle) % 2 ? 1 : -1, shift = (isle - 2) * 0.4;
   const resident = target("keeper", keeper, shift, -1.45, true);
-  const stations2 = {
+  const stations3 = {
     a: target("a", left, side * (3.62 + shift * 0.4), -1.5 + index2 % 4 * 0.74),
     b: target("b", right, -side * (3.62 - shift * 0.4), 1.31 - index2 % 4 * 0.8)
   };
-  for (const q of Object.values(stations2)) {
+  for (const q of Object.values(stations3)) {
     q.center = q.x;
     q.x -= Math.sign(q.x) * 0.72;
   }
@@ -3787,7 +3909,7 @@ function address(port, index2, entry, isle) {
     name,
     keeper,
     resident,
-    stations: stations2,
+    stations: stations3,
     role,
     icon,
     quest,
@@ -3806,7 +3928,7 @@ function address(port, index2, entry, isle) {
     scenery: [
       ["counter", shift, -1.72, 2.24, 0.64],
       ["keeper", shift, -2.48, 0.73, 0.8],
-      ...Object.values(stations2).map((q) => [q.name, q.center, q.z, 1.6, 1.5]),
+      ...Object.values(stations3).map((q) => [q.name, q.center, q.z, 1.6, 1.5]),
       ["cabinet", 3.62, -3.95, 2.61, 0.72],
       ["cabinet", -3.62, -3.95, 2.61, 0.72]
     ]
@@ -3835,7 +3957,7 @@ function atelierAct(w, p, msg, ctx) {
   const h = atelier(p.zone);
   if (!h || p.duel || p.arena || p.travel || !(p.hp > 0)) return;
   const q = indoorPoints(h).find((q2) => q2.action === "frontier" && q2.id === msg.id);
-  if (!q || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.12)) return "Step closer first.";
+  if (!q || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.12 || inEarshot(p, q))) return "Step closer first.";
   const stage = phase(p, h), slot = q.slot;
   const advance4 = (type, text) => {
     p.frontier[h.port].shops[h.index] = stage + 1;
@@ -3885,11 +4007,12 @@ function atelierAct(w, p, msg, ctx) {
 // src/outer-isles.js
 var outports = {
   rime: {
+    r: 15,
     name: "Rimegate",
     route: "K",
     rating: 3,
-    x: -106,
-    z: -43,
+    x: -251,
+    z: -94,
     icon: "Snowflake",
     hue: "#619dc4",
     description: "Follow the lanterns across the glacier and find the missing bell notes.",
@@ -3903,11 +4026,12 @@ var outports = {
     prizes: ["Ice bead", "Glacier horn", "Carved ice key", "Northern coronet", "Voice of the Aurora"]
   },
   cinder: {
+    r: 15,
     name: "Cinder Maw",
     route: "L",
     rating: 4,
-    x: 104,
-    z: -29,
+    x: 249,
+    z: -67,
     icon: "Flame",
     hue: "#ac5755",
     description: "Cross the black glass shore and stand against the volcano\u2019s guardian.",
@@ -3921,11 +4045,12 @@ var outports = {
     prizes: ["Ember tile", "Scoria hook", "Varka\u2019s stinger", "Obsidian mantle", "Crown of the Caldera"]
   },
   falls: {
+    r: 17,
     name: "Jade Falls",
     route: "M",
     rating: 2,
-    x: -73,
-    z: 78,
+    x: -178,
+    z: 143,
     icon: "Waves",
     hue: "#299783",
     description: "Search the riverside village and the bamboo groves beneath the falls.",
@@ -3939,11 +4064,12 @@ var outports = {
     prizes: ["River reed", "Bamboo chime", "Mist plumage", "Cascade fan", "Jade Wings of Rain"]
   },
   solar: {
+    r: 17,
     name: "Sunken Court",
     route: "N",
     rating: 4,
-    x: 76,
-    z: 83,
+    x: 183,
+    z: 151,
     icon: "Sun",
     hue: "#ad844a",
     description: "Trace the lost court through gilded ruins and face its royal guard.",
@@ -3957,11 +4083,12 @@ var outports = {
     prizes: ["Sun token", "Palace seal", "Hood of gold", "The regent\u2019s mirror", "Last Sun of Aurex"]
   },
   orbit: {
+    r: 13,
     name: "Starwatch",
     route: "O",
     rating: 4,
     x: 0,
-    z: 92,
+    z: 164,
     icon: "Moon",
     hue: "#7863aa",
     description: "Visit the observatory and walk beneath the rings of the Star Engine.",
@@ -4860,6 +4987,7 @@ var quests_default = [
 
 // src/voyage.js
 var tuning = {
+  sailing: { cruise: 15, boost: 10, duration: 4, recharge: 8, tailwind: 4 },
   spinner: { damage: 0.08, floor: 1, wobble: 1.3, grace: 0.95, pull: 6.5, radius: 2.5 },
   combat: { cap: 100, dodge: 28, iframes: 0.32, delay: 0.55, regen: 21, parry: 0.22, heavy: 24, phases: [0.65, 0.3], affixes: ["swift", "armored", "volatile", "regenerating"] },
   loot: { weights: [45, 30, 16, 7.5, 1.5], dry: 10, pity: 1.5, fast: 14, bonus: 0.45, cap: 5 },
@@ -5335,8 +5463,8 @@ var bellPorts = {
     name: "Glassfin Cay",
     route: "P",
     rating: 2,
-    x: -42,
-    z: -99,
+    x: -92,
+    z: -177,
     r: 10,
     sub: "The mirror quarry",
     sailOnly: true,
@@ -5346,8 +5474,8 @@ var bellPorts = {
     name: "Wicklight Isle",
     route: "Q",
     rating: 2,
-    x: 42,
-    z: -99,
+    x: 92,
+    z: -177,
     r: 10,
     sub: "The lantern foundry",
     sailOnly: true,
@@ -5358,19 +5486,27 @@ var bellPorts = {
     route: "R",
     rating: 3,
     x: 0,
-    z: -144,
+    z: -268,
     r: 16,
     sub: "The Starfall gate",
     sailOnly: true,
     description: "Enter the castle and free Iona before the last hour of the year slips away."
   }
 };
-var bellRooms = { gearhall: "Hall of Hours", belfry: "Midnight Belfry" };
+var bellRooms = {
+  gearhall: "Hall of Hours",
+  belfry: "Midnight Belfry",
+  registry: "Drowned Registry",
+  tideworks: "Tide Engine",
+  lanterncrown: "Lantern Crown"
+};
 var bellPatrols = {
   glassfin: [["wolf", -3, 7, 0, "Frog", "Ice hopper"], ["wisp", 3, 2, 0, "Wasp", "Shard fly"], ["ray", 0, -10, 0, "mirrorwing", "Mirrorwing", true]],
   wicklight: [["brawler", -3, 6, 0, "Skeleton_Warrior", "Blackwake looter"], ["wolf", 4, 1, 0, "Spider", "Kiln crawler"], ["sapper", 1, -10, 0, "lamplighter", "Blackwake Lamplighter", true]],
   bellspire: [["brawler", -3, 7, 0, "Skeleton_Warrior", "Blackwake boarding guard"], ["sapper", 5, 0, 0, null, "Blackwake grenadier"], ["wolf", -3, -6, 0, null, "Courtyard hound"]],
   gearhall: [["brawler", -2, 8, 0, "Skeleton_Warrior", "Broken automaton"], ["wisp", 4, -3, 0, "Skeleton_Mage", "Timekeeper\u2019s shadow"], ["wolf", -5, -10, 0, null, "Clockwork hound"]],
+  registry: [["wolf", -10, 5, 0, "Frog", "Sump hopper"], ["wisp", 13, 1, 0, "Wasp", "Paste wasp"], ["ray", 1, -7, 0, "ray", "Vellum skate"]],
+  tideworks: [["brawler", -6, 5, 0, "Skeleton_Warrior", "Stoker"], ["wolf", 8, 0, 0, "Spider", "Boiler mite"], ["wisp", 0, -9, 0, "caisson", "Caisson \xB7 Keeper of the Sluice", true]],
   belfry: [["wisp", 2, 7, 0, null, "Stray minute"], ["brawler", 0, -6, 0, "minutehand", "Captain Minutehand", true]]
 };
 var pair = (kind, x, z, w, d) => [-x, x].map((u) => [kind, u, z, w, d]);
@@ -5404,6 +5540,7 @@ var bellScenery = {
     ...pair("tower", 6, -15, 4, 4)
   ],
   gearhall: [
+    ["weststair", -17, 10, 4.4, 3.4],
     ...pair("shelf", 9, 4, 11, 1.8),
     ...pair("shelf", 16, -7, 14, 1.8),
     ...pair("pillar", 7, 10, 1.7, 1.7),
@@ -5412,6 +5549,34 @@ var bellScenery = {
     ["dial", 17, 1, 2.8, 2.8],
     ["dial", 0, -10, 2.8, 2.8],
     ["stairs", 0, -20, 6, 4]
+  ],
+  registry: [
+    ...pair("canal", 6, 6, 5, 12),
+    ...pair("canal", 11, -8, 8, 6),
+    ["laundry", -17, 1, 5, 2],
+    ["plates", 17, -3, 5, 1.7],
+    ["press", 0, -16, 5, 3],
+    ["lift", 14, -20, 5, 3],
+    ...pair("files", 17, 8, 9, 1.6),
+    ...pair("files", 7, -14, 1.6, 5)
+  ],
+  tideworks: [
+    ...pair("pump", 11, 9, 5, 5),
+    ...pair("pump", 8, -5, 4, 5),
+    ...pair("pump", 19, -11, 4, 7),
+    ["valve", -15, 0, 3, 2],
+    ["valve", 0, 5, 3, 2],
+    ["valve", 15, 0, 3, 2],
+    ["meter", 0, -19, 8, 5],
+    ["lift", 13, -19, 5, 4]
+  ],
+  lanterncrown: [
+    ...pair("buttress", 14, 10, 3, 3),
+    ...pair("buttress", 19, -6, 3, 3),
+    ...pair("buttress", 10, -16, 3, 3),
+    ...pair("relay", 12, -4, 4, 4),
+    ["prism", 0, -7, 6, 6],
+    ["lift", 0, -20, 5, 3]
   ],
   belfry: [
     ...pair("pillar", 10, 9, 2, 2),
@@ -5444,13 +5609,36 @@ var story = {
     poi("return", "Return to the courtyard", 0, 18),
     poi("dusk", "Dusk \xB7 West bell", -17, 3.2),
     poi("dawn", "Dawn \xB7 East bell", 17, 3.2),
+    poi("weststair", "West stair \xB7 Drowned Registry", -17, 12.9),
     poi("noon", "Noon \xB7 North bell", 0, -7.8),
     poi("stairs", "Ascend the belfry", 0, -16.5)
+  ],
+  registry: [
+    poi("return", "Climb to the hall", 0, 18),
+    poi("chit", "Laundry Chit 47", -17, 3),
+    poi("plate", "Brass Doorplate 47", 17, -1),
+    poi("print", "Copy the missing page", 0, -13),
+    poi("engine", "Enter the Tide Engine", 14, -17)
+  ],
+  tideworks: [
+    poi("return", "Return to the registry", 0, 18),
+    poi("west", "West \xB7 2", -15, 2),
+    poi("middle", "Middle \xB7 3", 0, 7),
+    poi("east", "East \xB7 4", 15, 2),
+    poi("balance", "Fit the spindle", 0, -15),
+    poi("crown", "Cage lift \xB7 Lantern Crown", 13, -15.5)
+  ],
+  lanterncrown: [
+    poi("return", "Descend to the engine", 0, 18),
+    poi("homes", "Drain homes \xB7 Short beam", -12, -0.9),
+    poi("pilots", "Guide boats \xB7 Flood homes", 12, -0.9),
+    poi("brief", "Read Iona\u2019s diagram", 0, -2.5),
+    poi("shortcut", "Service lift \xB7 Courtyard", 0, -17)
   ],
   belfry: [poi("return", "Descend to the hall", 0, 18), poi("iona", "Free Iona", 0, -14.5, true)]
 };
 var bells = ["dawn", "noon", "dusk"];
-var seals = { mirrorwing: ["glass", "West lens \xB7 Glassfin"], lamplighter: ["flame", "East lens \xB7 Wicklight"], minutehand: ["key", "Blackwake key \xB7 Free Iona"] };
+var seals = { caisson: ["spindle", "Sluice spindle \xB7 Fit at six marks"], mirrorwing: ["glass", "West lens \xB7 Glassfin"], lamplighter: ["flame", "East lens \xB7 Wicklight"], minutehand: ["key", "Blackwake key \xB7 Free Iona"] };
 var flags = (p) => p.catalog || {};
 var has = (p, k) => !!flags(p)["bell:" + k];
 var mark = (p, k) => {
@@ -5460,12 +5648,19 @@ var mark = (p, k) => {
 var bellStage = (p) => bells.filter((k) => has(p, k)).length;
 var bellLenses = (p) => Number(has(p, "glass")) + Number(has(p, "flame"));
 var rescued = (p) => has(p, "rescue");
+var valves = { west: 2, middle: 3, east: 4 };
+var pressure = (p) => Object.entries(valves).reduce((n, [id, value]) => n + (has(p, id) ? value : 0), 0);
+var routing = (p) => flags(p)["bell:route"];
 function bellPoints(p) {
   const list = story[p.zone];
   if (!list) return [];
   return list.map((q) => {
     if (q.id === "iona" && rescued(p)) return { ...q, name: "Iona \xB7 Clockmaker" };
-    if (bells.includes(q.id) && has(p, q.id)) return { ...q, name: q.name + " \u2713" };
+    if (p.zone === "tideworks" && Object.hasOwn(valves, q.id))
+      return { ...q, name: q.name + (has(p, q.id) ? " \xB7 Open" : " \xB7 Shut") };
+    if (q.id === "balance" && has(p, "balance")) return { ...q, name: "Pressure steady \xB7 6" };
+    if (q.id === "balance") return { ...q, name: "Fit spindle \xB7 " + pressure(p) + " / 6" };
+    if ((bells.includes(q.id) || ["plate", "chit", "print"].includes(q.id)) && has(p, q.id) || q.id === routing(p)) return { ...q, name: q.name + " \u2713" };
     if (q.id === "vein" || q.id === "wood") {
       const n = Math.ceil(p.nodeTimers?.[q.id] || 0);
       if (n > 0) return { ...q, name: q.name + " \xB7 " + n + "s" };
@@ -5481,10 +5676,22 @@ function bellHint(p) {
       return has(p, "flame") ? "East lens found \xB7 Cedar in the east" : "Defeat the Lamplighter in the north";
     case "bellspire":
       return rescued(p) ? "Iona is safe \xB7 Visit the gatekeeper" : "Visit Sen, then cross the courtyard";
+    case "registry":
+      if (has(p, "print")) return "Take the northeast lift to the Tide Engine";
+      if (!has(p, "chit")) return "West rack \xB7 Look for a laundry chit";
+      return has(p, "plate") ? "Ink the press in the north" : "East wall \xB7 Find Doorplate 47";
+    case "tideworks":
+      if (has(p, "balance")) return "Ride the northeast cage to the crown";
+      if (!has(p, "spindle")) return "Defeat Caisson for the spindle \xB7 North";
+      return pressure(p) === 6 ? "Fit the spindle in the north" : "Open valves totaling 6 \xB7 Now " + pressure(p);
+    case "lanterncrown":
+      if (!rescued(p)) return "Lift north to courtyard \xB7 Free Iona first";
+      return routing(p) ? (routing(p) === "homes" ? "Homes draining" : "Pilots guided") + " \xB7 Change at either relay" : "Read Iona\u2019s diagram under the prism";
     case "gearhall":
+      if (rescued(p) && !routing(p)) return "Take the west stair to the registry";
       return ["Ring Dawn in the east", "Ring Noon in the north", "Ring Dusk in the west", "Climb the northern stairs"][bellStage(p)];
     case "belfry":
-      return rescued(p) ? "Midnight restored \xB7 Iona is safe" : has(p, "key") ? "Unlock Iona\u2019s ward in the north" : "Defeat Captain Minutehand";
+      return rescued(p) ? "Iona is safe \xB7 West stair in the hall" : has(p, "key") ? "Unlock Iona\u2019s ward in the north" : "Defeat Captain Minutehand";
   }
   return "";
 }
@@ -5509,8 +5716,8 @@ function pay(p, loot) {
 function bellAct(w, p, q, ctx, go) {
   const id = q.id;
   const event3 = (type) => ctx.emit({ type, x: p.x, z: p.z, zone: p.zone, who: p.id });
-  function step2(zone, z, msg, back = false) {
-    go(zone, 0, z);
+  function step2(zone, z, msg, back = false, x = 0) {
+    go(zone, x, z);
     p.mode = "fight";
     if (back) p.yaw = 0;
     p.invuln = Math.max(p.invuln || 0, 1.5);
@@ -5518,10 +5725,69 @@ function bellAct(w, p, q, ctx, go) {
     return msg;
   }
   if (id === "return") {
+    if (p.zone === "registry") return step2("gearhall", 14, "Hall of Hours \xB7 Bells north, courtyard south.", true, -17);
+    if (p.zone === "tideworks") return step2("registry", -15, "Drowned Registry \xB7 South to the hall.", true, 14);
+    if (p.zone === "lanterncrown") return step2("tideworks", -14, "Tide Engine \xB7 South to the registry.", true, 13);
     if (p.zone === "belfry") return step2("gearhall", -15, "Hall of Hours \xB7 South to the courtyard.", true);
     return step2("bellspire", -12, "Starfall gate \xB7 South to the ferry.", true);
   }
-  if (id === "gate") return step2("gearhall", 18, "The bells follow the sun. Dawn, Noon, Dusk.");
+  if (id === "gate") return step2("gearhall", 18, "Dawn, Noon, Dusk to open the belfry. West stair to the drowned registry.");
+  if (id === "weststair") return step2("registry", 18, "Find two copies of the same address. The press will do the rest.");
+  if (id === "chit" || id === "plate") {
+    if (!has(p, id)) {
+      mark(p, id);
+      w.rewardCheckpoint = true;
+      event3("quest");
+    }
+    return id === "chit" ? "Laundry Chit 47 \xB7 \u201COne good shirt, two cuffs turned, starch paid. Please leave it upstairs.\u201D" : "Brass Doorplate 47 \xB7 Glass Lane, Honeybell. Someone filed the street name off the front.";
+  }
+  if (id === "print") {
+    if (!has(p, "chit") || !has(p, "plate")) return bellHint(p);
+    if (!has(p, "print")) {
+      mark(p, "print");
+      w.rewardCheckpoint = true;
+      event3("quest");
+    }
+    return "Carbon copy \xB7 \u201CGlass Lane. Occupied.\u201D A second hand struck that out. \u201CEmpty. Safe to flood.\u201D";
+  }
+  if (id === "engine") {
+    if (!has(p, "print")) return bellHint(p);
+    return step2("tideworks", 18, "The beacon runs on a captured hour of tide. Set six marks of pressure to shift its weight.");
+  }
+  if (Object.hasOwn(valves, id)) {
+    if (has(p, "balance")) return "The spindle is seated. All three valves are locked.";
+    p.catalog["bell:" + id] = !has(p, id);
+    w.rewardCheckpoint = true;
+    event3("harvest");
+    const n = pressure(p);
+    return "Pressure " + n + " / 6 \xB7 " + (n > 6 ? "Too high. Shut a valve." : n < 6 ? "Open another valve." : bellHint(p));
+  }
+  if (id === "balance") {
+    if (has(p, "balance")) return bellHint(p);
+    if (!has(p, "spindle") || pressure(p) !== 6) return bellHint(p);
+    mark(p, "balance");
+    w.rewardCheckpoint = true;
+    event3("quest");
+    return "The cage lift starts to climb. A child\u2019s stocking slips out of the intake.";
+  }
+  if (id === "crown") {
+    if (!has(p, "balance")) return bellHint(p);
+    return step2("lanterncrown", 18, bellHint({ ...p, zone: "lanterncrown" }));
+  }
+  if (id === "brief") return "Iona\u2019s diagram \xB7 West drains Glass Lane. East guides hospital boats past the reef. You can switch at any time.";
+  if (id === "homes" || id === "pilots") {
+    if (!rescued(p) || !has(p, "balance") || !has(p, "print")) return "Iona\u2019s ward holds the relay shut. Free her in the belfry.";
+    const first = !has(p, "paid");
+    p.catalog["bell:route"] = id;
+    if (first) {
+      mark(p, "paid");
+      pay(p, { crystal: 36, prismglass: 2 });
+    }
+    w.rewardCheckpoint = true;
+    event3(first ? "victory" : "quest");
+    return (id === "homes" ? "First steps appear on Glass Lane. A boat turns back." : "A hospital boat signals safe passage. Glass Lane goes under.") + (first ? " +36 crystals \xB7 +2 prism glass" : "");
+  }
+  if (id === "shortcut") return step2("bellspire", -12, "Courtyard \xB7 The gate is behind you.", true);
   if (id === "stairs") {
     if (bellStage(p) < 3) return bellHint(p);
     return step2("belfry", 18, bellHint({ zone: "belfry", catalog: p.catalog }));
@@ -5535,7 +5801,11 @@ function bellAct(w, p, q, ctx, go) {
   }
   if (id === "warden") {
     if (!rescued(p)) return "Sen: Blackwake stole the last hour. Iona locked herself inside the clock to save it. Follow the sun in the hall.";
-    if (has(p, "lenses")) return "Sen: The two lenses are whole. Every boat can see our beacon again.";
+    if (routing(p) && !(bellLenses(p) === 2 && !has(p, "lenses"))) {
+      const response2 = routing(p) === "homes" ? "Sen: Mum sent me her front step in a sketch. I\u2019d forgotten it had a crack." : "Sen: The hospital boat got through. Mum\u2019s sleeping up here tonight.";
+      return response2 + (has(p, "lenses") ? "" : " Bring both lenses.");
+    }
+    if (has(p, "lenses")) return "Sen: Both lenses are back. I still can\u2019t find Mum\u2019s street in the registry. Try the west stair.";
     if (bellLenses(p) === 2) {
       mark(p, "lenses");
       pay(p, { prismglass: 3, crystal: 28 });
@@ -5555,7 +5825,7 @@ function bellAct(w, p, q, ctx, go) {
     return stage === 2 ? "The belfry is open. Climb the northern stairs." : bellHint(p) + ".";
   }
   if (id === "iona") {
-    if (rescued(p)) return "Iona: The year turned! Tell Sen at the gate. My beacon can still be mended.";
+    if (rescued(p)) return "Iona: I jammed the clock when I saw a curtain in an \u201Cempty\u201D house. Take the west stair in the hall.";
     if (!has(p, "key")) return "Iona: Minutehand carries the key. Take it from him!";
     mark(p, "rescue");
     pay(p, { crystal: 50, shard: 4, potion: 2 });
@@ -5587,6 +5857,18 @@ function bellStrike(m, target, k, { ring: ring2, lane, fan, t }) {
         fan("powder", target, 3, 2.74, 1.42, 2.6);
       }
       return true;
+    case "caisson":
+      if (k % 3 === 0) {
+        m.tell = "Pressure jets \xB7 step back";
+        fan("tide", target, 3, 2.58, 1.48, 1.65);
+      } else if (k % 3 === 1) {
+        m.tell = "Spindle \xB7 cross the line";
+        lane("frost", 1.27, 6.23);
+      } else {
+        m.tell = "Piston \xB7 leave the shadow";
+        ring2("slam", target, 2.54, 0, t + 0.21);
+      }
+      return true;
     case "minutehand":
       if (k % 2) {
         m.tell = "Hour hand \xB7 cross the line";
@@ -5599,7 +5881,7 @@ function bellStrike(m, target, k, { ring: ring2, lane, fan, t }) {
   }
   return false;
 }
-var bellLife = (skin) => skin === "minutehand" ? 1.96 : skin === "lamplighter" ? 1.61 : skin === "mirrorwing" ? 1.13 : 1;
+var bellLife = (skin) => skin === "caisson" ? 1.69 : skin === "minutehand" ? 1.96 : skin === "lamplighter" ? 1.61 : skin === "mirrorwing" ? 1.13 : 1;
 
 // src/map.js
 var zones = {
@@ -5645,34 +5927,30 @@ var settlementSites = [
 ].map(([id, x, z, name]) => ({ id, x, z, name, kind: id }));
 
 // src/sea.js
-var bounds = { left: -126, right: 126, top: -186, bottom: 98 };
+var bounds = { left: -300, right: 300, top: -322, bottom: 178 };
 var seaLimit = Math.max(...Object.values(bounds).map(Math.abs));
 var islands = (
   /** @type {[string,string,number,number,number][]} */
   [
     ...Object.entries(bellPorts).map(([id, q]) => [id, q.name, q.x, q.z - q.r - (id === "bellspire" ? 5 : 4), q.r]),
     ["harbor", "Honeybell Roads", 0, 34, 9],
-    ["ember", "Emberbreak", -33, -47, 9],
-    ["caldera", "The Violet Teeth", 30, -48, 10],
-    ["frost", "Snowbell Light", 0, -68, 8],
-    ["bloom", "Petal Isle", -16, -1, 7],
-    ["shoal", "Pearl Strand", 16, -2, 7],
-    ["mist", "Moonpine Isle", -4, -24, 7],
-    ["sun", "Sunspoke Cay", -40, -11, 6],
-    ["gale", "Galehaven", 42, -14, 5],
-    ["seals", "Seal Banks", -24, -65, 4],
-    ["spire", "Storm Crown", 10, -50, 4],
-    ["orchid", "Orchid Wilds", -41, 13, 4],
-    ["lagoon", "Starling Depths", 33, 12, 5],
-    ["kestrel", "Kestrel Atoll", -72, -19, 9],
-    ["scribe", "Scribe Reef", 72, -16, 10],
-    ["aurora", "Aurora Sanctuary", 35, -83, 8],
-    ["rime", "Rimegate", -106, -61, 13],
-    ["cinder", "Cinder Maw", 104, -46, 12],
-    ["falls", "Jade Falls", -73, 59, 15],
-    ["solar", "Sunken Court", 76, 65, 14],
-    ["orbit", "Starwatch", 0, 77, 11],
-    ["settlement", "The Lantern Willow", -21, 44, 7]
+    ["ember", "Emberbreak", -83, -84, 9],
+    ["caldera", "The Violet Teeth", 87, -85, 10],
+    ["frost", "Snowbell Light", 0, -125, 8],
+    ["bloom", "Petal Isle", -38, 3, 7],
+    ["shoal", "Pearl Strand", 45, 2, 7],
+    ["mist", "Moonpine Isle", -8, -45, 7],
+    ["sun", "Sunspoke Cay", -100, -20, 6],
+    ["gale", "Galehaven", 109, -17, 5],
+    ["seals", "Seal Banks", -56, -121, 4],
+    ["spire", "Storm Crown", 36, -88, 4],
+    ["orchid", "Orchid Wilds", -90, 38, 4],
+    ["lagoon", "Starling Depths", 87, 44, 5],
+    ["kestrel", "Kestrel Atoll", -181, -38, 9],
+    ["scribe", "Scribe Reef", 188, -33, 10],
+    ["aurora", "Aurora Sanctuary", 122, -141, 8],
+    ...Object.entries(outports).map(([id, q]) => [id, q.name, q.x, q.z - q.r - 5, q.r]),
+    ["settlement", "The Lantern Willow", -45, 81, 7]
   ].map(([id, name, x, z, r]) => ({ id, name, x, z, r }))
 );
 var seaSurveys = islands.filter((i) => ["rime", "cinder", "falls", "solar", "orbit"].includes(i.id)).map((i) => {
@@ -5695,64 +5973,76 @@ function surveyReef(p, ctx) {
     return;
   }
 }
+function localBerth(id, name) {
+  const { x, z, r } = islands.find((i) => i.id === id);
+  return [id, name, x, z + (id === "harbor" ? -1 : 1) * (r + 3)];
+}
 var ports = (
   /** @type {[string,string,number,number][]} */
   [
     ...Object.entries(bellPorts).map(([id, q]) => [id, q.name, q.x, q.z]),
-    ["harbor", "Lumina Harbor", 0, 22],
-    ["orchid", "Orchid Wilds", -41, 19],
-    ["ember", "Emberblast Citadel", -33, -35],
-    ["gale", "Galehaven", 42, -6],
-    ["lagoon", "Starling Depths", 33, 19],
-    ["caldera", "Shattered Caldera", 30, -35],
+    localBerth("harbor", "Lumina Harbor"),
+    localBerth("orchid", "Orchid Wilds"),
+    localBerth("ember", "Emberblast Citadel"),
+    localBerth("gale", "Galehaven"),
+    localBerth("lagoon", "Starling Depths"),
+    localBerth("caldera", "Shattered Caldera"),
     ...Object.entries(outports).map(([id, q]) => [id, q.name, q.x, q.z]),
-    ["settlement", "Willowstead \xB7 Home islands", -21, 54],
-    ["frost", "Frostpine Outpost", 0, -57]
+    localBerth("settlement", "Willowstead \xB7 Home islands"),
+    localBerth("frost", "Frostpine Outpost")
   ].map(([id, name, x, z]) => ({ id, name, x, z, range: 4 }))
 );
 var hotspots = (
   /** @type {[string,string,number,number][]} */
   [
     ["pearl", "Pearl shallows", 0, 6],
-    ["kelp", "Honeykelp beds", -24, -18],
-    ["reef", "Coral shelf", 24, -18],
-    ["lantern", "Lantern trench", -6, -43],
-    ["ice", "Glacier run", 40, -53],
+    ["kelp", "Honeykelp beds", -55, -38],
+    ["reef", "Coral shelf", 56, -35],
+    ["lantern", "Lantern trench", -12, -86],
+    ["ice", "Glacier run", 101, -112],
     ["whisker", "Whisker Bay", 14, 18],
-    ["rime", "Rime Channel", -91, -43],
-    ["basalt", "Basalt Reef", 93, -66],
-    ["fern", "Fern Falls", -57, 47],
-    ["palace", "Court shoals", 52, 54],
-    ["zenith", "Starlight Pool", 10, 60],
-    ["mirror", "Mirror Shoal", -62, -119],
-    ["wick", "Candlewater", 62, -119],
-    ["chime", "Belfry Deep", 20, -150]
+    ["rime", "Rime Channel", -221, -85],
+    ["basalt", "Basalt Reef", 229, -120],
+    ["fern", "Fern Falls", -151, 102],
+    ["palace", "Court shoals", 141, 109],
+    ["zenith", "Starlight Pool", 25, 120],
+    ["mirror", "Mirror Shoal", -135, -217],
+    ["wick", "Candlewater", 135, -217],
+    ["chime", "Belfry Deep", 33, -270]
   ].map(([id, name, x, z]) => ({ id, name, x, z, range: 3.4 }))
 );
 var lanterns = (
   /** @type {[string,string,number,number,string][]} */
   [
-    ["kestrel", "Kestrel Strait", -72, 0, "dolphin"],
-    ["scribe", "Scribe Reef", 72, 4, "turtle"],
-    ["aurora", "Aurora Shrine", 17, -83, "leviathan"]
+    ["kestrel", "Kestrel Strait", -181, -9, "dolphin"],
+    ["scribe", "Scribe Reef", 188, -3, "turtle"],
+    ["aurora", "Aurora Shrine", 62, -139, "leviathan"]
   ].map(([id, name, x, z, creature]) => ({ id, name, x, z, creature, range: 3.4, patrol: 7 }))
 );
 var whirlpools = (
   /** @type {[string,number,number][]} */
   [
-    ["Pearl Eddy", 0, -5],
-    ["Rose Riptide", -31, 4],
-    ["Siren\u2019s Turn", 11, -30],
-    ["Ember Narrows", -51, -31],
-    ["Oracle\u2019s Wheel", 54, -46],
-    ["Seal Sound", -54, -65],
-    ["Dawn Current", -31, 32],
-    ["Dusk Current", 31, 34],
-    ["Winter\u2019s Eye", -11, -82],
-    ["Kingfisher Sound", -96, 10],
-    ["Starboard Reach", 101, 19],
-    ["Jade Gyre", -31, 65],
-    ["Crown Riptide", 33, 71]
+    ["Pearl Eddy", 0, -10],
+    ["Rose Riptide", -62, 14],
+    ["Siren\u2019s Turn", 26, -55],
+    ["Ember Narrows", -108, -59],
+    ["Oracle\u2019s Wheel", 131, -81],
+    ["Seal Sound", -122, -117],
+    ["Dawn Current", -67, 61],
+    ["Dusk Current", 67, 60],
+    ["Winter\u2019s Eye", -25, -151],
+    ["Kingfisher Sound", -211, 26],
+    ["Starboard Reach", 222, 34],
+    ["Jade Gyre", -78, 135],
+    ["Crown Riptide", 78, 137],
+    ["Salt Orchard", -234, -210],
+    ["East Breaker", 226, -206],
+    ["Flint Channel", -62, -216],
+    ["Tallow Shoal", 63, -213],
+    ["Counterweight", -37, -287],
+    ["Broken Dial", 76, -274],
+    ["Herring Spiral", -126, 16],
+    ["Sapphire Sound", 138, 14]
   ].map(([name, x, z]) => ({ name, x, z, r: tuning.spinner.pull, radius: tuning.spinner.pull, core: tuning.spinner.radius }))
 );
 function isOpenSea(x, z, pad = 0) {
@@ -5773,6 +6063,15 @@ var size = width * (bounds.bottom - bounds.top + 1);
 var index = (x, z) => (z - bounds.top) * width + x - bounds.left;
 var at = (i) => ({ x: i % width + bounds.left, z: Math.floor(i / width) + bounds.top });
 var chart = new Uint8Array(size);
+var search;
+function beginRoute() {
+  search ??= { seen: new Uint32Array(size), cost: new Int32Array(size), parent: new Int32Array(size), epoch: 0 };
+  if (++search.epoch > 4294967295) {
+    search.seen.fill(0);
+    search.epoch = 1;
+  }
+  return search;
+}
 function safe(x, z) {
   if (x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom) return false;
   const k = index(x, z);
@@ -5801,10 +6100,11 @@ function seaPath(p, end) {
   if (!isOpenSea(p.x, p.z) || !Number.isFinite(end.x + end.z) || end.x < bounds.left || end.x > bounds.right || end.z < bounds.top || end.z > bounds.bottom) return [];
   const start2 = closestWater(p), goal = closestWater(end);
   if (start2 === void 0 || goal === void 0) return [];
-  const dest = at(goal), heap = [], cost2 = new Int32Array(size), parent = new Int32Array(size);
+  const dest = at(goal), heap = [], { seen, cost: cost2, parent, epoch } = beginRoute();
   function enqueue(k, g, prev) {
     const q = at(k), dx = Math.abs(q.x - dest.x), dz = Math.abs(q.z - dest.z);
     const score2 = g + 1.12 * (10 * Math.max(dx, dz) + 4 * Math.min(dx, dz));
+    seen[k] = epoch;
     cost2[k] = g;
     parent[k] = prev;
     let i = heap.length;
@@ -5819,7 +6119,12 @@ function seaPath(p, end) {
     const { k, g } = heap[0], last = heap.pop();
     if (k === goal) {
       const steps = [];
-      for (let j = k; j !== -1; j = parent[j]) steps.push(at(j));
+      let continuation = 0;
+      for (let j = k; j !== -1; j = parent[j]) {
+        const delta = parent[j] - j;
+        if (delta !== continuation || parent[j] === -1) steps.push(at(j));
+        continuation = delta;
+      }
       if (Math.hypot(p.x - steps.at(-1).x, p.z - steps.at(-1).z) < 0.23) steps.pop();
       return steps.reverse();
     }
@@ -5840,7 +6145,7 @@ function seaPath(p, end) {
       const a = x + u, b = z + v;
       if (!safe(a, b) || u && v && (!safe(a, z) || !safe(x, b))) continue;
       const next = index(a, b), total2 = g + (u && v ? 14 : 10);
-      if (!cost2[next] || total2 < cost2[next]) enqueue(next, total2, k);
+      if (seen[next] !== epoch || total2 < cost2[next]) enqueue(next, total2, k);
     }
   }
   return [];
@@ -6084,12 +6389,12 @@ function shareCatalog(p, peers = []) {
   p.donated ??= {};
   for (const peer of peers) {
     if (!peer) continue;
-    const source = { ...peer, catalog: { ...peer.catalog } };
-    learnFinds(source);
+    const source2 = { ...peer, catalog: { ...peer.catalog } };
+    learnFinds(source2);
     for (const key2 in exhibits) {
       if (key2.startsWith("relic:") && Object.hasOwn(outports, key2.slice(6))) continue;
-      if (source.catalog[key2] === true) p.catalog[key2] = true;
-      if (source.catalog[key2] === true && source.donated?.[key2] === true) p.donated[key2] = true;
+      if (source2.catalog[key2] === true) p.catalog[key2] = true;
+      if (source2.catalog[key2] === true && source2.donated?.[key2] === true) p.donated[key2] = true;
     }
   }
   if (p.furniture) updatePerks(p);
@@ -7299,6 +7604,7 @@ function dialogue2(p, id, ctx = {}, topic) {
   if (!topic) topic = p.voice?.id === id && p.voice.context === conversationKey(p, ctx) && p.voice.until > ctx.time && p.voice.until <= ctx.time + 45 ? p.lines[id] : "greet";
   if (!own2(villagers_default, id)) return "";
   const v = villagers_default[id], hour = ctx.hour ?? 10;
+  if (topic === "glass") return testimonyLine(p, id);
   if (topic === "decision") return v.decision.question;
   if (topic === "answer" && own2(p.answers, id)) return v.decision.answers[p.answers[id]].reply;
   if (topic === "story") return v.tales[min(3, p.bonds[id] || 0)];
@@ -7330,6 +7636,11 @@ function choices(p, { action, id }, ctx = {}) {
       p.voice = { id, context: conversationKey(p, ctx), until: t + 45 };
       return dialogue2(p, id, ctx, topic);
     };
+    const file = caseFile(p, id);
+    offer2("glass", file?.ready ? "File evidence \xB7 +24 crystals and 30 XP" : file?.title || "What happened on Glass Lane?", file?.next || "Hear a witness", false, () => {
+      recordTestimony(p, id);
+      return reply("glass");
+    });
     for (const q of open.filter((q2) => goalMet(p, q2))) {
       offer2("quest:" + q.id, "Complete \xB7 " + q.title, label(q.reward), false, () => {
         p.claims[q.id] = true;
@@ -7550,6 +7861,8 @@ function seaPoints() {
 }
 function initRide(p) {
   p.startled = p.spinGrace = p.surge = 0;
+  p.boost = tuning.sailing.duration;
+  p.boosting = false;
   p.fishBook = catchList.filter((f) => Array.isArray(p.fishBook) && p.fishBook.includes(f));
   p.moonElk = !!p.moonElk || p.fishBook.length === catchList.length;
   if (p.zone === "sea") {
@@ -7625,6 +7938,7 @@ function rideAct(p, msg, ctx, { stop: stop2, go, toast }) {
       if (!destination || dist(p, destination) > destination.range) return tell("Sail closer to the landing.");
       p.mount = "";
       p.surge = p.startled = p.spinGrace = 0;
+      p.boosting = false;
       currents.delete(p);
       go(destination.id, 0, 18.5);
       p.mode = destination.id === "harbor" || destination.id === "settlement" || outports[destination.id] ? "farm" : "fight";
@@ -7645,7 +7959,7 @@ function rideAct(p, msg, ctx, { stop: stop2, go, toast }) {
     go("sea", port.x, port.z + dir * 4);
     p.yaw = dir < 0 ? Math.PI : 0;
     event(p, ctx, "horn");
-    return tell("Skiff launched \xB7 Fish near shoals for double catches.");
+    return tell("Full sail \xB7 Hold Shift or push the stick to its rim to boost.");
   }
   if (action === "mount") {
     if (!ports.some((q) => q.id === p.zone)) return tell("Call your mount outdoors.");
@@ -7716,6 +8030,18 @@ function sail(p, dt, ctx) {
   }
   state2.lantern = beacon;
 }
+function throttle(p, dt) {
+  const cfg = tuning.sailing;
+  const full = p.moving && p.sprint && !p.startled && !p.fishing && !p.walkDistance;
+  let burning = 0;
+  if (full && p.boost > 1e-6) {
+    burning = Math.min(p.boost, dt);
+    p.boost = Math.max(0, p.boost - burning);
+  } else if (!full) p.boost = Math.min(cfg.duration, p.boost + dt * cfg.duration / cfg.recharge);
+  p.boosting = burning > 0;
+  const burst = dt > 0 ? cfg.boost * burning / dt : 0;
+  return (cfg.cruise + burst + (p.surge > 0 ? cfg.tailwind : 0)) * (p.comfort >= 2 ? 1.1 : 1);
+}
 function rideStep(p, dt, ctx) {
   dt = Number.isFinite(dt) ? Math.min(0.05, Math.max(0, dt)) : 0;
   const sailing = p.zone === "sea";
@@ -7725,8 +8051,8 @@ function rideStep(p, dt, ctx) {
     return false;
   }
   if (sailing) sail(p, dt, ctx);
+  const speed = sailing ? throttle(p, dt) : speeds[p.mount];
   if (p.moving && Number.isFinite(p.dx + p.dz)) {
-    const speed = sailing ? (10 + (p.surge > 0 ? 4 : 0)) * (p.comfort >= 2 ? 1.1 : 1) : speeds[p.mount];
     const step2 = Math.min(speed * dt, p.walkDistance > 0 ? p.walkDistance : Infinity);
     const wobble = sailing && p.startled > 0 ? 0.19 * Math.sin(16 * p.startled) * p.startled / tuning.spinner.wobble : 0;
     const c = Math.cos(wobble), s = Math.sin(wobble);
@@ -8340,11 +8666,11 @@ function convert(row, pieces = []) {
 
 // src/drift.js
 var drift = [
-  { id: "buoy", x: -13, z: -77, story: "A watch stopped a minute before midnight." },
-  { id: "quarry", x: -31, z: -121, story: "A lens case bears the seal of Glassfin." },
-  { id: "kiln", x: 32, z: -128, story: "Cedar smoke drifts from the foundry." },
-  { id: "prison", x: -18, z: -141, story: "Iona scratched three suns into the lid." },
-  { id: "pilot", x: 21, z: -170, story: "A pilot\u2019s log records a hidden route behind the keep." }
+  { id: "buoy", x: -13, z: -137, story: "A watch stopped a minute before midnight." },
+  { id: "quarry", x: -70, z: -199, story: "A lens case bears the seal of Glassfin." },
+  { id: "kiln", x: 75, z: -217, story: "Cedar smoke drifts from the foundry." },
+  { id: "prison", x: -23, z: -257, story: "Iona scratched three suns into the lid." },
+  { id: "pilot", x: 25, z: -299, story: "A pilot\u2019s log records a hidden route behind the keep." }
 ];
 function collectDrift(w, p, ctx) {
   if (p.zone !== "sea" || p.duel || p.fishing || !p.moving) return;
@@ -8363,7 +8689,7 @@ function collectDrift(w, p, ctx) {
 }
 
 // src/districts.js
-var capital = { east: 110, north: -95, south: 20 };
+var capital = { east: 135, north: -115, south: 20 };
 var records = [
   [
     "brine",
@@ -8667,13 +8993,15 @@ var layouts = [
   [[-11, -12], [2, -10], [14, -8], [-14, 8], [-2, 10], [11, 12]]
 ];
 var hats = ["bonnet", "straw", "chef", "cap", "crown", "sailor", "flower", "hood", "wizard"];
-var lines = {};
+var lines2 = {};
 var districts2 = records.map(([id, x, z, name, icon, dye, silk, names2, stores, needs, title, story2, riddle, options, ending, seal, prize], i) => {
+  x = x / 44 * 54;
+  z = z / 38 * 46;
   const types2 = stores.split(" "), layout = layouts[i % 3], requests = needs.split(" ");
   const merchants = names2.split(" ").map((person, j) => {
     const [u, v] = layout[j], side2 = Math.sign(v), need = requests[j];
-    const type = types2[j], line2 = type ? lines[type] ?? 0 : 0;
-    if (type) lines[type] = line2 + 1;
+    const type = types2[j], line2 = type ? lines2[type] ?? 0 : 0;
+    if (type) lines2[type] = line2 + 1;
     const [stock2, price, detail] = goods[(i + (j - 3) * 5 + 28) % goods.length];
     const [shop, symbol] = type ? trades2[type] : ["Provisions", "ShoppingBag"];
     const amount2 = 1 + Number((i + j) % 3 === 1), pay3 = amount2 * (crops_default[need]?.sell || valuation[need]) + 8;
@@ -8758,7 +9086,7 @@ function districtAct(p, { id, item }, go) {
     return home ? "Honeybell Square" : d.name + " \xB7 Beacon passage";
   }
   const point2 = districtPoints.find((q) => q.id === id);
-  if (!d || !point2 || Math.hypot(point2.x - p.x, point2.z - p.z) > point2.range + 0.15) return "Move closer to interact.";
+  if (!d || !point2 || Math.hypot(point2.x - p.x, point2.z - p.z) > point2.range + 0.15 && !inEarshot(p, point2)) return "Move closer to interact.";
   const flags2 = districtFlags(p, d);
   const mark2 = (bit) => {
     p.wardBook ??= {};
@@ -8993,7 +9321,7 @@ function award(w, p, d, ctx, kind) {
 function frontierAct(w, p, msg, ctx) {
   if (p.duel || p.arena || p.travel || !(p.hp > 0) || !Object.hasOwn(outer, p.zone)) return;
   const q = frontierPoints({ self: p }).find((q2) => q2.id === msg.id);
-  if (!q || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.12)) return "Move closer to interact.";
+  if (!q || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.12 || inEarshot(p, q))) return "Move closer to interact.";
   const d = outer[p.zone], a = p.frontier?.[p.zone];
   if (!a) return;
   const item = msg.item;
@@ -9185,12 +9513,16 @@ function makePlan(port, tier, index2) {
   link(crossing2, boss2, 6);
   const bend = room(sign * (rand() < 0.5 ? 12 : 14), -12, "Aqueduct");
   const branch = room(bend.x, -18, "Sluice");
-  const spring = room(18 * sign, -18 - tier % 3 * 4, "Tidewell", 3);
+  const head = room(21 * sign, -18, "Headgate", 3);
+  const pier = room(29 * sign, -18, "Spillway", 3);
+  const spring = room(29 * sign, -26 - tier % 3 * 3, "Tidewell", 4);
   link(crossing2, bend);
   link(bend, branch);
-  const elbow = spring.z === -18 ? spring : room(spring.x, -18, "Ledge");
-  link(branch, elbow);
-  if (elbow.z !== spring.z) link(elbow, spring);
+  link(branch, head);
+  link(head, pier);
+  link(pier, spring);
+  const balcony = room(-28 * sign, 0, "Watch gallery", 4);
+  link(warden, balcony, 5);
   const gates = [{ x: a, z: 5.5 }, { x: b, z: -6 }, { x: 0, z: -17 }];
   const breach = { x: b / 2, z: -12, w: 4, d: 2 };
   const hazards = [cells[8], cells[11], cells[12], turn, { x: b, z: -8.5 }, { x: b / 2, z: -10 }, { x: b / 2, z: 0 }, branch];
@@ -9292,19 +9624,19 @@ var surveys = {
     story: "We dropped the last seed into the sea. The Oracle taught it to sing. Even here, we can hear the bells of home."
   }
 };
-var stations = Object.entries(surveys).map(([id, d]) => Object.assign(d, { id, action: "survey", range: 2.6 }));
-var surveyCount = (p) => stations.filter((q) => p.sigils?.[q.id] === true).length;
+var stations2 = Object.entries(surveys).map(([id, d]) => Object.assign(d, { id, action: "survey", range: 2.6 }));
+var surveyCount = (p) => stations2.filter((q) => p.sigils?.[q.id] === true).length;
 function surveyPoints({ self: p }) {
-  const q = stations.find((q2) => q2.zone === p.zone);
+  const q = stations2.find((q2) => q2.zone === p.zone);
   return q ? [{ ...q, name: (p.sigils?.[q.id] ? "Read " : "Trace ") + q.name }] : [];
 }
 function surveyAct(w, p, msg, ctx) {
-  const q = stations.find((q2) => q2.zone === p.zone && q2.id === msg.id);
+  const q = stations2.find((q2) => q2.zone === p.zone && q2.id === msg.id);
   if (!q || msg.action !== "survey" || p.hp <= 0 || p.travel || !(Math.hypot(p.x - q.x, p.z - q.z) <= q.range + 0.2)) return "Move closer to the sigil.";
   if (p.sigils?.[q.id]) return q.story;
   p.sigils = { ...p.sigils, [q.id]: true };
   if (p.catalog) p.catalog["relic:" + q.id] = true;
-  const count4 = surveyCount(p), bonus2 = count4 === stations.length;
+  const count4 = surveyCount(p), bonus2 = count4 === stations2.length;
   p.inv.shard = (p.inv.shard || 0) + (bonus2 ? 6 : 1);
   p.xp += 15;
   ctx.emit({ type: "quest", x: q.x, z: q.z, zone: q.zone, who: p.id });
@@ -9432,6 +9764,7 @@ var scenery = {
   forge: [["furnace", -2.8, -3.6, 3.4, 2], ["anvil", -2.9, -0.6, 1.3, 1.2], ["tools", 2.8, -3.8, 3.8, 1.1], ["arms", 4.55, 0.7, 1.25, 3.3], ["ores", -4, 2, 1.9, 2.1]],
   market: [["wares", -3.1, -2.5, 3.5, 2.7], ["crystals", 3.5, -3, 2.7, 2.7], ["bar", 3.9, 0.2, 3, 1], ["potions", -4.2, 1, 2, 2.5]]
 };
+for (const q of stations) scenery[q.zone].push(["tideStation", q.x, q.z - 1.55, 2.4, 2.25]);
 var obstacles = Object.fromEntries(Object.entries(scenery).map(([zone, objects]) => [zone, objects.map(([, x, z, w, d]) => ({ x, z, w, d }))]));
 
 // src/navigation.js
@@ -9455,7 +9788,7 @@ function valid(zone, x, z) {
   if (Object.hasOwn(bellRooms, zone)) {
     if (Math.abs(x) > 23 || z < -22 || z > 20) return false;
   } else if (Object.hasOwn(zones, zone)) {
-    if (zone === "harbor" ? Math.abs(x) > capital.east || z < capital.north : x < -23 || x > 23 || z < -22) return false;
+    if (zone === "harbor" ? Math.abs(x) > capital.east || z < capital.north : Math.abs(x) > 37 || z < -22) return false;
     if (z > 20 + 1e-7) {
       const ferry = Math.abs(x) <= 1.44 && z <= 24.5;
       const village = zone === "harbor" && Math.abs(x + 6) <= 1 && z <= 23.3;
@@ -9473,13 +9806,13 @@ function valid(zone, x, z) {
 function path2(p, end, props2 = []) {
   if (p.zone === "sea") return seaPath(p, end);
   const free = (x, z) => valid(p.zone, x, z) && depthFree(p, x, z) && (p.zone !== "harbor" || !collidesDecor(p, x, z)) && !props2.some((q) => q.hp > 0 && Math.abs(q.x - x) < (q.kind === "wall" ? 1.82 : 0.98) && Math.abs(q.z - z) < 0.95);
-  if (p.zone === "harbor") return streetPath(p, end, free);
+  if (p.zone === "harbor" || Object.hasOwn(zones, p.zone) && p.zone !== "arena") return streetPath(p, end, free);
   const stride = 0.5;
   const start2 = { x: Math.round(p.x / stride) * stride, z: Math.round(p.z / stride) * stride };
   const key2 = (x, z) => (x + 30) * 256 + z;
   const list = [start2], visited = /* @__PURE__ */ new Set([key2(start2.x, start2.z)]);
   let best2 = start2, error = dist2(start2, end);
-  for (let i = 0; i < list.length && i < 1e4; i++) {
+  for (let i = 0; i < list.length && i < 16e3; i++) {
     const a = list[i], d = dist2(a, end);
     if (d < error) {
       error = d;
@@ -9500,9 +9833,147 @@ function path2(p, end, props2 = []) {
 
 // src/corsairs.js
 var patrols = [
-  { id: "amber", name: "Amber Narrows", captain: "Nix", x: -15, z: -97, r: 11, hp: 85, pace: 3.2, turn: 1, spoils: 12 },
-  { id: "rush", name: "White Rush", captain: "Morrow", x: 15, z: -97, r: 11, hp: 100, pace: 4.2, turn: -1, spoils: 16 },
-  { id: "watch", name: "Last Watch", captain: "Vey", x: 0, z: -123, r: 16, hp: 150, pace: 4.8, turn: 1, spoils: 24 }
+  {
+    id: "amber",
+    name: "Amber Narrows",
+    captain: "Nix",
+    x: -47,
+    z: -170,
+    r: 15,
+    hp: 85,
+    pace: 3.2,
+    turn: 1,
+    spoils: 12,
+    dye: "sun",
+    record: "No fare collected. All thirty hands needed on the tow.",
+    hail: "Show me your hands. The lamp office counts fares."
+  },
+  {
+    id: "rush",
+    name: "White Rush",
+    captain: "Morrow",
+    x: 40,
+    z: -170,
+    r: 16,
+    hp: 100,
+    pace: 4.2,
+    turn: -1,
+    spoils: 16,
+    dye: "ice",
+    record: "Six hours signed out at Wicklight. Five barrels offloaded at the back stairs.",
+    hail: "That kiln eats a wick a minute. What do you feed it?"
+  },
+  {
+    id: "watch",
+    name: "Last Watch",
+    captain: "Vey",
+    x: 0,
+    z: -228,
+    r: 23,
+    hp: 150,
+    pace: 4.8,
+    turn: 1,
+    spoils: 24,
+    dye: "original",
+    record: "Door 47 still lit at midnight. No street by that name on the chart.",
+    hail: "Give me a name for the bell. Yours will do."
+  },
+  {
+    id: "weft",
+    name: "Needle Strait",
+    captain: "Hem",
+    x: -148,
+    z: -73,
+    r: 17,
+    hp: 95,
+    pace: 5.1,
+    turn: -1,
+    spoils: 15,
+    dye: "rose",
+    tactic: "weave",
+    record: "Thirty coats from the empty boat. Washed, dried and issued to the crew.",
+    hail: "I sewed this flag from the coats they left on the pier."
+  },
+  {
+    id: "toll",
+    name: "The Copper Toll",
+    captain: "Penny",
+    x: 158,
+    z: -45,
+    r: 17,
+    hp: 100,
+    pace: 3.6,
+    turn: 1,
+    spoils: 16,
+    dye: "sun",
+    tactic: "rake",
+    record: "The clerk charged us for an empty boat. Then he sent for thirty bowls of soup.",
+    hail: "Toll is a minute. Ask the castle where the rest went."
+  },
+  {
+    id: "spill",
+    name: "Raincut Pass",
+    captain: "Skirl",
+    x: -116,
+    z: 82,
+    r: 15,
+    hp: 80,
+    pace: 4.9,
+    turn: 1,
+    spoils: 12,
+    dye: "jade",
+    tactic: "rush",
+    record: "Finch left a red float at the east point of Galehaven. Follow it to the flooded row.",
+    hail: "Rain is free. Who put a price on the tide?"
+  },
+  {
+    id: "mint",
+    name: "The Clipped Crown",
+    captain: "Mica",
+    x: 104,
+    z: 87,
+    r: 18,
+    hp: 90,
+    pace: 3.9,
+    turn: -1,
+    spoils: 14,
+    dye: "iris",
+    tactic: "rake",
+    record: "Paid the pilots in small change. Shards make too much noise under the windows.",
+    hail: "Even a drowned king pays his crew."
+  },
+  {
+    id: "lead",
+    name: "Quicksilver Run",
+    captain: "Tern",
+    x: -131,
+    z: -158,
+    r: 20,
+    hp: 120,
+    pace: 5.4,
+    turn: 1,
+    spoils: 20,
+    dye: "ice",
+    tactic: "weave",
+    record: "A man inside the mirror held up forty-seven fingers, ten at a time.",
+    hail: "That mirror sees through wood. Show me the cargo."
+  },
+  {
+    id: "spark",
+    name: "The Cinder Line",
+    captain: "Soot",
+    x: 154,
+    z: -186,
+    r: 21,
+    hp: 125,
+    pace: 5,
+    turn: -1,
+    spoils: 21,
+    dye: "lagoon",
+    tactic: "rush",
+    record: "Five missing barrels. Every one bore the seal of the lamp office.",
+    hail: "Five hours of oil. Find me one drop on this ship."
+  }
 ];
 var { sin, cos: cos2, atan2, hypot, sqrt, min: min3, max: max3, PI: PI2 } = Math;
 var distance = (a, b) => hypot(a.x - b.x, a.z - b.z);
@@ -9519,7 +9990,8 @@ function crossing(p, time) {
   return patrols.find((a) => distance(p, a) <= a.r && !p.catalog?.["corsair:" + a.id]);
 }
 function breakContact(p, patrol, time) {
-  cooldowns.set(p, { until: time + 14, inside: patrol });
+  if (p.catalog?.["corsair:" + patrol.id]) cooldowns.delete(p);
+  else cooldowns.set(p, { until: time + 14, inside: patrol });
 }
 function salvage(w, p, patrol) {
   const key2 = "corsair:" + patrol.id;
@@ -9528,10 +10000,12 @@ function salvage(w, p, patrol) {
   p.catalog[key2] = true;
   p.inv.crystal = (p.inv.crystal || 0) + patrol.spoils;
   p.inv.timber = (p.inv.timber || 0) + 3;
-  p.inv.scrap = (p.inv.scrap || 0) + 2;
+  const hook = p.catalog["case:finch"] === true;
+  const scrap = hook ? 4 : 2;
+  p.inv.scrap = (p.inv.scrap || 0) + scrap;
   w.rewardCheckpoint = true;
   const count4 = patrols.filter((a) => p.catalog["corsair:" + a.id]).length;
-  return "+" + patrol.spoils + " crystals \xB7 +3 timber \xB7 +2 scrap \xB7 " + count4 + "/3 patrols";
+  return "+" + patrol.spoils + " crystals \xB7 +3 timber \xB7 +" + scrap + " scrap" + (hook ? " (Pilot\u2019s Hook)" : "") + " \xB7 " + count4 + "/" + patrols.length + " patrols";
 }
 var cannonSpeed = 28;
 var shellLife = 1.5;
@@ -9601,8 +10075,10 @@ function raidHelm(m, dt, shoot2) {
     }
     return;
   }
-  const turn = patrol.turn * (m.tacked ? -1 : 1) * (Math.floor(m.elapsed / 4) % 2 ? -1 : 1);
-  const yaw = bearing + turn * (range3 > 14 ? 0.28 : range3 < 7 ? 2.58 : PI2 / 2);
+  const weave = patrol.tactic === "weave", rake = patrol.tactic === "rake", rush = patrol.tactic === "rush";
+  const turn = patrol.turn * (m.tacked ? -1 : 1) * (Math.floor(m.elapsed / (weave ? 1.7 : 4)) % 2 ? -1 : 1);
+  const far = rake ? 20 : rush ? 8 : 14, near = rake ? 14 : rush ? 4.5 : 7;
+  const yaw = bearing + turn * (range3 > far ? 0.28 : range3 < near ? 2.58 : PI2 / 2);
   raider.moving = false;
   for (const off of [0, 0.75, -0.75, 1.57, -1.57, PI2]) {
     const a = yaw + off, x = raider.x + sin(a) * patrol.pace * dt, z = raider.z + cos2(a) * patrol.pace * dt;
@@ -9613,8 +10089,8 @@ function raidHelm(m, dt, shoot2) {
   u.aim = atan2(hero.x - raider.x, hero.z - raider.z);
   m.think -= dt;
   if (m.think > 0 || u.reload > 0) return;
-  const burst = !u.cooldown && (watch2 ? m.salvo % 2 === 1 : m.salvo % 3 === 2);
-  const delay = watch2 ? 0.8 : 1.04;
+  const burst = !u.cooldown && !rake && (rush ? range3 < 12 : watch2 ? m.salvo % 2 === 1 : m.salvo % 3 === 2);
+  const delay = watch2 ? 0.8 : rush ? 1.28 : rake ? 0.86 : 1.04;
   u.warning = { x: hero.x, z: hero.z, burst, left: delay, delay };
 }
 
@@ -9739,7 +10215,7 @@ function begin(w, a, b, mode, stop2, patrol) {
       hp: patrol.hp,
       maxHp: patrol.hp,
       yaw: 0,
-      fleet: { hull: "raider", skin: "ember", dye: "original", armor: 1, cannon: 2 }
+      fleet: { hull: "raider", skin: "ember", dye: patrol.dye, armor: 1, cannon: 2 }
     };
   } else if (training) {
     if (!naval) return "Launch your boat to practice gunnery.";
@@ -9769,6 +10245,7 @@ function begin(w, a, b, mode, stop2, patrol) {
     const maxHp = pirate ? patrol.hp : naval ? 100 + 10 * fit.armor : 100;
     origins.set(p, { x: p.x, z: p.z, mount: p.mount, mode: p.mode });
     p.mount = "";
+    p.boosting = false;
     p.duel = {
       naval,
       mode,
@@ -10881,7 +11358,7 @@ function spend2(p, cost2) {
   p.stamina = max5(0, p.stamina - cost2);
   p.staminaDelay = rules.delay;
 }
-function hurt(w, p, power, source, ctx, m) {
+function hurt(w, p, power, source2, ctx, m) {
   if (!vulnerable(p)) return;
   if (p.invuln > 0) {
     if (m && p.roll > 0 && p.mode === "fight" && !dodges.has(p)) {
@@ -10917,11 +11394,11 @@ function hurt(w, p, power, source, ctx, m) {
   p.hit = 0.18;
   p.alert = 5;
   p.invuln = 0.27;
-  if (!defending) push(p, source, amount2 > 15 ? 8 : 4.4);
+  if (!defending) push(p, source2, amount2 > 15 ? 8 : 4.4);
   emit2(ctx, p, "hit", { amount: round(amount2), who: p.id, ally: true, heavy: amount2 > 15 });
 }
 var eligible = (m, q, time) => q.zone === m.zone && !q.duel && m.hits[q.id] != null && time - m.hits[q.id] <= (m.boss ? 25 : 12) && dist3(q, m) <= 18;
-function wound(w, m, p, power, ctx, source, impact2 = 1, tag = "") {
+function wound(w, m, p, power, ctx, source2, impact2 = 1, tag = "") {
   if (m.hp <= 0) return;
   engage(w, m);
   if (impact2 >= 3 && m.affixes.includes("armored")) m.status.breach = 2.5;
@@ -10958,7 +11435,7 @@ function wound(w, m, p, power, ctx, source, impact2 = 1, tag = "") {
     m.hits = {};
     return;
   }
-  if (!m.structure && !m.boss && m.y === 0 && impact2 > 0) push(m, source, impact2 * 3.4);
+  if (!m.structure && !m.boss && m.y === 0 && impact2 > 0) push(m, source2, impact2 * 3.4);
   if (m.boss) {
     const phase3 = m.hp <= m.maxHp * rules.phases[1] ? 3 : m.hp <= m.maxHp * rules.phases[0] ? 2 : 1;
     if (phase3 > m.phase) {
@@ -12615,7 +13092,7 @@ function persist(p) {
   duelPersist(p, saved2);
   delete saved2.harborFight;
   if (saved2.zone === "harbor") saved2.mode = "farm";
-  for (const key2 of ["id", "depth", "reward", "confirm", "stamina", "staminaDelay", "surge", "startled", "spinGrace", "walkDistance", "travel", "fishing", "input", "target", "cd", "order", "dx", "dz", "vx", "vz", "block", "attack", "roll", "moving", "ward", "actionAt", "dead", "hit", "sprint", "doorAt", "shield", "invuln", "parry", "parryCD", "combo", "charge", "buffUntil", "action", "lastEmote", "gesture", "gestureUntil", "lastChat", "pathAt"]) delete saved2[key2];
+  for (const key2 of ["id", "depth", "reward", "confirm", "stamina", "staminaDelay", "boost", "boosting", "surge", "startled", "spinGrace", "walkDistance", "travel", "fishing", "input", "target", "cd", "order", "dx", "dz", "vx", "vz", "block", "attack", "roll", "moving", "ward", "actionAt", "dead", "hit", "sprint", "doorAt", "shield", "invuln", "parry", "parryCD", "combo", "charge", "buffUntil", "action", "lastEmote", "gesture", "gestureUntil", "lastChat", "pathAt"]) delete saved2[key2];
   return structuredClone(arenaPersist(p, saved2));
 }
 function drain(w) {
@@ -12628,8 +13105,8 @@ function snapshot(w, id) {
   const encounter = (a) => here(a) && (p.zone !== "harbor" || raiding(p));
   const players = p.zone === "arena" ? arenaPeer(w, p) : w.players.filter((q) => q !== p && here(q) && (sameEstate(w, p, q) || p.duel?.rival === q.id)).map(({ id: id2, look, hit, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, attire, outfit, gear, travel, mount, zone, museumTitle }) => ({ museumTitle, id: id2, look: publicLook(look), hit, x, z, yaw, name, job, hp, maxHp, mode, moving, attack, roll, block, level, shield, gesture, gestureUntil, attire, outfit, gear, travel, mount, zone }));
   if (p.zone === "sea") for (const remote of players) {
-    const source = w.players.find((r) => r.id === remote.id);
-    if (source) remote.fleet = fleetView(source);
+    const source2 = w.players.find((r) => r.id === remote.id);
+    if (source2) remote.fleet = fleetView(source2);
   }
   return {
     ...clock(w),
@@ -12660,7 +13137,7 @@ function points(s) {
   if (bellRooms[p.zone]) return [...extras, ...bellPoints(p)];
   if (isDepth(p.zone)) return extras;
   const list = [...extras, { ...dock, action: "ferry", name: "Board ferry", range: 3.3, id: "dock" }];
-  list.push(...bellPoints(p));
+  list.push(...bellPoints(p), ...stationPoints(p));
   if (p.zone === "gale") list.push(...siegePoints(s));
   list.push(...surveyPoints(s));
   if (outports[p.zone]) list.push(...frontierPoints(s), ...districtsByPort[p.zone].map((h) => h.door));
@@ -12708,7 +13185,7 @@ function command(w, id, msg) {
     if (!Number.isFinite(msg.x) || !Number.isFinite(msg.z) || Math.abs(msg.x) > limit || Math.abs(msg.z) > limit || w.time < (p.pathAt || 0)) return;
     p.pathAt = w.time + 0.15;
     const steps = path2(p, { x: msg.x, z: msg.z, range: Math.min(2, Math.max(0.3, Number(msg.range) || 0.3)) }, w.props.filter((q2) => q2.zone === p.zone));
-    if (steps.length) walks2.set(p, { steps, until: w.time + (p.zone === "sea" ? 75 : p.zone === "harbor" ? 76 : isDepth(p.zone) ? 32 : 17) });
+    if (steps.length) walks2.set(p, { steps, until: w.time + (p.zone === "sea" ? 75 : p.zone === "harbor" ? 76 : isDepth(p.zone) ? 38 : 26) });
     return;
   }
   if (msg.type === "move") {
@@ -12724,6 +13201,11 @@ function command(w, id, msg) {
   }
   if (msg.type !== "act" || typeof msg.action !== "string") return;
   const { action: a, id: key2, item } = msg;
+  if (a === "listen") {
+    const q2 = key2 && !p.duel && points({ self: p, ...clock(w) }).find((v) => v.id === key2 && v.action === item);
+    beginTalk(p, q2);
+    return;
+  }
   if (p.duel || a === "duel") return notice2(w, p, duelAct(w, p, msg, stop));
   if (p.zone === "arena" || a === "arena") {
     if (a === "arena") walks2.delete(p);
@@ -12810,7 +13292,8 @@ function command(w, id, msg) {
     return;
   }
   const q = points({ self: p, ...ctx }).find((v) => v.action === a && (v.id === key2 || v.id === "inside" || a === "exit" || a === "ferry"));
-  if (!q || dist4(p, q) > q.range + 0.2) return toast("Move closer to interact.");
+  if (!q || dist4(p, q) > q.range + 0.2 && !(a === "talk" && inEarshot(p, q))) return toast("Move closer to interact.");
+  if (a === "witness") return toast(witness(w, p, q, ctx));
   if (a === "bell") return toast(bellAct(w, p, q, ctx, go));
   if (a === "survey") return toast(surveyAct(w, p, msg, ctx));
   if (a === "enter") {
@@ -12851,6 +13334,7 @@ function command(w, id, msg) {
   }
   if (!["talk", "plot", "gather", "fish", "decorate"].includes(a)) return;
   const response2 = townAct(p, msg, ctx);
+  if (a === "talk" && item === "glass") w.rewardCheckpoint = true;
   toast(response2);
   emit3(w, p, a === "plot" ? item === "water" || item === "harvest" ? item : "plant" : a === "gather" ? "harvest" : a === "talk" ? "talk" : a === "fish" ? "fish" : "craft");
 }
@@ -12868,6 +13352,7 @@ function advance3(w, dt) {
   advanceHarbor(w, dt);
   const ctx = context(w);
   for (const p of w.players) {
+    checkTalk(p, (s) => points({ self: p, ...ctx }).find((a) => a.action === s.action && a.id === s.id));
     tickTown(p, dt, ctx);
     tickSettlement(p, dt);
     tickRewards(w, p);
@@ -12967,13 +13452,13 @@ function advance3(w, dt) {
 
 // src/passages.js
 var outerPorts = [
-  ["harbor", "Honeybell Harbor", -10, 22],
-  ["bloom", "Petal Isle", -16, 9],
-  ["shoal", "Pearl Strand", 16, 8],
-  ["mist", "Moonpine Isle", -4, -14],
-  ["sun", "Sunspoke Cay", -40, -2],
-  ["frost", "Snowbell Reach", -10, -61],
-  ["willow", "Willowstead \xB7 Shared meadows", -31, 45]
+  ["harbor", "Honeybell Harbor", -13, 25],
+  ["bloom", "Petal Isle", -38, 13],
+  ["shoal", "Pearl Strand", 45, 12],
+  ["mist", "Moonpine Isle", -8, -35],
+  ["sun", "Sunspoke Cay", -100, -11],
+  ["frost", "Snowbell Reach", -11, -122],
+  ["willow", "Willowstead \xB7 Shared meadows", -56, 82]
 ].map(([id, port, x, z]) => ({ id, port, x, z, range: 3, action: "cross", name: "Dock \xB7 " + port }));
 
 // backend/mount.mjs
@@ -13333,12 +13818,12 @@ function routes(config, store, disconnect, size2, preview) {
     else res.setHeader("Content-Length", info.size);
     res.writeHead(200, { "Content-Type": mime[ext] });
     if (req.method === "HEAD") return res.end();
-    const source = createReadStream(location);
+    const source2 = createReadStream(location);
     const done = (err) => {
       if (err) res.destroy();
     };
-    if (gzip) pipeline(source, createGzip({ level: 4 }), res, done);
-    else pipeline(source, res, done);
+    if (gzip) pipeline(source2, createGzip({ level: 4 }), res, done);
+    else pipeline(source2, res, done);
   }
   return { handle: handle2, authenticate };
 }

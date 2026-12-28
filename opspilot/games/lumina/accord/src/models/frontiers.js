@@ -175,14 +175,14 @@ function paving(w,t){
    const x=k*1.16+(j%2?.261:-.261)
    cobble(b,rng,x,z,1.13,1.12,j%4===1&&k%2?t.wall:t.path,.015)
   }
-  if(j<4)for(let k=3;k<20;k++)for(const s of [-1,1])cobble(b,rng,s*k*1.18,z,1.16,1.09,t.path,.016)
+  if(j<4)for(let k=3;k<31;k++)for(const s of [-1,1])cobble(b,rng,s*k*1.18,z,1.16,1.09,t.path,.016)
   for(const s of [-1,1]){
    f.box(3.12*s,.026,z,.124,.014,1.12,t.slate)
    if(j%3===1)f.box(3.12*s,.041,z,.108,.011,.71,t.trim)
   }
  }
- f.box(0,.036,15,47,.015,.32,t.slate)
- f.box(0,.055,15,47,.011,.07,t.light)
+ f.box(0,.036,15,75,.015,.32,t.slate)
+ f.box(0,.055,15,75,.011,.07,t.light)
  for(const x of [-4.6,4.6]){
   f.spire(x,0,15,.147,3.3,t.slate,.109)
   lantern(f,x,3.27,15,1.87)
@@ -354,13 +354,13 @@ function boundary(w,t){
  const ice=t.id==='rime',jungle=t.id==='falls',city=t.id==='solar'||t.id==='orbit'
  for(const s of [-1,1]){
   for(let i=0;i<11;i++){
-   const z=17-3.68*i,x=26.44*s,h=4.39+rng()*6.79
+   const z=17-3.68*i,x=40.44*s,h=4.39+rng()*6.79
    const g=f.at(x,z)
    g.spire(0,-2,0,3.04,h+2,t.slate,2.17,7)
    g.spire(0,h,0,2.22,.51,t.wall,2.14,7)
    g.spire(0,h+.51,0,2.14,.42,t.roof,0,7)
    if(city)dome(g,h+.53,1.95,t)
-   else if(ice)conifer(f.at(25*s,z+.51),h+3)
+   else if(ice)conifer(f.at(41*s,z+.51),h+3)
    else if(jungle){
     for(let j=0;j<5;j++){
      const k=g.rotate(j*1.25)

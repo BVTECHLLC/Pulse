@@ -529,6 +529,38 @@ function borrowed(id){
 // silhouettes and weapons follow the same bones used by the combat pose.
 function regalia(root,skin){
   const body=root.getObjectByName('body'),head=root.getObjectByName('head')
+  if(skin==='caisson'){
+    // Caisson is a clockwork nautilus. The old glass float inside its
+    // shell became a pressure gauge, the service hatch its armored beak.
+    const gauge=joint(body,'pressureGauge',0,.35,-.29)
+    orb(gauge,sea,0,0,0,.76,.72,.49)
+    for(let i=0;i<19;i++){
+      const a=i*.51,r=.16+.035*i
+      const x=r*sin(a),y=r*cos(a)
+      orb(gauge,i%2?brass:gold,x,y,.14,r*.27,r*.27,.33)
+      if(i>10)pipe(gauge,gold,[x,y,0],[x*1.32,y*1.32,0],.086,.024)
+    }
+    orb(head,midnight,0,.12,.25,.48,.33,.29)
+    for(const s of side){
+      orb(head,gold,.17*s,.17,.51,.13,.14,.09)
+      orb(head,midnight,.17*s,.17,.59,.046,.092,.029)
+      const fin=root.getObjectByName('wing'+s)
+      for(let i=0;i<3;i++){
+        const v=.67-.46*i
+        pipe(fin,sea,[0,0,.05],[s*.61,v,-.07],.16,.073)
+        gem(fin,cyan,s*.61,v,-.07,.12,.17,.092)
+      }
+    }
+    pipe(head,brass,[0,.04,.54],[0,-.22,.65],.143,.018,6)
+    for(let i=0;i<5;i++){
+      const a=(i-2)*.67
+      const arm=joint(body,'siphon'+i,sin(a)*.41,-.24,.11+.19*cos(a))
+      pipe(arm,sea,[0,0,0],[.12*sin(a),-.31,.14],.081,.063)
+      pipe(arm,gold,[.12*sin(a),-.31,.14],[.34*sin(a),-.56,.29],.071,.046)
+      gem(arm,cyan,.34*sin(a),-.56,.29,.074,.132,.074)
+    }
+    return 2.72
+  }
   if(skin==='mirrorwing'){
     for(const k of side){
       const wing=root.getObjectByName('wing'+k)
@@ -572,7 +604,7 @@ function regalia(root,skin){
 }
 export function creature(kind,skin){
   if(Object.hasOwn(skinHeights,skin))return borrowed(skin)
-  const champion=['mirrorwing','lamplighter','minutehand'].includes(skin)
+  const champion=['mirrorwing','lamplighter','minutehand','caisson'].includes(skin)
   const key=champion?skin:kind
   if(!templates.has(key)){
     const root=new T.Group()
@@ -644,6 +676,14 @@ export function creature(kind,skin){
       }
     }
     if(kind==='wisp'){
+      if(skin==='caisson'){
+        joints.pressureGauge.rotation.z=.11*sin(t*2.75)+.92*lift-.41*swing
+        for(let i=0;i<5;i++){
+          const arm=joints['siphon'+i]
+          arm.rotation.x=.25*sin(t*3+i)-.83*lift+.21*swing
+          arm.rotation.z=.19*cos(t*4-i)
+        }
+      }
       joints.halo.rotation.y=t*2.6
       joints.halo.rotation.z=.25*sin(2*t)
     }

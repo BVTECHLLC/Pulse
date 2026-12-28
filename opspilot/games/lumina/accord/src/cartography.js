@@ -1,3 +1,7 @@
+import {islands,lanterns} from './sea.js'
+import {drift} from './drift.js'
+import {patrols} from './corsairs.js'
+
 // Draw in world coordinates. The helm and the chart share the same transform,
 // including when a traveler crosses into one of the outer harbor wards.
 export const chart={width:480,height:400,ratio:2}
@@ -6,6 +10,28 @@ export function chartPoint(pointer,rect,{unit,xMid=0,zMid}){
   x:((pointer.clientX-rect.left)/rect.width-.5)*chart.width/unit+xMid,
   z:((pointer.clientY-rect.top)/rect.height-.5)*chart.height/unit+zMid
  }
+}
+
+// Wider water puts some point markers below a fingertip on phones.
+// Convert the hit radius from CSS pixels. A tap on the island itself
+// always uses its own pier. At sea, the closest visible symbol wins.
+export function seaSelection(hit,targets,p,width,unit){
+ const dist=q=>Math.hypot(hit.x-q.x,hit.z-q.z)
+ const island=islands.find(q=>dist(q)<=q.r)
+ if(island){
+  const pier=targets.find(q=>q.id===island.id&&(q.action==='land'||q.action==='cross'))
+  if(pier)return pier
+ }
+ let nearest=Math.min(17,Math.max(5,9*chart.width/(width*unit))),best
+ function inspect(q){
+  const d=dist(q)
+  if(d<nearest){best=q;nearest=d}
+ }
+ for(const q of targets)inspect(q)
+ for(const q of lanterns)inspect(q)
+ for(const q of drift)if(!p.catalog?.['drift:'+q.id])inspect({...q,range:1})
+ for(const q of patrols)if(!p.catalog?.['corsair:'+q.id])inspect({x:q.x,z:q.z,range:1,intercept:q.name})
+ return best
 }
 
 function polygon(c,color,...vertices){
@@ -143,6 +169,10 @@ export function bearing(c,p,unit,large,target){
 export function lettering(c,unit,sea,p){
  const {a,d,e,f}=c.getTransform(),{ratio,width,height}=chart
  const occupied=[{x:32,y:34,w:21,h:26},{x:(a*p.x+e)/ratio,y:(d*p.z+f)/ratio,w:10,h:10}],labels=[]
+ if(sea){
+  for(const q of patrols)if(!p.catalog?.['corsair:'+q.id])occupied.push({x:(a*q.x+e)/ratio,y:(d*q.z+f)/ratio,w:7,h:7})
+  for(const q of drift)if(!p.catalog?.['drift:'+q.id])occupied.push({x:(a*q.x+e)/ratio,y:(d*q.z+f)/ratio,w:4,h:4})
+ }
  function caption(name,x,z,color='#fff0c5',size=1.3){
   const cx=(a*x+e)/ratio,cy=(d*z+f)/ratio
   if(cx<0||cx>width||cy<0||cy>height)return

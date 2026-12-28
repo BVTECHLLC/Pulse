@@ -15,6 +15,7 @@ import {outports} from './outer-isles.js'
  * @typedef {{saveVersion:2,inv:Record<string,number>,plots:Plot[],catalog:Catalog,pityCounter:number,parcels:Parcel[],mastery:Record<string,number>,furniture:Decor[],savedAt:number}} SaveV2
  */
 export const tuning={
+ sailing:{cruise:15,boost:10,duration:4,recharge:8,tailwind:4},
  spinner:{damage:.08,floor:1,wobble:1.3,grace:.95,pull:6.5,radius:2.5},
  combat:{cap:100,dodge:28,iframes:.32,delay:.55,regen:21,parry:.22,heavy:24,phases:[.65,.30],affixes:['swift','armored','volatile','regenerating']},
  loot:{weights:[45,30,16,7.5,1.5],dry:10,pity:1.5,fast:14,bonus:.45,cap:5},

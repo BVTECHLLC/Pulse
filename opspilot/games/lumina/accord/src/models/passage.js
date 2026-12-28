@@ -1,6 +1,7 @@
 import {bellPorts,bellColors} from '../bellspire.js'
 import {bellHorizon} from './bellspire.js'
 import {outports} from '../outer-isles.js'
+import {blackwake} from './blackwake.js'
 import {migrations} from './pelagic.js'
 import {outerIsles} from './archipelago.js'
 import {spinners} from './spinners.js'
@@ -117,7 +118,7 @@ function seaLife({part,anim,quality}){
   // A few shoals of silver dolphins trace fixed runs between the ports.
   // The shape, tail stock and dorsal fin are one silhouette, animated on a
   // ballistic arc. No hitbox or movement interaction on a navigable route.
-  const schools=[[0,4],[-18,-20],[22,-19],[1,-48]]
+  const schools=[[0,4],[-58,-22],[64,-19],[12,-64],[-160,88],[175,64],[135,-116],[-36,-145]]
   for(const [x,z] of schools){
     const pod=part('Silverback dolphins',x,z,g=>{
       for(let j=0;j<(quality>.62?3:2);j++){
@@ -418,6 +419,7 @@ export function passage(w,landings=[]){
   seaSurface(w)
   seaLife(w)
   migrations(w)
+  blackwake(w)
   outerIsles(w)
   spinners(w)
   islands.forEach((q,i)=>body(w,q,i))

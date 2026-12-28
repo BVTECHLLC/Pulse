@@ -1,11 +1,11 @@
 // Each flag marks one cache of cargo washed overboard in the winter crossing.
 // The host checks physical contact. No client command can mint these supplies.
 export const drift=[
- {id:'buoy',x:-13,z:-77,story:'A watch stopped a minute before midnight.'},
- {id:'quarry',x:-31,z:-121,story:'A lens case bears the seal of Glassfin.'},
- {id:'kiln',x:32,z:-128,story:'Cedar smoke drifts from the foundry.'},
- {id:'prison',x:-18,z:-141,story:'Iona scratched three suns into the lid.'},
- {id:'pilot',x:21,z:-170,story:'A pilot’s log records a hidden route behind the keep.'}
+ {id:'buoy',x:-13,z:-137,story:'A watch stopped a minute before midnight.'},
+ {id:'quarry',x:-70,z:-199,story:'A lens case bears the seal of Glassfin.'},
+ {id:'kiln',x:75,z:-217,story:'Cedar smoke drifts from the foundry.'},
+ {id:'prison',x:-23,z:-257,story:'Iona scratched three suns into the lid.'},
+ {id:'pilot',x:25,z:-299,story:'A pilot’s log records a hidden route behind the keep.'}
 ]
 export function collectDrift(w,p,ctx){
  if(p.zone!=='sea'||p.duel||p.fishing||!p.moving)return

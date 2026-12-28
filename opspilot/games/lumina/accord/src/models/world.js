@@ -1,3 +1,4 @@
+import {headlands} from './headlands.js'
 import {bellRooms,bellPorts} from '../bellspire.js'
 import {bellScene} from './bellspire.js'
 import {lightAtlas} from './pigment.js'
@@ -47,6 +48,7 @@ export function buildWorld(id,quality=1,landings){
   else if(bellRooms[id])bellScene(w)
   else if(Object.hasOwn(zones,id)){
     coast({...w,id:terrainMap(id),zone:id})
+    headlands(w)
     if(bellPorts[id])bellScene(w)
     else if(id==='arena')court(w)
     else if(id==='settlement')willowstead(w)

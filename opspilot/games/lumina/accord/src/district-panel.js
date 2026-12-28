@@ -1,10 +1,11 @@
+import {earshot} from './earshot.js'
 import {roof} from './cartography.js'
 import {districts,districtAt,districtFlags,districtPoints,orders,seals,cacheVisible,priceFor} from './districts.js'
 import {icon} from './icons.js'
 import {itemName,crops} from './town.js'
 import {itemArt} from './boutique.js'
 const distance=(p,d)=>Math.hypot(p.x-d.x,p.z-d.z)
-export const neighborhood=p=>p.zone==='harbor'&&districts.find(d=>Math.abs(d.x-p.x)<=22&&Math.abs(d.z-p.z)<=19)
+export const neighborhood=p=>p.zone==='harbor'&&districts.find(d=>Math.abs(d.x-p.x)<=27&&Math.abs(d.z-p.z)<=23)
 const held=(p,m)=>p.inv[m.need]||0
 const has=(p,m)=>held(p,m)>=m.amount
 const deliverable=(p,d)=>d.merchants.filter(m=>!(districtFlags(p,d)&m.bit)&&has(p,m)).length
@@ -64,7 +65,7 @@ function trader(ui,tile,d,m,act){
 }
 function story(ui,tile,d,q){
  const p=ui.p,flags=districtFlags(p,d),lit=!!(flags&64)
- const near=q&&distance(p,q)<=q.range+.12
+ const near=q&&distance(p,q)<=(q.npc&&ui.chatting?earshot:q.range+.12)
  const act=(item,title,detail,sym,off=false,graphic='')=>ui.option({action:'district',id:q.id,item},title,detail,sym,off,graphic)
  const m=d.merchants.find(v=>v.id===q?.id)
  if(near&&m)return trader(ui,tile,d,m,act)
@@ -114,9 +115,9 @@ export function districtGo(ui,k){
 export function drawDistrictMap(p,rect,dot,caption,large,c){
  for(const d of districts){
   if(Math.abs(d.x-p.x)>75||Math.abs(d.z-p.z)>65)continue
-  rect(d.x,d.z,44,38,'#426158')
-  rect(d.x,d.z,44,3.4,'#dfbc8d88')
-  rect(d.x,d.z,3.4,38,'#dfbc8d88')
+  rect(d.x,d.z,54,46,'#426158')
+  rect(d.x,d.z,54,3.4,'#dfbc8d88')
+  rect(d.x,d.z,3.4,46,'#dfbc8d88')
   dot(d,6,d.silk);dot(d,5.6,d.dye)
   dot(d,1.72,(districtFlags(p,d)&64)?'#70fff3':'#ffd77e')
   for(const m of d.merchants){

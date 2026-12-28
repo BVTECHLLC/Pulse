@@ -13,9 +13,9 @@ const hot=[1.65,.28,.04],fire=[1.46,.72,.23],glacier=[.51,1.44,1.66],voidlight=[
 function fenceLine({id,f,put}){
   const frozen=id==='frost',red=id==='ember',sigil=frozen?glacier:red?fire:voidlight
   for(const s of [-1,1]){
-    for(let j=0;j<5;j++){
-      const x=(2.43+j*4.86)*s
-      f.box(x,.019,15,4.77,.014,.227,iron)
+    for(let j=0;j<8;j++){
+      const x=(2.34+j*4.68)*s
+      f.box(x,.019,15,4.59,.014,.227,iron)
       f.box(x,.049,15,4.54,.021,.088,sigil)
       if(j)continue
       lamp(f.at(x,15,s>0?PI:0),3.31)
@@ -155,7 +155,7 @@ function citadel(w){
   // Broken skyline, an open portcullis and two outlying batteries.
   for(const s of [-1,1]){
     put('building_tower_catapult_blue',s*11.74,-24.684,11.413)
-    for(let j=0;j<4;j++)breach(f.at(s*24.61,14-j*10,PI*.5),rng,11)
+    for(let j=0;j<4;j++)breach(f.at(s*39.28,14-j*10,PI*.5),rng,11)
     battlement(f.at(s*4.612,-23.41),8.491)
     for(let j=0;j<4;j++)battlement(f.at(s*(8.5+4.06*j),-23.98),4.81+rng()*3.376)
   }

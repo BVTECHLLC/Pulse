@@ -3,13 +3,13 @@
 // Only a connected Portal traveler can continue through an outer buoy.
 import {points as localPoints,closest as localClosest,dist} from './sim.js'
 export const outerPorts=[
- ['harbor','Honeybell Harbor',-10,22],
- ['bloom','Petal Isle',-16,9],
- ['shoal','Pearl Strand',16,8],
- ['mist','Moonpine Isle',-4,-14],
- ['sun','Sunspoke Cay',-40,-2],
- ['frost','Snowbell Reach',-10,-61],
- ['willow','Willowstead · Shared meadows',-31,45]
+ ['harbor','Honeybell Harbor',-13,25],
+ ['bloom','Petal Isle',-38,13],
+ ['shoal','Pearl Strand',45,12],
+ ['mist','Moonpine Isle',-8,-35],
+ ['sun','Sunspoke Cay',-100,-11],
+ ['frost','Snowbell Reach',-11,-122],
+ ['willow','Willowstead · Shared meadows',-56,82]
 ].map(([id,port,x,z])=>({id,port,x,z,range:3,action:'cross',name:'Dock · '+port}))
 export function points(s){
  return s.landings?[...localPoints(s),...s.landings]:localPoints(s)

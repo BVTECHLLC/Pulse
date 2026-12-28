@@ -5,7 +5,7 @@ import {createWorld,join,command,persist,drain,tick} from '../src/sim.js'
 import {intent} from '../backend/protocol.mjs'
 import {castTarget,caughtSpecies,fish,ground,reefFish,trophyFish,tackle} from '../src/angling.js'
 import {catchModel,Angling} from '../src/models/angling.js'
-import {hotspots,isOpenSea} from '../src/sea.js'
+import {hotspots,isOpenSea,bounds} from '../src/sea.js'
 
 function boat(){
  const w=createWorld(),p=join(w,1)
@@ -28,7 +28,7 @@ test('Host clamps throw, screens island collisions and ignores forged catch fiel
  const msg={type:'act',action:'fish',item:'cast'}
  assert.equal(intent({...msg,x:12}),undefined)
  assert.equal(intent({...msg,x:Infinity,z:18}),undefined)
- assert.equal(intent({...msg,x:-127,z:18}),undefined)
+ assert.equal(intent({...msg,x:bounds.left-1,z:18}),undefined)
  assert.equal(castTarget(p,{x:0,z:18}),null)
  assert.equal(castTarget(p,{x:4,z:24}),null)
  send('cast',{x:4,z:24});assert.equal(p.fishing,null);tick(w,.1)

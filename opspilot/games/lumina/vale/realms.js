@@ -136,10 +136,10 @@ function caldera(b){
     b.box(k*21,-4,-15,17,3.73,78,[1.49,.182,.06])
     for(let j=0;j<33;j++){
       const z=-48+2*j,s=1.73+r()*1.275,h=12+r()*8
-      splinter(b,19.44*k,-.6,z,h,s*1.75,r,'#403049')
-      splinter(b,(15.23+r())*k,-1,z,1.3+r()*3,s*.67,r,'#752540')
+      splinter(b,26.44*k,-.6,z,h,s*1.75,r,'#403049')
+      splinter(b,(21.73+r())*k,-1,z,1.3+r()*3,s*.67,r,'#752540')
       if(j%3===0){
-        const p=(u,v,d=0)=>[k*(14.12+.19*cos(v*5.64+z)-d),v,z+u]
+        const p=(u,v,d=0)=>[k*(20.12+.19*cos(v*5.64+z)-d),v,z+u]
         for(let t=0;t<10;t++){
           const a=t*1.73,d=a+1.73
           b.quad(p(0,a),p(.57,a),p(.57,d),p(0,d),hot)
@@ -147,7 +147,7 @@ function caldera(b){
         }
       }
     }
-    for(let j=-15;j<=15;j+=2)splinter(b,j,-1,k*32-15,11+r()*10,3+r()*2,r,'#4c334d')
+    for(let j=-15;j<=15;j+=2)splinter(b,j,-1,k*42-20,11+r()*10,3+r()*2,r,'#4c334d')
   }
   for(let i=0;i<360;i++){
     const X=(r()>.5?1:-1)*(10+r()*4.85),Y=.1+r()**2*13,Z=r()*58-44,w=.021+r()*.04
@@ -179,7 +179,7 @@ function astral(b){
   const r=random(1951),f=frame(b,0,0)
   for(let j=0;j<144;j++){
     const a=T*j/144
-    const p=(d,h)=>[21*sin(d),h,-15+35*cos(d)]
+    const p=(d,h)=>[33*sin(d),h,-20+54*cos(d)]
     const w=T/144
     b.quad(p(a,-6),p(a+w,-6),p(a+w,0),p(a,0),j%3?'#282448':'#645690',up)
     b.quad(p(a,.94),p(a+w,.94),p(a+w,1.01),p(a,1.01),violet,up)
@@ -245,7 +245,7 @@ function cathedral(b) {
     b.box(sign*17,-3,-15,2,32,66,'#1a354c')
     b.box(0,-2,sign*32-15,34,32,2,'#1c344b')
     for(let i=0;i<12;i++){
-      const Z=-43+i*5,X=15.7*sign
+      const Z=-43+i*5,X=20.7*sign
       const g=frame(b,X,Z,-sign*PI/2)
       g.spire(-2.5,-.2,0,.66,21,stone,.413,6)
       const peak=12.69+r()*4
@@ -328,7 +328,7 @@ export function extraLandscape(zone,add){
   const room={caldera,astral,heart:cathedral}[zone]
   if(!room)throw Error('Unknown chamber')
   add(room,0,-15,54,'chunk')
-  add(b=>gallery(b,zone,accent,stone),0,-15,36,'chunk')
+  add(b=>gallery(b,zone,accent,stone),0,-20,48,'chunk')
   for(const [x,z] of minePosts)add(b=>pillars(b,x,z,zone,accent),x,z,z< -32?7.79:7.47,'chunk')
 }
 
@@ -411,7 +411,7 @@ function dhow(b,x,z,a,s){
 function straits(b){
   const r=random(26162)
   for(let j=0;j<114;j++){
-    const a=j*T/114,X=31+66*cos(a),Z=-14+98*sin(a)
+    const a=j*T/114,X=35+92*cos(a),Z=-14+132*sin(a)
     if(X< -8)continue
     splinter(b,X,-3,Z,14+r()*11,4+r()*6,r,pick(r,['#447283','#587696','#595f89']))
   }
@@ -426,10 +426,10 @@ function straits(b){
     }
   }
   for(let k of [-1,1])for(let i=0;i<24;i++){
-    const X=-9+i*3.36,Z=k===1?56+r()*2:-82-r()*3
+    const X=-9+i*4.1,Z=k===1?74+r()*2:-99-r()*3
     splinter(b,X,0,Z,coastHeight(X,Z)+2.72+r()*4.24,3.4,r,'#618597')
   }
-  for(let i=0;i<38;i++)splinter(b,71+r()*2,0,-79+i*3.57,coastHeight(71,-79+i*3.57)+2.51+r()*6,3.82,r,'#517d8e')
+  for(let i=0;i<49;i++)splinter(b,88+r()*2,0,-96+i*3.57,coastHeight(88,-96+i*3.57)+2.51+r()*6,3.82,r,'#517d8e')
 }
 function harbor(b){
   const f=frame(b,0,0)
@@ -453,7 +453,7 @@ function harbor(b){
 }
 function coast(add){
   add(straits,0,0,0,'far')
-  for(let z=-84;z<60;z+=12)for(let x=-12;x<72;x+=12){
+  for(let z=-96;z<72;z+=12)for(let x=-12;x<84;x+=12){
     const seed=1+(z+84)*131+(x+12)
     add(b=>surf(b,x,z,random(seed*631)),x+6,z+6,11.65,'chunk')
     add(b=>reeds(b,x,z,random(seed*781)),x+6,z+6,8.62,'grass')
@@ -467,12 +467,12 @@ function coast(add){
   add(b=>{
     const r=random(806)
     for(let i=-5;i<=5;i++){
-      const X=i*3.64,Z=-84.73+sin(i*.53)*1.74,H=13.5+5*cos(i*1.39)
+      const X=i*3.64,Z=-102.73+sin(i*.53)*1.74,H=13.5+5*cos(i*1.39)
       splinter(b,X,-3,Z,H,3.611,r,'#767495')
       const f=frame(b,X,Z)
       f.spire(0,H-4.19,0,.825,8.7,cream,.611,7)
       f.spire(0,H+4.51,0,.91,3.46,'#287e88',.016,7)
       f.jewel(0,H+8.26,0,.227,.643,gold)
     }
-  },0,-78,21,'chunk')
+  },0,-100,21,'chunk')
 }
