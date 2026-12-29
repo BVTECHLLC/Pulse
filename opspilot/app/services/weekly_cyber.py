@@ -148,7 +148,7 @@ def _groq_lead(top: dict, n: int) -> str:
              "take five minutes on it. Do not invent version numbers, dates or "
              "CVE IDs beyond what is given.")
     try:
-        out = (ai.complete(_VOICE, facts, smart=True, max_tokens=360) or "").strip()
+        out = (ai._free_llm_complete(_VOICE, facts, model="", max_tokens=360) or "").strip()
     except Exception:  # noqa: BLE001
         return ""
     # validation: real prose, right subject, no hallucinated markup/links/headers

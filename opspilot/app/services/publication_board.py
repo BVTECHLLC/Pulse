@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..models import BlogPost, SocialPost
 from . import (autopost, content_autopilot as content, google_week, jp_site,
-               publication_week as editorial, linkedin_daily, secure_config, seo_boost)
+               publication_week as editorial, linkedin_daily, secure_config, seo_boost, site_daily)
 
 _NAMES = {"bvtech": "bvtech.org", "jp": "jordanpolasek.com", "txplants": "tx-plants.com",
           "autumn": "autumnpolasek.com", "linkedin": "LinkedIn",
@@ -64,6 +64,15 @@ def _window(key, cfg, now, earliest=None, *, google_gap=168):
                 continue
             return key, max(first, linkedin_daily.slot(day, cfg["hour_utc"]))
         return key, None
+    if key in site_daily.SITES and jp_site.biz_now(now).date() >= site_daily.START:
+        for offset in range(9):
+            day = jp_site.biz_now(now).date() + timedelta(days=offset)
+            ch = site_daily.channel(key, day, cfg)
+            if not ch or any(cfg["last"].get(c) == day.isoformat()
+                             for c in (("news", "bvtech") if key == "bvtech" else (key,))):
+                continue
+            return ch, max(now, site_daily.slot(day, cfg["hour_utc"], content.CHANNEL_MINUTE_OFFSET[ch]))
+        return key, None
     slots = ("bvtech", "news") if key == "bvtech" else (key,)
     for offset in range(64 if key == "gbp" else 16):
         base = (now + timedelta(days=offset)).replace(hour=cfg["hour_utc"], minute=0,
@@ -107,6 +116,8 @@ def _topic(ch, when):
     if ch == "linkedin":
         lesson = linkedin_daily.edition(jp_site.biz_now(when).date())
         return (lesson or {}).get("title") or "Awaiting an approved LinkedIn lesson"
+    if ch in site_daily.SITES and jp_site.biz_now(when).date() >= site_daily.START:
+        return site_daily.daily_editor.topic(ch, jp_site.biz_now(when).date()).capitalize()
     if ch == "txplants":
         return "Field notes · " + content._TXP_TOPICS[when.toordinal() % len(content._TXP_TOPICS)]
     if ch == "news":
@@ -134,7 +145,7 @@ def _sites(db, now, cfg, rows, channels):
         for edition in editions:
             record = guard.get(jp_site._guard_key(content._SITE_OF[edition])) or {}
             _receipt(rows, key, record.get("at"), record.get("title"), "repository_commit")
-        channels.append(_channel(key, "Daily" if key == "txplants" else "Weekly",
+        channels.append(_channel(key, "Daily" if key == "txplants" or jp_site.biz_now(now).date() >= site_daily.START else "Weekly",
                                  enabled=enabled, connected=connected, blocker=blocker,
                                  next_at=slot, next_title=_topic(ch, slot)))
         channels[-1]["builds_pending"] = len(site.get("pending") or [])
@@ -286,8 +297,15 @@ def snapshot(db: Session, now: datetime | None = None) -> dict:
     _social(db, now, cfg, rows, channels)
     _indexnow(db, now, linked, rows, channels)
     _memorial(db, rows, channels)
+    editions = site_daily.summary(db)
     rows.sort(key=lambda r: r["at"], reverse=True)
     for channel in channels:
+        current = editions.get(channel["key"], {})
+        if current.get("day") == jp_site.biz_now(now).date().isoformat():
+            channel["edition"] = current
+            if current["state"] in ("held", "retry"):
+                channel["state"] = "blocked"
+                channel["blocker"] = "Editorial check or commit pending. Review Content Autopilot."
         recent = next((r for r in rows if r["key"] == channel["key"]), None)
         if recent:
             channel.update(last_at=recent["at"], last_title=recent["title"], evidence=recent["evidence"])

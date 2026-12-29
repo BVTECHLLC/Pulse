@@ -451,7 +451,7 @@
         </div>
       </div>
       <div id="cap-doctor" class="hidden" style="margin:4px 0 12px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:13px"></div>
-      <p class="muted" style="margin:4px 0 12px">LinkedIn runs Monday through Friday on Central time. Website publishing stays weekly.</p>
+      <p class="muted" style="margin:4px 0 12px">LinkedIn runs Monday through Friday on Central time. Each site has one daily slot. Monday’s security briefing counts as the BVTech article. A live check confirms the archive link and headline.</p>
       <details style="margin-bottom:18px" ontoggle="if(this.open)loadProfileWeek(0)">
         <summary style="cursor:pointer">Preview LinkedIn posts and graphics</summary>
         <div class="flex" style="margin:12px 0"><button class="btn sm ghost" onclick="loadProfileWeek(0)">This week</button>
@@ -473,7 +473,7 @@
     </div>
     <div class="card" style="margin-bottom:16px">
       <h3 style="margin:0">📚 Published articles</h3>
-      <p class="muted" style="margin:4px 0 10px">Published articles from your connected sites appear here. Manage the weekly schedule above.</p>
+      <p class="muted" style="margin:4px 0 10px">Published articles from your connected sites appear here. Manage the schedule above.</p>
       <table style="margin-top:10px"><thead><tr><th>Article</th><th>Status</th><th>Link</th><th>When</th></tr></thead>
       <tbody id="t-blog"><tr><td colspan=4 class="muted">No articles yet.</td></tr></tbody></table>
     </div>
@@ -4484,7 +4484,7 @@ async function loadWebsite(){
      <td class="muted">${r.created_at?new Date(r.created_at).toLocaleDateString():''}</td></tr>`).join('')
     :'<tr><td colspan=4 class="muted">No articles yet — scheduled articles will appear here.</td></tr>';
 }
-// ---- 📣 Content Autopilot (v1.20): weekly publication status ----
+// ---- 📣 Content Autopilot (v1.20): publication status ----
 async function loadProfileWeek(offset){
   const el=document.getElementById('profile-preview');
   const stamp=String(Date.now()); el.dataset.request=stamp;
@@ -4511,7 +4511,7 @@ async function loadCap(){
   document.getElementById('cap-grid').innerHTML=(d.channels||[]).map(ch=>{
     const dot=ch.connected?(ch.enabled?'🟢':'⚪'):'🔴';
     const state=ch.connected?(ch.enabled?'ready':'channel off'):'not connected';
-    const last=ch.last_success?`last post ${esc(ch.last_success)}`:'no posts yet';
+    const last=ch.last_success?`last receipt ${esc(ch.last_success)}`:'no posts yet';
     const err=ch.last_error?`<div style="color:var(--warn);font-size:11px">⚠ ${esc((ch.last_error.error||'').slice(0,90))}</div>`:'';
     const hint=ch.connected?'':`<div class="muted" style="font-size:10px;margin-top:4px">🔧 ${esc(ch.setup_hint)}</div>`;
     return `<div class="card" style="background:#0c1430">
@@ -4519,7 +4519,8 @@ async function loadCap(){
         <b style="font-size:13px">${dot} ${esc(ch.name)}</b>
         <label style="margin:0"><input type="checkbox" ${ch.enabled?'checked':''} style="width:auto"
           onchange="capToggle('${esc(ch.key)}',this.checked)"></label></div>
-      <div class="muted" style="font-size:11px;margin-top:4px">${esc(state)} · ${esc(last)}</div>
+      <div class="muted" style="font-size:11px;margin-top:4px">${esc(state)} · ${esc(ch.cadence)} · ${esc(last)}</div>
+      ${ch.edition?`<div class="muted" style="font-size:12px">${esc(ch.edition.day)} · ${esc(ch.edition.state)} · ${esc(ch.edition.editor||"awaiting copy")}</div>`:""}
       ${err}${hint}</div>`;}).join('');
 }
 async function saveCap(){
@@ -4575,7 +4576,7 @@ async function capDiagnose(btn){
       h+=(s.checks||[]).map(c=>`${c.ok?'✅':'❌'} <b>${_esc(c.name)}</b>: ${_esc(c.detail)}${c.fix?` — <i>${_esc(c.fix)}</i>`:''}`).join('<br>');
       h+='</div>';
     }
-    const a=j.autopilot||{};h+=`<div>${a.enabled?'✅':'⚠️'} <b>Weekly publishing</b>: ${_esc(a.detail||'')}</div>`;
+    const a=j.autopilot||{};h+=`<div>${a.enabled?'✅':'⚠️'} <b>Publishing</b>: ${_esc(a.detail||'')}</div>`;
     const ai=j.ai||{};h+=`<div>${ai.ok?'✅':'❌'} <b>Claude</b>: ${_esc(ai.detail||'')}</div>`;
     for(const ch of (j.channels||[]))
       h+=`<div>${ch.ok?'✅':'❌'} <b>${_esc(ch.name)}</b>: ${_esc(ch.detail||'')}${ch.fix?` — <i>${_esc(ch.fix)}</i>`:''}</div>`;
