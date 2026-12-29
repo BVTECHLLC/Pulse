@@ -288,3 +288,33 @@ class DailyEditions(unittest.TestCase):
                 "sections":[{"heading":"Answer First","paragraphs":["A single paragraph for this exercise."]}]*3}
         with self.assertRaisesRegex(ValueError,"copy"):
             editor.validate("jp",data,[],NOW.date())
+
+    def test_recover_rejected_photo_copy_during_backoff_then_commit_once(self):
+        cfg = engine.get_config(self.db)
+        cfg["channels"] = {"autumn":True}
+        with patch.object(editor,"write",side_effect=[ValueError("reflection length"), (FICTIONAL,"groq")]) as writer:
+            daily.run(self.db,NOW,cfg)
+            self.assertEqual(daily.summary(self.db)["autumn"]["issue"],"length")
+            daily.prepare_next(self.db,NOW+timedelta(minutes=3),cfg)
+            self.assertEqual(daily.preparation(self.db)["autumn"]["state"],"ready")
+            self.assertFalse(self.writes)
+            daily.run(self.db,NOW+timedelta(minutes=16),cfg)
+            daily.prepare_next(self.db,NOW+timedelta(minutes=17),cfg)
+            self.assertEqual(len(self.writes),1)
+            self.assertEqual(writer.call_count,2)
+            self.assertNotIn("issue",daily.summary(self.db)["autumn"])
+            self.assertNotIn("autumn",daily.preparation(self.db))
+
+    def test_three_frame_fields_still_require_grounded_copy(self):
+        data={"title":FICTIONAL["title"],"first_frame":FICTIONAL["paragraphs"][0],
+              "second_frame":FICTIONAL["paragraphs"][1],"together":"A square in the fabric and a square on the paper give these two pictures a common shape."}
+        provider={"base":"https://api.groq.com/openai/v1","key":"test"}
+        with (patch.object(ai, "_providers", return_value=[provider]),
+              patch.object(ai, "_free_post",return_value={"choices":[{"message":{"content":json.dumps(data)}}]}) as send):
+            post,src=editor.write("autumn",NOW.date(),0,["Private headline"],autumn_journal.album(self.files))
+            self.assertEqual(len(post["paragraphs"]),3)
+            self.assertEqual(src,"groq")
+            self.assertNotIn("Private headline",send.call_args.args[2])
+            self.assertEqual(len(json.loads(send.call_args.args[2])["photos"]),2)
+            self.assertEqual(set(send.call_args.kwargs["json_schema"]["schema"]["required"]),
+                             {"title","first_frame","second_frame","together"})

@@ -58,7 +58,7 @@ def _store(db, state):
 
 def summary(db):
     state = _raw(db)
-    return {site: {key: row[key] for key in ("day", "state", "editor", "attempts", "verified_at")
+    return {site: {key: row[key] for key in ("day", "state", "editor", "attempts", "verified_at", "issue")
                    if key in row}
             for site in SITES if (row := state.get(site))}
 
@@ -170,13 +170,13 @@ def _prepare(db, site, day, turn, state, cfg, *, preview=False):
         titles = [e["title"] for e in reversed(entries[:90])]
     try:
         prepared = (state.get("prepared") or {}).get(site, {})
-        if (not turn and prepared.get("day") == day.isoformat() and prepared.get("state") == "ready"
+        if ((not turn or (site == "autumn" and prepared.get("recovered"))) and prepared.get("day") == day.isoformat() and prepared.get("state") == "ready"
                 and prepared.get("source_version") == cfg.get("_versions", {}).get("index.html")):
             post, source = deepcopy(prepared["draft"]), prepared["editor"]
         else:
             post, source = daily_editor.write(site, day, turn, titles, autumn_journal.album(files) if files else None)
     except Exception:
-        if preview or turn < 1:
+        if preview or turn < 1 or site == "autumn":
             raise
         post = daily_reserve.select(site, day, lambda t: jp_site.post_exists(db, site, t))
         if not post:
@@ -284,13 +284,22 @@ def _one(db, now, cfg, site, force, results):
                         raise ValueError("no commit")
         ch = candidate["channel"]
         row.pop("pending", None)
+        row.pop("issue", None)
+        if site == "autumn":
+            # Supersede a held overnight attempt after a valid live composition.
+            state.setdefault("prepared", {}).pop("autumn", None)
         row.update(candidate, state="committed", next=(now + timedelta(minutes=3)).isoformat())
         state["recent"] = (state.get("recent", []) + [dict(site=site, title=row["title"], key=row["key"])])[-400:]
         _store(db, state)
-    except Exception:
+    except Exception as exc:
         db.rollback()
         if row.get("state") == "committed":
             raise
+        if site == "autumn":
+            row["issue"] = ("archive_write" if stage == "commit or listing" else
+                            "repository" if stage == "repository access" else _problem(exc))
+            if stage == "draft or quality review":
+                state.setdefault("prepared", {}).pop("autumn", None)
         row["state"] = "retry" if idx < len(WAITS) else "held"
         _store(db, state)
         detail = ("Waiting to retry " if row["state"] == "retry" else "Review required for ") + stage
@@ -322,10 +331,17 @@ def _problem(exc):
                 404: "provider_model", 413: "provider_size", 429: "provider_quota"}.get(exc.code, "provider")
     if isinstance(exc, (URLError, OSError)):
         return "network"
-    if isinstance(exc, (json.JSONDecodeError, KeyError, IndexError, TypeError)):
-        return "format"
+    if isinstance(exc, json.JSONDecodeError):
+        return "json"
+    if isinstance(exc, (KeyError, IndexError, TypeError)):
+        return "response_shape"
     if isinstance(exc, ValueError):
-        return {"no free provider": "missing_provider", "article": "article_review",
+        return {"Album unavailable": "album", "incomplete journal": "archive_read",
+                "unverified memory": "memory_review", "reflection length": "length",
+                "reflection detail": "subject", "paragraphs": "paragraphs",
+                "missing photo detail": "photo_detail", "Repeated journal entry": "repeated_text",
+                "journal already current or not initialized": "archive_date",
+                "no free provider": "missing_provider", "article": "article_review",
                 "field note": "garden_review", "copy": "copy_review",
                 "existing URL": "existing_path", "recent headline": "similar_title",
                 "repeated copy": "repeated_text"}.get(str(exc), "format")
@@ -342,12 +358,20 @@ def prepare_next(db, now, cfg):
     overnight = now.hour < min(12, cfg["hour_utc"])
     day = jp_site.biz_now(now.replace(hour=cfg["hour_utc"]) if overnight else now).date()
     # A rollout or restart in the morning can miss the overnight drafting pass.
-    if not overnight and (not cfg["channels"].get("autumn")
-                          or now >= scheduled_at("autumn", day, cfg)):
+    if not overnight and not cfg["channels"].get("autumn"):
         return
     if day < START:
         return
     state = _raw(db)
+    recovery = not overnight and now >= scheduled_at("autumn", day, cfg)
+    if recovery:
+        # Keep the publishing backoff. Only replace a rejected draft during
+        # that wait. A pending commit must be reconciled before any new copy.
+        delivery = state.get("autumn", {})
+        if (delivery.get("day") != day.isoformat() or delivery.get("state") != "retry"
+                or delivery.get("pending") or not delivery.get("next")
+                or now >= datetime.fromisoformat(delivery["next"])):
+            return
     drafts = state.setdefault("prepared", {})
     for site in (SITES if overnight else ("autumn",)):
         prev = drafts.get(site, {})
@@ -374,7 +398,7 @@ def prepare_next(db, now, cfg):
                 raise ValueError("archive unavailable")
             row["state"] = "awaiting_draft"
             draft, label, _, _ = _prepare(db, site, day, count, state, repo, preview=True)
-            row.update(state="ready", draft=draft, editor=label,
+            row.update(state="ready", draft=draft, editor=label, recovered=recovery,
                        source_version=repo.get("_versions", {}).get("index.html"))
         except Exception as exc:
             db.rollback()
