@@ -1,6 +1,7 @@
 import {beginTalk,checkTalk,inEarshot} from './earshot.js'
 import {stationPoints,witness} from './glass-lane.js'
 import {bellRooms,bellPoints,bellAct} from './bellspire.js'
+import {ionaAct} from './iona.js'
 import {collectDrift} from './drift.js'
 import {addDistrictPoints,districtAct,capital} from './districts.js'
 import {atelier,atelierAct,indoorPoints,districtsByPort} from './frontier-houses.js'
@@ -36,6 +37,9 @@ export const labels=['Bastion','Arcanist','Lifebinder','Firebrand','Nightblade',
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export const indoors=id=>!!atelier(id)||houses.some(h=>h.id===id)
 export const isSafe=p=>raiding(p)?false:p.zone==='arena'?arenaSafe(p):['sea','harbor','settlement'].includes(p.zone)||indoors(p.zone)||p.z>15
+// Only the floor already reached by this character is a checkpoint. Its
+// south landing is inside the sanctuary stripe, next to the return stairs.
+const castleLanding=zone=>(zone==='bellspire'||Object.hasOwn(bellRooms,zone))&&valid(zone,0,18)
 export const xpGoal=p=>60+40*p.level
 export const voyage=3.6
 export {valid}
@@ -70,7 +74,10 @@ export function join(w,id,saved,opts={}){
  if(p.zone==='harbor')p.mode='farm'
  // An older save can stand where the new lodge shelves are now.
  if(p.zone==='settlement'&&Math.abs(p.x)<=5.85&&p.z>=-22&&p.z< -15&&!valid(p.zone,p.x,p.z))Object.assign(p,{x:0,z:-16})
- if(p.zone==='arena'||!Object.hasOwn(solids,p.zone)||!valid(p.zone,p.x,p.z)||!isSafe(p))Object.assign(p,{zone:'harbor',x:0,z:5,mode:'farm'})
+ if(p.zone==='arena'||!Object.hasOwn(solids,p.zone)||!valid(p.zone,p.x,p.z)||!isSafe(p)){
+  if(castleLanding(p.zone))Object.assign(p,{x:0,z:18,mode:'fight'})
+  else Object.assign(p,{zone:'harbor',x:0,z:5,mode:'farm'})
+ }
  p.maxHp=(p.job==='Knight'?140:100)+(p.level-1)*6
  p.hp=Math.min(p.maxHp,p.hp>0?p.hp:p.maxHp)
  initDuels(w,p)
@@ -192,6 +199,7 @@ export function command(w,id,msg){
  const toast=msg=>notice(w,p,msg)
  const ctx=context(w)
  const go=(zone,x,z)=>relocate(w,p,zone,x,z)
+ if(a==='iona')return toast(ionaAct(w,p,key))
  if(a==='frontier')return toast((atelier(p.zone)?atelierAct:frontierAct)(w,p,msg,ctx))
  if(a==='merch'){
   const before=shopSerial(p),result=merchandiseAct(p,msg,ctx)
@@ -294,9 +302,10 @@ function advance(w,dt){
   if(p.hp<=0){
    if((p.dead+=dt)>2.3){
     const shrine=depthRespawn(p)
-    if(shrine){
-     relocate(w,p,p.zone,shrine.x,shrine.z);p.mode='fight';p.dead=0;p.hp=p.maxHp;initFighter(p);p.invuln=2
-     notice(w,p,p.depth.lit?'The wayshrine rekindled your flame.':'Back at the expedition entrance.')
+    if(shrine||castleLanding(p.zone)){
+     relocate(w,p,p.zone,shrine?.x??0,shrine?.z??18);p.mode='fight';p.dead=0;p.hp=p.maxHp;initFighter(p);p.invuln=2
+     notice(w,p,!shrine?'Back at the south landing. Your castle progress is safe.':
+       p.depth.lit?'The wayshrine rekindled your flame.':'Back at the expedition entrance.')
      continue
     }
     relocate(w,p,'harbor',0,5);p.mode='farm';p.dead=0;p.hp=p.maxHp;initFighter(p)

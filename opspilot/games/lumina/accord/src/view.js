@@ -14,6 +14,7 @@ import {rider} from './models/riding.js'
 import {SettlementLayer} from './models/settlement.js'
 import {hero,loadAssets} from './models/assets.js'
 import {villager,dress} from './models/folk.js'
+import {followIona,ionaCast} from './models/iona.js'
 import {creature} from './models/creatures.js'
 import {buildWorld} from './models/world.js'
 import {Field} from './models/field.js'
@@ -159,6 +160,7 @@ export class View{
  event(e){
   if(e.battle&&!this.state?.harborBattle)return
   if(!Number.isFinite(e.x)||e.zone!==this.id)return
+  if(e.type==='iona'){ionaCast(this,e);return}
   const d=dist(e,this.state.self)
   if(d>30&&!e.boss)return
   if(e.type==='landed'){this.angling.land(e,this.state,this.profile);return}
@@ -241,6 +243,7 @@ export class View{
    if(!p.duel)for(const q of points(s)){
     if((landed||this.angling.aim||p.fishing)&&(p.zone==='sea'||q.action==='fish'))continue
     const d=dist(q,p)
+    if(q.action==='bell'&&p.zone==='hourcourt'&&!p.catalog?.['bell:seal']&&q.id!=='return'&&d>q.range)continue
     if(q.action==='plot'&&!p.plots[q.id].ready&&(!p.plots[q.id].crop||d>4.5))continue
     const person=q.action==='talk'||q.npc,door=q.action==='enter',bed=q.action==='plot'
     const main=q.action==='ferry', tagDist=q.action==='witness'?18:q.action==='bell'?14:q.action==='reward'?21:q.action==='depth'?17:main?25:q.action==='frontier'?12:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
@@ -280,8 +283,10 @@ export class View{
    }
    for(const n of this.hits){
     n.life-=dt
-    this.tag(this.project(n.x+n.off,(n.y||0)+2.15+(1-n.life)*1.65,n.z),
-      n.type==='parry'?(n.dodge?'Dodge':'Parry'):(n.tag?n.tag+' ':'')+(n.type==='heal'?'+':'−')+n.amount,'number '+(n.type==='heal'?'good':n.ally?'ouch':''))
+    const at=this.project(n.x+n.off,(n.y||0)+2.15+(1-n.life)*1.65,n.z)
+    if(at&&n.tag==='Iona'){at.x+=at.x<innerWidth-122?72:-72;at.y+=20}
+    this.tag(at,
+      n.type==='parry'?(n.dodge?'Dodge':'Parry'):(n.tag?n.tag+' ':'')+(n.type==='heal'?'+':'−')+n.amount,'number '+(n.type==='heal'?'good':n.tag==='Iona'?'iona':n.ally?'ouch':''))
    }
    this.hits=this.hits.filter(e=>e.life>0)
   }
@@ -336,13 +341,13 @@ export class View{
   }
   for(const m of s.enemies){
    if(m.structure||m.villager||!m.hp&&m.death>.65)continue
-   if(!m.boss&&dist(m,p)>14+this.profile.q*13)continue
+   // A solitary champion should be visible from the castle landing even
+   // on Eco. Normal patrols keep the quality-dependent distance cut.
+   if(!m.boss&&!m.elite&&dist(m,p)>14+this.profile.q*13)continue
    const g=this.actor(m.id,m.kind,()=>creature(m.kind,m.skin))
    g.userData.update(m,step)
    if(m.hp&&m.y<1)this.shadow(m.x,m.z,m.boss?1.38:.56)
   }
-  this.blobs.instanceMatrix.needsUpdate=true
-  for(const [id,g] of this.actors)if(!g.present){g.userData.dispose?.();this.scene.remove(g);this.actors.delete(id)}
   this.midnight.update(s);this.field.update(s,s.time);this.lots?.update(s,step)
   this.marker.visible=!!goal
   if(goal){this.marker.position.set(goal.x,.095,goal.z);this.marker.scale.setScalar(1+sin(s.time*5)*.12)}
@@ -360,7 +365,7 @@ export class View{
   }
   const u=main.position,look=vec(u.x,p.mount?1.45:.9,u.z)
   const narrow=cam.aspect<1
-  const boss=fight&&s.enemies.find(a=>a.hp&&a.boss&&dist(p,a)<11)
+  const boss=fight&&!p.duel&&s.enemies.find(a=>a.hp&&(a.boss||a.skin==='collector')&&dist(p,a)<11)
   if(boss&&boss.id!==this.seenBoss&&!this.profile.reduceMotion){
    this.seenBoss=boss.id;this.intro=1.2
   }
@@ -403,6 +408,9 @@ export class View{
    look.copy(ship.position);look.y=1.4
    dest.copy(look).add(vec(-9+f*4,4+sin(f*PI)*1.7,6.5+f*2))
   }
+  followIona(this,main,ship,step)
+  this.blobs.instanceMatrix.needsUpdate=true
+  for(const [id,g] of this.actors)if(!g.present){g.userData.dispose?.();this.scene.remove(g);this.actors.delete(id)}
   const cameraPoint=this.focus
   spring(cam.position,dest,this.eyeSpeed,dt,snap)
   spring(cameraPoint,look,this.focusSpeed,dt,snap)

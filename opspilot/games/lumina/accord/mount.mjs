@@ -3732,6 +3732,7 @@ function caseFile(p, id) {
   const done = !!c["case:" + id], started = !!c["lead:" + id];
   const missing = steps.find(([, key2]) => key2 === "corsair" ? !Object.keys(c).some((k) => k.startsWith("corsair:") && c[k]) : !c[key2]);
   const ready = started && !done && !missing;
+  const closing = id === "pearl" && c["bell:finale"] ? "One lamp for the crossing and one for the doorstep. Tonight we have both." : end;
   return {
     title,
     story: story2,
@@ -3740,7 +3741,7 @@ function caseFile(p, id) {
     ready,
     next: !started ? "Ask about Glass Lane" : done ? "Filed" : missing?.[0] || "Return with the evidence",
     key: missing?.[1],
-    answer: done ? end : !started ? story2 : ready ? "You found it. Let me see." : story2 + " " + missing[0] + "."
+    answer: done ? closing : !started ? story2 : ready ? "You found it. Let me see." : story2 + " " + missing[0] + "."
   };
 }
 var lines = {
@@ -3752,6 +3753,7 @@ var lines = {
   ivo: "Four jumps of a quarter hour on the quay clock. My wings recorded one uninterrupted night. Somebody owes me four tea breaks."
 };
 function testimonyLine(p, id) {
+  if (id === "pearl" && p.catalog?.["case:pearl"] && p.catalog?.["bell:finale"]) return p.catalog["bell:paired"] === "homes" ? "I held a lantern up to the kitchen window. A whole line of boats followed me home." : "The pilot came in for my mother. Stayed to mend her steps, too.";
   if (id === "pearl" && p.catalog?.["case:pearl"]) return p.catalog["bell:route"] === "homes" ? "I can see the bottom step again. I\u2019m taking my light out to the hospital boats tonight." : "The hospital boats can see the bar. I\u2019ve hung my own light over the flooded steps so the night shift can wade home.";
   return caseFile(p, id)?.answer || lines[id];
 }
@@ -5018,6 +5020,7 @@ function record(p) {
     bosses: guardians.filter((id) => number(p.bosses?.[id])).length,
     catches: number(p.skills?.fishing),
     wins: number(p.duelStats?.sea),
+    watch: Number(p.catalog?.["bell:finale"] === true) + Number(p.catalog?.["bell:lenses"] === true),
     purchased: p.outfitter?.owned
   };
 }
@@ -5030,6 +5033,7 @@ var liveries = [
   ["pearl", "Moon Pearl", "FishSymbol", 3374554, 13827071, 8697343, "catches", 12, "catches"],
   ["ember", "Emberwing", "Flame", 13781029, 4660009, 16756804, "bosses", 1, "guardian"],
   ["tempest", "Tempest", "Zap", 5133243, 1386822, 8189183, "bosses", 3, "different guardians"],
+  ["watch", "Iona\u2019s Watch", "Clock", 1478022, 1648460, 16768131, "watch", 2, "throne & beacon"],
   ["regal", "Sea King", "Trophy", 14918974, 2431302, 16772511, "wins", 2, "sea wins"]
 ].map(([id, name, symbol, trim, sail2, glow, key2, goal, label2]) => ({ id, name, symbol, trim, sail: sail2, glow, key: key2, goal, label: label2 }));
 var dyes = { original: 0, lagoon: 48308, rose: 14960245, iris: 9922286, sun: 15707186, ice: 10280191, jade: 6014054 };
@@ -5490,7 +5494,7 @@ var bellPorts = {
     r: 16,
     sub: "The Starfall gate",
     sailOnly: true,
-    description: "Enter the castle and free Iona before the last hour of the year slips away."
+    description: "Enter the castle and free Princess Iona before the last hour of the year slips away."
   }
 };
 var bellRooms = {
@@ -5498,7 +5502,8 @@ var bellRooms = {
   belfry: "Midnight Belfry",
   registry: "Drowned Registry",
   tideworks: "Tide Engine",
-  lanterncrown: "Lantern Crown"
+  lanterncrown: "Lantern Crown",
+  hourcourt: "Court of Hours"
 };
 var bellPatrols = {
   glassfin: [["wolf", -3, 7, 0, "Frog", "Ice hopper"], ["wisp", 3, 2, 0, "Wasp", "Shard fly"], ["ray", 0, -10, 0, "mirrorwing", "Mirrorwing", true]],
@@ -5507,6 +5512,7 @@ var bellPatrols = {
   gearhall: [["brawler", -2, 8, 0, "Skeleton_Warrior", "Broken automaton"], ["wisp", 4, -3, 0, "Skeleton_Mage", "Timekeeper\u2019s shadow"], ["wolf", -5, -10, 0, null, "Clockwork hound"]],
   registry: [["wolf", -10, 5, 0, "Frog", "Sump hopper"], ["wisp", 13, 1, 0, "Wasp", "Paste wasp"], ["ray", 1, -7, 0, "ray", "Vellum skate"]],
   tideworks: [["brawler", -6, 5, 0, "Skeleton_Warrior", "Stoker"], ["wolf", 8, 0, 0, "Spider", "Boiler mite"], ["wisp", 0, -9, 0, "caisson", "Caisson \xB7 Keeper of the Sluice", true]],
+  hourcourt: [["wisp", 0, -5, 0, "collector", "The Collector", true]],
   belfry: [["wisp", 2, 7, 0, null, "Stray minute"], ["brawler", 0, -6, 0, "minutehand", "Captain Minutehand", true]]
 };
 var pair = (kind, x, z, w, d) => [-x, x].map((u) => [kind, u, z, w, d]);
@@ -5541,6 +5547,7 @@ var bellScenery = {
   ],
   gearhall: [
     ["weststair", -17, 10, 4.4, 3.4],
+    ["eastgate", 17, 10, 4.4, 3.4],
     ...pair("shelf", 9, 4, 11, 1.8),
     ...pair("shelf", 16, -7, 14, 1.8),
     ...pair("pillar", 7, 10, 1.7, 1.7),
@@ -5574,9 +5581,17 @@ var bellScenery = {
     ...pair("buttress", 14, 10, 3, 3),
     ...pair("buttress", 19, -6, 3, 3),
     ...pair("buttress", 10, -16, 3, 3),
+    ["eastgate", 17, 5, 4.4, 3.4],
     ...pair("relay", 12, -4, 4, 4),
     ["prism", 0, -7, 6, 6],
     ["lift", 0, -20, 5, 3]
+  ],
+  hourcourt: [
+    ...pair("dial", 12, -5, 3.6, 3.6),
+    ...pair("hourglass", 15, 8, 3.6, 3.6),
+    ...pair("hourglass", 10, -16, 3.6, 3.6),
+    ...pair("screen", 20, 0, 2, 13),
+    ["throne", 0, -18, 8, 6]
   ],
   belfry: [
     ...pair("pillar", 10, 9, 2, 2),
@@ -5610,6 +5625,7 @@ var story = {
     poi("dusk", "Dusk \xB7 West bell", -17, 3.2),
     poi("dawn", "Dawn \xB7 East bell", 17, 3.2),
     poi("weststair", "West stair \xB7 Drowned Registry", -17, 12.9),
+    poi("eastgate", "East gate \xB7 Lantern Crown", 17, 12.9),
     poi("noon", "Noon \xB7 North bell", 0, -7.8),
     poi("stairs", "Ascend the belfry", 0, -16.5)
   ],
@@ -5633,12 +5649,19 @@ var story = {
     poi("homes", "Drain homes \xB7 Short beam", -12, -0.9),
     poi("pilots", "Guide boats \xB7 Flood homes", 12, -0.9),
     poi("brief", "Read Iona\u2019s diagram", 0, -2.5),
+    poi("eastgate", "East gate \xB7 Court of Hours", 17, 7.9),
     poi("shortcut", "Service lift \xB7 Courtyard", 0, -17)
   ],
-  belfry: [poi("return", "Descend to the hall", 0, 18), poi("iona", "Free Iona", 0, -14.5, true)]
+  hourcourt: [
+    poi("return", "Return to Lantern Crown", 0, 18),
+    poi("housedial", "West dial \xB7 Homes", -12, -2),
+    poi("boatdial", "East dial \xB7 Boats", 12, -2),
+    poi("throne", "Return the hour with Iona", 0, -13.4)
+  ],
+  belfry: [poi("return", "Descend to the hall", 0, 18), poi("iona", "Free Princess Iona", 0, -14.5, true)]
 };
 var bells = ["dawn", "noon", "dusk"];
-var seals = { caisson: ["spindle", "Sluice spindle \xB7 Fit at six marks"], mirrorwing: ["glass", "West lens \xB7 Glassfin"], lamplighter: ["flame", "East lens \xB7 Wicklight"], minutehand: ["key", "Blackwake key \xB7 Free Iona"] };
+var seals = { collector: ["seal", "Collector\u2019s seal \xB7 Turn the twin dials with Iona"], caisson: ["spindle", "Sluice spindle \xB7 Fit at six marks"], mirrorwing: ["glass", "West lens \xB7 Glassfin"], lamplighter: ["flame", "East lens \xB7 Wicklight"], minutehand: ["key", "Blackwake key \xB7 Free Iona"] };
 var flags = (p) => p.catalog || {};
 var has = (p, k) => !!flags(p)["bell:" + k];
 var mark = (p, k) => {
@@ -5651,11 +5674,22 @@ var rescued = (p) => has(p, "rescue");
 var valves = { west: 2, middle: 3, east: 4 };
 var pressure = (p) => Object.entries(valves).reduce((n, [id, value]) => n + (has(p, id) ? value : 0), 0);
 var routing = (p) => flags(p)["bell:route"];
+var courtOpen = (p) => rescued(p) && has(p, "print") && has(p, "balance") && ["homes", "pilots"].includes(routing(p));
+var restored = (p) => has(p, "finale");
+var paired = (p) => restored(p) || !!(courtOpen(p) && has(p, "seal") && flags(p)["bell:paired"] === routing(p));
+var dials = { housedial: "homes", boatdial: "pilots" };
 function bellPoints(p) {
   const list = story[p.zone];
   if (!list) return [];
   return list.map((q) => {
-    if (q.id === "iona" && rescued(p)) return { ...q, name: "Iona \xB7 Clockmaker" };
+    if (q.id === "iona" && rescued(p)) return poi("note", "Read the clockmaker\u2019s note", q.x, q.z);
+    if (q.id === "eastgate" && !courtOpen(p)) return { ...q, name: q.name + " \xB7 Locked" };
+    if (Object.hasOwn(dials, q.id)) {
+      const label2 = paired(p) ? " \u2713" : !has(p, "seal") ? " \xB7 Sealed" : routing(p) === dials[q.id] ? " \xB7 Turn" : " \xB7 Iona";
+      return { ...q, name: q.name + label2 };
+    }
+    if (restored(p) && (q.id === "homes" || q.id === "pilots")) return { ...q, name: (q.id === "homes" ? "Wash crews" : "Pilots") + " \xB7 First watch" + (q.id === routing(p) ? " \u2713" : "") };
+    if (q.id === "throne" && restored(p)) return { ...q, name: "Read the restored register" };
     if (p.zone === "tideworks" && Object.hasOwn(valves, q.id))
       return { ...q, name: q.name + (has(p, q.id) ? " \xB7 Open" : " \xB7 Shut") };
     if (q.id === "balance" && has(p, "balance")) return { ...q, name: "Pressure steady \xB7 6" };
@@ -5675,7 +5709,9 @@ function bellHint(p) {
     case "wicklight":
       return has(p, "flame") ? "East lens found \xB7 Cedar in the east" : "Defeat the Lamplighter in the north";
     case "bellspire":
-      return rescued(p) ? "Iona is safe \xB7 Visit the gatekeeper" : "Visit Sen, then cross the courtyard";
+      if (restored(p)) return "Bellspire restored \xB7 Sen is at the quay";
+      if (courtOpen(p)) return "North to the hall \xB7 East gate to the crown";
+      return rescued(p) ? "North to the hall \xB7 West stair to the registry" : "Visit Sen, then cross the courtyard";
     case "registry":
       if (has(p, "print")) return "Take the northeast lift to the Tide Engine";
       if (!has(p, "chit")) return "West rack \xB7 Look for a laundry chit";
@@ -5686,17 +5722,28 @@ function bellHint(p) {
       return pressure(p) === 6 ? "Fit the spindle in the north" : "Open valves totaling 6 \xB7 Now " + pressure(p);
     case "lanterncrown":
       if (!rescued(p)) return "Lift north to courtyard \xB7 Free Iona first";
-      return routing(p) ? (routing(p) === "homes" ? "Homes draining" : "Pilots guided") + " \xB7 Change at either relay" : "Read Iona\u2019s diagram under the prism";
+      if (restored(p)) return "Bellspire restored \xB7 Lift north to the quay";
+      return courtOpen(p) ? "Take the east gate to the Court of Hours" : "Choose a relay \xB7 Homes west or boats east";
+    case "hourcourt":
+      if (restored(p)) return "The hour is yours \xB7 South to Lantern Crown";
+      if (!courtOpen(p)) return "Return south \xB7 Set a beam at Lantern Crown";
+      if (!has(p, "seal")) return "Face the Collector under the great clock";
+      if (paired(p)) return "Return the hour at the northern throne";
+      return routing(p) === "homes" ? "Turn the west dial \xB7 Iona takes the east" : "Turn the east dial \xB7 Iona takes the west";
     case "gearhall":
-      if (rescued(p) && !routing(p)) return "Take the west stair to the registry";
+      if (restored(p)) return "Bellspire restored \xB7 Courtyard south";
+      if (courtOpen(p)) return "East gate \xB7 Shortcut to Lantern Crown";
+      if (rescued(p)) return "Take the west stair to the registry";
       return ["Ring Dawn in the east", "Ring Noon in the north", "Ring Dusk in the west", "Climb the northern stairs"][bellStage(p)];
     case "belfry":
-      return rescued(p) ? "Iona is safe \xB7 West stair in the hall" : has(p, "key") ? "Unlock Iona\u2019s ward in the north" : "Defeat Captain Minutehand";
+      if (rescued(p)) return restored(p) ? "Bellspire restored \xB7 South to the hall" : courtOpen(p) ? "Return south \xB7 East gate in the hall" : "Return south \xB7 West stair in the hall";
+      return has(p, "key") ? "Unlock Iona\u2019s ward in the north" : "Defeat Captain Minutehand";
   }
   return "";
 }
 function bellVictory(w, p, m) {
   if (!m.elite || !bellPatrols[m.zone] || !Object.hasOwn(seals, m.skin)) return;
+  if (m.skin === "collector" && (m.zone !== "hourcourt" || !courtOpen(p))) return;
   const [key2, label2] = seals[m.skin];
   if (has(p, key2)) return;
   mark(p, key2);
@@ -5727,11 +5774,45 @@ function bellAct(w, p, q, ctx, go) {
   if (id === "return") {
     if (p.zone === "registry") return step2("gearhall", 14, "Hall of Hours \xB7 Bells north, courtyard south.", true, -17);
     if (p.zone === "tideworks") return step2("registry", -15, "Drowned Registry \xB7 South to the hall.", true, 14);
+    if (p.zone === "hourcourt") return step2("lanterncrown", 9, "Lantern Crown \xB7 Take the north lift to the courtyard.", true, 17);
     if (p.zone === "lanterncrown") return step2("tideworks", -14, "Tide Engine \xB7 South to the registry.", true, 13);
     if (p.zone === "belfry") return step2("gearhall", -15, "Hall of Hours \xB7 South to the courtyard.", true);
     return step2("bellspire", -12, "Starfall gate \xB7 South to the ferry.", true);
   }
-  if (id === "gate") return step2("gearhall", 18, "Dawn, Noon, Dusk to open the belfry. West stair to the drowned registry.");
+  if (id === "gate") return step2("gearhall", 18, rescued(p) ? bellHint({ ...p, zone: "gearhall" }) : "Dawn, Noon, Dusk to open the belfry. West stair to the drowned registry.");
+  if (id === "eastgate") {
+    if (!courtOpen(p)) return "Set a beam at Lantern Crown to open both east gates. " + bellHint(p);
+    if (p.zone === "gearhall") return step2("lanterncrown", 18, "Follow the east wall to the Court of Hours.");
+    return step2("hourcourt", 18, has(p, "seal") ? bellHint({ ...p, zone: "hourcourt" }) : "Iona: The Collector put a price on our last hour. Take his seal and we can wind both clocks.");
+  }
+  if (Object.hasOwn(dials, id)) {
+    if (!courtOpen(p) || !has(p, "seal") || paired(p)) return bellHint(p);
+    if (dials[id] !== routing(p)) return "Iona: I have this one. " + bellHint(p);
+    p.catalog["bell:paired"] = routing(p);
+    if (flags(p)["iona:stance"] !== "rest") ctx.emit({
+      type: "iona",
+      kind: "link",
+      to: p.id,
+      who: p.id,
+      zone: p.zone,
+      x: -q.x,
+      y: 1.61,
+      z: -4.84
+    });
+    w.rewardCheckpoint = true;
+    event3("quest");
+    return "Iona: On three. One, two\u2026 There! The throne is open. Bring him his bill.";
+  }
+  if (id === "throne") {
+    if (restored(p)) return "Glass Lane, Number 47 \xB7 Occupied. A child has drawn a little brass crown over the seven.";
+    if (!courtOpen(p) || !paired(p)) return bellHint(p);
+    mark(p, "finale");
+    pay(p, { crystal: 64, prismglass: 4 });
+    p.hp = p.maxHp;
+    w.rewardCheckpoint = true;
+    event3("victory");
+    return (routing(p) === "homes" ? "The steps dry first. Neighbors carry lamps out to the ships." : "The boats land first. Their crews row back for Glass Lane.") + " Iona: We got our hour back! +64 crystals \xB7 +4 prism glass";
+  }
   if (id === "weststair") return step2("registry", 18, "Find two copies of the same address. The press will do the rest.");
   if (id === "chit" || id === "plate") {
     if (!has(p, id)) {
@@ -5774,7 +5855,7 @@ function bellAct(w, p, q, ctx, go) {
     if (!has(p, "balance")) return bellHint(p);
     return step2("lanterncrown", 18, bellHint({ ...p, zone: "lanterncrown" }));
   }
-  if (id === "brief") return "Iona\u2019s diagram \xB7 West drains Glass Lane. East guides hospital boats past the reef. You can switch at any time.";
+  if (id === "brief") return restored(p) ? "Two dials, one hour. The first bell sets the watch. The second brings the others home." : "Iona\u2019s diagram \xB7 West drains Glass Lane. East guides hospital boats. Set one to open the east gate.";
   if (id === "homes" || id === "pilots") {
     if (!rescued(p) || !has(p, "balance") || !has(p, "print")) return "Iona\u2019s ward holds the relay shut. Free her in the belfry.";
     const first = !has(p, "paid");
@@ -5785,7 +5866,8 @@ function bellAct(w, p, q, ctx, go) {
     }
     w.rewardCheckpoint = true;
     event3(first ? "victory" : "quest");
-    return (id === "homes" ? "First steps appear on Glass Lane. A boat turns back." : "A hospital boat signals safe passage. Glass Lane goes under.") + (first ? " +36 crystals \xB7 +2 prism glass" : "");
+    if (restored(p)) return id === "homes" ? "The wash crews take first watch. The pilots light the outer buoys." : "The hospital boats take first watch. The wash crews tend the stairs.";
+    return (id === "homes" ? "First steps appear on Glass Lane. A boat turns back." : "A hospital boat signals safe passage. Glass Lane goes under.") + (first ? " +36 crystals \xB7 +2 prism glass" : "") + " East gate open.";
   }
   if (id === "shortcut") return step2("bellspire", -12, "Courtyard \xB7 The gate is behind you.", true);
   if (id === "stairs") {
@@ -5800,19 +5882,20 @@ function bellAct(w, p, q, ctx, go) {
     return id === "wood" ? "+4 timber \xB7 +2 scrap" : "+3 ore \xB7 +1 pearl";
   }
   if (id === "warden") {
-    if (!rescued(p)) return "Sen: Blackwake stole the last hour. Iona locked herself inside the clock to save it. Follow the sun in the hall.";
-    if (routing(p) && !(bellLenses(p) === 2 && !has(p, "lenses"))) {
-      const response2 = routing(p) === "homes" ? "Sen: Mum sent me her front step in a sketch. I\u2019d forgotten it had a crack." : "Sen: The hospital boat got through. Mum\u2019s sleeping up here tonight.";
-      return response2 + (has(p, "lenses") ? "" : " Bring both lenses.");
-    }
-    if (has(p, "lenses")) return "Sen: Both lenses are back. I still can\u2019t find Mum\u2019s street in the registry. Try the west stair.";
-    if (bellLenses(p) === 2) {
+    if (!rescued(p)) return "Sen: Princess Iona made that clock. She locked herself inside it to save the last hour. Follow the sun in the hall.";
+    if (bellLenses(p) === 2 && !has(p, "lenses")) {
       mark(p, "lenses");
       pay(p, { prismglass: 3, crystal: 28 });
       w.rewardCheckpoint = true;
       event3("quest");
       return "Beacon restored \xB7 +3 prism glass \xB7 +28 crystals";
     }
+    if (restored(p)) return (flags(p)["bell:paired"] === "homes" ? "Sen: Mum lit the first boat home with her kitchen lamp. She wants the oil back." : "Sen: A hospital pilot brought Mum home. She sent him back with soup.") + (has(p, "lenses") ? "" : " Bring me both lenses.");
+    if (routing(p)) {
+      const response2 = routing(p) === "homes" ? "Sen: Mum sent me her front step in a sketch. I\u2019d forgotten it had a crack." : "Sen: The hospital boat got through. Mum\u2019s sleeping up here tonight.";
+      return response2 + (has(p, "lenses") ? "" : " Bring both lenses.");
+    }
+    if (has(p, "lenses")) return "Sen: Both lenses are back. I still can\u2019t find Mum\u2019s street in the registry. Try the west stair.";
     return "Sen: Bring me both lenses to relight the beacon. Hunt " + (!has(p, "glass") ? "Mirrorwing on Glassfin Cay." : "the Lamplighter on Wicklight.");
   }
   if (bells.includes(id)) {
@@ -5824,15 +5907,16 @@ function bellAct(w, p, q, ctx, go) {
     event3("quest");
     return stage === 2 ? "The belfry is open. Climb the northern stairs." : bellHint(p) + ".";
   }
+  if (id === "note") return "Iona\u2019s note \xB7 I saw a curtain move in an \u201Cempty\u201D house. That\u2019s when I stopped the clock. Look for Number 47.";
   if (id === "iona") {
-    if (rescued(p)) return "Iona: I jammed the clock when I saw a curtain in an \u201Cempty\u201D house. Take the west stair in the hall.";
+    if (rescued(p)) return bellHint(p);
     if (!has(p, "key")) return "Iona: Minutehand carries the key. Take it from him!";
     mark(p, "rescue");
     pay(p, { crystal: 50, shard: 4, potion: 2 });
     p.hp = p.maxHp;
     w.rewardCheckpoint = true;
     event3("victory");
-    return "Iona is free! +50 crystals \xB7 +4 shards \xB7 +2 tonics. Report to Sen.";
+    return "Princess Iona joins your party! +50 crystals \xB7 +4 shards \xB7 +2 tonics. Take the west stair in the hall.";
   }
   event3("talk");
   return dialogue[id];
@@ -5857,6 +5941,24 @@ function bellStrike(m, target, k, { ring: ring2, lane, fan, t }) {
         fan("powder", target, 3, 2.74, 1.42, 2.6);
       }
       return true;
+    case "collector": {
+      const late = m.hp <= m.maxHp / 2;
+      if (k % 3 === 0) {
+        m.tell = "Minute sweep \xB7 cross the line";
+        lane("frost", 1.21, 6.25);
+      } else if (k % 3 === 1) {
+        m.tell = "Ledger \xB7 step back";
+        fan("tide", target, 3, 2.77, 1.51, 1.9);
+      } else {
+        m.tell = "Eleven o\u2019clock \xB7 circle out";
+        ring2("slam", target, 2.47, 0, t + 0.08);
+      }
+      if (late) {
+        m.tell += " \xB7 Keep moving";
+        ring2("frost", target, 2.19, 1.6, t + 0.64);
+      }
+      return true;
+    }
     case "caisson":
       if (k % 3 === 0) {
         m.tell = "Pressure jets \xB7 step back";
@@ -5881,7 +5983,7 @@ function bellStrike(m, target, k, { ring: ring2, lane, fan, t }) {
   }
   return false;
 }
-var bellLife = (skin) => skin === "caisson" ? 1.69 : skin === "minutehand" ? 1.96 : skin === "lamplighter" ? 1.61 : skin === "mirrorwing" ? 1.13 : 1;
+var bellLife = (skin) => skin === "collector" ? 2.6 : skin === "caisson" ? 1.69 : skin === "minutehand" ? 1.96 : skin === "lamplighter" ? 1.61 : skin === "mirrorwing" ? 1.13 : 1;
 
 // src/map.js
 var zones = {
@@ -8664,6 +8766,39 @@ function convert(row, pieces = []) {
   return p;
 }
 
+// ../vale/iona-kit.js
+function ionaStance(p) {
+  if (!p.catalog?.["bell:rescue"]) return "rest";
+  const stance = p.catalog["iona:stance"];
+  return stance === "guard" || stance === "rest" ? stance : "strike";
+}
+function ionaKit(p) {
+  const guard = ionaStance(p) === "guard", court = !!p.catalog?.["bell:finale"];
+  return {
+    damage: (guard ? 7 : 12) + Math.min(5, (p.level || 1) - 1) + (court ? 4 : 0),
+    heal: Math.round(p.maxHp * ((guard ? 25 : 20) + (court ? 5 : 0)) / 100),
+    threshold: guard ? 0.55 : 0.35,
+    boltCD: 2,
+    healCD: guard ? 12 : 18,
+    naval: court ? 12 : 8
+  };
+}
+
+// src/iona.js
+function ionaAct(w, p, stance) {
+  if (!rescued(p)) return "Free Princess Iona in the Midnight Belfry first.";
+  if (!["strike", "guard", "rest"].includes(stance)) return;
+  if (ionaStance(p) !== stance) {
+    p.catalog["iona:stance"] = stance;
+    w.rewardCheckpoint = true;
+  }
+  return {
+    strike: "Iona \xB7 Strike \xB7 I\u2019ll follow your lead.",
+    guard: "Iona \xB7 Guard \xB7 Let me watch your back.",
+    rest: "Iona \xB7 Rest \xB7 Call me when you need me."
+  }[stance];
+}
+
 // src/drift.js
 var drift = [
   { id: "buoy", x: -13, z: -137, story: "A watch stopped a minute before midnight." },
@@ -10434,7 +10569,15 @@ function flight(m, s, p, q, dt) {
   s.y = 0.8 * (1 - t) + 4.6 * t * (1 - t);
   const hit = contact2 <= end;
   if (!hit && s.age < shellLife - 1e-9) return true;
-  if (hit) damage(m, q, s.power);
+  if (hit) {
+    damage(m, q, s.power);
+    if (m.patrol && p === m.a && q.duel.hp > 0 && m.elapsed >= (m.nextBolt || 0) && ionaStance(p) !== "rest") {
+      m.nextBolt = m.elapsed + 3;
+      const before = q.duel.hp;
+      damage(m, q, ionaKit(p).naval);
+      emit(m, p, "iona", { kind: "bolt", x: q.x, y: 0, z: q.z, amount: before - q.duel.hp });
+    }
+  }
   emit(m, p, "splash", { x: s.x, z: s.z, impact: hit });
   return false;
 }
@@ -11247,6 +11390,7 @@ function spawnDepth(w, zone, list, objects = [], tier = 1) {
 }
 function initFighter(p) {
   buffered.delete(p);
+  engagements.delete(p);
   Object.assign(p, {
     target: null,
     order: [],
@@ -11258,7 +11402,7 @@ function initFighter(p) {
     block: false,
     ward: null,
     stamina: rules.cap,
-    cd: { attack: 0, heavy: 0, skill: 0, support: 0, ultimate: 0, roll: 0, bomb: 0, potion: 0 }
+    cd: { attack: 0, heavy: 0, skill: 0, support: 0, ultimate: 0, roll: 0, bomb: 0, potion: 0, ionaBolt: 0, ionaHeal: 0 }
   });
   for (const k of timers) p[k] = 0;
 }
@@ -11299,11 +11443,11 @@ function select(w, p, r, allowProps) {
   const prop = w.props.filter((q) => !q.fuse && nearby(p, q, r) && facing3(q)).sort((a, b) => dist3(p, a) - dist3(p, b))[0];
   return !enemy || prop && reach(p, prop) < reach(p, enemy) - 0.2 ? prop : enemy;
 }
-function heal(ctx, p, n) {
+function heal(ctx, p, n, tag) {
   const amount2 = min5(p.maxHp - p.hp, n);
   if (amount2 <= 0) return 0;
   p.hp += amount2;
-  emit2(ctx, p, "heal", { who: p.id, amount: round(amount2) });
+  emit2(ctx, p, "heal", { who: p.id, amount: round(amount2), ...tag ? { tag } : {} });
   return amount2;
 }
 function aidCredit(w, p, q) {
@@ -11398,6 +11542,41 @@ function hurt(w, p, power, source2, ctx, m) {
   emit2(ctx, p, "hit", { amount: round(amount2), who: p.id, ally: true, heavy: amount2 > 15 });
 }
 var eligible = (m, q, time) => q.zone === m.zone && !q.duel && m.hits[q.id] != null && time - m.hits[q.id] <= (m.boss ? 25 : 12) && dist3(q, m) <= 18;
+var engagements = /* @__PURE__ */ new WeakMap();
+function assist(w, p, ctx) {
+  if (p.mode !== "fight" || !battle(p) || p.zone === "harbor" || ionaStance(p) === "rest") {
+    engagements.delete(p);
+    return;
+  }
+  const hits = engagements.get(p);
+  if (!hits && !p.hit) return;
+  let target;
+  if (hits) {
+    for (const [m, until] of hits) {
+      if (ctx.time >= until || m.hp <= 0 || p.zone !== m.zone) {
+        hits.delete(m);
+        continue;
+      }
+      if (p.cd.ionaBolt || p.target && m.id !== p.target || !nearby(p, m, 9)) continue;
+      if (!target || dist3(p, m) < dist3(p, target)) target = m;
+    }
+    if (!hits.size) engagements.delete(p);
+  }
+  const send = (kind, q, amount2) => emit2(ctx, q, "iona", { to: p.id, who: p.id, y: q.y || 0, kind, amount: amount2 });
+  if (!p.cd.ionaHeal && (p.hit > 0 || hits?.size) && p.hp <= p.maxHp * 0.55) {
+    const kit2 = ionaKit(p);
+    if (p.hp <= p.maxHp * kit2.threshold) {
+      p.cd.ionaHeal = kit2.healCD;
+      send("heal", p, round(heal(ctx, p, kit2.heal, "Iona")));
+      return;
+    }
+  }
+  if (!target) return;
+  const kit = ionaKit(p), before = target.hp;
+  p.cd.ionaBolt = kit.boltCD;
+  wound(w, target, p, kit.damage, ctx, null, 1, "Iona");
+  send("bolt", target, before - target.hp);
+}
 function wound(w, m, p, power, ctx, source2, impact2 = 1, tag = "") {
   if (m.hp <= 0) return;
   engage(w, m);
@@ -11435,7 +11614,11 @@ function wound(w, m, p, power, ctx, source2, impact2 = 1, tag = "") {
     m.hits = {};
     return;
   }
-  if (!m.structure && !m.boss && m.y === 0 && impact2 > 0) push(m, source2, impact2 * 3.4);
+  if (p && source2 && impact2 > 0 && p.zone !== "harbor" && ionaStance(p) !== "rest") {
+    if (!engagements.has(p)) engagements.set(p, /* @__PURE__ */ new Map());
+    engagements.get(p).set(m, ctx.time + 4);
+  }
+  if (source2 && !m.structure && !m.boss && m.y === 0 && impact2 > 0) push(m, source2, impact2 * 3.4);
   if (m.boss) {
     const phase3 = m.hp <= m.maxHp * rules.phases[1] ? 3 : m.hp <= m.maxHp * rules.phases[0] ? 2 : 1;
     if (phase3 > m.phase) {
@@ -12086,7 +12269,10 @@ function tickCombat(w, dt, ctx) {
   if (!Number.isFinite(dt) || dt <= 0) return;
   dt = min5(dt, 0.05);
   for (const p of w.players) {
-    if (p.hp <= 0 || p.zone === "arena" || p.duel) continue;
+    if (p.hp <= 0 || p.zone === "arena" || p.duel) {
+      engagements.delete(p);
+      continue;
+    }
     if (!p.cd) initFighter(p);
     for (const k of timers) countdown(p, k, dt);
     for (const k in p.cd) countdown(p.cd, k, dt);
@@ -12110,6 +12296,7 @@ function tickCombat(w, dt, ctx) {
       if (buffered.delete(p)) basic(w, p, ctx);
       else if (p.auto) basic(w, p, ctx, true);
     }
+    assist(w, p, ctx);
   }
   const occupied = new Set(w.players.map((p) => p.zone));
   for (const m of w.enemies) {
@@ -12996,6 +13183,7 @@ var labels = ["Bastion", "Arcanist", "Lifebinder", "Firebrand", "Nightblade", "S
 var dist4 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 var indoors = (id) => !!atelier(id) || houses.some((h) => h.id === id);
 var isSafe = (p) => raiding(p) ? false : p.zone === "arena" ? arenaSafe(p) : ["sea", "harbor", "settlement"].includes(p.zone) || indoors(p.zone) || p.z > 15;
+var castleLanding = (zone) => (zone === "bellspire" || Object.hasOwn(bellRooms, zone)) && valid(zone, 0, 18);
 var xpGoal = (p) => 60 + 40 * p.level;
 var voyage = 3.6;
 function createWorld() {
@@ -13061,7 +13249,10 @@ function join(w, id, saved2, opts = {}) {
   delete p.harborFight;
   if (p.zone === "harbor") p.mode = "farm";
   if (p.zone === "settlement" && Math.abs(p.x) <= 5.85 && p.z >= -22 && p.z < -15 && !valid(p.zone, p.x, p.z)) Object.assign(p, { x: 0, z: -16 });
-  if (p.zone === "arena" || !Object.hasOwn(solids, p.zone) || !valid(p.zone, p.x, p.z) || !isSafe(p)) Object.assign(p, { zone: "harbor", x: 0, z: 5, mode: "farm" });
+  if (p.zone === "arena" || !Object.hasOwn(solids, p.zone) || !valid(p.zone, p.x, p.z) || !isSafe(p)) {
+    if (castleLanding(p.zone)) Object.assign(p, { x: 0, z: 18, mode: "fight" });
+    else Object.assign(p, { zone: "harbor", x: 0, z: 5, mode: "farm" });
+  }
   p.maxHp = (p.job === "Knight" ? 140 : 100) + (p.level - 1) * 6;
   p.hp = Math.min(p.maxHp, p.hp > 0 ? p.hp : p.maxHp);
   initDuels(w, p);
@@ -13224,6 +13415,7 @@ function command(w, id, msg) {
   const toast = (msg2) => notice2(w, p, msg2);
   const ctx = context(w);
   const go = (zone, x, z) => relocate(w, p, zone, x, z);
+  if (a === "iona") return toast(ionaAct(w, p, key2));
   if (a === "frontier") return toast((atelier(p.zone) ? atelierAct : frontierAct)(w, p, msg, ctx));
   if (a === "merch") {
     const before = shopSerial(p), result = merchandiseAct(p, msg, ctx);
@@ -13365,14 +13557,14 @@ function advance3(w, dt) {
     if (p.hp <= 0) {
       if ((p.dead += dt) > 2.3) {
         const shrine = depthRespawn(p);
-        if (shrine) {
-          relocate(w, p, p.zone, shrine.x, shrine.z);
+        if (shrine || castleLanding(p.zone)) {
+          relocate(w, p, p.zone, shrine?.x ?? 0, shrine?.z ?? 18);
           p.mode = "fight";
           p.dead = 0;
           p.hp = p.maxHp;
           initFighter(p);
           p.invuln = 2;
-          notice2(w, p, p.depth.lit ? "The wayshrine rekindled your flame." : "Back at the expedition entrance.");
+          notice2(w, p, !shrine ? "Back at the south landing. Your castle progress is safe." : p.depth.lit ? "The wayshrine rekindled your flame." : "Back at the expedition entrance.");
           continue;
         }
         relocate(w, p, "harbor", 0, 5);

@@ -347,6 +347,8 @@ export function createRenderer(canvas){
      const phi=idx*2*PI/count
      m=mesh(b=>{
        if(typeof id==='number')actor(b,id,phi,pose,false,look.hero,look.skin,look.hair,look.job,rural,look.weapon,look.gem,look.cat,look)
+       else if(id==='iona'||id==='iona-crowned')actor(b,2,phi,pose,false,3,0,0,0,false,null,null,false,
+         {clockmaker:id==='iona-crowned'?2:1,cut:2,iris:1,face:2,build:1})
        else if(rural)islandResident(b,id,phi)
        else if(id==='orra')actor(b,4,phi,pose,true)
        else if(['shop','craft','bounty','sage','scout','tide'].includes(id))npc(b,id==='craft'?'forge':id,phi)
@@ -464,6 +466,7 @@ export function createRenderer(canvas){
        Math.abs(dx*right[0]+dz*right[2]) < (max(0,along)+cam[1]*Math.abs(forward[1])+r)*half*aspect+r+2
    }
    const poses=[],seen=new Set(),enemies=snapshot?.enemies||[]
+   let escort
    const now=snapshot?.serverTime||0
    for(const p of snapshot?.players||[]){
      const local=p.id===me.id
@@ -499,6 +502,34 @@ export function createRenderer(canvas){
      const a=aboard?mul(deck,model(0,.327,1.55,.38,.82)):model(q.x,ground(q.x,q.y)+.057+jump+(ride?.89:skiff?.26+bob:0),q.y,q.angle+(p.voice==='Dance'?t*5:0),.836)
      poses.push({q,p,shadow:aboard?0:.66-jump*.14,lock:lockedId===p.id&&p.pvp&&!local ? .91 : 0,
        m:figure(p.palette,ride||skiff?'idle':p.state,phase,p,!local&&(low||hypot(p.x-hero.x,p.y-hero.y)>10||snapshot.players.length>5),island),a})
+   }
+   // The escort is cosmetic here. Only the realm chooses a target and
+   // applies a hit. The caster keeps her own slot alongside the pet moth.
+   if(me.iona&&visual.has(me.id)&&!framed&&blendGarden<.2&&zone!=='arena'){
+     const q=visual.get(me.id),cast=me.iona.cast,side=cos(q.angle),front=sin(q.angle)
+     let x=q.x,y=q.y
+     const clear=(x,y)=>walkable(x,y,zone)&&passGate(x,y,zone,me.keys)
+     const skiff=me.skiff&&!sailing
+     if(!skiff&&!sailing)for(const [d,h] of [[1.28,-.73],[-1.28,-.73],[0,-1.4],[.74,.73],[-.74,.73]]){
+       const dx=side*d+front*h,dy=-front*d+side*h
+       if(!clear(q.x+dx,q.y+dy)||!clear(q.x+.5*dx,q.y+.5*dy))continue
+       x+=dx;y+=dy;break
+     }
+     q.ax??=x;q.ay??=y
+     const gap=hypot(x-q.ax,y-q.ay),ease=gap<3?1-Math.exp(-dt*10):1
+     if(ease<1){
+       const u=q.ax+ease*(x-q.ax),v=q.ay+ease*(y-q.ay)
+       if(clear(u,v)){x=u;y=v}
+     }
+     q.ax=x;q.ay=y
+     const aim=cast?.kind==='bolt'?atan2(cast.x-x,cast.y-y):q.angle
+     const pose=sailing||skiff?'idle':cast?'attack':gap>.16?'walk':'idle'
+     const phase=pose==='attack'?min(.99,max(0,(now-cast.at)/650)):t*(pose==='walk'?1.8:.28)%1
+     const a=sailing?mul(deck,model(-.84,.327,.24,.21,.75)):
+       skiff?model(q.x-front*1.02,.30+.055*sin(t*2.7),q.y-side*1.02,q.angle,.744):
+       model(x,ground(x,y)+.057,y,aim,.794)
+     poses.push({a,shadow:sailing||skiff?0:.55,m:figure(me.iona.crowned?'iona-crowned':'iona',pose,phase,{},low)})
+     if(cast&&!sailing)escort={a,cast}
    }
    for(const id of visual.keys())if(!seen.has(id))visual.delete(id)
    const fixed=[],moving=[]
@@ -692,6 +723,18 @@ export function createRenderer(canvas){
        const k=min(1,max(.04,1-(e.windupAt-now)/1500)),h=ground(e.x,e.y)
        show(halo,model(e.x,h+.14,e.y,0,e.range/4.41),7)
        show(inner,model(e.x,h+.15,e.y,0,e.range*k),7)
+     }
+     if(escort){
+       const {a,cast}=escort,heal=cast.kind==='heal',age=now-cast.at
+       const tx=heal?me.x:cast.x,ty=heal?me.y:cast.y
+       val(lit.tintFx,C(heal?'#64ffe8':'#ffd882'))
+       for(let i=0;i<(low?2:5);i++){
+         const f=(age-i*33)/467
+         if(f<0||f>1)continue
+         const x=a[12]+f*(tx-a[12]),z=a[14]+f*(ty-a[14])
+         show(magic,model(x,ground(x,z)+1.21+.67*sin(f*PI),z,t,1.15-i*.19),9)
+       }
+       val(lit.tintFx,[1,1,1])
      }
      for(const {q,m,a,p} of poses){
        show(m,a,p?.id===me?.id?5:8)

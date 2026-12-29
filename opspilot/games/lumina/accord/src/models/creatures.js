@@ -529,6 +529,35 @@ function borrowed(id){
 // silhouettes and weapons follow the same bones used by the combat pose.
 function regalia(root,skin){
   const body=root.getObjectByName('body'),head=root.getObjectByName('head')
+  if(skin==='collector'){
+    // An Office of Lamps counting machine. The dial counts backwards as
+    // the target winds up. Its two quills follow the wing joints.
+    const wheel=joint(body,'collectorDial',0,.34,-.45)
+    for(let j=0;j<12;j++){
+      const point=(n,r)=>[r*sin(n*PI/6),r*cos(n*PI/6),0]
+      pipe(wheel,j%3?brass:gold,point(j,1.09),point(j+1,1.09),.089)
+      pipe(wheel,gold,point(j,.91),point(j,1.23),.054,.088)
+      if(j%3===0)gem(wheel,ember,...point(j,1.34),.11,.11,.11)
+    }
+    orb(head,midnight,0,.19,.11,.53,.55,.4)
+    for(const k of side){
+      gem(head,gold,k*.17,.14,.54,.078,.18,.059)
+      pipe(head,gold,[k*.43,.36,.07],[k*.64,.89,-.11],.149,.016)
+      const wing=root.getObjectByName('wing'+k)
+      pipe(wing,brass,[0,.23,0],[k*.79,-.86,.31],.095,.042)
+      for(let j=0;j<5;j++){
+        const x=k*(.16+j*.13),y=.18-j*.17
+        face(wing,j%2?glacier:gold,[x,y,0],[x+k*.79,y+.24,-.16],[x+k*.11,y-.2,.14])
+      }
+    }
+    seal(body,0,-.32,.42,.26,ember)
+    for(let i=0;i<6;i++){
+      const a=i*PI/3,x=sin(a)*.47,z=cos(a)*.47
+      pipe(body,indigo,[x,-.22,z],[x*1.46,-.95,z*1.46],.17,.07)
+      gem(body,gold,x*1.46,-.95,z*1.46,.081,.2,.081)
+    }
+    return 3.2
+  }
   if(skin==='caisson'){
     // Caisson is a clockwork nautilus. The old glass float inside its
     // shell became a pressure gauge, the service hatch its armored beak.
@@ -604,7 +633,7 @@ function regalia(root,skin){
 }
 export function creature(kind,skin){
   if(Object.hasOwn(skinHeights,skin))return borrowed(skin)
-  const champion=['mirrorwing','lamplighter','minutehand','caisson'].includes(skin)
+  const champion=['mirrorwing','lamplighter','minutehand','caisson','collector'].includes(skin)
   const key=champion?skin:kind
   if(!templates.has(key)){
     const root=new T.Group()
@@ -676,6 +705,7 @@ export function creature(kind,skin){
       }
     }
     if(kind==='wisp'){
+      if(skin==='collector')joints.collectorDial.rotation.z=-t*.47-1.04*lift+.37*swing
       if(skin==='caisson'){
         joints.pressureGauge.rotation.z=.11*sin(t*2.75)+.92*lift-.41*swing
         for(let i=0;i<5;i++){
