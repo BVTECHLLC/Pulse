@@ -8,7 +8,8 @@ from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 import json
 import re
-from urllib.parse import urljoin, urlsplit
+from urllib.error import HTTPError, URLError
+from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 
 from . import daily_editor, daily_reserve, jp_site, publication_week, secure_config
@@ -116,7 +117,7 @@ def _verify(db, site, row, state, now):
         engine._notify_fail(db, site, "Repository accepted the article but the public archive or headline is still missing. Check the Pages deployment.")
 
 
-def _prepare(db, site, day, turn, state, cfg):
+def _prepare(db, site, day, turn, state, cfg, *, preview=False):
     history = state.get("recent", [])
     titles = [r["title"] for r in history if r["site"] == site][-90:]
     try:
@@ -126,7 +127,7 @@ def _prepare(db, site, day, turn, state, cfg):
         else:
             post, source = daily_editor.write(site, day, turn, titles)
     except Exception:
-        if turn < 1:
+        if preview or turn < 1:
             raise
         post = daily_reserve.select(site, day, lambda t: jp_site.post_exists(db, site, t))
         if not post:
@@ -253,8 +254,25 @@ def _one(db, now, cfg, site, force, results):
 def preparation(db):
     """Report eligibility only. Never return draft text, sources or credentials."""
     rows = _raw(db).get("prepared", {})
-    return {site: {k: row[k] for k in ("day", "state", "editor") if k in row}
+    return {site: {k: row[k] for k in ("day", "state", "editor", "issue") if k in row}
             for site, row in rows.items() if site in SITES}
+
+
+def _problem(exc):
+    # Never disclose a provider response, submitted copy or service credentials.
+    if isinstance(exc, HTTPError):
+        return {400: "provider_request", 401: "provider_auth", 403: "provider_access",
+                404: "provider_model", 413: "provider_size", 429: "provider_quota"}.get(exc.code, "provider")
+    if isinstance(exc, (URLError, OSError)):
+        return "network"
+    if isinstance(exc, (json.JSONDecodeError, KeyError, IndexError, TypeError)):
+        return "format"
+    if isinstance(exc, ValueError):
+        return {"no free provider": "missing_provider", "article": "article_review",
+                "field note": "garden_review", "copy": "copy_review",
+                "existing URL": "existing_path", "recent headline": "similar_title",
+                "repeated copy": "repeated_text"}.get(str(exc), "format")
+    return "preparation"
 
 
 def prepare_next(db, now, cfg):
@@ -271,9 +289,18 @@ def prepare_next(db, now, cfg):
     drafts = state.setdefault("prepared", {})
     for site in SITES:
         prev = drafts.get(site, {})
-        if channel(site, day, cfg) != site or prev.get("day") == day.isoformat():
+        if channel(site, day, cfg) != site:
             continue
-        row = {"day": day.isoformat(), "state": "checking"}
+        if prev.get("day") != day.isoformat():
+            prev = {}
+        count = prev.get("checks", 0)
+        if (prev.get("state") == "ready" or count >= 5
+                or (prev.get("after") and now < datetime.fromisoformat(prev["after"]))):
+            continue
+        # Reserve the retry window before I/O. A restarted worker can recover.
+        delay = (5, 15, 45, 120, 240)[count]
+        row = {"day": day.isoformat(), "state": "checking", "checks": count + 1,
+               "after": (now + timedelta(minutes=delay)).isoformat()}
         drafts[site] = row
         _store(db, state)
         try:
@@ -284,12 +311,14 @@ def prepare_next(db, now, cfg):
             if not jp_site._fetch_file(repo, page):
                 raise ValueError("archive unavailable")
             row["state"] = "awaiting_draft"
-            draft, label, _ = _prepare(db, site, day, 0, state, repo)
+            draft, label, _ = _prepare(db, site, day, count, state, repo, preview=True)
             row.update(state="ready", draft=draft, editor=label)
-        except Exception:
+        except Exception as exc:
             db.rollback()
             if row["state"] == "checking":
                 row["state"] = "repository_unverified"
+            else:
+                row["issue"] = _problem(exc)
         _store(db, state)
         return
 

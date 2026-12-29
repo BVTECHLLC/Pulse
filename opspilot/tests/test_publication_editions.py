@@ -178,3 +178,44 @@ class DailyEditions(unittest.TestCase):
             with self.assertRaises(ValueError):
                 editor.write("another-site", NOW.date(), 0, [])
             self.assertEqual(send.call_count, 3)
+
+    def test_overnight_retry_is_bounded_and_does_not_send_or_expose_errors(self):
+        from urllib.error import HTTPError
+        engine.save_config(self.db, channels={key:key=="jp" for key in engine.CHANNELS})
+        self.files["blog/index.html"] = "<main>Archive</main>"
+        post = daily_reserve.select("jp", NOW.date(), lambda title: False)
+        bad = HTTPError("https://example.invalid", 429, "private detail", {}, None)
+        clock = NOW.replace(hour=2, minute=0)
+        with (patch.object(editor,"write",side_effect=[bad, (post,"groq")]) as writer,
+              patch.object(jp_site,"publish") as send, patch.object(daily_reserve,"select") as reserve):
+            cfg = engine.get_config(self.db)
+            for offset in (0, 2, 4):
+                daily.prepare_next(self.db, clock + timedelta(minutes=offset), cfg)
+            writer.assert_called_once()
+            self.assertEqual(daily.preparation(self.db), {"jp":{"day":DAY,"state":"awaiting_draft","issue":"provider_quota"}})
+            for offset in (6, 8, 50, 99):
+                daily.prepare_next(self.db, clock + timedelta(minutes=offset), cfg)
+            self.assertEqual(writer.call_count, 2)
+            self.assertEqual(writer.call_args.args[2], 1)
+            self.assertEqual(daily.preparation(self.db), {"jp":{"day":DAY,"state":"ready","editor":"groq"}})
+            send.assert_not_called()
+            reserve.assert_not_called()
+
+    def test_groq_structured_generation_rotates_free_models_without_altering_other_callers(self):
+        provider = {"base":"https://api.groq.com/openai/v1", "model":"retired", "key":"test"}
+        with (patch.object(ai,"_providers",return_value=[provider]),
+              patch.object(ai.urlrequest, "urlopen", side_effect=TimeoutError) as send):
+            for turn in range(4):
+                with self.assertRaises(TimeoutError):
+                    editor.write("bvtech", NOW.date(), turn, [])
+                payload = json.loads(send.call_args.args[0].data)
+                self.assertEqual(payload["model"],editor.GROQ_MODELS[turn % 2])
+                if turn < 3:
+                    self.assertTrue(payload["response_format"]["json_schema"]["strict"])
+                else:
+                    self.assertNotIn("response_format",payload)
+            with self.assertRaises(TimeoutError):
+                ai._free_post("custom","test","test",256,provider)
+            plain = json.loads(send.call_args.args[0].data)
+            self.assertNotIn("response_format", plain)
+            self.assertNotIn("reasoning_effort", plain)
