@@ -374,12 +374,12 @@ def health(response: _HealthResponse = None):
                 "daily_enabled": cfg["enabled"],
                 "post_hour_utc": cfg["hour_utc"],
                 "weekday_schedule": (["linkedin"] if cfg["enabled"] and cfg["channels"].get("linkedin") else []),
-                "daily_schedule": [key for key in site_daily.SITES
-                                   if cfg["enabled"] and cfg["channels"].get(key)],
+                "daily_schedule": [key for key in site_daily.CHANNELS
+                                   if cfg["enabled"] and site_daily.channel(key, None, cfg)],
                 "site_editions": site_daily.summary(db),
                 "site_preparation": site_daily.preparation(db),
                 "website_editors": sorted({label for _, label in daily_editor.providers()}),
-                "weekly_schedule": [key for key in ("news", "gbp")
+                "weekly_schedule": [key for key in ("gbp",)
                                     if cfg["enabled"] and cfg["channels"].get(key)],
                 "last_success": content_autopilot.public_receipts(db, cfg),
             })

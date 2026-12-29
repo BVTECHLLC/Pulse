@@ -60,12 +60,15 @@ class DailyEditions(unittest.TestCase):
 
     def test_clock_weekend_dst_and_monday_edition(self):
         cfg = engine.get_config(self.db)
+        self.enterContext(patch.dict("os.environ", {"PULSE_DISABLE_KEV_TICKER": ""}))
         cfg["channels"]["news"] = True
         for offset in range(400):
             day = NOW.date()+timedelta(days=offset)
-            slots = [daily.channel(key, day, cfg) for key in daily.SITES]
-            self.assertEqual(slots[0], "news" if day.weekday() == 0 else "bvtech")
-            self.assertEqual(len(set(slots)), 4)
+            slots = [daily.channel(key, day, cfg) for key in daily.CHANNELS]
+            self.assertEqual(set(slots), {"bvtech", "news", "jp", "txplants", "autumn"})
+            for ch, minute in (("bvtech", 0), ("news", 30)):
+                local = jp_site.biz_now(daily.scheduled_at(ch, day, cfg))
+                self.assertEqual((local.date(), local.hour, local.minute), (day, 8, minute))
             for ch in slots:
                 for hour in (0, 14, 23):
                     instant = daily.slot(day, hour, engine.CHANNEL_MINUTE_OFFSET[ch])
@@ -121,6 +124,101 @@ class DailyEditions(unittest.TestCase):
             engine.run_daily(self.db,NOW+timedelta(minutes=20))
             self.assertEqual(daily.summary(self.db)["jp"]["state"],"committed")
             self.assertEqual(publish.call_count,1)
+
+    def texas(self):
+        self.enterContext(patch.dict("os.environ", {"PULSE_DISABLE_KEV_TICKER":"", "PULSE_SITE_DAILY_CAP":"1"}))
+        self.enterContext(patch.object(jp_site, "_KEV_FEED", return_value=[
+            dict(cveID="CVE-2026-10101", vendorProject="Example", product="Example Suite",
+                 dateAdded=DAY, dueDate="2027-01-20")]))
+        self.files["blog/index.html"] = ('<html><head><title>Guides</title><meta name="robots" content="index,follow">'
+                                        '<link rel="alternate" hreflang="en" href="/blog/"></head><body><header></header>'
+                                        '<div class="blog-grid"><h1>Archive</h1></div><footer></footer></body></html>')
+        self.files["news/index.html"] = '<div class="blog-grid" style="display:block">Old feature</div>'
+        return engine.save_config(self.db, channels={c:c in daily.BVTECH for c in engine.CHANNELS})
+
+    def test_kev_can_commit_first_and_guide_recovers_without_duplicate(self):
+        cfg = self.texas()
+        with patch.object(editor, "write", side_effect=TimeoutError):
+            first = daily.run(self.db, NOW, cfg)
+            self.assertTrue(first["news"]["ok"], first)
+            self.assertFalse(first["bvtech"]["ok"])
+            self.assertEqual(len(self.writes), 1)
+            self.assertFalse(jp_site._is_post_commit(self.writes[0]["commit_message"]))
+            self.assertEqual([a["file_path"] for a in self.writes[0]["actions"]], [
+                f"blog/bvtech-news-kev-{DAY}.html", "blog/index.html", "news/index.html"])
+            later = NOW + timedelta(minutes=18)
+            with patch.object(daily, "visible", return_value=True):
+                result = daily.run(self.db, later, engine.get_config(self.db))
+                self.assertTrue(result["bvtech"]["ok"], result)
+                daily.run(self.db, later + timedelta(minutes=4), engine.get_config(self.db), force=True)
+        self.assertEqual(len(self.writes), 2)
+        self.assertEqual(self.files["blog/index.html"].count('class="blog-card"'), 2)
+        self.assertEqual(self.files["news/index.html"].count('class="blog-card"'), 1)
+        self.assertEqual(set(engine.public_receipts(self.db, engine.get_config(self.db))), {"bvtech","news"})
+        self.assertEqual({item["state"] for item in daily.summary(self.db).values()}, {"live"})
+        for write in self.writes:
+            self.assertTrue(all(a["last_commit_id"] == "before" for a in write["actions"][1:]))
+            page = write["actions"][0]["content"]
+            self.assertEqual(page.count("<h1>"), 1)
+            self.assertNotIn("hreflang", page)
+            self.assertIn('"author": {"@type": "Organization"', page)
+            self.assertNotIn("Founder, BVTech", page)
+        self.assertNotIn("CVE-", json.dumps(daily.summary(self.db)))
+
+    def test_editorial_schedules_can_be_paused_separately(self):
+        cfg = self.texas()
+        with patch.dict("os.environ", {"PULSE_DISABLE_KEV_TICKER": "1"}):
+            self.assertIsNone(daily.channel("news", NOW.date(), cfg))
+            self.assertEqual(daily.channel("bvtech", NOW.date(), cfg), "bvtech")
+        cfg["channels"]["bvtech"] = False
+        self.assertEqual(daily.channel("news", NOW.date(), cfg), "news")
+        self.assertIsNone(daily.channel("bvtech", NOW.date(), cfg))
+        self.files["scripts/discovery.mjs"] = "insights.xml sitemap.xml noindex"
+        self.assertTrue(jp_site.sitemap_sync(self.db, "bvtech")["ok"])
+        self.assertEqual(jp_site.refresh_preview(self.db, "bvtech")["refreshed"], [])
+        self.assertFalse(self.writes)
+
+    def test_independent_retry_after_missing_archive_and_late_utc_midnight(self):
+        cfg = self.texas()
+        cfg["last"]["bvtech"] = DAY
+        archive = self.files.pop("news/index.html")
+        for i in range(6):
+            result = daily.run(self.db, NOW + timedelta(minutes=92*i), cfg)
+            self.assertFalse(result["news"]["ok"])
+            self.assertNotIn("kev_last", daily._raw(self.db))
+            self.assertFalse(self.writes)
+        self.files["news/index.html"] = archive
+        result = daily.run(self.db, NOW + timedelta(hours=10), cfg)
+        self.assertTrue(result["news"]["ok"], result)
+        self.assertEqual(daily._raw(self.db)["kev_last"]["snapshot_date"], DAY)
+        self.assertEqual(len(self.writes), 1)
+        self.assertEqual(publication_board._window("news", cfg, NOW)[1], NOW)
+        self.assertGreater(publication_board._window("bvtech", cfg, NOW)[1], NOW)
+
+    def test_lost_kev_receipt_reconciles_baseline_then_quiet_day_noindex(self):
+        cfg = self.texas()
+        cfg["channels"]["bvtech"] = False
+        original = jp_site.publish
+        def timeout(db, post, site):
+            self.assertTrue(original(db, post, site)["ok"])
+            raise TimeoutError()
+        with patch.object(jp_site,"publish",side_effect=timeout) as send:
+            self.assertFalse(daily.run(self.db, NOW, cfg)["news"]["ok"])
+            self.assertNotIn("kev_last", daily._raw(self.db))
+            self.assertTrue(daily.run(self.db, NOW + timedelta(minutes=18), cfg)["news"]["ok"])
+            send.assert_called_once()
+        self.assertEqual(daily._raw(self.db)["kev_last"]["ids"], ["CVE-2026-10101"])
+        tomorrow = NOW + timedelta(days=1)
+        with patch.object(jp_site,"biz_now",return_value=jp_site.biz_now(tomorrow)):
+            self.assertTrue(daily.run(self.db, tomorrow, cfg)["news"]["ok"])
+        page = daily._Page(self.writes[-1]["actions"][0]["content"])
+        self.assertTrue(page.noindex)
+        row = daily._raw(self.db)["news"]
+        blog, news = (daily._Page(self.files[f"{s}/index.html"]) for s in ("blog", "news"))
+        with patch.object(daily, "_read", side_effect=[blog, news, page, blog, daily._Page("<body/>")]):
+            self.assertTrue(daily.visible("news", row))
+            self.assertFalse(daily.visible("news", row))
+        self.assertEqual(len(self.writes), 2)
 
     def test_disabled_and_daily_guards(self):
         engine.save_config(self.db, enabled=False)

@@ -1,4 +1,4 @@
-"""Four Central-day site editions. Called under the existing publication lock.
+"""Five independent Central-day editions across four websites. Called under the existing publication lock.
 
 A commit and a public page have separate receipts. Checking a slow deployment
 never resubmits a post. Records contain public editorial metadata only.
@@ -7,6 +7,7 @@ from copy import deepcopy
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 import json
+import os
 import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
@@ -25,7 +26,8 @@ jp_site.SITES.setdefault("autumn", {
 
 START = date(2026, 12, 29)
 SITES = ("bvtech", "jp", "txplants", "autumn")
-CHANNELS = (*SITES, "news")
+CHANNELS = ("bvtech", "news", "jp", "txplants", "autumn")
+BVTECH = ("bvtech", "news")
 PROVIDER = "daily_site_editions"
 WAITS = (15, 45, 90, 180, 240)
 ARCHIVE = {"bvtech": "/blog/", "jp": "/blog/", "txplants": "/blog/", "autumn": "/journal/"}
@@ -40,9 +42,9 @@ def slot(day, hour, minutes):
 def scheduled_at(channel_name, day, cfg):
     from . import content_autopilot as engine
     point = slot(day, cfg["hour_utc"], engine.CHANNEL_MINUTE_OFFSET[channel_name])
-    # Keep the default journal at 9:30 Central across both clock changes.
+    # Keep the default BVTech slots at 8 and 8:30 Central and journal at 9:30 year-round.
     # A custom operator-specified UTC base retains its original UTC meaning.
-    if channel_name == "autumn" and cfg["hour_utc"] == 14:
+    if channel_name in (*BVTECH, "autumn") and cfg["hour_utc"] == 14:
         point -= jp_site.biz_now(point).dst() or timedelta(0)
     return point
 
@@ -58,13 +60,13 @@ def _store(db, state):
 
 def summary(db):
     state = _raw(db)
-    return {site: {key: row[key] for key in ("day", "state", "editor", "attempts", "verified_at", "issue")
+    return {site: {key: row[key] for key in ("day", "state", "editor", "attempts", "verified_at", "issue", "noindex", "checks")
                    if key in row}
-            for site in SITES if (row := state.get(site))}
+            for site in CHANNELS if (row := state.get(site))}
 
 
 def _url(site, slug):
-    base = jp_site.SITES[site]["site"]
+    base = jp_site.SITES["bvtech" if site == "news" else site]["site"]
     if site == "autumn":
         return base + "/journal/" + date.fromisoformat(slug).isoformat() + "/"
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,159}", slug or ""):
@@ -86,7 +88,7 @@ class _Page(HTMLParser):
             self.links.append(a["href"])
         if tag == "h1":
             self.heading = True
-        if tag == "meta" and a.get("name") == "robots" and "noindex" in (a.get("content") or "").lower():
+        if tag == "meta" and (a.get("name") or "").lower() == "robots" and "noindex" in (a.get("content") or "").lower():
             self.noindex = True
 
     def handle_endtag(self, tag):
@@ -109,15 +111,18 @@ def _read(url):
 def visible(site, row):
     # Fetch only constant public origins and locally validated paths.
     url = _url(site, row["slug"])
-    listing = jp_site.SITES[site]["site"] + ARCHIVE[site]
-    index = _read(listing)
-    if index.noindex or not any(urljoin(listing, href).split("#")[0].rstrip("/").removesuffix(".html")
-                                == url.rstrip("/") for href in index.links):
-        return False
+    origin = jp_site.SITES["bvtech" if site == "news" else site]["site"]
+    for path in (("/blog/", "/news/") if site == "news" else (ARCHIVE[site],)):
+        listing = origin + path
+        index = _read(listing)
+        if index.noindex or not any(urljoin(listing, href).split("#")[0].rstrip("/").removesuffix(".html")
+                                    == url.rstrip("/") for href in index.links):
+            return False
     page = _read(url)
     def norm(s):
         return re.sub(r"\W", "", s.casefold())
-    return not page.noindex and bool(row["title"]) and norm("".join(page.h1)) == norm(row["title"])
+    return (page.noindex == bool(row.get("noindex")) and bool(row["title"])
+            and norm("".join(page.h1)) == norm(row["title"]))
 
 
 def _verify(db, site, row, state, now):
@@ -173,12 +178,15 @@ def _prepare(db, site, day, turn, state, cfg, *, preview=False):
         if ((not turn or (site == "autumn" and prepared.get("recovered"))) and prepared.get("day") == day.isoformat() and prepared.get("state") == "ready"
                 and prepared.get("source_version") == cfg.get("_versions", {}).get("index.html")):
             post, source = deepcopy(prepared["draft"]), prepared["editor"]
+            if site == "bvtech":
+                daily_editor.business_check(post, day)
         else:
             post, source = daily_editor.write(site, day, turn, titles, autumn_journal.album(files) if files else None)
     except Exception:
         if preview or turn < 1 or site == "autumn":
             raise
-        post = daily_reserve.select(site, day, lambda t: jp_site.post_exists(db, site, t))
+        options = {"recent": titles} if site == "bvtech" else {}
+        post = daily_reserve.select(site, day, lambda t: jp_site.post_exists(db, site, t), **options)
         if not post:
             raise ValueError("no fresh edition")
         source = "editorial"
@@ -194,19 +202,26 @@ def _prepare(db, site, day, turn, state, cfg, *, preview=False):
             raise ValueError("existing URL")
         post.update(date=day.isoformat(), daily_create_only=True, crumb=post["title"])
         if site == "bvtech":
-            post.update(tags=["Small Business IT", "Field guide"], author_url="https://bvtech.org/jordan-polasek/")
+            post.setdefault("tags", ["Small Business IT", "Field guide"])
     return post, source, key, files
 
 
 def channel(site, day, cfg):
-    on = cfg["channels"]
-    if site != "bvtech":
-        return site if on.get(site) else None
-    # Monday's well-sourced briefing counts as the one BVTech article. A
-    # stale or empty news feed releases the slot for a regular guide.
-    if on.get("news") and day.weekday() == 0 and (cfg["last_error"].get("news") or {}).get("date") != day.isoformat():
-        return "news"
-    return "bvtech" if on.get("bvtech") else None
+    if site == "news" and os.environ.get("PULSE_DISABLE_KEV_TICKER", "").strip().casefold() in {"1", "yes", "true", "on"}:
+        return None
+    return site if cfg["channels"].get(site) else None
+
+
+def _briefing(db, now, state, stamp):
+    # A separate deterministic editor. Neither a language model outage nor
+    # the business article's draft state can consume this slot.
+    from . import daily_kev
+    post = daily_kev.prepare(db, now, state)
+    slug = "bvtech-news-kev-" + stamp
+    if post.get("slug") != slug or post.get("date") != stamp or not post.get("html"):
+        raise ValueError("incorrect KEV edition")
+    post.update(daily_create_only=True)
+    return post, post.get("editor", "cisa"), slug, {}
 
 
 def _one(db, now, cfg, site, force, results):
@@ -223,19 +238,25 @@ def _one(db, now, cfg, site, force, results):
     ch = channel(site, day, cfg)
     if not ch:
         return
-    if any(cfg["last"].get(k) == stamp for k in (("bvtech", "news") if site == "bvtech" else (site,))):
+    if cfg["last"].get(ch) == stamp:
         return
+    # Hold other sites at their original attempt cap. Keep BVTech eligible
+    # for spaced retries through the Texas evening, including after UTC midnight.
     if not force and (now < scheduled_at(ch, day, cfg)
-                      or row["attempts"] > len(WAITS) or (row.get("next") and now < datetime.fromisoformat(row["next"]))):
+                      or (site not in BVTECH and row["attempts"] > len(WAITS))
+                      or (row.get("next") and now < datetime.fromisoformat(row["next"]))):
         return
     idx = row["attempts"]
     state[site] = row
-    row.update(state="drafting", attempts=idx + 1,
-               next=(now + timedelta(minutes=WAITS[min(idx, len(WAITS)-1)])).isoformat())
+    wait = WAITS[min(idx, len(WAITS)-1)]
+    if site in BVTECH:
+        wait = min(wait, 90)
+    row.update(state="drafting", attempts=idx + 1, next=(now + timedelta(minutes=wait)).isoformat())
     _store(db, state)
     stage = "repository access"
     try:
-        repo = jp_site.get_config(db, site)
+        repo_site = "bvtech_news" if ch == "news" else site
+        repo = jp_site.get_config(db, repo_site)
         if not repo["configured"]:
             raise ValueError("missing connection")
         # When a previous POST timed out, reconcile against its exact file.
@@ -246,7 +267,7 @@ def _one(db, now, cfg, site, force, results):
                 row.pop("pending")
                 candidate = None
         if not candidate:
-            existing = jp_site.site_posted_today(db, site, now, strict=True)
+            existing = jp_site.site_posted_today(db, repo_site, now, strict=True)
             if existing:
                 row["state"] = "already_posted"
                 _store(db, state)
@@ -254,34 +275,30 @@ def _one(db, now, cfg, site, force, results):
                 results[ch] = {"ok": True, "skipped_daily_cap": True, "detail": "Existing post in daily guard"}
                 return
             if ch == "news":
-                from . import weekly_cyber
-                stage = "weekly briefing"
-                report = weekly_cyber.ensure_weekly_feature(db, now, scheduled=True)
-                if not report.get("ok") or not report.get("url"):
-                    raise ValueError("no new briefing")
-                slug = report["url"].split("/")[-1].removesuffix(".html")
-                record = secure_config.get_platform(db, jp_site.DAILY_GUARD_PROVIDER)
-                item = (record.config or {}).get(jp_site._guard_key("bvtech_news"), {})
-                if item.get("slug") != slug:
-                    raise ValueError("no matching news receipt")
-                candidate = dict(slug=slug, title=item["title"], editor="cisa", channel=ch, key=slug)
+                stage = "CISA catalog and briefing"
+                post, source, key, files = _briefing(db, now, state, stamp)
             else:
                 stage = "draft or quality review"
                 post, source, key, files = _prepare(db, site, day, idx, state, repo)
-                slug = stamp if site == "autumn" else jp_site._slugify(post["title"])
-                _url(site, slug)
-                path = (f"journal/{stamp}/index.html" if site == "autumn" else
-                        f"{slug}/index.html" if site == "jp" else f"blog/{slug}.html")
-                candidate = dict(slug=slug, title=post["title"], editor=source, channel=ch, key=key, path=path)
-                row["pending"] = candidate
-                _store(db, state)
-                stage = "commit or listing"
-                if site == "autumn":
-                    _journal(db, repo, stamp, files, post)
-                else:
-                    receipt = jp_site.publish(db, post, site=site)
-                    if not receipt.get("ok") or not receipt.get("sha") or receipt.get("slug") != slug:
-                        raise ValueError("no commit")
+            slug = stamp if site == "autumn" else post["slug"] if ch == "news" else jp_site._slugify(post["title"])
+            _url(site, slug)
+            path = (f"journal/{stamp}/index.html" if site == "autumn" else
+                    f"{slug}/index.html" if site == "jp" else f"blog/{slug}.html")
+            candidate = dict(slug=slug, title=post["title"], editor=source, channel=ch, key=key, path=path)
+            if site in BVTECH:
+                candidate["noindex"] = bool(post.get("noindex"))
+                post.update(author="BVTech LLC", edition=ch, editor=source)
+            if ch == "news":
+                candidate["metadata"] = deepcopy(post.get("metadata") or {})
+            row["pending"] = candidate
+            _store(db, state)
+            stage = "commit or listing"
+            if site == "autumn":
+                _journal(db, repo, stamp, files, post)
+            else:
+                receipt = jp_site.publish(db, post, site=repo_site)
+                if not receipt.get("ok") or not receipt.get("sha") or receipt.get("slug") != slug:
+                    raise ValueError("no commit")
         ch = candidate["channel"]
         row.pop("pending", None)
         row.pop("issue", None)
@@ -289,7 +306,11 @@ def _one(db, now, cfg, site, force, results):
             # Supersede a held overnight attempt after a valid live composition.
             state.setdefault("prepared", {}).pop("autumn", None)
         row.update(candidate, state="committed", next=(now + timedelta(minutes=3)).isoformat())
-        state["recent"] = (state.get("recent", []) + [dict(site=site, title=row["title"], key=row["key"])])[-400:]
+        if ch == "news":
+            # Only committed (including reconciled) reports advance the baseline.
+            state["kev_last"] = deepcopy(row["metadata"])
+        else:
+            state["recent"] = (state.get("recent", []) + [dict(site=site, title=row["title"], key=row["key"])])[-400:]
         _store(db, state)
     except Exception as exc:
         db.rollback()
@@ -300,7 +321,11 @@ def _one(db, now, cfg, site, force, results):
                             "repository" if stage == "repository access" else _problem(exc))
             if stage == "draft or quality review":
                 state.setdefault("prepared", {}).pop("autumn", None)
-        row["state"] = "retry" if idx < len(WAITS) else "held"
+        elif site in BVTECH:
+            row["issue"] = ("archive_write" if stage == "commit or listing" else
+                            "repository" if stage == "repository access" else
+                            "catalog" if ch == "news" else _problem(exc))
+        row["state"] = "retry" if site in BVTECH or idx < len(WAITS) else "held"
         _store(db, state)
         detail = ("Waiting to retry " if row["state"] == "retry" else "Review required for ") + stage
         engine._mark(db, ch, ok=False, error=detail, now=now)
@@ -413,7 +438,7 @@ def prepare_next(db, now, cfg):
 
 def run(db, now, cfg, force=False):
     results = {}
-    for site in SITES:
+    for site in CHANNELS:
         try:
             _one(db, now, cfg, site, force, results)
         except Exception:

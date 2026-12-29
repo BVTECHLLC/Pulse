@@ -228,6 +228,8 @@ def _schema_blocks(p: dict) -> str:
                "datePublished": p["date"], "dateModified": p.get("modified") or p["date"],
                "image": p.get("og_image", OG_IMAGE), "inLanguage": "en",
                "description": p["description"]}
+    if site == SITE and p["author"] == org:
+        article["author"] = {"@type": "Organization", "@id": f"{site}/#org", "name": org, "url": site + "/"}
     if site in _ARTICLE_IMAGES:
         person = {"@type": "Person", "name": AUTHOR, "@id": AUTHOR_URL + "/#person",
                   "url": AUTHOR_URL + "/"}
@@ -462,12 +464,111 @@ def reading_minutes(body_html: str) -> int:
     return max(2, round(words / 220))
 
 
+_DAILY_CSS = """<style>
+.bv-edition{--ink:#eef6ff;--edge:#71f0e4;--mist:#b3c6e3;--sky:#081125;background:var(--sky);color:var(--ink);overflow-wrap:anywhere}
+.bv-edition[data-edition="bvtech"]{--edge:#9ccaff}
+.bv-edition .ctr{max-width:806px}
+.bv-edition .page-hero{text-align:left;isolation:isolate;padding:clamp(148px,14vw,190px) 0 44px;border-bottom:1px solid #86bdff30;background:radial-gradient(ellipse at 95% 90%,#18768b49,transparent 50%),linear-gradient(118deg,#0b1631,#19234a 64%,#171e45);overflow:hidden}
+.bv-edition .page-hero:after{content:"";position:absolute;z-index:-1;inset:0;background:repeating-radial-gradient(ellipse at 97% 140%,transparent 0 32px,#8cdafa28 33px,transparent 34px 54px);mask-image:linear-gradient(105deg,transparent 43%,#000)}
+.bv-edition .page-hero h1{font-size:clamp(1.8rem,4vw,2.95rem);letter-spacing:-.032em;line-height:1.14;text-wrap:balance;margin:18px 0 24px}
+.bv-edition .bv-kicker{display:flex;flex-wrap:wrap;align-items:center;gap:.75em;text-transform:uppercase;color:var(--edge);font-weight:800;font-size:.76rem;letter-spacing:.12em}
+.bv-edition .bv-kicker a{color:#eff6ff;text-decoration:none;border-bottom:1px solid #9ac2f8}
+.bv-edition .bv-meta{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;color:var(--mist);font-size:.94rem}
+.bv-edition time{color:var(--ink)}
+.bv-edition .pulse-post{padding-top:38px;padding-bottom:72px}
+.bv-edition .pp-body{font-size:clamp(1.04rem,1.45vw,1.16rem);line-height:1.73;color:#d3dff3}
+.bv-edition .pp-body>p:first-child{font-size:1.14em;line-height:1.55;color:var(--ink)}
+.bv-edition .pp-body p,.bv-edition .pp-body ul,.bv-edition .pp-body ol{margin:0 0 1.15em}
+.bv-edition .pp-body ul,.bv-edition .pp-body ol{padding-left:1.35em}
+.bv-edition li{margin-bottom:.62em;padding-left:.2em}
+.bv-edition li::marker{color:var(--edge);font-weight:700}
+.bv-edition h2,.bv-edition h3{margin:1.85em 0 .56em;font-size:clamp(1.32rem,2.1vw,1.7rem);letter-spacing:-.02em;line-height:1.3;text-wrap:balance}
+.bv-edition h3{font-size:1.12em}
+.bv-edition .pp-body strong{color:#fff}
+.bv-edition .pp-body .kev-stamp{font-size:.9rem;line-height:1.6;color:var(--edge);padding:12px 0;border-block:1px solid #75e0ff33}
+.bv-edition .pp-body .kev-list{list-style:none;padding:0;display:grid;gap:14px}
+.bv-edition .kev-list li{padding:20px 22px;background:linear-gradient(110deg,#112646,#10223a);border:1px solid #8caad14d;border-radius:13px;margin:0;font-size:.96em}
+.bv-edition .kev-list h3{margin:0 0 6px;color:var(--ink)}
+.bv-edition .pp-body .kev-list p{color:var(--mist);font-size:.88em;margin:10px 0 0}
+.bv-edition .callout{border-left:3px solid var(--edge);padding:14px 20px;background:#132640}
+.bv-edition a,.bv-edition .pp-body a{color:var(--edge);text-underline-offset:.2em}
+.bv-edition a:focus-visible{outline:3px solid #fff;outline-offset:5px}
+.bv-edition .pp-body blockquote{padding:1.2rem;border-left:3px solid var(--edge);background:#24375155;margin:1.4rem 0}
+.bv-edition .pp-body table{width:100%;display:block;overflow:auto;border-collapse:collapse;font-size:.9em}
+.bv-edition .pp-body :is(th,td){padding:.65rem;text-align:left;border:1px solid #b4dafe35}
+.bv-edition .pp-author{margin:38px 0 16px;border-top:1px solid #88b9ff33;padding:18px 0;color:var(--mist);font-size:.96rem;line-height:1.6}
+.bv-edition .pp-cta{display:flex;gap:12px;flex-wrap:wrap}
+.bv-edition .pp-cta a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;border:1px solid #7499c2;border-radius:9px;padding:10px 18px;text-decoration:none;font-weight:800}
+.bv-edition .pp-cta a:first-child{background:var(--edge);color:#07172f;border-color:var(--edge)}
+.bv-edition .pp-cta a:hover{color:#081125;background:white}
+@media(max-width:520px){.bv-edition .ctr{padding-inline:19px}.bv-edition .pp-cta a{width:100%}.bv-edition .bv-meta{font-size:.88rem;gap:.4rem .8rem}}
+@media print{.bv-edition .pp-cta,.bv-edition .page-hero:after{display:none}.bv-edition .page-hero{padding:0}.bv-edition,.bv-edition *{background:white!important;color:black!important}}
+</style>"""
+
+
+def _daily_page(post, chrome):
+    """Build both company editions without inheriting an archive's SEO or old byline."""
+    p = normalize_post({**post, "author": "BVTech LLC", "author_url": SITE + "/"})
+    p["url"] = p["url"].removesuffix(".html")
+    news = post["edition"] == "news"
+    label = "Daily KEV briefing" if news else "Business IT guide"
+    if news:
+        note = "BVTech assembles these automated briefings from public sources. Check the dates and sources in each edition."
+    elif post.get("editor") in ("groq", "openrouter-free"):
+        note = "BVTech uses AI to help prepare this field guide. The examples are fictional."
+    else:
+        note = "This practical exercise comes from the BVTech field guide collection. The examples are fictional."
+    day = _date.fromisoformat(p["date"])
+    html_head = _article_head(chrome, p)
+    html_head = re.sub(r'<link\b[^>]*\bhreflang=[^>]+>', "", html_head, flags=re.I)
+    html_head = re.sub(r'<meta\b[^>]*\bname=["\x27](?:robots|googlebot)["\x27][^>]*>', "", html_head, flags=re.I)
+    policy = '<meta name="robots" content="noindex,follow">\n' if post.get("noindex") else ""
+    html_head = html_head.replace("</head>", policy + _DAILY_CSS + "\n</head>", 1)
+    mins = reading_minutes(p["body_html"])
+    more = ('<a href="/news/">All security briefings →</a>' if news else
+            '<a href="/blog/">More business guides →</a>')
+    body = (f'<div class="bv-edition" data-edition="{post["edition"]}">'
+            '<section class="page-hero"><div class="ctr">'
+            '<div class="bv-kicker"><a href="/blog/">BVTech Insights</a>'
+            f'<span aria-hidden="true">/</span>{label}</div>'
+            f'<h1>{html.escape(p["title"])}</h1>'
+            '<div class="bv-meta"><strong>BVTech LLC</strong>'
+            f'<time datetime="{day.isoformat()}">{day:%B %-d, %Y}</time>'
+            f'<span>{mins} min read</span></div></div></section>'
+            '<article class="ctr pulse-post">'
+            f'<!-- pulse:post date={day.isoformat()} -->'
+            f'<div class="article-body pp-body">\n{p["body_html"]}\n</div>'
+            f'<div class="pp-author">{note}</div>'
+            f'<nav class="pp-cta" aria-label="Further reading">{more}'
+            '<a href="/free-review/">Request an IT review</a></nav></article></div>')
+    rendered = _swap_main(html_head, body)
+    if 'id="main-content"' not in rendered:
+        rendered = rendered.replace("<main>", '<main id="main-content" tabindex="-1">', 1)
+    return rendered
+
+
+def daily_card(archive, url, title, excerpt, date_str, news):
+    """Build a complete card. Cloning a featured post leaks its claims and tags."""
+    grid = re.search(r'<div\b[^>]*class="blog-grid"[^>]*>', archive)
+    if not grid or url in archive:
+        return archive, False
+    more = "Read the briefing" if news else "Read the guide"
+    accent = "#76f2e1" if news else "#9ccaff"
+    card = (f'\n<a href="{html.escape(url)}" class="blog-card" style="border-left:3px solid {accent}">'
+            f'\n<div class="meta" style="color:{accent}">{html.escape(date_str)}</div>'
+            f'\n<h3>{html.escape(title)}</h3>\n<p>{html.escape(excerpt)}</p>'
+            f'\n<span class="arr">{more} →</span>\n</a>')
+    return archive[:grid.end()] + card + archive[grid.end():], True
+
+
 def render_in_chrome(post: dict, chrome_html: str) -> str:
     """Post page in the site's OWN chrome and NATIVE post layout (v1.101): the
     same page-hero (breadcrumb, h1, byline, tag chips) + 780px content column
     the hand-built bvtech.org posts use, styled with the site's CSS variables.
     Nothing from any previous post can leak in (v1.99 bug: cloning the newest
     post put April 26's Cisco article under October headlines)."""
+    if post.get("edition") in ("news", "bvtech") and post.get("site", SITE) == SITE:
+        return _daily_page(post, chrome_html)
     p = normalize_post(post)
     dateline = _date.fromisoformat(p["date"]).strftime("%B %-d, %Y")
     is_news = str(p.get("slug") or "").startswith("bvtech-news")

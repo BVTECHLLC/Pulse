@@ -9,7 +9,7 @@ from ..models import BlogPost, SocialPost
 from . import (autopost, content_autopilot as content, google_week, jp_site,
                publication_week as editorial, linkedin_daily, secure_config, seo_boost, site_daily)
 
-_NAMES = {"bvtech": "bvtech.org", "jp": "jordanpolasek.com", "txplants": "tx-plants.com",
+_NAMES = {"bvtech": "bvtech.org", "news": "BVTech · Daily KEV", "jp": "jordanpolasek.com", "txplants": "tx-plants.com",
           "autumn": "autumnpolasek.com", "linkedin": "LinkedIn",
           "gbp": "Google Business Profile", "bing": "Bing · IndexNow"}
 _SOCIAL = {"linkedin": "linkedin", "gbp": "google_business"}
@@ -64,12 +64,11 @@ def _window(key, cfg, now, earliest=None, *, google_gap=168):
                 continue
             return key, max(first, linkedin_daily.slot(day, cfg["hour_utc"]))
         return key, None
-    if key in site_daily.SITES and jp_site.biz_now(now).date() >= site_daily.START:
+    if key in site_daily.CHANNELS and jp_site.biz_now(now).date() >= site_daily.START:
         for offset in range(9):
             day = jp_site.biz_now(now).date() + timedelta(days=offset)
             ch = site_daily.channel(key, day, cfg)
-            if not ch or any(cfg["last"].get(c) == day.isoformat()
-                             for c in (("news", "bvtech") if key == "bvtech" else (key,))):
+            if not ch or cfg["last"].get(ch) == day.isoformat():
                 continue
             return ch, max(now, site_daily.scheduled_at(ch, day, cfg))
         return key, None
@@ -123,7 +122,7 @@ def _topic(ch, when):
     if ch == "txplants":
         return "Field notes · " + content._TXP_TOPICS[when.toordinal() % len(content._TXP_TOPICS)]
     if ch == "news":
-        return "Security briefing · pending current CISA entries"
+        return "Known Exploited Vulnerabilities · daily catalog review"
     if ch == "jp":
         return "Founder’s column · " + content.linkedin_series.brief(jp_site.biz_now(when).date()).split(". ")[0]
     if ch == "gbp":
@@ -134,20 +133,22 @@ def _topic(ch, when):
 def _sites(db, now, cfg, rows, channels):
     guard = _raw(db, jp_site.DAILY_GUARD_PROVIDER)
     linked = {}
-    for key in seo_boost.SITES:
-        editions = ("bvtech", "news") if key == "bvtech" else (key,)
-        enabled = cfg["enabled"] and any(cfg["channels"].get(c) for c in editions)
+    daily = jp_site.biz_now(now).date() >= site_daily.START
+    for key in ((*seo_boost.SITES, "news") if daily else seo_boost.SITES):
+        editions = ("bvtech", "news") if key == "bvtech" and not daily else (key,)
+        enabled = cfg["enabled"] and any(site_daily.channel(c, None, cfg) for c in editions)
         ch, slot = _window(key, cfg, now)
-        site = jp_site.get_config(db, key)
-        linked[key] = bool(site.get("configured"))
-        connected = linked[key] if ch != "news" else jp_site.configured(db, "bvtech_news")
+        site = jp_site.get_config(db, content._SITE_OF[key])
+        if key != "news":
+            linked[key] = bool(site.get("configured"))
+        connected = bool(site.get("configured")) if ch != "news" else jp_site.configured(db, "bvtech_news")
         blocker = "" if connected else "Connect the site repository in Content Autopilot."
-        if not blocker and (cfg["last_error"].get(ch) or {}).get("date") == now.date().isoformat():
+        if not blocker and (cfg["last_error"].get(ch) or {}).get("date") == content._stamp_day(ch, now):
             blocker = "Draft or publish attempt held. Review Content Autopilot."
         for edition in editions:
             record = guard.get(jp_site._guard_key(content._SITE_OF[edition])) or {}
             _receipt(rows, key, record.get("at"), record.get("title"), "repository_commit")
-        channels.append(_channel(key, "Daily" if key == "txplants" or jp_site.biz_now(now).date() >= site_daily.START else "Weekly",
+        channels.append(_channel(key, "Daily" if key == "txplants" or daily else "Weekly",
                                  enabled=enabled, connected=connected, blocker=blocker,
                                  next_at=slot, next_title=_topic(ch, slot)))
         channels[-1]["builds_pending"] = len(site.get("pending") or [])
