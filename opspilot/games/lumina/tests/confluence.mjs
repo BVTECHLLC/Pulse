@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openStore} from '../realm/store.mjs';
+import {version} from '../vale/release.js';
 import {identity,openStore as openTidebound} from '../accord/backend/store.mjs';
 import {convert} from '../accord/backend/convert.mjs';
 import {toHarbor,toShores} from '../accord/backend/garden.mjs';
@@ -118,7 +119,7 @@ async function fixture(t) {
     await Promise.race([ready,once(deadline().signal,'abort').then(()=>assert.fail('No realm ready event. '+logs))]);
     const health=await fetch(url+'accord/health',deadline());
     assert.equal(health.status,200,logs);
-    assert.deepEqual(await health.json(),{ok:true,gameVersion:'7.0.0',edition:'confluence-1',sharedProgress:true,
+    assert.deepEqual(await health.json(),{ok:true,gameVersion:version,edition:'confluence-1',sharedProgress:true,
       release:'grand-voyage',saveVersion:2,preLaunchSnapshot:true,expansion:'lantern-coast-1',islandSnapshot:true,coastSnapshot:true,starfallSnapshot:true});
   }
   function account(sub){

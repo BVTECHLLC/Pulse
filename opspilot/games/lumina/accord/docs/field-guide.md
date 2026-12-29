@@ -1,5 +1,28 @@
 # Lumina field guide
 
+## Bellspire and the thirteenth hour
+
+Use **Free Sail** at the ferry and pick **Bellspire Castle** on the sea chart. The castle is north of Frostpine. Open the journal with **J** or the book button, then select **Bellspire Castle**. Inside the castle, you can also tap the objective. The journal tracks your six chapters and can guide you to the next reachable landmark.
+
+1. **Hall of Hours**. Ring Dawn, Noon and Dusk in that order. Climb to the belfry.
+2. **Midnight Belfry**. Defeat Captain Minutehand. Use his key at the northern ward to free Princess Iona. She joins this traveler permanently, alongside your pet. If you rescued her on an earlier voyage, she already knows you.
+3. **Drowned Registry**. Take the hall’s west stair. Find the laundry chit and the plate for Number 47. Print the record to prove someone lived there.
+4. **Tide Engine**. Defeat Caisson, set the pressure to six, fit the spindle and take the cage lift up.
+5. **Lantern Crown**. Choose whether the first beam drains Glass Lane or guides the hospital boats. The east gate opens. On later visits the hall’s east gate is a shortcut back up.
+6. **Court of Hours**. Dodge the Collector’s marked attacks. Watch for a second strike below half health. Take the seal and turn the dial for your chosen beam. Iona takes the other dial. Bring the hour to the throne for 64 crystals, four prism glass, full health and a permanent upgrade to all three of her abilities.
+
+### Traveling with Iona
+
+Open **Journal → Princess Iona** in Grand Voyage. Your orders travel with you to Nine Shores. Strike and Guard both let Iona help in monster battles. She leaves competitive fights to you.
+
+| Order | Sunbolt | Second Wind |
+| --- | --- | --- |
+| Strike | Stronger attack on a foe you hit | Heals at 35% health or lower, every 18 seconds |
+| Guard | Lighter attack | Stronger heal at 55% health or lower, every 12 seconds |
+| Rest | Stays out of combat | Pause assistance until you call her back |
+
+Against corsairs, land a cannon hit to trigger Broadside. Finish the throne and restore Sen’s beacon to earn **Iona’s Watch**. Take lenses from Mirrorwing on Glassfin Cay and the Lamplighter on Wicklight Isle to Sen at the quay. Open **Shipyard** to fit the new sail.
+
 ## The Glasswake Isles
 
 See [Grand Voyage](grand-voyage.md) for the deeper spire routes, farming, museum, combat timing and tier rewards.

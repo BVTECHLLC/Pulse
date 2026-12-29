@@ -5,7 +5,7 @@ import {Script} from 'node:vm'
 const file=name=>read(new URL('../vale/'+name,import.meta.url))
 const text=name=>file(name).toString('utf8')
 const media=(name,mime)=>'data:'+mime+';base64,'+file(name).toString('base64')
-const modules=['release','kin','geometry','shoreBook','classes','archipelago','tides','frontier','districtArt','districtUI','trail','luminaConfig','hearth','fieldwork','atlas','points','navigation','interface','catalog','wardrobe','portrait','actors','interiors','beasts','land','village','winter','harbor','isles','realms','radiance','light','gallery','renderer','sfx','sound','journal','produce','weather','terrace','almanac','targeting','../realm/economy.mjs','../realm/settlements.mjs','../realm/crew.mjs','../realm/rules.mjs','../ops/solo-entry.js','game']
+const modules=['release','iona-kit','kin','geometry','shoreBook','classes','archipelago','tides','frontier','districtArt','districtUI','trail','luminaConfig','hearth','fieldwork','atlas','points','navigation','interface','catalog','wardrobe','portrait','actors','interiors','beasts','land','village','winter','harbor','isles','realms','radiance','light','gallery','renderer','sfx','sound','journal','produce','weather','terrace','almanac','targeting','../realm/economy.mjs','../realm/settlements.mjs','../realm/crew.mjs','../realm/rules.mjs','../ops/solo-entry.js','game']
 const defined=new Set()
 const idOf=path=>path.split('/').at(-1).replace(/\.m?js$/,'').replaceAll('-','_')
 function bundle(path){

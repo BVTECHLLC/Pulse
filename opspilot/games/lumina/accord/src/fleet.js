@@ -13,6 +13,7 @@ export function record(p){
   bosses:guardians.filter(id=>number(p.bosses?.[id])).length,
   catches:number(p.skills?.fishing),
   wins:number(p.duelStats?.sea),
+  watch:Number(p.catalog?.['bell:finale']===true)+Number(p.catalog?.['bell:lenses']===true),
   purchased:p.outfitter?.owned
  }
 }
@@ -25,6 +26,7 @@ export const liveries=[
  ['pearl','Moon Pearl','FishSymbol',0x337dda,0xd2fbff,0x84b5ff,'catches',12,'catches'],
  ['ember','Emberwing','Flame',0xd24825,0x471b29,0xffb044,'bosses',1,'guardian'],
  ['tempest','Tempest','Zap',0x4e53bb,0x152946,0x7cf4ff,'bosses',3,'different guardians'],
+ ['watch','Iona’s Watch','Clock',0x168d86,0x19274c,0xffdc83,'watch',2,'throne & beacon'],
  ['regal','Sea King','Trophy',0xe3a53e,0x251946,0xffed9f,'wins',2,'sea wins']
 ].map(([id,name,symbol,trim,sail,glow,key,goal,label])=>({id,name,symbol,trim,sail,glow,key,goal,label}))
 export const dyes={original:0,lagoon:0x00bcb4,rose:0xe44675,iris:0x9766ee,sun:0xefac32,ice:0x9cdcff,jade:0x5bc466}

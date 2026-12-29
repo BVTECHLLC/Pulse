@@ -1,3 +1,4 @@
+import {ionaKit,ionaStance} from '../vale/iona-kit.js';
 import {shoreVictory,shoreBook} from '../vale/shoreBook.js';
 import {randomInt} from 'node:crypto';
 import {settlements} from './settlements.mjs'
@@ -168,13 +169,23 @@ function publicView(p,now) {
     ...(swing?{state:'attack',targetPlayerId:(i?match.a:match.b).id}:{}),
     ...(seat?.ward>now?{guardUntil:seat.ward}:{})};
 }
+// Only the active traveler sees their escort. Never include the Harbor
+// catalog, per-character quest progress or combat timers in publicView.
+function shoreEscort(p) {
+  const h=p.atlas?.harbor;
+  if(!h || p.zone==='arena' || risky(p) || spars.has(p) || ionaStance(h)==='rest')return;
+  return {catalog:h.catalog,level:p.level,maxHp:maxHp(p)};
+}
 function privateView(p,now) {
   const {gold,xp,quest,scale,ore,fish,pearl,mining,fishing,mineAt,fishAt,
     essence=0,shard=0,potion=3,kills=0,drake=0,golem=0,crafting=0,contract=-1,spellAt=0,healAt=0} = p;
   const h=p.atlas?.harbor;
   const harbor=h?{zone:h.zone||'harbor',quests:Object.keys(h.claims||{}).length,
     bosses:Object.keys(h.bosses||{}).filter(k=>!Object.hasOwn(shoreBook,k)).length,town:h.town||0}:undefined;
-  return {...publicView(p,now),coast:p.coast||'harbor',harbor,faceX:p.faceX,faceY:p.faceY,bite:p.cast,...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
+  const escort=shoreEscort(p);
+  const iona=escort?{stance:ionaStance(escort),crowned:!!h.catalog['bell:finale'],
+    cast:p.ionaCast?.at>now-650?p.ionaCast:undefined}:undefined;
+  return {...publicView(p,now),iona,coast:p.coast||'harbor',harbor,faceX:p.faceX,faceY:p.faceY,bite:p.cast,...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
     charge:chargeNow(p),combo:comboNow(p,now),classAt:classAt(p),canClass:canClass(p,now),
     skillAAt:p.skillAAt||0,skillBAt:p.skillBAt||0,ultimateAt:p.ultimateAt||0,
     keys:p.keys??0,prime:p.prime??0,powerAt:p.powerAt||0,
@@ -232,7 +243,7 @@ export function createRealm(store,away=()=>0) {
     p.pvp=false;
     p.shieldUntil=p.flareAt=p.dashAt=0;
     p.combo=p.comboUntil=p.guardUntil=p.mendUntil=p.duelCharge=0;
-    p.castFx=p.guardSource=p.wounds=null;
+    p.ionaCast=p.castFx=p.guardSource=p.wounds=null;
   }
   function arrival(p) {
     p.zone = 'field';
@@ -815,7 +826,19 @@ export function createRealm(store,away=()=>0) {
           continue;
         }
         const r=m.record;
-        const amount=Math.min(r.hp,power);
+        // A volley augments only the validated primary monster hit. Damage
+        // and credit settle through the original single loot transaction.
+        let extra=0;
+        if(m===primary&&power<r.hp&&now>=(p.ionaBoltAt||0)){
+          const escort=shoreEscort(p);
+          if(escort){
+            const kit=ionaKit(escort);
+            extra=Math.min(r.hp-power,kit.damage);
+            p.ionaBoltAt=now+1000*kit.boltCD;
+            p.ionaCast={at:now,x:m.x,y:m.y,kind:'bolt'};
+          }
+        }
+        const amount=Math.min(r.hp,power+extra);
         r.hp-=amount;
         landed++;
         r.lastHit=now;
@@ -827,7 +850,7 @@ export function createRealm(store,away=()=>0) {
             m.windupAt=0;
             m.nextWindup=now+skill.interrupt;
           }
-          numbers.push(m.name+'   −'+amount);
+          numbers.push(m.name+'   −'+amount+(extra?' · Iona '+extra:''));
           continue;
         }
         m.windupAt=m.tauntUntil=0;
@@ -979,13 +1002,25 @@ export function createRealm(store,away=()=>0) {
         }
         const down=p.hp<=0;
         if (down) { arrival(p); p.hp=maxHp(p); }
+        let heal=0;
+        if(!down&&p.hp<=maxHp(p)*.55&&now>=(p.ionaHealAt||0)){
+          const escort=shoreEscort(p);
+          if(escort){
+            const kit=ionaKit(escort);
+            if(p.hp<=escort.maxHp*kit.threshold){
+              heal=restore(p,kit.heal,now);
+              p.ionaHealAt=now+1000*kit.healCD;
+              p.ionaCast={at:now,x:p.x,y:p.y,kind:'heal'};
+            }
+          }
+        }
         save(p);
-        taken.push({p,amount,down});
+        taken.push({p,amount,down,heal});
       }
       if (assisted) store.saveWorld(world);
     });
-    for (const {p,amount,down} of taken) {
-      tell(p,down?'Dawnwell’s light called you home. Your pack is safe.':m.name+' · −'+amount+' HP','hurt');
+    for (const {p,amount,down,heal} of taken) {
+      tell(p,down?'Dawnwell’s light called you home. Your pack is safe.':m.name+' · −'+amount+' HP'+(heal?' · Iona +'+heal:''),'hurt');
     }
   }
   function move(p,now,recover) {

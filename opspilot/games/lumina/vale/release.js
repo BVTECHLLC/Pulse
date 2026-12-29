@@ -1,9 +1,13 @@
 // Keep this independent of the save format. Character slots and saves can
 // survive many client releases without a schema change.
-export const version='7.0.0'
-export const edition='The Borrowed Hour'
+export const version='8.0.0'
+export const edition='The Thirteenth Hour'
 export const releaseTitle=edition+' · v'+version
 export const changes=[
+ ['Princess Iona','Free the royal clockmaker in the Midnight Belfry. She travels alongside your pet, fires Sunbolts and calls on Second Wind when you are hurt. Already freed her? Open the journal in Lumina Harbor to choose her stance.'],
+ ['Court of Hours','Set the Lantern Crown beam and step through the east gate. Defeat the Collector and turn the twin dials with Iona. The throne holds a permanent upgrade.'],
+ ['Iona’s Watch','Finish the Court of Hours and restore Sen’s beacon to earn a midnight blue sail with a golden clock. Fit it in the shipyard.'],
+ ['A shorter way back','Fall in the castle and return to the landing on that floor. Once the beacon shines, the east gate in the Hall of Hours leads straight to Lantern Crown.'],
  ['Glass Lane','Ask Mira, Finch or Pearl about the flood. Your journal follows their three cases. Look for tide stations on the new headlands.'],
  ['Beyond the bells','Find the west stair in the Hall of Hours. Read the Drowned Registry, balance the Tide Engine and decide who gets the light at Lantern Crown.'],
  ['A wider ocean','Hold Shift while steering or push the stick to its rim to boost. Cruise to recharge. Nine Blackwake patrols now guard the shipping lanes.'],

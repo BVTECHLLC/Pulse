@@ -6,12 +6,12 @@ export const bellPorts={
  wicklight:{name:'Wicklight Isle',route:'Q',rating:2,x:92,z:-177,r:10,sub:'The lantern foundry',sailOnly:true,
    description:'Gather cedar and drive the Blackwake Lamplighter from the kiln.'},
  bellspire:{name:'Bellspire Castle',route:'R',rating:3,x:0,z:-268,r:16,sub:'The Starfall gate',sailOnly:true,
-   description:'Enter the castle and free Iona before the last hour of the year slips away.'}
+   description:'Enter the castle and free Princess Iona before the last hour of the year slips away.'}
 }
 export const bellRooms={gearhall:'Hall of Hours',belfry:'Midnight Belfry',
- registry:'Drowned Registry',tideworks:'Tide Engine',lanterncrown:'Lantern Crown'}
+ registry:'Drowned Registry',tideworks:'Tide Engine',lanterncrown:'Lantern Crown',hourcourt:'Court of Hours'}
 export const bellColors={glassfin:'#338695',wicklight:'#985669',bellspire:'#455d98',gearhall:'#405577',belfry:'#504581',
- registry:'#216275',tideworks:'#723948',lanterncrown:'#665e95'}
+ registry:'#216275',tideworks:'#723948',lanterncrown:'#665e95',hourcourt:'#386778'}
 export const bellPatrols={
  glassfin:[['wolf',-3,7,0,'Frog','Ice hopper'],['wisp',3,2,0,'Wasp','Shard fly'],['ray',0,-10,0,'mirrorwing','Mirrorwing',true]],
  wicklight:[['brawler',-3,6,0,'Skeleton_Warrior','Blackwake looter'],['wolf',4,1,0,'Spider','Kiln crawler'],['sapper',1,-10,0,'lamplighter','Blackwake Lamplighter',true]],
@@ -19,6 +19,7 @@ export const bellPatrols={
  gearhall:[['brawler',-2,8,0,'Skeleton_Warrior','Broken automaton'],['wisp',4,-3,0,'Skeleton_Mage','Timekeeper’s shadow'],['wolf',-5,-10,0,null,'Clockwork hound']],
  registry:[['wolf',-10,5,0,'Frog','Sump hopper'],['wisp',13,1,0,'Wasp','Paste wasp'],['ray',1,-7,0,'ray','Vellum skate']],
  tideworks:[['brawler',-6,5,0,'Skeleton_Warrior','Stoker'],['wolf',8,0,0,'Spider','Boiler mite'],['wisp',0,-9,0,'caisson','Caisson · Keeper of the Sluice',true]],
+ hourcourt:[['wisp',0,-5,0,'collector','The Collector',true]],
  belfry:[['wisp',2,7,0,null,'Stray minute'],['brawler',0,-6,0,'minutehand','Captain Minutehand',true]]
 }
 const pair=(kind,x,z,w,d)=>[-x,x].map(u=>[kind,u,z,w,d])
@@ -36,7 +37,7 @@ export const bellScenery={
   ...pair('pine',20,1,2,2),...pair('pine',9,11,2,2),['wall',0,-19,48,7],...pair('tower',6,-15,4,4)
  ],
  gearhall:[
-  ['weststair',-17,10,4.4,3.4],
+  ['weststair',-17,10,4.4,3.4],['eastgate',17,10,4.4,3.4],
   ...pair('shelf',9,4,11,1.8),...pair('shelf',16,-7,14,1.8),
   ...pair('pillar',7,10,1.7,1.7),...pair('pillar',6,-12,1.7,1.7),
   ['dial',-17,1,2.8,2.8],['dial',17,1,2.8,2.8],['dial',0,-10,2.8,2.8],['stairs',0,-20,6,4]
@@ -53,7 +54,12 @@ export const bellScenery={
  ],
  lanterncrown:[
   ...pair('buttress',14,10,3,3),...pair('buttress',19,-6,3,3),...pair('buttress',10,-16,3,3),
-  ...pair('relay',12,-4,4,4),['prism',0,-7,6,6],['lift',0,-20,5,3]
+  ['eastgate',17,5,4.4,3.4],...pair('relay',12,-4,4,4),['prism',0,-7,6,6],['lift',0,-20,5,3]
+ ],
+ hourcourt:[
+  ...pair('dial',12,-5,3.6,3.6),...pair('hourglass',15,8,3.6,3.6),
+  ...pair('hourglass',10,-16,3.6,3.6),...pair('screen',20,0,2,13),
+  ['throne',0,-18,8,6]
  ],
  belfry:[
   ...pair('pillar',10,9,2,2),...pair('pillar',12,0,2,2),...pair('pillar',10,-10,2,2),
@@ -82,7 +88,8 @@ const story={
  wicklight:[poi('ash','Ash · Wick maker',4,17,true),poi('wood','Salvage cedar',12,4),poi('fire','Read the kiln ledger',0,-16)],
  bellspire:[poi('warden','Sen · Gatekeeper',-4,17,true),poi('gate','Enter the Hall of Hours',0,-14)],
  gearhall:[poi('return','Return to the courtyard',0,18),poi('dusk','Dusk · West bell',-17,3.2),poi('dawn','Dawn · East bell',17,3.2),
-  poi('weststair','West stair · Drowned Registry',-17,12.9),poi('noon','Noon · North bell',0,-7.8),poi('stairs','Ascend the belfry',0,-16.5)],
+  poi('weststair','West stair · Drowned Registry',-17,12.9),poi('eastgate','East gate · Lantern Crown',17,12.9),
+  poi('noon','Noon · North bell',0,-7.8),poi('stairs','Ascend the belfry',0,-16.5)],
  registry:[poi('return','Climb to the hall',0,18),poi('chit','Laundry Chit 47',-17,3),
   poi('plate','Brass Doorplate 47',17,-1),poi('print','Copy the missing page',0,-13),
   poi('engine','Enter the Tide Engine',14,-17)],
@@ -90,12 +97,16 @@ const story={
   poi('middle','Middle · 3',0,7),poi('east','East · 4',15,2),
   poi('balance','Fit the spindle',0,-15),poi('crown','Cage lift · Lantern Crown',13,-15.5)],
  lanterncrown:[poi('return','Descend to the engine',0,18),poi('homes','Drain homes · Short beam',-12,-.9),
-  poi('pilots','Guide boats · Flood homes',12,-.9),poi('brief','Read Iona’s diagram',0,-2.5),poi('shortcut','Service lift · Courtyard',0,-17)],
- belfry:[poi('return','Descend to the hall',0,18),poi('iona','Free Iona',0,-14.5,true)]
+  poi('pilots','Guide boats · Flood homes',12,-.9),poi('brief','Read Iona’s diagram',0,-2.5),
+  poi('eastgate','East gate · Court of Hours',17,7.9),poi('shortcut','Service lift · Courtyard',0,-17)],
+ hourcourt:[poi('return','Return to Lantern Crown',0,18),
+  poi('housedial','West dial · Homes',-12,-2),poi('boatdial','East dial · Boats',12,-2),
+  poi('throne','Return the hour with Iona',0,-13.4)],
+ belfry:[poi('return','Descend to the hall',0,18),poi('iona','Free Princess Iona',0,-14.5,true)]
 }
 const bells=['dawn','noon','dusk']
 const costumes={sable:['hood',0x3996a6],ash:['cap',0xaf3e44],warden:['sailor',0x254784],iona:['clockmaker',0x317872]}
-const seals={caisson:['spindle','Sluice spindle · Fit at six marks'],mirrorwing:['glass','West lens · Glassfin'],lamplighter:['flame','East lens · Wicklight'],minutehand:['key','Blackwake key · Free Iona']}
+const seals={collector:['seal','Collector’s seal · Turn the twin dials with Iona'],caisson:['spindle','Sluice spindle · Fit at six marks'],mirrorwing:['glass','West lens · Glassfin'],lamplighter:['flame','East lens · Wicklight'],minutehand:['key','Blackwake key · Free Iona']}
 const flags=p=>p.catalog||{}
 const has=(p,k)=>!!flags(p)['bell:'+k]
 const mark=(p,k)=>{p.catalog??={};p.catalog['bell:'+k]=true}
@@ -106,11 +117,22 @@ export const bellExit=p=>story[p.zone]?.find(q=>q.id==='return')?.name||'Return 
 const valves={west:2,middle:3,east:4}
 export const pressure=p=>Object.entries(valves).reduce((n,[id,value])=>n+(has(p,id)?value:0),0)
 export const routing=p=>flags(p)['bell:route']
+export const courtOpen=p=>rescued(p)&&has(p,'print')&&has(p,'balance')&&['homes','pilots'].includes(routing(p))
+export const restored=p=>has(p,'finale')
+export const paired=p=>restored(p)||!!(courtOpen(p)&&has(p,'seal')&&flags(p)['bell:paired']===routing(p))
+const dials={housedial:'homes',boatdial:'pilots'}
 export function bellPoints(p){
  const list=story[p.zone]
  if(!list)return []
  return list.map(q=>{
-  if(q.id==='iona'&&rescued(p))return {...q,name:'Iona · Clockmaker'}
+  if(q.id==='iona'&&rescued(p))return poi('note','Read the clockmaker’s note',q.x,q.z)
+  if(q.id==='eastgate'&&!courtOpen(p))return {...q,name:q.name+' · Locked'}
+  if(Object.hasOwn(dials,q.id)){
+   const label=paired(p)?' ✓':!has(p,'seal')?' · Sealed':routing(p)===dials[q.id]?' · Turn':' · Iona'
+   return {...q,name:q.name+label}
+  }
+  if(restored(p)&&(q.id==='homes'||q.id==='pilots'))return {...q,name:(q.id==='homes'?'Wash crews':'Pilots')+' · First watch'+(q.id===routing(p)?' ✓':'')}
+  if(q.id==='throne'&&restored(p))return {...q,name:'Read the restored register'}
   if(p.zone==='tideworks'&&Object.hasOwn(valves,q.id))
    return {...q,name:q.name+(has(p,q.id)?' · Open':' · Shut')}
   if(q.id==='balance'&&has(p,'balance'))return {...q,name:'Pressure steady · 6'}
@@ -124,8 +146,15 @@ export function bellPoints(p){
  })
 }
 export function bellCast(p){
+ // A resting companion answers the summons at the far dial. A traveling
+ // Iona instead works the same mechanism from her place beside the player.
+ if(p.zone==='hourcourt'&&courtOpen(p)&&has(p,'seal')&&!restored(p)&&flags(p)['iona:stance']==='rest'){
+  const x=routing(p)==='homes'?12:-12
+  return [{id:'iona',name:'Princess Iona',hat:costumes.iona[0],color:costumes.iona[1],x,z:-2,
+   zone:p.zone,yaw:-Math.sign(x)*1.4,hp:1}]
+ }
  const q=story[p.zone]?.find(q=>q.npc)
- if(!q)return []
+ if(!q||q.id==='iona'&&rescued(p))return []
  const [hat,color]=costumes[q.id]
  return [{...q,hat,color,yaw:-Math.sign(q.x)*.76,z:q.id==='iona'?-17:q.z,zone:p.zone,hp:1}]
 }
@@ -133,7 +162,10 @@ export function bellHint(p){
  switch(p.zone){
   case 'glassfin':return has(p,'glass')?'West lens found · Ore in the west':'Hunt Mirrorwing in the north'
   case 'wicklight':return has(p,'flame')?'East lens found · Cedar in the east':'Defeat the Lamplighter in the north'
-  case 'bellspire':return rescued(p)?'Iona is safe · Visit the gatekeeper':'Visit Sen, then cross the courtyard'
+  case 'bellspire':
+   if(restored(p))return 'Bellspire restored · Sen is at the quay'
+   if(courtOpen(p))return 'North to the hall · East gate to the crown'
+   return rescued(p)?'North to the hall · West stair to the registry':'Visit Sen, then cross the courtyard'
   case 'registry':
    if(has(p,'print'))return 'Take the northeast lift to the Tide Engine'
    if(!has(p,'chit'))return 'West rack · Look for a laundry chit'
@@ -144,16 +176,29 @@ export function bellHint(p){
    return pressure(p)===6?'Fit the spindle in the north':'Open valves totaling 6 · Now '+pressure(p)
   case 'lanterncrown':
    if(!rescued(p))return 'Lift north to courtyard · Free Iona first'
-   return routing(p)?(routing(p)==='homes'?'Homes draining':'Pilots guided')+' · Change at either relay':'Read Iona’s diagram under the prism'
+   if(restored(p))return 'Bellspire restored · Lift north to the quay'
+   return courtOpen(p)?'Take the east gate to the Court of Hours':'Choose a relay · Homes west or boats east'
+  case 'hourcourt':
+   if(restored(p))return 'The hour is yours · South to Lantern Crown'
+   if(!courtOpen(p))return 'Return south · Set a beam at Lantern Crown'
+   if(!has(p,'seal'))return 'Face the Collector under the great clock'
+   if(paired(p))return 'Return the hour at the northern throne'
+   return routing(p)==='homes'?'Turn the west dial · Iona takes the east':'Turn the east dial · Iona takes the west'
   case 'gearhall':
-   if(rescued(p)&&!routing(p))return 'Take the west stair to the registry'
+   if(restored(p))return 'Bellspire restored · Courtyard south'
+   if(courtOpen(p))return 'East gate · Shortcut to Lantern Crown'
+   if(rescued(p))return 'Take the west stair to the registry'
    return ['Ring Dawn in the east','Ring Noon in the north','Ring Dusk in the west','Climb the northern stairs'][bellStage(p)]
-  case 'belfry':return rescued(p)?'Iona is safe · West stair in the hall':has(p,'key')?'Unlock Iona’s ward in the north':'Defeat Captain Minutehand'
+  case 'belfry':
+   if(rescued(p))return restored(p)?'Bellspire restored · South to the hall':
+    courtOpen(p)?'Return south · East gate in the hall':'Return south · West stair in the hall'
+   return has(p,'key')?'Unlock Iona’s ward in the north':'Defeat Captain Minutehand'
  }
  return ''
 }
 export function bellVictory(w,p,m){
  if(!m.elite||!bellPatrols[m.zone]||!Object.hasOwn(seals,m.skin))return
+ if(m.skin==='collector'&&(m.zone!=='hourcourt'||!courtOpen(p)))return
  const [key,label]=seals[m.skin]
  if(has(p,key))return
  mark(p,key)
@@ -186,11 +231,35 @@ export function bellAct(w,p,q,ctx,go){
  if(id==='return'){
   if(p.zone==='registry')return step('gearhall',14,'Hall of Hours · Bells north, courtyard south.',true,-17)
   if(p.zone==='tideworks')return step('registry',-15,'Drowned Registry · South to the hall.',true,14)
+  if(p.zone==='hourcourt')return step('lanterncrown',9,'Lantern Crown · Take the north lift to the courtyard.',true,17)
   if(p.zone==='lanterncrown')return step('tideworks',-14,'Tide Engine · South to the registry.',true,13)
   if(p.zone==='belfry')return step('gearhall',-15,'Hall of Hours · South to the courtyard.',true)
   return step('bellspire',-12,'Starfall gate · South to the ferry.',true)
  }
- if(id==='gate')return step('gearhall',18,'Dawn, Noon, Dusk to open the belfry. West stair to the drowned registry.')
+ if(id==='gate')return step('gearhall',18,rescued(p)?bellHint({...p,zone:'gearhall'}):'Dawn, Noon, Dusk to open the belfry. West stair to the drowned registry.')
+ if(id==='eastgate'){
+  if(!courtOpen(p))return 'Set a beam at Lantern Crown to open both east gates. '+bellHint(p)
+  if(p.zone==='gearhall')return step('lanterncrown',18,'Follow the east wall to the Court of Hours.')
+  return step('hourcourt',18,has(p,'seal')?bellHint({...p,zone:'hourcourt'}):'Iona: The Collector put a price on our last hour. Take his seal and we can wind both clocks.')
+ }
+ if(Object.hasOwn(dials,id)){
+  if(!courtOpen(p)||!has(p,'seal')||paired(p))return bellHint(p)
+  if(dials[id]!==routing(p))return 'Iona: I have this one. '+bellHint(p)
+  p.catalog['bell:paired']=routing(p)
+  if(flags(p)['iona:stance']!=='rest')ctx.emit({
+   type:'iona',kind:'link',to:p.id,who:p.id,zone:p.zone,x:-q.x,y:1.61,z:-4.84
+  })
+  w.rewardCheckpoint=true;event('quest')
+  return 'Iona: On three. One, two… There! The throne is open. Bring him his bill.'
+ }
+ if(id==='throne'){
+  if(restored(p))return 'Glass Lane, Number 47 · Occupied. A child has drawn a little brass crown over the seven.'
+  if(!courtOpen(p)||!paired(p))return bellHint(p)
+  mark(p,'finale');pay(p,{crystal:64,prismglass:4});p.hp=p.maxHp
+  w.rewardCheckpoint=true;event('victory')
+  return (routing(p)==='homes'?'The steps dry first. Neighbors carry lamps out to the ships.':
+   'The boats land first. Their crews row back for Glass Lane.')+' Iona: We got our hour back! +64 crystals · +4 prism glass'
+ }
  if(id==='weststair')return step('registry',18,'Find two copies of the same address. The press will do the rest.')
  if(id==='chit'||id==='plate'){
   if(!has(p,id)){mark(p,id);w.rewardCheckpoint=true;event('quest')}
@@ -223,15 +292,18 @@ export function bellAct(w,p,q,ctx,go){
   if(!has(p,'balance'))return bellHint(p)
   return step('lanterncrown',18,bellHint({...p,zone:'lanterncrown'}))
  }
- if(id==='brief')return 'Iona’s diagram · West drains Glass Lane. East guides hospital boats past the reef. You can switch at any time.'
+ if(id==='brief')return restored(p)?'Two dials, one hour. The first bell sets the watch. The second brings the others home.':
+  'Iona’s diagram · West drains Glass Lane. East guides hospital boats. Set one to open the east gate.'
  if(id==='homes'||id==='pilots'){
   if(!rescued(p)||!has(p,'balance')||!has(p,'print'))return 'Iona’s ward holds the relay shut. Free her in the belfry.'
   const first=!has(p,'paid')
   p.catalog['bell:route']=id
   if(first){mark(p,'paid');pay(p,{crystal:36,prismglass:2})}
   w.rewardCheckpoint=true;event(first?'victory':'quest')
+  if(restored(p))return id==='homes'?'The wash crews take first watch. The pilots light the outer buoys.':
+   'The hospital boats take first watch. The wash crews tend the stairs.'
   return (id==='homes'?'First steps appear on Glass Lane. A boat turns back.':'A hospital boat signals safe passage. Glass Lane goes under.')+
-    (first?' +36 crystals · +2 prism glass':'')
+    (first?' +36 crystals · +2 prism glass':'')+' East gate open.'
  }
  if(id==='shortcut')return step('bellspire',-12,'Courtyard · The gate is behind you.',true)
  if(id==='stairs'){
@@ -246,17 +318,20 @@ export function bellAct(w,p,q,ctx,go){
   return id==='wood'?'+4 timber · +2 scrap':'+3 ore · +1 pearl'
  }
  if(id==='warden'){
-  if(!rescued(p))return 'Sen: Blackwake stole the last hour. Iona locked herself inside the clock to save it. Follow the sun in the hall.'
-  if(routing(p)&&!(bellLenses(p)===2&&!has(p,'lenses'))){
-   const response=routing(p)==='homes'?'Sen: Mum sent me her front step in a sketch. I’d forgotten it had a crack.':'Sen: The hospital boat got through. Mum’s sleeping up here tonight.'
-   return response+(has(p,'lenses')?'':' Bring both lenses.')
-  }
-  if(has(p,'lenses'))return 'Sen: Both lenses are back. I still can’t find Mum’s street in the registry. Try the west stair.'
-  if(bellLenses(p)===2){
+  if(!rescued(p))return 'Sen: Princess Iona made that clock. She locked herself inside it to save the last hour. Follow the sun in the hall.'
+  if(bellLenses(p)===2&&!has(p,'lenses')){
    mark(p,'lenses');pay(p,{prismglass:3,crystal:28});w.rewardCheckpoint=true
    event('quest')
    return 'Beacon restored · +3 prism glass · +28 crystals'
   }
+  if(restored(p))return (flags(p)['bell:paired']==='homes'?
+   'Sen: Mum lit the first boat home with her kitchen lamp. She wants the oil back.':
+   'Sen: A hospital pilot brought Mum home. She sent him back with soup.')+(has(p,'lenses')?'':' Bring me both lenses.')
+  if(routing(p)){
+   const response=routing(p)==='homes'?'Sen: Mum sent me her front step in a sketch. I’d forgotten it had a crack.':'Sen: The hospital boat got through. Mum’s sleeping up here tonight.'
+   return response+(has(p,'lenses')?'':' Bring both lenses.')
+  }
+  if(has(p,'lenses'))return 'Sen: Both lenses are back. I still can’t find Mum’s street in the registry. Try the west stair.'
   return 'Sen: Bring me both lenses to relight the beacon. Hunt '+(!has(p,'glass')?'Mirrorwing on Glassfin Cay.':'the Lamplighter on Wicklight.')
  }
  if(bells.includes(id)){
@@ -266,13 +341,14 @@ export function bellAct(w,p,q,ctx,go){
   mark(p,id);w.rewardCheckpoint=true;event('quest')
   return stage===2?'The belfry is open. Climb the northern stairs.':bellHint(p)+'.'
  }
+ if(id==='note')return 'Iona’s note · I saw a curtain move in an “empty” house. That’s when I stopped the clock. Look for Number 47.'
  if(id==='iona'){
-  if(rescued(p))return 'Iona: I jammed the clock when I saw a curtain in an “empty” house. Take the west stair in the hall.'
+  if(rescued(p))return bellHint(p)
   if(!has(p,'key'))return 'Iona: Minutehand carries the key. Take it from him!'
   mark(p,'rescue');pay(p,{crystal:50,shard:4,potion:2});p.hp=p.maxHp
   w.rewardCheckpoint=true
   event('victory')
-  return 'Iona is free! +50 crystals · +4 shards · +2 tonics. Report to Sen.'
+  return 'Princess Iona joins your party! +50 crystals · +4 shards · +2 tonics. Take the west stair in the hall.'
  }
  event('talk')
  return dialogue[id]
@@ -300,6 +376,16 @@ export function bellStrike(m,target,k,{ring,lane,fan,t}){
     fan('powder',target,3,2.74,1.42,2.6)
    }
    return true
+  case 'collector':{
+   // At half life each sweep is followed by a delayed toll at the
+   // original target. Both markers are visible before either lands.
+   const late=m.hp<=m.maxHp/2
+   if(k%3===0){m.tell='Minute sweep · cross the line';lane('frost',1.21,6.25)}
+   else if(k%3===1){m.tell='Ledger · step back';fan('tide',target,3,2.77,1.51,1.9)}
+   else{m.tell='Eleven o’clock · circle out';ring('slam',target,2.47,0,t+.08)}
+   if(late){m.tell+=' · Keep moving';ring('frost',target,2.19,1.6,t+.64)}
+   return true
+  }
   case 'caisson':
    if(k%3===0){m.tell='Pressure jets · step back';fan('tide',target,3,2.58,1.48,1.65)}
    else if(k%3===1){m.tell='Spindle · cross the line';lane('frost',1.27,6.23)}
@@ -317,4 +403,4 @@ export function bellStrike(m,target,k,{ring,lane,fan,t}){
  }
  return false
 }
-export const bellLife=skin=>skin==='caisson'?1.69:skin==='minutehand'?1.96:skin==='lamplighter'?1.61:skin==='mirrorwing'?1.13:1
+export const bellLife=skin=>skin==='collector'?2.6:skin==='caisson'?1.69:skin==='minutehand'?1.96:skin==='lamplighter'?1.61:skin==='mirrorwing'?1.13:1

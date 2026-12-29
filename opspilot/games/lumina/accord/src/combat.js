@@ -1,4 +1,5 @@
 import {bellPatrols,bellSight,bellVictory,bellStrike,bellLife} from './bellspire.js'
+import {ionaKit,ionaStance} from './iona.js'
 import {houses} from './map.js'
 import {outfitBonus} from './merchandise.js'
 import {guardians,islandPatrols,islandProps,guardianCast} from './guardians.js'
@@ -212,8 +213,9 @@ export function spawnDepth(w,zone,list,objects=[],tier=1){
 }
 export function initFighter(p){
   buffered.delete(p)
+  engagements.delete(p)
   Object.assign(p,{target:null,order:[],combo:0,charge:0,vx:0,vz:0,rollYaw:0,block:false,ward:null,
-    stamina:rules.cap,cd:{attack:0,heavy:0,skill:0,support:0,ultimate:0,roll:0,bomb:0,potion:0}})
+    stamina:rules.cap,cd:{attack:0,heavy:0,skill:0,support:0,ultimate:0,roll:0,bomb:0,potion:0,ionaBolt:0,ionaHeal:0}})
   for(const k of timers)p[k]=0
 }
 
@@ -256,11 +258,11 @@ function select(w,p,r,allowProps){
   return !enemy||prop&&reach(p,prop)<reach(p,enemy)-.2?prop:enemy
 }
 
-function heal(ctx,p,n){
+function heal(ctx,p,n,tag){
   const amount=min(p.maxHp-p.hp,n)
   if(amount<=0)return 0
   p.hp+=amount
-  emit(ctx,p,'heal',{who:p.id,amount:round(amount)})
+  emit(ctx,p,'heal',{who:p.id,amount:round(amount),...(tag?{tag}:{})})
   return amount
 }
 export function aidCredit(w,p,q){
@@ -361,6 +363,44 @@ function hurt(w,p,power,source,ctx,m){
   emit(ctx,p,'hit',{amount:round(amount),who:p.id,ally:true,heavy:amount>15})
 }
 const eligible=(m,q,time)=>q.zone===m.zone&&!q.duel&&m.hits[q.id]!=null&&time-m.hits[q.id]<=(m.boss?25:12)&&dist(q,m)<=18
+// The kill ledger also includes indirect support and Iona's own damage.
+// Keep short-lived player hits separately so she can't chain attacks on
+// her own, pull an unengaged patrol, or inherit another traveler's target.
+const engagements=new WeakMap()
+function assist(w,p,ctx){
+  if(p.mode!=='fight'||!battle(p)||p.zone==='harbor'||ionaStance(p)==='rest'){
+    engagements.delete(p)
+    return
+  }
+  const hits=engagements.get(p)
+  if(!hits&&!p.hit)return
+  let target
+  if(hits){
+    for(const [m,until] of hits){
+      if(ctx.time>=until||m.hp<=0||p.zone!==m.zone){hits.delete(m);continue}
+      if(p.cd.ionaBolt||p.target&&m.id!==p.target||!nearby(p,m,9))continue
+      if(!target||dist(p,m)<dist(p,target))target=m
+    }
+    if(!hits.size)engagements.delete(p)
+  }
+  // A swing at empty air sets alert. Second Wind requires actual contact.
+  const send=(kind,q,amount)=>emit(ctx,q,'iona',{to:p.id,who:p.id,y:q.y||0,kind,amount})
+  if(!p.cd.ionaHeal&&(p.hit>0||hits?.size)&&p.hp<=p.maxHp*.55){
+    const kit=ionaKit(p)
+    if(p.hp<=p.maxHp*kit.threshold){
+      p.cd.ionaHeal=kit.healCD
+      send('heal',p,round(heal(ctx,p,kit.heal,'Iona')))
+      return
+    }
+  }
+  if(!target)return
+  const kit=ionaKit(p),before=target.hp
+  p.cd.ionaBolt=kit.boltCD
+  // No physical source = no knockback or renewal of the four-second window.
+  // Ordinary armor, loot, boss credit and castle seals still apply.
+  wound(w,target,p,kit.damage,ctx,null,1,'Iona')
+  send('bolt',target,before-target.hp)
+}
 function wound(w,m,p,power,ctx,source,impact=1,tag=''){
   if(m.hp<=0)return
   engage(w,m)
@@ -402,7 +442,11 @@ function wound(w,m,p,power,ctx,source,impact=1,tag=''){
     m.hits={}
     return
   }
-  if(!m.structure&&!m.boss&&m.y===0&&impact>0)push(m,source,impact*3.4)
+  if(p&&source&&impact>0&&p.zone!=='harbor'&&ionaStance(p)!=='rest'){
+    if(!engagements.has(p))engagements.set(p,new Map())
+    engagements.get(p).set(m,ctx.time+4)
+  }
+  if(source&&!m.structure&&!m.boss&&m.y===0&&impact>0)push(m,source,impact*3.4)
   if(m.boss){
     const phase=m.hp<=m.maxHp*rules.phases[1]?3:m.hp<=m.maxHp*rules.phases[0]?2:1
     if(phase>m.phase){
@@ -981,7 +1025,7 @@ export function tickCombat(w,dt,ctx){
   if(!Number.isFinite(dt)||dt<=0)return
   dt=min(dt,.05)
   for(const p of w.players){
-    if(p.hp<=0||p.zone==='arena'||p.duel)continue
+    if(p.hp<=0||p.zone==='arena'||p.duel){engagements.delete(p);continue}
     if(!p.cd)initFighter(p)
     for(const k of timers)countdown(p,k,dt)
     for(const k in p.cd)countdown(p.cd,k,dt)
@@ -1005,6 +1049,7 @@ export function tickCombat(w,dt,ctx){
       if(buffered.delete(p))basic(w,p,ctx)
       else if(p.auto)basic(w,p,ctx,true)
     }
+    assist(w,p,ctx)
   }
   // Pristine patrols on empty outer islands remain asleep. Damaged
   // enemies and ongoing strikes still expire even when everyone leaves.
