@@ -11,14 +11,16 @@ from sqlalchemy.orm import Session
 
 from ..models import Notification, SocialPost
 from . import ai, secure_config, linkedin_daily, linkedin_series, publication_week as editorial
+from . import site_daily
 from .jp_site import biz_now   # Central-time dates (Texas), never UTC "future" dates
 
 PROVIDER = "content_autopilot"
 POST_HOUR_UTC = 14        # ~9am Central — content lands before the business day
-CHANNELS = ("bvtech", "news", "jp", "txplants", "linkedin", "gbp")
+CHANNELS = ("bvtech", "news", "jp", "txplants", "linkedin", "gbp", "autumn")
 
 # Stagger scheduled jobs by 15 minutes to keep API and worker load bounded.
 CHANNEL_MINUTE_OFFSET = {
+    "autumn": 90,     # 15:30 UTC, a separate journal and moderated guestbook
     "bvtech": 0,      # 9:00 CT  — SMB IT article (bvtech.org/blog)
     "jp": 15,         # 9:15 CT  — founder post (jordanpolasek.com)
     "news": 30,       # 9:30 CT  — daily CISA-KEV briefing (bvtech.org/news)
@@ -178,7 +180,7 @@ def _today(now: datetime) -> str:
 
 
 def _stamp_day(channel, now):
-    if channel in ("bvtech", "jp", "txplants", "news"):
+    if channel in ("bvtech", "jp", "txplants", "autumn", "news"):
         return biz_now(now).date().isoformat()
     if channel == "linkedin" and biz_now(now).date() >= linkedin_daily.START:
         return biz_now(now).date().isoformat()
@@ -1261,7 +1263,6 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
             google_week.maintain(db, now)
         except Exception:
             db.rollback()  # Google diagnostics must never block other channels.
-    from . import site_daily
     if not force and cfg["enabled"]:
         try:
             site_daily.prepare_next(db, now, cfg)
@@ -1298,7 +1299,7 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
     profile_only = not force and now.hour < cfg["hour_utc"]
     base_dt = now.replace(hour=cfg["hour_utc"], minute=0, second=0, microsecond=0)
     for ch in CHANNELS:
-        if daily and ch in site_daily.CHANNELS:
+        if ch == "autumn" or (daily and ch in site_daily.CHANNELS):
             continue
         if (profile_only and ch != "linkedin") or not cfg["channels"].get(ch, True):
             continue
@@ -1461,7 +1462,7 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
     cfg = get_config(db)
     last, lerr = public_receipts(db, cfg), cfg["last_error"]
     site_names = {"bvtech": "bvtech.org (SMB post)", "news": "bvtech.org/news (KEV)",
-                  "jp": "jordanpolasek.com", "txplants": "tx-plants.com",
+                  "jp": "jordanpolasek.com", "txplants": "tx-plants.com", "autumn": "Autumn’s Journal",
                   "linkedin": "LinkedIn", "gbp": "Google Business"}
 
     # v1.175: LinkedIn + Google Business report on ACTUAL delivery (autopost's
@@ -1473,7 +1474,6 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
         dt = _ap._last_posted_channel(db, ap_key)
         return bool(dt and biz_now(dt).date() == biz_now(now).date())
 
-    from . import site_daily
     editions = site_daily.summary(db)
 
     def _line(ch: str) -> str:
@@ -1578,11 +1578,13 @@ def status(db: Session) -> dict:
         "news": jp_site.configured(db, "bvtech_news") or _bv,
         "jp": jp_site.configured(db, "jp"),
         "txplants": jp_site.configured(db, "txplants"),
+        "autumn": jp_site.configured(db, "autumn"),
         "linkedin": bool(secure_config.get_secret(li_cfg, "access_token")
                          or db.query(OAuthToken).filter(OAuthToken.provider == "linkedin").count()),
         "gbp": _ap._gbp_poster_from(db, "gbp") is not None,
     }
     hints = {
+        "autumn": "Connect a shared GitLab token with access to the memorial site",
         "bvtech": "Marketing → Content Autopilot: one GitLab token connects both sites",
         "news": "Shares bvtech.org's repo — connects with the same GitLab token",
         "jp": "Marketing → Content Autopilot: one GitLab token connects both sites",
@@ -1629,10 +1631,9 @@ def status(db: Session) -> dict:
                    "error": str(reauth.get("reason", "needs re-connect"))[:300]}
         return can_post, last_iso, err
 
-    names = {"bvtech": "bvtech.org blog", "news": "bvtech.org/news (KEV)",
+    names = {"autumn": "Autumn’s Journal", "bvtech": "bvtech.org blog", "news": "bvtech.org/news (KEV)",
              "jp": "jordanpolasek.com", "txplants": "tx-plants.com blog",
              "linkedin": "LinkedIn", "gbp": "Google Business"}
-    from . import site_daily
     editions = site_daily.summary(db)
     channels_out = []
     for c in CHANNELS:

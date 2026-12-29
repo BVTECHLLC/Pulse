@@ -2259,7 +2259,7 @@ def main():
             assert _cap20.get_config(_c20)["last"].get("jp")               # others done
             # Status endpoint powers the one-click card; staff-only.
             st20 = c.get("/api/content-autopilot/status").json()
-            assert {x["key"] for x in st20["channels"]} == {"bvtech", "news", "jp", "txplants", "linkedin", "gbp"}
+            assert {x["key"] for x in st20["channels"]} == {"bvtech", "news", "jp", "txplants", "linkedin", "gbp", "autumn"}
             assert all(x["setup_hint"] for x in st20["channels"])
             assert ca_c.get("/api/content-autopilot/status").status_code == 403
             # v1.21: both sites are GitLab static sites (NOT WordPress) — ONE
@@ -6927,17 +6927,15 @@ def main():
         from app.services import content_autopilot as _cap
         from app.services import jp_site as _jps3
         assert "txplants" in _cap.CHANNELS and _cap._RUNNERS.get("txplants"), _cap.CHANNELS
-        # v1.81: daily KEV briefing is its OWN staggered channel (bvtech.org gets
-        # BOTH an SMB post and a separate KEV /news/ post each day). All SIX
-        # channels are spaced 15 minutes apart so no two posts fire in the same
-        # minute (SEO — the network must not read as one automated program).
+        # Each publication channel has a separate default UTC offset. The
+        # Monday briefing uses the weekly news slot in place of the guide.
         assert "news" in _cap.CHANNELS and _cap._RUNNERS.get("news"), _cap.CHANNELS
         _off81 = _cap.CHANNEL_MINUTE_OFFSET
         _mins81 = {c: _off81.get(c, 0) for c in
-                   ("bvtech", "jp", "news", "txplants", "linkedin", "gbp")}
-        assert len(set(_mins81.values())) == 6, ("all channels must be staggered", _mins81)
+                   ("bvtech", "jp", "news", "txplants", "linkedin", "gbp", "autumn")}
+        assert len(set(_mins81.values())) == 7, ("all channels must be staggered", _mins81)
         # exactly 15-minute spacing between consecutive slots
-        assert sorted(_mins81.values()) == [0, 15, 30, 45, 60, 75], _mins81
+        assert sorted(_mins81.values()) == [0, 15, 30, 45, 60, 75, 90], _mins81
         assert _mins81["bvtech"] < _mins81["news"], "SMB post before the KEV briefing"
         # v1.84: LinkedIn rotates themed posts (cyber tips, free Academy, our tools,
         # switch-to-BVTech pitch) — each carries a real link + hashtags, and the
@@ -8643,7 +8641,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.194.1"
+    assert _gs101().APP_VERSION == "1.194.2"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9108,7 +9106,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.194.1"
+    assert _gs101().APP_VERSION == "1.194.2"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9144,7 +9142,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.194.1" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.194.2" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9164,7 +9162,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.194.1" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.194.2" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9239,7 +9237,8 @@ def main():
     assert "provider" in _acj["ai"] and {"free_groq","paid_claude"} <= set(_acj["ai"])
     assert _acj["total"]>=8 and len(_acj["checklist"])==_acj["total"]
     assert all({"key","label","done","how"} <= set(i) for i in _acj["checklist"])
-    assert len(_acj["content"]["channels"])==6
+    _channel_keys = [ch["key"] for ch in _acj["content"]["channels"]]
+    assert sorted(_channel_keys) == sorted(["bvtech", "news", "jp", "txplants", "linkedin", "gbp", "autumn"]), _channel_keys
     assert _acj["compliance"]["unsubscribe_page"]=="/unsubscribe" and _acj["compliance"]["one_click"] is True
     # undone items sort before done ones
     _dones=[i["done"] for i in _acj["checklist"]]
@@ -9798,7 +9797,7 @@ def main():
     for _pilot_control in ('id="pilot-key"', 'id="pilot-runs"', 'id="set-sp-key"', 'id="set-sp-wh"'):
         assert _boot.count(_pilot_control) == 1
     assert _boot.index('id="pilot-key"') < _boot.index('id="set-sp-key"')
-    print("\n=== OpsPilot v1.194.1 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.194.2 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     from datetime import datetime
