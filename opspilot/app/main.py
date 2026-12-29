@@ -368,14 +368,18 @@ def health(response: _HealthResponse = None):
         # A failed publisher read must not hide the scheduler's timing.
         from .services import content_autopilot
         with SessionLocal() as db:
+            from .services import site_daily, daily_editor
             cfg = content_autopilot.get_config(db)
             out["autopilot"].update({
                 "daily_enabled": cfg["enabled"],
                 "post_hour_utc": cfg["hour_utc"],
                 "weekday_schedule": (["linkedin"] if cfg["enabled"] and cfg["channels"].get("linkedin") else []),
-                "daily_schedule": [key for key in ("txplants",)
+                "daily_schedule": [key for key in site_daily.SITES
                                    if cfg["enabled"] and cfg["channels"].get(key)],
-                "weekly_schedule": [key for key in ("bvtech", "news", "jp", "gbp")
+                "site_editions": site_daily.summary(db),
+                "site_preparation": site_daily.preparation(db),
+                "website_editors": sorted({label for _, label in daily_editor.providers()}),
+                "weekly_schedule": [key for key in ("news", "gbp")
                                     if cfg["enabled"] and cfg["channels"].get(key)],
                 "last_success": content_autopilot.public_receipts(db, cfg),
             })

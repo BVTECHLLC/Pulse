@@ -1237,6 +1237,19 @@ def inject_post_into_listing(listing_html: str, *, title: str, url: str,
     if f'href="{url}"' in h or _slug_listed(h, _slug_of(url)):
         return h, False
     link_pat = _link_pat_for(style, file_dir, clean=url.startswith(SITES["txplants"]["site"] + "/"))
+    # A featured link above a card grid is not a card. In particular the
+    # introduction to Texas Roots links to another post. Cloning that section
+    # duplicated its h1 and bypassed the archive, RSS and search adapters.
+    grid = re.search(r'<div class="blog-grid">', h)
+    if grid and style == "blog-file":
+        card = re.match(r'\s*(<a [^>]*class="blog-card"[^>]*>.*?</a>)', h[grid.end():], re.S)
+        if not card or not _single_card(card[1], link_pat):
+            return h, False
+        copy = _rewrite_card(card[1], title=title, url=url, excerpt=excerpt,
+                             date_str=date_str, link_pat=link_pat)
+        if url not in copy or _html.escape(title) not in copy:
+            return h, False
+        return h[:grid.end()] + "\n" + copy + h[grid.end():], True
     # Prefer the standard posts grid (leaves any 'featured' card alone).
     grid = re.search(r'<div[^>]*class="[^"]*\bposts\b[^"]*"[^>]*>', h)
     art_re = re.compile(r'<article\b[^>]*>.*?</article>', re.S | re.I)
@@ -1449,7 +1462,7 @@ def _is_post_commit(title: str) -> bool:
 
 
 def site_posted_today(db: Session, site: str, now: datetime | None = None, *,
-                      check_repo: bool = True) -> dict | None:
+                      check_repo: bool = True, strict: bool = False) -> dict | None:
     """Has this site's DOMAIN already received a NEW post today (Central time)?
     Returns {"slug", "title", "source"} or None. Fails OPEN on API errors (the
     ledger still guards Pulse's own publishers) so a GitLab blip never freezes
@@ -1477,14 +1490,34 @@ def site_posted_today(db: Session, site: str, now: datetime | None = None, *,
         commits = _HTTP("GET", f"{_proj_url(cfg)}/repository/commits?ref_name="
                         f"{urllib.parse.quote_plus(cfg['branch'])}&per_page=50&since="
                         f"{urllib.parse.quote_plus(since.isoformat())}", cfg["token"])
+        if strict and not isinstance(commits, list):
+            raise RuntimeError("No commit history")
         for c in commits or []:
             t = (c.get("title") or "").strip()
             if _is_post_commit(t):
                 return {"slug": None, "title": t[len("blog: "):-len("(via Pulse)")].strip(),
                         "source": "repo"}
     except Exception:  # noqa: BLE001
+        if strict:
+            raise
         return None
     return None
+
+
+def confirm_candidate(cfg, candidate, stamp):
+    """A missing target permits retry only on a confirmed file lookup."""
+    import base64, html
+    try:
+        f = _HTTP("GET", f"{_proj_url(cfg)}/repository/files/"
+                  f"{urllib.parse.quote_plus(candidate['path'])}?ref={cfg['branch']}", cfg["token"])
+    except RuntimeError as exc:
+        if str(exc).startswith("GitLab 404:") and "file" in str(exc).lower():
+            return False
+        raise
+    source = html.unescape(base64.b64decode(f["content"]).decode("utf-8"))
+    if candidate["title"] not in source or stamp not in source:
+        raise ValueError("conflicting version")
+    return True
 
 
 def _record_daily_post(db: Session, site: str, slug: str, title: str,
@@ -1584,7 +1617,7 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
             cfg["_jp_build"] = True
         _post = {**post, "slug": slug, "site": meta["site"], "org": meta["org"],
                  "path_style": cfg["style"],
-                 "author_url": meta["author_url"]}
+                 "author_url": ("https://bvtech.org/jordan-polasek/" if site == "bvtech" else meta["author_url"])}
         chrome = (_fetch_file(cfg, meta.get("chrome_page", "blog/index.html"))
                   if meta.get("render") == "chrome" else None)
         if chrome:
@@ -1604,6 +1637,8 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
         # of letting GitLab reject the commit with "file already exists".
         existing = _fetch_file(cfg, file_path)
         exists = existing is not None
+        if post.get("daily_create_only") and exists:
+            return {"ok": False, "error": "An article already owns this path"}
         if generated and ('class="article"' not in rendered or 'class="content"' not in rendered
                           or not re.search(r'"@type"\s*:\s*"(?:BlogPosting|Article)"', rendered)
                           or not re.search(r'"datePublished"\s*:\s*"\d{4}-\d\d-\d\d', rendered)
@@ -1630,6 +1665,7 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
             new_html, changed = _inject_listing(
                 current, title=post.get("title", slug), url=public_url,
                 excerpt=excerpt, date_str=date_str, style=cfg["style"],
+                allow_ai=not post.get("daily_create_only") and site != "bvtech_news",
                 file_dir=cfg.get("file_dir", "blog"))
             cap = (meta.get("preview_caps") or {}).get(lp)
             if cap:                                   # homepage = preview only
@@ -1641,6 +1677,8 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
             else:
                 listings_skipped.append(lp)
 
+        if post.get("daily_create_only") and not generated and "blog/index.html" not in listings_updated:
+            return {"ok": False, "error": "Missing archive link"}
         if site == "txplants" and actions:
             from . import field_sitemap
             field_sitemap.stage(cfg, actions, public_url)

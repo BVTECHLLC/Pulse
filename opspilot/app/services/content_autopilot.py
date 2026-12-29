@@ -1,7 +1,6 @@
 """Editorial generation, repository publishing and social queueing.
 
-Weekly BVTech and founder articles, a weekday LinkedIn profile post,
-a Monday business listing update and optional daily Texas field notes.
+Daily website editions, a weekday LinkedIn profile post and a Monday business listing.
 Generation, submission and public visibility are distinct events.
 """
 from __future__ import annotations
@@ -179,6 +178,8 @@ def _today(now: datetime) -> str:
 
 
 def _stamp_day(channel, now):
+    if channel in ("bvtech", "jp", "txplants", "news"):
+        return biz_now(now).date().isoformat()
     if channel == "linkedin" and biz_now(now).date() >= linkedin_daily.START:
         return biz_now(now).date().isoformat()
     return _today(now)
@@ -1260,13 +1261,22 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
             google_week.maintain(db, now)
         except Exception:
             db.rollback()  # Google diagnostics must never block other channels.
+    from . import site_daily
+    if not force and cfg["enabled"]:
+        try:
+            site_daily.prepare_next(db, now, cfg)
+        except Exception:
+            db.rollback()  # Overnight drafts are optional. Never skip a live slot.
+    daily = biz_now(now).date() >= site_daily.START
+    site_results = site_daily.run(db, now, cfg, force) if daily and cfg["enabled"] else {}
     if not force:
         if not cfg["enabled"]:
             return {"ran": False, "reason": "disabled", "results": {}}
         if now.hour < cfg["hour_utc"] and not (
                 cfg["channels"].get("linkedin") and biz_now(now).date() >= linkedin_daily.START
                 and now >= linkedin_daily.slot(biz_now(now).date(), cfg["hour_utc"])):
-            return {"ran": False, "reason": "too_early", "results": {}}
+            return ({"ran": True, "results": site_results} if site_results else
+                    {"ran": False, "reason": "too_early", "results": {}})
     # v1.51: DO NOT hard-abort the whole day just because paid Claude is off.
     # Every channel runner has a free-LLM path (Groq/OpenRouter/…) and, beneath
     # that, a zero-token deterministic composer — so the daily posts must ship
@@ -1275,7 +1285,7 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
     # the moment the Claude key lapsed or ran out of credit (the exact outage
     # this removes). AI availability is now decided per-channel, inside each
     # runner, where a failure degrades gracefully instead of blanking the day.
-    results: dict[str, dict] = {}
+    results: dict[str, dict] = site_results
     from datetime import timedelta as _timedelta
     today = biz_now(now).date()
     weekly = editorial.in_effect(today)
@@ -1288,6 +1298,8 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
     profile_only = not force and now.hour < cfg["hour_utc"]
     base_dt = now.replace(hour=cfg["hour_utc"], minute=0, second=0, microsecond=0)
     for ch in CHANNELS:
+        if daily and ch in site_daily.CHANNELS:
+            continue
         if (profile_only and ch != "linkedin") or not cfg["channels"].get(ch, True):
             continue
         # v1.81 SEO STAGGER: hold each channel until its own 15-minute slot so no
@@ -1461,7 +1473,13 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
         dt = _ap._last_posted_channel(db, ap_key)
         return bool(dt and biz_now(dt).date() == biz_now(now).date())
 
+    from . import site_daily
+    editions = site_daily.summary(db)
+
     def _line(ch: str) -> str:
+        row = editions.get(ch, {})
+        if ch in site_daily.SITES and row.get("day") == biz_now(now).date().isoformat():
+            return f"  [{row['state'].upper()}] {site_names[ch]} · {row.get('editor', 'pending')}"
         if ch in ("linkedin", "gbp"):
             ap_key = "linkedin" if ch == "linkedin" else "google_business"
             if _delivered_today(ap_key):
@@ -1491,7 +1509,7 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
             return f"  [FAIL] {site_names[ch]} — {str(e.get('error',''))[:120]} (retries automatically)"
         return f"  [--]   {site_names[ch]} — no new publication today"
 
-    lines = [_line(c) for c in ("bvtech", "news", "jp", "txplants", "linkedin", "gbp")]
+    lines = [_line(c) for c in CHANNELS]
 
     # Outbound email numbers.
     try:
@@ -1614,6 +1632,8 @@ def status(db: Session) -> dict:
     names = {"bvtech": "bvtech.org blog", "news": "bvtech.org/news (KEV)",
              "jp": "jordanpolasek.com", "txplants": "tx-plants.com blog",
              "linkedin": "LinkedIn", "gbp": "Google Business"}
+    from . import site_daily
+    editions = site_daily.summary(db)
     channels_out = []
     for c in CHANNELS:
         conn_c, last_c, err_c = connected[c], cfg["last"].get(c), cfg["last_error"].get(c)
@@ -1630,8 +1650,8 @@ def status(db: Session) -> dict:
             conn_c, last_c, err_c = bool(conn_c and can), last_iso, err
         channels_out.append({"key": c, "name": names[c],
                              "cadence": ("off" if not cfg["enabled"] or not cfg["channels"].get(c) else
-                                         "weekly shared" if c in ("news", "bvtech") else
-                                         "weekdays" if c == "linkedin" else "daily" if c == "txplants" else "weekly"),
+                                         "weekdays" if c == "linkedin" else "daily" if c in site_daily.SITES else "weekly"),
+                             "edition": editions.get(c),
                              "enabled": cfg["channels"].get(c, True),
                              "connected": conn_c, "last_success": last_c,
                              "last_error": err_c, "setup_hint": hints[c]})
