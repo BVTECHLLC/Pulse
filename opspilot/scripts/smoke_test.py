@@ -2259,7 +2259,7 @@ def main():
             assert _cap20.get_config(_c20)["last"].get("jp")               # others done
             # Status endpoint powers the one-click card; staff-only.
             st20 = c.get("/api/content-autopilot/status").json()
-            assert {x["key"] for x in st20["channels"]} == {"bvtech", "news", "jp", "txplants", "linkedin", "gbp"}
+            assert {x["key"] for x in st20["channels"]} == {"bvtech", "news", "jp", "txplants", "linkedin", "gbp", "autumn"}
             assert all(x["setup_hint"] for x in st20["channels"])
             assert ca_c.get("/api/content-autopilot/status").status_code == 403
             # v1.21: both sites are GitLab static sites (NOT WordPress) — ONE
@@ -8643,7 +8643,7 @@ def main():
                                   today=_d101(2026, 10, 23))
     assert "Read the breakdown" in _fb
     from app.core.config import get_settings as _gs101
-    assert _gs101().APP_VERSION == "1.194.1"
+    assert _gs101().APP_VERSION == "1.194.2"
     print("v1.101: PHP2Shell feature (native, FAQ schema), pinned homepage/news feature, "
           "dated briefings, curated cards shielded, ItemList + sitemap kept true, "
           "no recycled posts, multi-provider AI OK")
@@ -9108,7 +9108,7 @@ def main():
     # the game uses real shaded meshes now (lit 3D, not flat primitives)
     _rssrc = (_P106(__file__).resolve().parent.parent / "games" / "arena-rs" / "src" / "main.rs").read_text()
     assert "struct Boxer" in _rssrc and "fn shade(" in _rssrc, "arena shaded renderer missing"
-    assert _gs101().APP_VERSION == "1.194.1"
+    assert _gs101().APP_VERSION == "1.194.2"
     assert _sr100.REPAIR_EPOCH == "1.112.0"   # forces Explore republish to bvtech.org
     print("v1.106: Explore clears the fixed header (greeting + weather no longer cut off), "
           "republish forced; arena boots (register_plugin declared) with lit shaded 3D OK")
@@ -9144,7 +9144,7 @@ def main():
     assert "xp-feature" in _xp2 and "Featured Game" in _xp2 and 'href="/graveyard-shift/"' in _xp2
     # site nav points to the game home
     assert any("/graveyard-shift/" in _m[0] for _m in _DEa.NAV_EDITS)
-    assert _gs101().APP_VERSION == "1.194.1" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.194.2" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.109: Graveyard Shift home page at /graveyard-shift/ (published + nav), "
           "Explore features it with a Halloween hero, republish forced OK")
 
@@ -9164,7 +9164,7 @@ def main():
     # Explore carries the festive Christmas theme (garland + snow + holidays)
     _xp3 = _PEa.body()
     assert "xp-garland" in _xp3 and "Happy Holidays" in _xp3, "seasonal Explore theme missing"
-    assert _gs101().APP_VERSION == "1.194.1" and _sr100.REPAIR_EPOCH == "1.112.0"
+    assert _gs101().APP_VERSION == "1.194.2" and _sr100.REPAIR_EPOCH == "1.112.0"
     print("v1.110: Graveyard Shift v2 (bigger map, leap/dodge + grace, scythe/spear/smite/"
           "moonbeam, chests, calaveras, win-at-dawn) + festive Christmas Explore OK")
 
@@ -9798,7 +9798,7 @@ def main():
     for _pilot_control in ('id="pilot-key"', 'id="pilot-runs"', 'id="set-sp-key"', 'id="set-sp-wh"'):
         assert _boot.count(_pilot_control) == 1
     assert _boot.index('id="pilot-key"') < _boot.index('id="set-sp-key"')
-    print("\n=== OpsPilot v1.194.1 SMOKE TEST PASSED ===")
+    print("\n=== OpsPilot v1.194.2 SMOKE TEST PASSED ===")
 
 if __name__ == "__main__":
     from datetime import datetime

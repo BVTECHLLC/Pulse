@@ -71,7 +71,7 @@ def _window(key, cfg, now, earliest=None, *, google_gap=168):
             if not ch or any(cfg["last"].get(c) == day.isoformat()
                              for c in (("news", "bvtech") if key == "bvtech" else (key,))):
                 continue
-            return ch, max(now, site_daily.slot(day, cfg["hour_utc"], content.CHANNEL_MINUTE_OFFSET[ch]))
+            return ch, max(now, site_daily.scheduled_at(ch, day, cfg))
         return key, None
     slots = ("bvtech", "news") if key == "bvtech" else (key,)
     for offset in range(64 if key == "gbp" else 16):
@@ -116,6 +116,8 @@ def _topic(ch, when):
     if ch == "linkedin":
         lesson = linkedin_daily.edition(jp_site.biz_now(when).date())
         return (lesson or {}).get("title") or "Awaiting an approved LinkedIn lesson"
+    if ch == "autumn":
+        return "A reading of two photos from Autumn’s album"
     if ch in site_daily.SITES and jp_site.biz_now(when).date() >= site_daily.START:
         return site_daily.daily_editor.topic(ch, jp_site.biz_now(when).date()).capitalize()
     if ch == "txplants":
@@ -276,15 +278,26 @@ def _indexnow(db, now, linked, rows, channels):
                              next_title="Submit URLs for crawling · indexing unconfirmed"))
 
 
-def _memorial(db, rows, channels):
+def _memorial(db, rows, channels, cfg, now):
     data = _raw(db, "autumn_memorial")
     memories = data.get("memories") or []
     approved = [m for m in memories if m.get("status") == "approved"]
     waiting = sum(m.get("status") == "pending" for m in memories)
     for entry in approved[:20]:
         _receipt(rows, "autumn", entry.get("approved_at"), "Memory approved for the wall", "recorded")
-    channels.append(_channel("autumn", "After review", manual=True, enabled=True, connected=None,
-                             queued=waiting, next_title=f"{len(approved)} approved · {waiting} awaiting review"))
+    if jp_site.biz_now(now).date() >= site_daily.START:
+        key, when = _window("autumn", cfg, now)
+        ok = jp_site.configured(db, "autumn")
+        receipt = _raw(db, jp_site.DAILY_GUARD_PROVIDER).get("autumnpolasek.com", {})
+        _receipt(rows, "autumn", receipt.get("at"), receipt.get("title"), "repository_commit")
+        channels.append(_channel(key, "Daily journal · wall moderated separately",
+                                 enabled=cfg["enabled"] and cfg["channels"].get(key), connected=ok,
+                                 next_at=when, next_title=_topic(key, when),
+                                 blocker="" if ok else "Check memorial repository access."))
+        channels[-1]["wall_pending"] = waiting
+    else:
+        channels.append(_channel("autumn", "After review", manual=True, enabled=True, connected=None,
+                                 queued=waiting, next_title=f"{len(approved)} approved · {waiting} awaiting review"))
     channels[-1]["approved"] = len(approved)
 
 
@@ -296,7 +309,7 @@ def snapshot(db: Session, now: datetime | None = None) -> dict:
     linked = _sites(db, now, cfg, rows, channels)
     _social(db, now, cfg, rows, channels)
     _indexnow(db, now, linked, rows, channels)
-    _memorial(db, rows, channels)
+    _memorial(db, rows, channels, cfg, now)
     editions = site_daily.summary(db)
     rows.sort(key=lambda r: r["at"], reverse=True)
     for channel in channels:

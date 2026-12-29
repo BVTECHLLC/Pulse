@@ -45,6 +45,8 @@ PAGES = {
 }
 
 def select(site, day, exists):
+    if site == "autumn":
+        return None  # Never substitute a generic or previous photo reflection.
     if site == "txplants":
         return field_note_reserve.choose(None, exists)
     for title, excerpt, body in PAGES[site]:

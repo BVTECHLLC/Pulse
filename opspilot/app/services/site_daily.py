@@ -1,4 +1,4 @@
-"""Central-day site editions. Called under the existing publication lock.
+"""Four Central-day site editions. Called under the existing publication lock.
 
 A commit and a public page have separate receipts. Checking a slow deployment
 never resubmits a post. Records contain public editorial metadata only.
@@ -12,20 +12,39 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 
-from . import daily_editor, daily_reserve, jp_site, publication_week, secure_config
+from . import daily_editor, daily_reserve, autumn_journal, jp_site, publication_week, secure_config
+
+# Register the journal with the existing repository adapter. The journal
+# owns its dated archive and is excluded from all ordinary blog maintenance.
+jp_site.SITES.setdefault("autumn", {
+    "provider": "autumn_site", "name": "Autumn’s Journal",
+    "default_project": "bvtechllc-group/autumn-memorial",
+    "site": autumn_journal.BASE, "style": "journal", "org": "Autumn’s Journal",
+    "index_paths": (), "sweep": False, "backfill": False,
+})
 
 START = date(2026, 12, 29)
-SITES = ("bvtech", "jp", "txplants")
+SITES = ("bvtech", "jp", "txplants", "autumn")
 CHANNELS = (*SITES, "news")
 PROVIDER = "daily_site_editions"
 WAITS = (15, 45, 90, 180, 240)
-ARCHIVE = {"bvtech": "/blog/", "jp": "/blog/", "txplants": "/blog/"}
+ARCHIVE = {"bvtech": "/blog/", "jp": "/blog/", "txplants": "/blog/", "autumn": "/journal/"}
 
 
 def slot(day, hour, minutes):
     """The configured hour is UTC. Attach the slot to its Texas calendar day."""
     when = datetime(day.year, day.month, day.day, hour, tzinfo=timezone.utc) + timedelta(minutes=minutes)
     return when + (day - jp_site.biz_now(when).date())
+
+
+def scheduled_at(channel_name, day, cfg):
+    from . import content_autopilot as engine
+    point = slot(day, cfg["hour_utc"], engine.CHANNEL_MINUTE_OFFSET[channel_name])
+    # Keep the default journal at 9:30 Central across both clock changes.
+    # A custom operator-specified UTC base retains its original UTC meaning.
+    if channel_name == "autumn" and cfg["hour_utc"] == 14:
+        point -= jp_site.biz_now(point).dst() or timedelta(0)
+    return point
 
 
 def _raw(db):
@@ -46,6 +65,8 @@ def summary(db):
 
 def _url(site, slug):
     base = jp_site.SITES[site]["site"]
+    if site == "autumn":
+        return base + "/journal/" + date.fromisoformat(slug).isoformat() + "/"
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,159}", slug or ""):
         raise ValueError("article slug")
     return base + (f"/{slug}/" if site == "jp" else f"/blog/{slug}")
@@ -117,15 +138,43 @@ def _verify(db, site, row, state, now):
         engine._notify_fail(db, site, "Repository accepted the article but the public archive or headline is still missing. Check the Pages deployment.")
 
 
+def _journal(db, cfg, day, files, post):
+    changes = autumn_journal.render(day, post, files)
+    if not changes or any(not cfg.get("_versions", {}).get(p) for p in files):
+        raise ValueError("missing history or version")
+    actions = [{"action": "create" if path == f"journal/{day}/index.html" else "update",
+                "file_path": path, "content": content} for path, content in changes.items()]
+    result = jp_site._HTTP("POST", jp_site._proj_url(cfg) + "/repository/commits", cfg["token"], {
+        "branch": cfg["branch"], "commit_message": f"blog: {post['title'][:80]} (via Pulse)",
+        "actions": jp_site._versioned(cfg, actions)})
+    if not result.get("id"):
+        raise ValueError("no receipt")
+    jp_site._record_daily_post(db, "autumn", day, post["title"])
+    return day
+
+
 def _prepare(db, site, day, turn, state, cfg, *, preview=False):
+    files = {}
     history = state.get("recent", [])
     titles = [r["title"] for r in history if r["site"] == site][-90:]
+    if site == "autumn":
+        inputs = autumn_journal.INPUT_PATHS
+        if not preview:
+            inputs += ("journal/index.html", "journal/feed.xml")
+        files = {path: jp_site._fetch_file(cfg, path) for path in inputs}
+        if any(not files[path] for path in inputs):
+            raise ValueError("incomplete journal")
+        entries = json.loads(files["journal/entries.json"])
+        if not entries or entries[0]["date"] >= day.isoformat():
+            raise ValueError("journal already current or not initialized")
+        titles = [e["title"] for e in reversed(entries[:90])]
     try:
         prepared = (state.get("prepared") or {}).get(site, {})
-        if (not turn and prepared.get("day") == day.isoformat() and prepared.get("state") == "ready"):
+        if (not turn and prepared.get("day") == day.isoformat() and prepared.get("state") == "ready"
+                and prepared.get("source_version") == cfg.get("_versions", {}).get("index.html")):
             post, source = deepcopy(prepared["draft"]), prepared["editor"]
         else:
-            post, source = daily_editor.write(site, day, turn, titles)
+            post, source = daily_editor.write(site, day, turn, titles, autumn_journal.album(files) if files else None)
     except Exception:
         if preview or turn < 1:
             raise
@@ -134,15 +183,19 @@ def _prepare(db, site, day, turn, state, cfg, *, preview=False):
             raise ValueError("no fresh edition")
         source = "editorial"
     daily_editor.distinct(post["title"], titles)
-    key = publication_week.article_key(post)
+    key = publication_week.article_key(post if site != "autumn" else {"html": " ".join(post["paragraphs"])})
     if any(item["key"] == key for item in history):
         raise ValueError("repeated copy")
-    if jp_site.post_exists(db, site, post["title"]):
-        raise ValueError("existing URL")
-    post.update(date=day.isoformat(), daily_create_only=True, crumb=post["title"])
-    if site == "bvtech":
-        post.update(tags=["Small Business IT", "Field guide"], author_url="https://bvtech.org/jordan-polasek/")
-    return post, source, key
+    if site == "autumn" and preview:
+        # Validate HTML, duplication, and feed generation before reporting ready.
+        autumn_journal.render(day.isoformat(), post, files)
+    if site != "autumn":
+        if jp_site.post_exists(db, site, post["title"]):
+            raise ValueError("existing URL")
+        post.update(date=day.isoformat(), daily_create_only=True, crumb=post["title"])
+        if site == "bvtech":
+            post.update(tags=["Small Business IT", "Field guide"], author_url="https://bvtech.org/jordan-polasek/")
+    return post, source, key, files
 
 
 def channel(site, day, cfg):
@@ -172,7 +225,7 @@ def _one(db, now, cfg, site, force, results):
         return
     if any(cfg["last"].get(k) == stamp for k in (("bvtech", "news") if site == "bvtech" else (site,))):
         return
-    if not force and (now < slot(day, cfg["hour_utc"], engine.CHANNEL_MINUTE_OFFSET[ch])
+    if not force and (now < scheduled_at(ch, day, cfg)
                       or row["attempts"] > len(WAITS) or (row.get("next") and now < datetime.fromisoformat(row["next"]))):
         return
     idx = row["attempts"]
@@ -214,17 +267,21 @@ def _one(db, now, cfg, site, force, results):
                 candidate = dict(slug=slug, title=item["title"], editor="cisa", channel=ch, key=slug)
             else:
                 stage = "draft or quality review"
-                post, source, key = _prepare(db, site, day, idx, state, repo)
-                slug = jp_site._slugify(post["title"])
+                post, source, key, files = _prepare(db, site, day, idx, state, repo)
+                slug = stamp if site == "autumn" else jp_site._slugify(post["title"])
                 _url(site, slug)
-                path = (f"{slug}/index.html" if site == "jp" else f"blog/{slug}.html")
+                path = (f"journal/{stamp}/index.html" if site == "autumn" else
+                        f"{slug}/index.html" if site == "jp" else f"blog/{slug}.html")
                 candidate = dict(slug=slug, title=post["title"], editor=source, channel=ch, key=key, path=path)
                 row["pending"] = candidate
                 _store(db, state)
                 stage = "commit or listing"
-                receipt = jp_site.publish(db, post, site=site)
-                if not receipt.get("ok") or not receipt.get("sha") or receipt.get("slug") != slug:
-                    raise ValueError("no commit")
+                if site == "autumn":
+                    _journal(db, repo, stamp, files, post)
+                else:
+                    receipt = jp_site.publish(db, post, site=site)
+                    if not receipt.get("ok") or not receipt.get("sha") or receipt.get("slug") != slug:
+                        raise ValueError("no commit")
         ch = candidate["channel"]
         row.pop("pending", None)
         row.update(candidate, state="committed", next=(now + timedelta(minutes=3)).isoformat())
@@ -280,14 +337,19 @@ def prepare_next(db, now, cfg):
     daily guard, unique article path at send time.
     This is never called by the public health endpoint.
     """
-    if not cfg["enabled"] or not 0 <= now.hour < min(12, cfg["hour_utc"]):
+    if not cfg["enabled"]:
         return
-    day = jp_site.biz_now(now.replace(hour=cfg["hour_utc"])).date()
+    overnight = now.hour < min(12, cfg["hour_utc"])
+    day = jp_site.biz_now(now.replace(hour=cfg["hour_utc"]) if overnight else now).date()
+    # A rollout or restart in the morning can miss the overnight drafting pass.
+    if not overnight and (not cfg["channels"].get("autumn")
+                          or now >= scheduled_at("autumn", day, cfg)):
+        return
     if day < START:
         return
     state = _raw(db)
     drafts = state.setdefault("prepared", {})
-    for site in SITES:
+    for site in (SITES if overnight else ("autumn",)):
         prev = drafts.get(site, {})
         if channel(site, day, cfg) != site:
             continue
@@ -307,12 +369,13 @@ def prepare_next(db, now, cfg):
             repo = jp_site.get_config(db, site)
             if not repo.get("configured"):
                 raise ValueError("connection")
-            page = "blog/index.html"
+            page = "journal/entries.json" if site == "autumn" else "blog/index.html"
             if not jp_site._fetch_file(repo, page):
                 raise ValueError("archive unavailable")
             row["state"] = "awaiting_draft"
-            draft, label, _ = _prepare(db, site, day, count, state, repo, preview=True)
-            row.update(state="ready", draft=draft, editor=label)
+            draft, label, _, _ = _prepare(db, site, day, count, state, repo, preview=True)
+            row.update(state="ready", draft=draft, editor=label,
+                       source_version=repo.get("_versions", {}).get("index.html"))
         except Exception as exc:
             db.rollback()
             if row["state"] == "checking":

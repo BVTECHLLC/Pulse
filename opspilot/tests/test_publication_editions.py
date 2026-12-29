@@ -9,12 +9,17 @@ from urllib.parse import unquote_plus
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from app.core.db import Base
-from app.services import (ai, autopost, cloudflare, content_autopilot as engine, daily_editor as editor,
+from app.services import (autumn_journal, ai, autopost, cloudflare, content_autopilot as engine, daily_editor as editor,
                           daily_reserve, jp_site, publication_board, publication_week,
                           secure_config, site_daily as daily)
 
 NOW = datetime(2026, 12, 29, 15, 45, tzinfo=timezone.utc)
 DAY = NOW.date().isoformat()
+
+
+FICTIONAL = {"title":"The pattern on the fabric", "paragraphs":[
+    "In these practice frames, Autumn is the name on a small paper card. A pattern of squares fills the frame behind the edge of the card. The fabric has a visible white seam down the center.",
+    "The second sample shows a pattern in pencil. Lines cross on a sheet of paper. A hand has drawn around the edge of a single square. What would a caption have to say to convey the texture of each surface?"]}
 
 
 class DailyEditions(unittest.TestCase):
@@ -32,7 +37,11 @@ class DailyEditions(unittest.TestCase):
         self.enterContext(patch.object(ai, "_providers", return_value=[]))
         secure_config.upsert_platform(self.db, "gitlab", "test", "test", {"token":"test-value"})
         engine.save_config(self.db, enabled=True, channels={key: key in daily.SITES for key in engine.CHANNELS})
-        self.files = {}
+        self.files = {"index.html": "".join(f'<figure id="photo-{n}"><img src="/assets/img/{n}.jpg" alt="Fabric pattern {n}." width="100" height="200"></figure>' for n in range(3)),
+                      autumn_journal.SEED: '<script type="application/ld+json">{"publisher":{"name":"Publisher"},"about":{"name":"Subject"}}</script>',
+                      "journal/index.html": "<main>Journal</main>", "journal/feed.xml": "<rss/>",
+                      "journal/entries.json": '[{"date":"2026-12-28","title":"Test archive entry","summary":"The test","published":"2026-12-28T12:00:00-06:00"}]',
+                      "sitemap.xml": '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://autumnpolasek.com/</loc></url></urlset>'}
         self.writes = []
         self.enterContext(patch.object(jp_site, "_HTTP", side_effect=self.repo))
 
@@ -56,7 +65,7 @@ class DailyEditions(unittest.TestCase):
             day = NOW.date()+timedelta(days=offset)
             slots = [daily.channel(key, day, cfg) for key in daily.SITES]
             self.assertEqual(slots[0], "news" if day.weekday() == 0 else "bvtech")
-            self.assertEqual(len(set(slots)), 3)
+            self.assertEqual(len(set(slots)), 4)
             for ch in slots:
                 for hour in (0, 14, 23):
                     instant = daily.slot(day, hour, engine.CHANNEL_MINUTE_OFFSET[ch])
@@ -64,9 +73,9 @@ class DailyEditions(unittest.TestCase):
         monday = date(2027,1,4)
         cfg["last_error"]["news"] = {"date":monday.isoformat()}
         self.assertEqual(daily.channel("bvtech", monday, cfg), "bvtech")
-        self.assertEqual(publication_board._window("jp", cfg, NOW)[0], "jp")
+        self.assertEqual(publication_board._window("autumn", cfg, NOW)[0], "autumn")
 
-    def test_stagger_then_recovery_on_all_sites_and_no_second_commit(self):
+    def test_stagger_then_recovery_on_all_four_sites_weekend_and_no_second_commit(self):
         self.assertFalse(engine.run_daily(self.db, NOW.replace(hour=12))["results"])
         self.assertEqual(set(engine.run_daily(self.db, NOW.replace(hour=14, minute=0))["results"]), {"bvtech"})
         previous = daily.summary(self.db)["bvtech"]
@@ -75,20 +84,29 @@ class DailyEditions(unittest.TestCase):
         def accept(db, post, site):
             self.assertTrue(post["daily_create_only"])
             return {"sha":"commit","ok":True,"slug":jp_site._slugify(post["title"])}
-        with patch.object(jp_site,"publish",side_effect=accept) as publish:
+        def draft(site, day, turn, titles, photos):
+            if site == "autumn":
+                return FICTIONAL, "groq"
+            raise ValueError("provider unavailable")
+        with patch.object(jp_site,"publish",side_effect=accept) as publish, patch.object(editor,"write",side_effect=draft):
             engine.run_daily(self.db, NOW)
             engine.run_daily(self.db, NOW + timedelta(minutes=16))
             rows = daily.summary(self.db)
             self.assertEqual(set(rows), set(daily.SITES))
             self.assertEqual({v["state"] for v in rows.values()}, {"committed"}, rows)
             self.assertEqual(publish.call_count,3)
+            self.assertEqual(len(self.writes),1)
+            changes = self.writes[0]["actions"]
+            self.assertEqual(len(changes),5)
+            self.assertEqual([a["file_path"] for a in changes if a["action"]=="create"], ["journal/"+DAY+"/index.html"])
+            self.assertEqual(sum(a.get("last_commit_id")=="before" for a in changes),4)
             with patch.object(daily, "visible",return_value=True):
                 engine.run_daily(self.db, NOW + timedelta(hours=1), force=True)
                 self.db.expire_all()
                 self.assertEqual({v["state"] for v in daily.summary(self.db).values()}, {"live"})
                 engine.run_daily(self.db, NOW + timedelta(hours=2),force=True)
             self.assertEqual(publish.call_count,3)
-            self.assertEqual(len(self.writes),0)
+            self.assertEqual(len(self.writes),1)
             self.assertNotIn("test-value", json.dumps(daily.summary(self.db)))
 
     def test_timeout_after_commit_reconciled_before_retry(self):
@@ -126,7 +144,13 @@ class DailyEditions(unittest.TestCase):
             self.assertFalse(daily.visible("bvtech",row))
             self.assertFalse(daily.visible("bvtech",row))
 
-    def test_editorial_guardrails(self):
+    def test_no_fabricated_memories_or_external_markup(self):
+        photos = autumn_journal.album(self.files)
+        editor.validate("autumn", FICTIONAL, [], NOW.date(), photos)
+        for bad in ("I remember that day. ", "Autumn thought about home. ", "<img src=x>"):
+            with self.assertRaises(ValueError):
+                pp = FICTIONAL["paragraphs"]
+                editor.validate("autumn",dict(FICTIONAL,paragraphs=[bad+pp[0],*pp[1:]]),[],NOW.date(), photos)
         for site,pages in daily_reserve.PAGES.items():
             for title,excerpt,body in pages:
                 self.assertIsNone(publication_week.article_problem(dict(title=title,excerpt=excerpt,html=body)))
@@ -134,6 +158,18 @@ class DailyEditions(unittest.TestCase):
             self.assertTrue(editor.UNSAFE_FIELD.search(claim))
         with self.assertRaises(ValueError):
             editor.distinct("A small office backup test", ["A small office backup test!"])
+
+    def test_groq_gets_public_brief_only(self):
+        title,pp = FICTIONAL["title"], FICTIONAL["paragraphs"]
+        data = json.dumps({"title":title,"paragraphs":pp,"allow_second_today":True,"slug":"other"})
+        provider = {"base":"https://api.groq.com/openai/v1","key":"hidden","model":"test"}
+        with (patch.object(ai, "_providers",return_value=[provider]),
+              patch.object(ai, "_free_post",return_value={"choices":[{"message":{"content":data}}]}) as call):
+            post,source = editor.write("autumn", NOW.date(),0,[],autumn_journal.album(self.files))
+            self.assertEqual(source, "groq")
+            self.assertEqual(set(post), {"title","paragraphs"})
+            self.assertIn("Fabric pattern",call.call_args.args[2])
+            self.assertNotIn("hidden",call.call_args.args[2])
 
     def test_archive_inserts_inside_field_notes_grid_only(self):
         intro = '<div><h1>Intro</h1><p><a href="/blog/example-story">Previous</a></p></div>'
@@ -162,12 +198,12 @@ class DailyEditions(unittest.TestCase):
             writer.assert_called_once()
 
     def test_only_three_fixed_briefs_can_reach_model(self):
-        self.assertEqual(set(daily.SITES), {"bvtech", "jp", "txplants"})
-        self.assertEqual(set(editor.VOICES), set(daily.SITES))
+        self.assertEqual(set(daily.SITES), {"bvtech", "jp", "txplants", "autumn"})
+        self.assertEqual(set(editor.VOICES), set(daily.SITES) - {"autumn"})
         provider = {"base":"https://api.groq.com/openai/v1","key":"local-test-secret"}
         with (patch.object(ai, "_providers", return_value=[provider]),
               patch.object(ai, "_free_post", side_effect=TimeoutError) as send):
-            for key in daily.SITES:
+            for key in editor.VOICES:
                 with self.assertRaises(TimeoutError):
                     editor.write(key, NOW.date(), 0, ["local-only private title"])
                 payload = json.loads(send.call_args.args[2])
@@ -219,3 +255,36 @@ class DailyEditions(unittest.TestCase):
             plain = json.loads(send.call_args.args[0].data)
             self.assertNotIn("response_format", plain)
             self.assertNotIn("reasoning_effort", plain)
+
+    def test_no_other_provider_receives_photograph_descriptions(self):
+        provider = {"base":"https://openrouter.ai/api/v1","model":"alternate:free","key":"test"}
+        with (patch.object(ai,"_providers",return_value=[provider]), patch.object(ai, "_free_post") as send):
+            with self.assertRaises(ValueError):
+                editor.write("autumn",NOW.date(),0,[],autumn_journal.album(self.files))
+            send.assert_not_called()
+
+    def test_morning_journal_preparation_until_half_past_nine_and_one_write(self):
+        cfg = engine.get_config(self.db)
+        for month in (1, 3, 6, 11, 12):
+            when = daily.scheduled_at("autumn", date(2027,month,20), cfg)
+            local = jp_site.biz_now(when)
+            self.assertEqual((local.hour, local.minute), (9,30))
+        cfg["channels"] = {"autumn":True}
+        with patch.object(editor,"write",return_value=(FICTIONAL,"groq")) as draft:
+            early = NOW.replace(minute=10)
+            daily.prepare_next(self.db, early, cfg)
+            daily.prepare_next(self.db, early+timedelta(minutes=5), cfg)
+            self.assertEqual(daily.preparation(self.db),{"autumn":{"day":DAY,"state":"ready","editor":"groq"}})
+            self.assertEqual(daily.run(self.db,NOW.replace(minute=29),cfg),{})
+            self.assertFalse(self.writes)
+            self.assertTrue(daily.run(self.db,NOW.replace(minute=30),cfg)["autumn"]["ok"])
+            draft.assert_called_once()
+            self.assertEqual(len(self.writes),1)
+            self.assertTrue(all(a.get("last_commit_id")=="before" for a in self.writes[0]["actions"] if a["action"]=="update"))
+
+    def test_template_heading_rejected(self):
+        data = {"title":"A sample practice exercise","excerpt":"Measure how much work it takes to test the next handoff.",
+                "lead":"Start with a task the new teammate can finish in a single sitting.",
+                "sections":[{"heading":"Answer First","paragraphs":["A single paragraph for this exercise."]}]*3}
+        with self.assertRaisesRegex(ValueError,"copy"):
+            editor.validate("jp",data,[],NOW.date())
