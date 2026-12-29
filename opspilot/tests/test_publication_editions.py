@@ -37,7 +37,7 @@ class DailyEditions(unittest.TestCase):
         self.enterContext(patch.object(ai, "_providers", return_value=[]))
         secure_config.upsert_platform(self.db, "gitlab", "test", "test", {"token":"test-value"})
         engine.save_config(self.db, enabled=True, channels={key: key in daily.SITES for key in engine.CHANNELS})
-        self.files = {"index.html": "".join(f'<figure id="photo-{n}"><img src="/assets/img/{n}.jpg" alt="Fabric pattern {n}." width="100" height="200"></figure>' for n in range(3)),
+        self.files = {"index.html": "".join(f'<figure id="photo-{n}"><img src="/assets/img/{n}.jpg" alt="Fabric pattern {n} with a white seam." width="100" height="200"></figure>' for n in range(3)),
                       autumn_journal.SEED: '<script type="application/ld+json">{"publisher":{"name":"Publisher"},"about":{"name":"Subject"}}</script>',
                       "journal/index.html": "<main>Journal</main>", "journal/feed.xml": "<rss/>",
                       "journal/entries.json": '[{"date":"2026-12-28","title":"Test archive entry","summary":"The test","published":"2026-12-28T12:00:00-06:00"}]',
@@ -318,3 +318,31 @@ class DailyEditions(unittest.TestCase):
             self.assertEqual(len(json.loads(send.call_args.args[2])["photos"]),2)
             self.assertEqual(set(send.call_args.kwargs["json_schema"]["schema"]["required"]),
                              {"title","first_frame","second_frame","together"})
+
+    def test_album_copy_requires_each_frame_and_a_non_repeating_title(self):
+        photos = autumn_journal.album(self.files)
+        for title, extra, reason in [
+            ("One pattern and another pattern", "", "journal style"),
+            ("Where the edge ends", "A vivid splash of color. ", "journal style"),
+            ("Where the edge ends", "A golden sky over the water. ", "unsupported detail"),
+            ("Where the edge ends", "A blue toy beside the paper. ", "unsupported detail"),
+        ]:
+            data = {"title":title, "paragraphs":[extra + FICTIONAL["paragraphs"][0], FICTIONAL["paragraphs"][1]]}
+            with self.assertRaisesRegex(ValueError, reason):
+                editor.validate("autumn", data, [], NOW.date(), photos)
+
+    def test_album_frames_cannot_swap_the_evidence(self):
+        descriptions = [{"description":"red ball"}, {"description":"blue ribbon"}]
+        editor._review_album("As far as the ribbon", ["red ball", "blue ribbon", "red and blue"], descriptions)
+        with self.assertRaisesRegex(ValueError, "unsupported detail"):
+            editor._review_album("As far as the ribbon", ["blue ball", "red ribbon"], descriptions)
+        with self.assertRaisesRegex(ValueError, "missing photo detail"):
+            editor._review_album("As far as the ribbon", ["one card", "ribbon and ball"], descriptions)
+
+    def test_journal_teaser_ends_at_a_sentence(self):
+        page = autumn_journal.render(DAY, FICTIONAL, self.files)
+        lead = json.loads(page["journal/entries.json"])[0]["summary"]
+        self.assertTrue(lead.endswith("."))
+        self.assertLessEqual(len(lead), 165)
+        self.assertIn(lead, page["journal/feed.xml"])
+        self.assertIn(lead, page["journal/index.html"])
