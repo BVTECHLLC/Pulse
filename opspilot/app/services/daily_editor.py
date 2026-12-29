@@ -69,9 +69,9 @@ SCENES = {
                  "a rented house", "a front walk", "a garden shared by two neighbors"),
 }
 VOICES = {
-    "bvtech": "A field guide for Texas businesses. Answer a manager's question. Include a reusable test, the owner, a pass condition and a response if it fails. No customer claims.",
-    "jp": "A thoughtful founder column for a Texas technology portfolio. Show two choices and a concrete tradeoff. Give a sample note or decision rule. End with a question for a meeting. No autobiography.",
-    "txplants": "Practical field notes for Texas Gulf Coast growers. Account for the month without assuming the weather. Describe an observation and how it informs a choice. No food, chemicals, canning, wild harvest, medicine, animal care, storm safety, grants, news or planting deadlines.",
+    "bvtech": "A field guide for Texas businesses. Answer a manager's question. Teach a specific rehearsal with a fictional record, two named job roles and a visible pass condition. Describe a realistic failure and the decision it changes. Give a short handoff note. Avoid vendor pitches, real customer data or claims.",
+    "jp": "A thoughtful founder column for a Texas technology portfolio. Follow one decision through an explicitly fictional example. Give a filled-out note, two choices and the deciding detail. Show when to ask for help. End with one precise question a colleague can answer. No autobiography.",
+    "txplants": "Practical field notes for Texas Gulf Coast growers. Account for the month without assuming the weather. Follow a specific observation through a miniature example log. Distinguish what can be seen from what is only an inference. Explain a choice a grower can make now and what to check next. No food, chemicals, canning, wild harvest, medicine, animal care, storm safety, grants, news or planting deadlines.",
 }
 BAD = re.compile(r"(?i)\b(?:I|my|me|we|us|our|ours|myself|ourselves|yesterday|guarantee\w*|"
                  r"unleash|delve|revolutionary|unlock|testimonials?|as an ai|breaking news|"
@@ -188,7 +188,7 @@ def write(site, day, turn, recent, photos=None):
         brief = {"voice": VOICES[site], "topic": topic(site, day, turn),
                  "setting": SCENES[site][day.toordinal() % len(SCENES[site])],
                  "month": day.strftime("%B"),
-                 "format": 'Write 275 to 430 words, including a clearly labelled hypothetical example. Begin with the answer. Use 3 distinct sections with short paragraphs. Include all four standalone verbs check, compare, record and verify. Use the words "For example" within a paragraph. Write a lead of two sentences and a minimum of 20 characters per paragraph. Include no dates, prices, percentages or quotes. {"title":"...","excerpt":"one standalone sentence of 80 to 150 characters","lead":"...","sections":[{"heading":"...","paragraphs":["...","..."]}]}'}
+                 "format": 'Write 275 to 430 words, including a clearly labelled hypothetical example. Start with one useful action the reader can try. Follow a single example throughout three sections with concrete subheadings. Use at least three separate practical verbs such as check, compare, record and verify naturally. Never stack those verbs in a list. Omit the generic introduction and closing pitch. Use the words "For example" within a paragraph. Write a lead of two sentences and a minimum of 20 characters per paragraph. Include no dates, prices, percentages or quotes. {"title":"...","excerpt":"one standalone sentence of 80 to 150 characters","lead":"...","sections":[{"heading":"...","paragraphs":["...","..."]}]}'}
     else:
         raise ValueError("Unsupported publication")
     choices = providers()

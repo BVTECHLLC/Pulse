@@ -6927,17 +6927,15 @@ def main():
         from app.services import content_autopilot as _cap
         from app.services import jp_site as _jps3
         assert "txplants" in _cap.CHANNELS and _cap._RUNNERS.get("txplants"), _cap.CHANNELS
-        # v1.81: daily KEV briefing is its OWN staggered channel (bvtech.org gets
-        # BOTH an SMB post and a separate KEV /news/ post each day). All SIX
-        # channels are spaced 15 minutes apart so no two posts fire in the same
-        # minute (SEO — the network must not read as one automated program).
+        # Each publication channel has a separate default UTC offset. The
+        # Monday briefing uses the weekly news slot in place of the guide.
         assert "news" in _cap.CHANNELS and _cap._RUNNERS.get("news"), _cap.CHANNELS
         _off81 = _cap.CHANNEL_MINUTE_OFFSET
         _mins81 = {c: _off81.get(c, 0) for c in
-                   ("bvtech", "jp", "news", "txplants", "linkedin", "gbp")}
-        assert len(set(_mins81.values())) == 6, ("all channels must be staggered", _mins81)
+                   ("bvtech", "jp", "news", "txplants", "linkedin", "gbp", "autumn")}
+        assert len(set(_mins81.values())) == 7, ("all channels must be staggered", _mins81)
         # exactly 15-minute spacing between consecutive slots
-        assert sorted(_mins81.values()) == [0, 15, 30, 45, 60, 75], _mins81
+        assert sorted(_mins81.values()) == [0, 15, 30, 45, 60, 75, 90], _mins81
         assert _mins81["bvtech"] < _mins81["news"], "SMB post before the KEV briefing"
         # v1.84: LinkedIn rotates themed posts (cyber tips, free Academy, our tools,
         # switch-to-BVTech pitch) — each carries a real link + hashtags, and the
@@ -9239,7 +9237,8 @@ def main():
     assert "provider" in _acj["ai"] and {"free_groq","paid_claude"} <= set(_acj["ai"])
     assert _acj["total"]>=8 and len(_acj["checklist"])==_acj["total"]
     assert all({"key","label","done","how"} <= set(i) for i in _acj["checklist"])
-    assert len(_acj["content"]["channels"])==6
+    _channel_keys = [ch["key"] for ch in _acj["content"]["channels"]]
+    assert sorted(_channel_keys) == sorted(["bvtech", "news", "jp", "txplants", "linkedin", "gbp", "autumn"]), _channel_keys
     assert _acj["compliance"]["unsubscribe_page"]=="/unsubscribe" and _acj["compliance"]["one_click"] is True
     # undone items sort before done ones
     _dones=[i["done"] for i in _acj["checklist"]]
