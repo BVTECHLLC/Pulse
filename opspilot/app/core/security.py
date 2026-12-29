@@ -89,7 +89,7 @@ def _hotp(secret_b32: str, counter: int, digits: int = 6) -> str:
 
 def verify_totp(secret_b32: str, code: str, window: int = 1) -> bool:
     """Verify a TOTP code allowing +/- `window` steps for clock drift."""
-    if not code or not code.isdigit():
+    if not secret_b32 or not code or not code.isascii() or len(code) != 6 or not code.isdigit():
         return False
     counter = int(datetime.now(timezone.utc).timestamp() // 30)
     for drift in range(-window, window + 1):

@@ -21,7 +21,7 @@ def _ip(req: Request) -> str:
 def _serialize(c: NotificationChannel) -> dict:
     # Mask the target a little so webhook secrets aren't echoed in full.
     t = c.target
-    shown = t if c.type == "email" else (t[:40] + "…" if len(t) > 42 else t)
+    shown = t if c.type == "email" else "Private webhook"
     return {"id": c.id, "name": c.name, "type": c.type, "target": shown,
             "min_severity": c.min_severity, "client_id": c.client_id, "enabled": c.enabled}
 

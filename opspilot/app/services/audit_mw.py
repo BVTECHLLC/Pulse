@@ -69,6 +69,8 @@ async def audit_mutations(request, call_next):
             db = SessionLocal()
             try:
                 uid, email, role = _resolve_actor(request, db)
+                # Never persist arbitrary path material or bearer link segments.
+                path = getattr(request.scope.get("route"), "path", "/api/unmatched")
                 audit.record(
                     db,
                     action=f"api.{request.method.lower()}",
