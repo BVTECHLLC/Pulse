@@ -110,6 +110,39 @@ def distinct(title, recent):
         raise ValueError("recent headline")
 
 
+# A caption is narrow evidence. In particular, do not let a beach imply
+# water, a sunset imply a colour, or a dog imply a particular expression.
+_PALETTE = re.compile(r"\b(?:red|orange|yellow|green|blue|purple|pink|brown|black|white|grey|gray|"
+                      r"golden|silver|plum|apricot|turquoise|violet|teal|crimson|scarlet|amber|"
+                      r"water|ocean|waves?|sky|clouds?|sunset|snow|rain|flowers?|trees?|sand|"
+                      r"smil\w+|wagg\w+|shimmer\w+|bark\w+|jordan|polasek)\b", re.I)
+_ANALYSIS = re.compile(r"\b(?:visual continuity|visual connection|visual narrative|splash of colou?r|"
+                       r"both (?:images|photographs|photos) (?:capture|highlight|depict|showcase|frame)|"
+                       r"serves? as a reminder|timeless bond|heartwarming|testament to)\b", re.I)
+
+
+def _review_album(title, paragraphs, photos):
+    significant = [w for w in re.findall("[a-z]{4,}", title.casefold())
+                   if w not in {"from", "with", "that", "this", "what", "when", "into"}]
+    if len(significant) != len(set(significant)) or _ANALYSIS.search(" ".join(paragraphs)):
+        raise ValueError("journal style")
+    evidence = [p["description"].casefold() for p in photos]
+    for i, paragraph in enumerate(paragraphs):
+        # The opening frames are separate. The closing paragraph may draw on either.
+        reference = evidence[i] if i < 2 else " ".join(evidence)
+        if set(_PALETTE.findall(paragraph.casefold())) - set(_PALETTE.findall(reference)):
+            raise ValueError("unsupported detail")
+        if i < 2:
+            words = set(re.findall("[a-z]{3,}", paragraph.casefold()))
+            facts = set(re.findall("[a-z]{3,}", reference))
+            generic = {"the", "and", "her", "she", "his", "one", "with", "from", "that", "this",
+                       "autumn", "beside", "behind", "into", "above", "alongside", "person", "looking"}
+            if not (words & facts) - generic:
+                raise ValueError("missing photo detail")
+    if set(_PALETTE.findall(title.casefold())) - set(_PALETTE.findall(" ".join(evidence))):
+        raise ValueError("unsupported detail")
+
+
 def validate(site, data, recent, day, photos=None):
     if not isinstance(data, dict):
         raise ValueError("object")
@@ -127,11 +160,7 @@ def validate(site, data, recent, day, photos=None):
             raise ValueError("reflection length")
         if "autumn" not in text.lower() or len(set(pp)) != len(pp):
             raise ValueError("reflection detail")
-        words = set(re.findall("[a-z]{4,}", text.lower()))
-        for photo in autumn_journal.brief(day.isoformat(), photos)["photos"]:
-            evidence = set(re.findall("[a-z]{4,}", photo["description"].lower()))
-            if not (words & evidence) - {"autumn", "with", "from", "that", "this", "beside", "behind", "into"}:
-                raise ValueError("missing photo detail")
+        _review_album(title, pp, autumn_journal.brief(day.isoformat(), photos)["photos"])
         return {"title": title, "paragraphs": pp}
     excerpt = _copy(data.get("excerpt"), 46, 195)
     chunks = data.get("sections")
@@ -187,13 +216,15 @@ def write(site, day, turn, recent, photos=None):
     if site == "autumn":
         brief = autumn_journal.brief(day.isoformat(), photos)
         brief["format"] = (
-            "Return a short photo essay in four text fields. The title names a concrete detail in four to nine words. "
-            "Write three paragraphs, each with three full sentences. The first paragraph, first_frame, "
-            "uses Autumn’s name and at least two exact object or color words from the first image in 40 to 50 words. "
-            "The second, second_frame, does the same for the second photograph in 40 to 50 words. "
-            "The third, together, draws a specific connection in 35 to 45 words without claiming a timeline. "
-            "Do not invent details beyond the supplied material. No digits, quotes, direct address, second person, "
-            "imagined thoughts, permanent habits, advice, or references to descriptions or prompts. "
+            "Write a warm album note in four text fields. Make the title a natural phrase in sentence case, "
+            "four to nine words. No repeated noun or list of objects. Write for someone who misses a dog. "
+            "In first_frame, begin with the smallest detail in the first photograph. Include Autumn’s name. "
+            "In second_frame, enter the other photograph by following a difference in scale, placement or posture. "
+            "Use 35 to 45 words per frame. Each must use at least two exact concrete words from its own description. "
+            "In together, write 25 to 35 words that return to one small detail and leave the reader with it. "
+            "Vary the sentence lengths. Use everyday language. No abstract summary, art criticism, repeated captions, "
+            "or filler about bonds or memories. No invented scenery, colours, gestures, thoughts or relationships. "
+            "Do not assume a chronology. No digits, quotes, instructions, advice, second person or reference to the prompt. "
             'Return {"title":"...","first_frame":"...","second_frame":"...","together":"..."}.')
         if turn:
             brief["focus"] = autumn_journal.FOCUS[(day.toordinal()+turn) % len(autumn_journal.FOCUS)]
