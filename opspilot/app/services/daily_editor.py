@@ -121,9 +121,12 @@ def validate(site, data, recent, day, photos=None):
             raise ValueError("paragraphs")
         pp = [_copy(p, 32, 900) for p in pp]
         text = " ".join(pp)
-        if (MEMORY.search(title + " " + text) or not 70 <= len(text.split()) <= 250 or
-                "autumn" not in text.lower() or len(set(pp)) != len(pp)):
+        if MEMORY.search(title + " " + text):
             raise ValueError("unverified memory")
+        if not 70 <= len(text.split()) <= 250:
+            raise ValueError("reflection length")
+        if "autumn" not in text.lower() or len(set(pp)) != len(pp):
+            raise ValueError("reflection detail")
         words = set(re.findall("[a-z]{4,}", text.lower()))
         for photo in autumn_journal.brief(day.isoformat(), photos)["photos"]:
             evidence = set(re.findall("[a-z]{4,}", photo["description"].lower()))
@@ -183,7 +186,17 @@ GROQ_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
 def write(site, day, turn, recent, photos=None):
     if site == "autumn":
         brief = autumn_journal.brief(day.isoformat(), photos)
-        brief["format"] = 'Use both photographs. Write 105 to 150 words. Use the exact words for visible objects. Write in third person. No dates, numbers, quotations, imagined feelings, or references to descriptions or prompts. {"title":"...","paragraphs":["...","...","..."]}'
+        brief["format"] = (
+            "Return a short photo essay in four text fields. The title names a concrete detail in four to nine words. "
+            "Write three paragraphs, each with three full sentences. The first paragraph, first_frame, "
+            "uses Autumn’s name and at least two exact object or color words from the first image in 40 to 50 words. "
+            "The second, second_frame, does the same for the second photograph in 40 to 50 words. "
+            "The third, together, draws a specific connection in 35 to 45 words without claiming a timeline. "
+            "Do not invent details beyond the supplied material. No digits, quotes, direct address, second person, "
+            "imagined thoughts, permanent habits, advice, or references to descriptions or prompts. "
+            'Return {"title":"...","first_frame":"...","second_frame":"...","together":"..."}.')
+        if turn:
+            brief["focus"] = autumn_journal.FOCUS[(day.toordinal()+turn) % len(autumn_journal.FOCUS)]
     elif site in VOICES:
         brief = {"voice": VOICES[site], "topic": topic(site, day, turn),
                  "setting": SCENES[site][day.toordinal() % len(SCENES[site])],
@@ -209,9 +222,12 @@ def write(site, day, turn, recent, photos=None):
             schema = STORY
             if site == "autumn":
                 schema = {"name":"photo_pair", "strict":True,
-                          "schema":_object(title=_TEXT, paragraphs={"type":"array","items":_TEXT})}
+                          "schema":_object(title=_TEXT, first_frame=_TEXT, second_frame=_TEXT,
+                                           together=_TEXT)}
     result = ai._free_post(model, SYSTEM, json.dumps(brief, ensure_ascii=False),
                            1700 if site == "autumn" else 3000, provider, timeout=32, json_schema=schema)
     msg = result["choices"][0]["message"]["content"]
     data = json.loads(re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", msg.strip(), flags=re.I))
+    if site == "autumn" and isinstance(data, dict) and "first_frame" in data:
+        data = {"title": data["title"], "paragraphs": [data[k] for k in ("first_frame","second_frame","together")]}
     return validate(site, data, recent, day, photos), source
