@@ -522,6 +522,8 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
    }
  }
  function help(){
+   const arcade=document.querySelector('#arcadeTravel nav')
+   if(!offline&&arcade)body.append(arcade.cloneNode(true))
    body.append(group(releaseTitle),copy('At the pier','Use Free Sail to launch a skiff. In Lumina Harbor, open Journey to visit the new districts.'),group('First morning'))
    for(const [id,title,info] of [
      ['mira','Meet Mira','Ask for the spare key. Rest here to start a new day.'],

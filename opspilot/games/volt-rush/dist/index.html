@@ -5,4 +5,19 @@
 <link rel="apple-touch-icon" href="/kart/art/portraits/autumn.webp"/><meta property="og:image" content="https://portal.bvtech.org/kart/art/crossover.webp"/><link rel="preload" as="image" href="/kart/art/crossover.webp"/><title>VOLT RUSH · World Tour — BVTech Arcade</title>
   <script type="module" crossorigin src="/kart/assets/index-BaY4_UO0.js"></script>
   <link rel="stylesheet" crossorigin href="/kart/assets/index-Co5XuEn8.css">
-</head><body><div id="app"></div></body></html>
+<script defer src="/kart/race-links.js"></script>
+<style>
+ #pit .glass {max-height:calc(100dvh - 24px);overflow:auto}
+ #pit .btn {margin-top:6px;min-height:42px}
+ #pit a,#results a {display:block;text-align:center;color:#7bf5df;padding:13px;font-weight:700}
+ #menu .access {flex-wrap:wrap}
+ #kart-recovery {position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:16px;background:#071736;color:white;font:600 18px system-ui}
+ #kart-recovery a {color:#79f7dc;padding:12px}
+ html[data-screen] #kart-recovery {display:none}
+</style>
+</head><body><div id="app"></div>
+<nav id="kart-recovery" aria-label="Race loading options">
+  <strong>Loading Volt Rush…</strong>
+  <a href="/kart/?view=lite">Retry with lighter graphics</a>
+  <a href="https://bvtech.org/arcade/defense/" target="_top">Next game →</a>
+</nav></body></html>

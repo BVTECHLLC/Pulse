@@ -688,6 +688,8 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap,
   }
   function help() {
     const cols=el('div','jr-columns'),keys=el('div'),advice=el('div')
+    const arcade=document.querySelector('#arcadeTravel nav')
+    if(!offline&&arcade)content.append(arcade.cloneNode(true))
     keys.append(legend('Controls'))
     for(const [key,name] of [
       ['WASD / arrows','Move'],['Shift / Space','Sprint / jump'],['Right-click','Move or use a nearby object'],

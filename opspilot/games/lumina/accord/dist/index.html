@@ -6,6 +6,18 @@
 <meta name="theme-color" content="#0b1835">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cpath fill='%235ae8fa' stroke='%23eac580' d='M17 2L7 17l10 15 10-15Z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./game.css">
+<style>
+.lumina-exits{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;pointer-events:auto;margin:8px 0}
+.lumina-exits a{box-sizing:border-box;display:inline-flex;align-items:center;min-height:42px;padding:8px 14px;border-radius:14px;border:1px solid #9de9e866;background:#061d33ed;color:#8efde2;text-decoration:none;font:700 14px/1.25 system-ui,sans-serif}
+.lumina-exits a:hover,.lumina-exits a:focus-visible{color:#071d2e;background:#9df4e8}
+
+ #title>.lumina-exits{position:absolute;top:var(--north,12px);left:var(--west,10px);margin:0}
+ #title:has(#racePreview:not([hidden]))>.lumina-exits,#panel:not(:has([data-go="help"]))>.lumina-exits{display:none}
+ #panel>.lumina-exits{flex-shrink:0}
+ @media(max-width:650px),(max-height:480px){#title>.lumina-exits a:first-child{display:none} #title>.lumina-exits a{min-height:36px;padding:6px 9px;font-size:13px}}
+ #crossing>.lumina-exits{position:absolute;left:0;right:0;bottom:var(--south,14px);visibility:hidden;animation:crossing-delay 0s 10s forwards}
+ @keyframes crossing-delay{to{visibility:visible}}
+</style>
 </head>
 <body class="arrival">
 <button type="button" id="releaseNotice" aria-live="polite" hidden></button>
@@ -29,7 +41,11 @@
 <div id="crossing" role="status" class="passage"><div>
  <div class="voyager" aria-hidden="true"><i></i><i></i><i></i></div>
  <small>Grand Voyage · v7.0.0</small>The Borrowed Hour<progress></progress>
-</div></div>
+</div>
+<nav class="lumina-exits" aria-label="Loading options">
+ <a href="">Retry loading</a>
+ <a href="https://bvtech.org/academy/bvpets/" target="_blank" rel="noopener noreferrer">Next game ↗</a>
+</nav></div>
 <div id="title" hidden>
  <div id="heroTitle">
   <div id="crest"></div><div class="realm">Realm of</div><h1>Lumina</h1>
@@ -51,12 +67,19 @@
   <small>Choose any class when you create your traveler.</small>
  </section>
  <div id="titleTools"></div>
+ <nav class="lumina-exits" aria-label="More games">
+    <a href="https://bvtech.org/arcade/" target="_blank" rel="noopener noreferrer">Arcade ↗</a>
+    <a href="https://bvtech.org/academy/bvpets/" target="_blank" rel="noopener noreferrer" title="Play BVPets in a new tab">Next game ↗</a>
+  </nav>
  <div id="device"></div>
  <button id="travelers" hidden data-go="travelers"></button>
  <button class="studio" data-go="credits">BVTECH ARCADE</button>
 </div>
 <div id="veil" hidden></div>
-<aside id="panel" hidden role="dialog" aria-label="Game menu"><header></header><main></main></aside>
+<aside id="panel" hidden role="dialog" aria-label="Game menu"><header></header><main></main><nav class="lumina-exits" aria-label="More games">
+    <a href="https://bvtech.org/arcade/" target="_blank" rel="noopener noreferrer">Arcade ↗</a>
+    <a href="https://bvtech.org/academy/bvpets/" target="_blank" rel="noopener noreferrer" title="Play BVPets in a new tab">Next game ↗</a>
+  </nav></aside>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <script defer src="./game.js"></script>
 </body>
