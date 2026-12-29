@@ -38,7 +38,7 @@ export class CameraGesture{
   const dx=e.clientX-f.x,dy=e.clientY-f.y
   if(!f.moved&&Math.hypot(dx,dy)<f.threshold)return
   f.moved=true;f.x=e.clientX;f.y=e.clientY
-  if(this.start)view.zoom=clamp(this.start.zoom*this.start.distance/this.distance(),.65,1.5)
+  if(this.start)view.zoom=clamp(this.start.zoom*this.start.distance/this.distance(),view.zoomMin??.65,view.zoomMax??1.5)
   else view.rotate(dx,dy)
  }
  end(e){

@@ -44,3 +44,46 @@ test('Seven skiff approaches land only at the verified island and return to the 
   }
   ledger.close();
 });
+
+test('Iona crosses into Nine Shores with one character, assists real strikes and returns with the same orders',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:1800000000000});
+  const dir=mkdtempSync(join(tmpdir(),'iona-passage-'));
+  const store=openStore(dir);
+  t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true});});
+  const ledger=await confluence({dir,store,api,snapshot:false});
+  const realm=createRealm(store);
+  t.after(()=>{realm.stop();ledger.close()});
+  const id=store.create('Orielle',Buffer.alloc(64),Buffer.alloc(24),0,Date.now(),{job:0});
+  const alt=store.addCharacter(id,'Bramble',{palette:0,job:2});
+  const hero=embark(createWorld(),id,ledger.hero(id).saved);
+  Object.assign(hero.catalog,{'bell:rescue':true,'bell:finale':true,'iona:stance':'guard'});
+  ledger.save(id,persist(hero));ledger.release(id);ledger.enterNine(id);
+  ledger.enterNine(alt);
+  const row=store.player(id);
+  Object.assign(row,{zone:'field',x:0,y:-4.3,hp:77});
+  store.save(row);
+  const socket={send(msg){if(msg.type==='snapshot')this.last=msg},close(){}};
+  const peer={send(msg){if(msg.type==='snapshot')this.last=msg},close(){}};
+  const step=n=>{for(let k=0;k<n;k++){t.mock.timers.tick(realm.frame);realm.tick()}};
+  const attack=()=>realm.message(id,socket,{type:'action',action:'attack',target:'stag'},Date.now());
+  realm.join(id,socket,Date.now()+60000);realm.join(alt,peer,Date.now()+60000);
+  step(3);
+  assert.equal(socket.last.self.iona?.stance,'guard');
+  assert.equal(socket.last.self.iona?.crowned,true);
+  assert.ok(!peer.last.self.iona&&!peer.last.players.find(p=>p.id===id)?.iona);
+  assert.ok(!JSON.stringify(peer.last).includes('bell:'));
+  const before=socket.last.enemy.hp;
+  attack();step(3);
+  assert.equal(socket.last.self.iona.cast.kind,'bolt');
+  assert.equal(before-socket.last.enemy.hp,15+7+4);
+  step(8);attack();step(3);
+  assert.equal(before-socket.last.enemy.hp,15+7+4+15);
+  step(17);
+  assert.equal(socket.last.self.iona.cast.kind,'heal');
+  assert.equal(socket.last.self.hp,77-30+30);
+  realm.leave(id,socket);realm.leave(alt,peer);
+  const saved=ledger.hero(id).saved;
+  assert.equal(saved.catalog['iona:stance'],'guard');
+  assert.equal(saved.catalog['bell:finale'],true);
+  assert.ok(!ledger.hero(alt).saved.catalog['bell:rescue']);
+});

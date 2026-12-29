@@ -296,6 +296,40 @@ void main(){
  vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
  uv=p;gl_Position=vec4(p*2.-1.,.999999,1.);
 }`
+// Both coastlines and the sea use the same celestial bearing. A tilted
+// annulus passes behind the disk to the north and in front to the south.
+// Its projection only runs inside a small angular patch around the moon.
+export const tideMoon=`
+vec3 paintedMoon(vec3 skyColor,vec3 d,vec3 key,float light,float t,float clear){
+ vec3 center=normalize(vec3(.71,.34,-1.));
+ float axis=dot(center,d);
+ if(axis<.945 || clear<=.0)return skyColor;
+ vec3 east=normalize(cross(center,vec3(0.,1.,0.)));
+ vec3 pole=cross(east,center);
+ vec2 uv=vec2(dot(d,east),dot(d,pole))/.128;
+ float r=length(uv);
+ vec2 a=mat2(.929,-.37,.37,.929)*uv;
+ float orbit=length(vec2(a.x,a.y*4.3));
+ float band=smoothstep(1.18,1.25,orbit)*(1.-smoothstep(1.91,2.,orbit));
+ float gap=smoothstep(.011,.055,abs(orbit-1.66));
+ float disk=1.-smoothstep(.985,1.012,r);
+ float haze=exp(-5.*abs(r-1.));
+ float z=sqrt(max(0.,1.-r*r));
+ vec3 n=uv.x*east+uv.y*pole-z*center;
+ float side=dot(n,normalize(key+vec3(-.8,.57,.2)));
+ float phase=smoothstep(-.09,.07,side);
+ float vein=sin(27.*a.y+.6*sin(8.*a.x+t*.037)+2.9*z);
+ vec3 dark=mix(vec3(.034,.065,.234),skyColor,.38+.32*light);
+ vec3 lit=mix(vec3(.094,.54,.79),vec3(.76,.99,1.),.5+.32*vein+.14*sin(14.*a.y));
+ vec3 stone=mix(dark,lit,phase*(.52+.44*smoothstep(.0,.72,side)));
+ stone+=vec3(.098,.315,.44)*pow(1.-z,3.);
+ vec3 ring=mix(vec3(.28,.68,.94),vec3(1.,.82,.55),.5+.47*sin(35.*orbit));
+ float alpha=clear*(.86-.41*light)*smoothstep(.008,.133,d.y);
+ vec3 c=mix(skyColor,stone,disk*alpha);
+ c=mix(c,ring,alpha*gap*band*(a.y<.0?.92:1.-disk));
+ return c+alpha*haze*vec3(.057,.167,.254);
+}
+`
 const skyFunctions=`
 float hash(vec2 p){
  vec3 p3=fract(vec3(p.xyx)*.1031);
@@ -323,7 +357,7 @@ uniform vec3 climate;
 uniform float cave;
 uniform float time;
 out vec4 color;
-`+skyFunctions+`
+`+skyFunctions+tideMoon+`
 vec3 midwinter(vec3 c, vec3 d){
  float v=d.y;
  float dusk=smoothstep(.024,.53,v);
@@ -347,6 +381,7 @@ void main(){
    float cloudCover=smoothstep(.1,1.9,climate.y);
    vec3 c=mix(vec3(1.,.826,.694),vec3(.283,.722,.871),smoothstep(.0,.343,v));
    c=mix(c,vec3(.035,.255,.656),smoothstep(.26,.91,v));
+   c=paintedMoon(c,d,sun,.86,time,1.-.73*cloudCover);
    // Two shearing banks at different heights, with a warm silver lining
    // from the sun-facing edge and cool soft undersides.
    vec2 p=d.xz/(.157+v)*1.354+vec2(.022*time,2.03);
@@ -368,6 +403,7 @@ void main(){
  if(cave>.5){color=vec4(.067,.067,.145,1.);return;}
  vec3 c=mix(vec3(.885,.737,.648),vec3(.212,.53,.774),smoothstep(.017,.46,v));
  c=mix(c,vec3(.055,.216,.57),smoothstep(.3,.94,v));
+ c=paintedMoon(c,d,sun,.84,time,1.);
  vec2 p=d.xz/(.085+v)*1.62;
  float clouds=fbm(p+vec2(.009*time,2.4));
  float core=fbm(2.5*p+.012*time)*.17;
@@ -377,7 +413,7 @@ void main(){
  c+=vec3(1.,.62,.27)*(.193*exp(-l*3.8)+.49*exp(-l*14.));
  c+=vec3(1.2,.92,.68)*(1.-smoothstep(.059,.062,l));
  c+=vec3(.71,.44,.21)*(.6*exp(-abs(l-.108)*440.)+.32*exp(-abs(l-.133)*490.));
- float q=hash(floor(uv*550.));
+ float q=hash(floor(d.xz*196./sqrt(.18+v)));
  if(q>.9994)c+=smoothstep(.23,.78,v)*(.55+.38*sin(time+q*6900.));
  color=vec4(c,1.);
 }`
@@ -400,7 +436,12 @@ void main(){
  float ridge=noise(p*vec2(.8,2.)+vec2(-.1,.62)*time);
  vec2 offset=vec2(n-.5,ridge-.5);
  vec3 sky=texture(reflection,clamp(uv+offset*vec2(.018,.076),.001,.999)).rgb;
- sky=mix(vec3(.43,.74,.895),sky,reflectMix);
+ vec3 normalWS=normalize(vec3(offset.x*.27,1.,offset.y*.34));
+ vec3 waveSky=reflect(dir,normalWS);
+ vec3 veil=mix(vec3(.837,.813,.787),vec3(.182,.569,.893),smoothstep(.01,.69,waveSky.y));
+ float strike=clamp(dot(waveSky,sun),0.,1.);
+ float arc=pow(strike,74.)*.27+pow(strike,320.)*.81;
+ sky=mix(veil,sky,reflectMix)+vec3(1.,.813,.508)*arc*(1.-.4*climate.y*.33);
  float fres=pow(1.-abs(dir.y),3.);
  // The reflected sky moves with the camera. Light on the sandy bottom
  // shifts in two opposing wave trains, fading toward the horizon.
@@ -420,7 +461,11 @@ void main(){
    float beam=pow(max(0.,dot(v,normalize(sun.xz))),18.);
    float shine=smoothstep(.77,.938,n)*smoothstep(.5,.91,ridge);
    water+=vec3(1.,.797,.469)*beam*(.11+1.76*shine)*(1.-overcast);
-   water+=vec3(.61,.963,1.)*smoothstep(.869,.982,.819*n+.181*crosswave)*.693;
+   // Wind breaks up long, parallel whitecaps. Fade the subpixel fringes.
+   float edge=abs(ridge-crosswave+.15*sin(p.x*1.45+p.y*.73-time));
+   float foam=(1.-smoothstep(.01,.066,edge))*smoothstep(.51,.86,n);
+   water+=vec3(.61,.963,1.)*(smoothstep(.869,.982,.819*n+.181*crosswave)*.693+
+      foam*(1.-smoothstep(15.,46.,distance))*.62);
    water=mix(water,vec3(.645,.813,.877),smoothstep(28.,91.,distance)*.852);
    vec3 horizon=mix(vec3(1.,.826,.694),vec3(.642,.741,.837),overcast);
    water=mix(water*(1.-.159*overcast),horizon,smoothstep(84.,171.,distance));

@@ -78,13 +78,21 @@ function hat({pill,ring,box,gem,blossom,rod},n){
       break
     case 'clockmaker':
       pill(c,0,.77,0,.685,.417,.66)
-      ring(navy,0,.61,0,.69,.69,.13)
+      ring(navy,0,.71,0,.69,.69,.13)
       for(const x of [-.18,.18]){
         pill(honey,x,.71,.664,.19,.174,.08)
         pill(0x9de7ef,x,.71,.724,.141,.121,.04)
         pill(white,x-.04,.76,.76,.028,.033,.015)
       }
-      gem(honey,.47,1.04,0,.123,.39,.096,0,0,-.51)
+      // Eight gilded teeth on the escapement form a diadem above the
+      // clockmaker's goggles. The four tall points face the compass.
+      ring(honey,0,.964,0,.597,.658,.159)
+      ring(navy,0,.967,0,.628,.659,.067)
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4,x=Math.sin(a),z=Math.cos(a)
+        gem(honey,x*.562,1.151,z*.562,.217,i%2?.233:.356,.082,0,a)
+        gem(i%2?cream:0x66ffeb,x*.621,1.148,z*.621,.083,i%2?.088:.181,.053,0,a)
+      }
       break;
     case 'bonnet':
       pill(c,0,.71,.028,.708,.405,.713);
@@ -197,11 +205,21 @@ function tradeTool({ring,pill,box,gem,rod,loop},n){
       loop(navy,0,.347,0,.111)
       break
     case 'iona':
-      ring(0x855437,0,.1,0,.046,.05,.61)
-      pill(honey,0,.5,0,.224,.224,.08)
-      pill(navy,0,.5,.06,.174,.174,.046)
-      box(cream,0,.57,.112,.022,.14,.023)
-      box(cream,.05,.5,.112,.12,.024,.023)
+      // Both faces of the key are finished. The player normally sees the
+      // reverse of the dial while following the same bearing as Iona.
+      ring(navy,0,.031,0,.046,.042,1.221)
+      for(const y of [-.532,.181,.525])ring(honey,0,y,0,.066,.066,.085)
+      gem(0x66ffeb,0,-.641,0,.088,.157,.083)
+      loop(honey,0,.8,0,.283)
+      pill(navy,0,.8,0,.264,.264,.057)
+      for(const s of [-1,1]){
+        box(cream,0,.885,.06*s,.028,.17,.021)
+        rod(cream,[0,.8,.061*s],[s*.132,.723,.061*s],.018)
+        gem(0x66ffeb,0,.8,.078*s,.046,.046,.035)
+        for(let j=0;j<3;j++)gem(j===1?cream:honey,s*(.307+j*.083),.69+j*.089,0,.062,.21-j*.024,.052,0,0,-s*.637)
+      }
+      gem(honey,0,1.141,0,.119,.196,.093)
+      gem(0x66ffeb,0,1.159,.028,.075,.133,.083)
       break;
     case 'Hammer':
     case 'flint':

@@ -158,6 +158,7 @@ function skiff(actor,player,reduceMotion){
  actor.position.set(0,.092,-.26)
  let t=0,speed=0,drive=false,prevX,prevZ
  root.userData={
+  pov(hidden){actor.visible=sail.visible=!hidden},
   play(label,force){drive=label==='run'||label==='walk';actor.userData.play(drive?'idle':label,force)},
   fire:fitting.fire,fight(){},dispose(){fitting.dispose();actor.userData.dispose?.();wake.material.dispose();spray.material.dispose()},
   update(dt,worldTime,a=player){
@@ -238,6 +239,7 @@ function saddle(actor,id){
   target.position.copy(temp)
  }
  root.userData={
+  pov(hidden){actor.visible=!hidden},
   play(label,force){
    moving=label==='run'||label==='walk'
    animal.userData.play(moving?'run':'idle')

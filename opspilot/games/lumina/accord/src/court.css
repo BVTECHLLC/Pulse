@@ -1,0 +1,28 @@
+#panel .hour-lead{display:grid;grid-template-columns:72px 1fr;gap:10px 14px;align-items:center;padding:14px 16px;margin:0 0 12px;border:1px solid #71b4b699;border-radius:15px;background:radial-gradient(ellipse at 17% 0,#28656b 0,transparent 76%),linear-gradient(125deg,#15384d,#17213c);box-shadow:inset 0 0 0 4px #0c203881}
+#panel .hour-lead small{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#a1f8e5}
+#panel .hour-lead h3,#panel .hour-title h3{font:700 20px/1.25 Cinzel,serif;color:#ffe4ab;margin:3px 0 0}
+#panel .hour-face{width:100%;filter:drop-shadow(0 3px 5px #05163699)}
+#panel .hour-lead p{grid-column:1/-1;font:600 15px/1.45 Nunito,sans-serif;color:#f6f0da;margin:0}
+#panel .hour-orders{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#panel .hour-orders button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:6px 3px;border:1px solid #8dbcc566;background:#092038;border-radius:11px;color:#ecf7ff;font-size:15px}
+#panel .hour-orders button[aria-pressed=true]{color:#0e2337;background:linear-gradient(#ffedbd,#efc579);border-color:#fff2c9}
+#panel .hour-orders button:focus-visible{outline:3px solid #8dfff3;outline-offset:2px}
+#panel .hour-note{margin:10px 1px 12px;color:#b6cada;font-size:13px;line-height:1.45}
+#panel .hour-moves{display:grid;gap:9px;font:600 14px/1.35 Nunito,sans-serif}
+#panel .hour-moves div{display:flex;align-items:center;gap:9px;color:#dce8ef}
+#panel .hour-moves svg{color:var(--gold);flex:none}
+#panel .hour-moves b{color:#fff3ce}
+#panel .hour-moves strong{font:bold 12px Nunito,sans-serif;color:#87e8d3;margin-left:auto;min-width:35px;text-align:right}
+#panel .hour-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:17px 0 11px;padding-top:11px;border-top:1px solid var(--border)}
+#panel .hour-title b{color:#90eed5;white-space:nowrap}
+#panel .hour-steps{padding:0;margin:17px 2px 4px;list-style:none}
+#panel .hour-steps li{position:relative;display:flex;gap:12px;padding:0 0 14px;color:#d5e2ef;font-size:15px}
+#panel .hour-steps li:not(:last-child):before{content:"";position:absolute;left:12px;top:25px;bottom:0;border-left:1px solid #527082}
+#panel .hour-steps i{display:grid;place-items:center;border:1px solid #527082;font:800 13px Nunito,sans-serif;flex:none;width:25px;height:25px;border-radius:50%}
+#panel .hour-steps small{display:block;margin-top:3px;line-height:1.35;font-size:13px;color:#bccfe0}
+#panel .hour-steps .done{color:#92e3cd}
+#panel .hour-steps .next{color:var(--gold)}
+#panel .hour-steps .next i{border-color:var(--gold);background:#73522466}
+@media(max-width:420px){#panel .hour-lead{grid-template-columns:54px 1fr;gap:9px;padding:13px}#panel .hour-lead h3,#panel .hour-title h3{font-size:17px}#panel .hour-orders button{font-size:14px}}
+
+.number.iona{color:#adfffa;text-shadow:0 1px 4px #103450,0 0 7px #103450}

@@ -10,7 +10,8 @@ import {farmGoal,farmSeason,farmWeather,farmActions} from './hearth.js'
 import {createAlmanac} from './almanac.js'
 import {cycleTarget,autoTarget,nearbyFoes,targetOrder,readAutoStrike,saveAutoStrike} from './targeting.js'
 import {kinNames,kinButtons,kinOf} from './kin.js'
-import {CLASSES,basicReach} from './classes.js'
+import {bindings,wayfinder,views,disciplines,menuPad} from './wayfinder.js'
+import {shoreSpells,CLASSES,basicReach} from './classes.js'
 import {creator,dress,combatUI} from './interface.js'
 import {route,motionChange} from './navigation.js'
 import {GATES,GUARDIANS,HEROES,NODES,POWERS,ZONES,arenaSafe,nextGate,passGate,questGoal} from './luminaConfig.js'
@@ -34,6 +35,7 @@ if(!offline)wsURL.protocol=location.protocol==='https:'?'wss:':'ws:'
 
 /* @end */
 let renderer, socket, world, joining=false, epoch=0, retry=0, received=0, register=true, voice=true, palette=0
+const controller={buttons:[],x:0,y:0}
 const active=new Set(), stick={x:0,y:0,id:null}, tags=new Map()
 let noticeTimer, moving=false, orbiting=null, lastCast=0, lost=false
 const avatar={build:1,cut:2,mark:1,adorn:2,iris:1,kit:0,race:0,face:0,pattern:0,cat:false,job:0,hero:0,skin:1,hair:0,palette:1,yaw:0}
@@ -259,7 +261,7 @@ for(const [i,label] of phrases.entries()){
 }
 
 const trail=trailUI(send,approach,offline)
-const indoors=createInteriors({resetKeys,cue,send,notice})
+const indoors=createInteriors({resetKeys,cue,send,notice,resolve:k=>shoreKeys?.resolve(k)||k})
 el('leftTurn').onclick=()=>avatar.yaw-=Math.PI*.33
 el('rightTurn').onclick=()=>avatar.yaw+=Math.PI*.33
 if(offline){
@@ -887,7 +889,7 @@ function send(data){
 
 }
 function perform(action,chosen=lockedId){
- if(journal.active||almanac.active()||terrace.active()||voyage||!world)return
+ if(journal.active||almanac.active()||terrace.active()||voyage||!world||compass.active)return
  if(world.spar?.state==='fight'){
    const op={attack:'strike',spell:'burst',heal:'ward'}[action]
    if(op)sparAction(op)
@@ -918,15 +920,15 @@ function perform(action,chosen=lockedId){
  actionTime=performance.now()
  const msg={type:'action',action}
  const idx=['skillA','skillB','ultimate'].indexOf(action)
- const targeted=action==='attack'||action==='spell'||(action==='power'&&world.self.power==='flare')||CLASSES[world.self.job].skills[idx]?.offensive
+ const targeted=action==='rime'||action==='attack'||action==='spell'||(action==='power'&&world.self.power==='flare')||CLASSES[world.self.job].skills[idx]?.offensive
  if(targeted&&chosen!==null)msg.target=chosen
  // Skills share the realm’s basic-attack cooldown. Avoid sending a rejected follow-up.
- if(idx>=0||action==='spell'||action==='power'&&world.self.power==='flare')lastCast=actionTime
+ if(idx>=0||Object.hasOwn(shoreSpells,action)||action==='spell'||action==='power'&&world.self.power==='flare')lastCast=actionTime
  send(msg)
 }
 function resetKeys(){
  clearTimeout(queued);queued=null
- active.clear();stick.id=null;stick.x=stick.y=0;el('stick').firstElementChild.style.transform='none'
+ controller.x=controller.y=0;active.clear();stick.id=null;stick.x=stick.y=0;el('stick').firstElementChild.style.transform='none'
  orbiting=null;holdStrike=false;mouseRun=false;journey=null
  if(!world)lockedId=null
  show('tooltip',false)
@@ -934,13 +936,13 @@ function resetKeys(){
  moving=false;lastDir='';aim={dx:0,dy:0,sprint:false}
 }
 function steer(force=false){
- if(indoors.active())return
+ if(indoors.active()||compass.active)return
  if(!world||journal.active||terrace.active()||almanac.active()||voyage||document.hidden)return
  const key=(a,b)=>+(active.has(a)||active.has(b))
- const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stick.x
- const y=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stick.y-(mouseRun?1:0)
+ const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stick.x+controller.x
+ const y=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stick.y+controller.y-(mouseRun?1:0)
  const f=Math.max(1,Math.hypot(x,y)),cs=Math.cos(renderer.yaw),sn=Math.sin(renderer.yaw)
- let sprint=!!key('ShiftLeft','ShiftRight')||Math.hypot(stick.x,stick.y)>.94||mouseRun
+ let sprint=!!key('ShiftLeft','ShiftRight')||Math.hypot(stick.x,stick.y)>.94||Math.hypot(controller.x,controller.y)>.94||mouseRun
  let dx=(x*cs+y*sn)/f,dy=(y*cs-x*sn)/f
  if(x||y)journey=null
  if(journey){
@@ -984,7 +986,7 @@ function steer(force=false){
  }
  if(world.town&&active.has('KeyF')){if(now-lastCast>205){trail.strike();lastCast=now}}
  else if((active.has('KeyF')||holdStrike)&&!world.self.safe&&!world.town)perform('attack')
- else if(autoStrike&&!journey&&!farming()&&!world.self.safe&&world.self.zone!=='arena'&&
+ else if(armed()&&autoStrike&&!journey&&!farming()&&!world.self.safe&&world.self.zone!=='arena'&&
     !lost&&document.hasFocus()&&!document.activeElement?.closest('input,textarea,select,[contenteditable],dialog')&&
     now-received<1000&&now-actionTime>140&&now-lastCast>525){
    const id=autoTarget(world.self,enemiesInRange(),lockedId,CLASSES[world.self.job].range)
@@ -1010,11 +1012,89 @@ function predict(ms){
  if(p.skiff?channel(x,focus.y):walkable(x,focus.y,p.zone)&&!obstructed(world.town?.items,x,focus.y)&&passGate(x,focus.y,p.zone,p.keys))focus.x=x
  if(p.skiff?channel(focus.x,y):walkable(focus.x,y,p.zone)&&!obstructed(world.town?.items,focus.x,y)&&passGate(focus.x,y,p.zone,p.keys))focus.y=y
  focus.ex*=1-k;focus.ey*=1-k
- const self={...p,x:focus.x,y:focus.y,heading:moving?Math.atan2(aim.dx,aim.dy):null,state:moving&&p.state==='idle'?'walk':p.state}
+ const foe=lockedId!==null&&!p.safe&&enemiesInRange().find(e=>e.id===lockedId)
+ const self={...p,x:focus.x,y:focus.y,heading:foe?Math.atan2(foe.x-focus.x,foe.y-focus.y):moving?Math.atan2(aim.dx,aim.dy):null,state:moving&&p.state==='idle'?'walk':p.state}
  return {...world,sailing:voyage?Math.min(1,.01+(ms-voyage.start)/voyage.duration):0,self,players:world.players.map(q=>q.id===p.id?self:q),serverTime:world.serverTime+Math.max(0,Math.min(ms-received,300))}
 }
 const pages={KeyL:'class',KeyJ:'quest',KeyH:'help',KeyM:'map',KeyI:'pack',KeyC:'craft',KeyB:'market',KeyK:'skills'}
-const casts={Digit4:'skillA',Digit5:'skillB',Digit6:'ultimate',Numpad4:'skillA',Numpad5:'skillB',Numpad6:'ultimate',Digit3:'power',Numpad3:'power',KeyV:'pvp',KeyE:'interact',KeyQ:'wave',Space:'jump',Digit1:'spell',Digit2:'heal',Numpad1:'spell',Numpad2:'heal'}
+const casts={KeyV:'pvp',KeyE:'interact',KeyZ:'wave',Space:'jump'}
+const shoreList=['spell','heal','power','skillA','skillB','ultimate','rime','gale','mend']
+const shoreDefaults={KeyQ:'Fight / explore',KeyE:'Use',KeyI:'Inventory',KeyC:'Craft',KeyN:'Spell page',KeyO:'Cycle view',KeyY:'Modes & view',
+ KeyW:'Forward',KeyS:'Back',KeyA:'Left',KeyD:'Right',ShiftLeft:'Sprint',Space:'Jump',KeyF:'Attack',KeyZ:'Wave',Tab:'Next target',
+ KeyR:'Face north',KeyG:'Quality',KeyT:'Auto-strike',KeyL:'Class',KeyJ:'Journal',KeyH:'Help',KeyM:'Map',KeyB:'Market',KeyK:'Skills',KeyV:'Duel options',KeyU:'Enter building',
+ Digit1:'Burst',Digit2:'Tonic',Digit3:'Power',Digit4:'Skill A',Digit5:'Skill B',Digit6:'Ultimate',Digit7:'Rimepin',Digit8:'Crosswind',Digit9:'Tide Mend'}
+let stored='',write
+/* @network */
+try{stored=localStorage.getItem('lumina.shore.keys');write=v=>localStorage.setItem('lumina.shore.keys',v)}catch{}
+/* @end */
+const shoreKeys=bindings(shoreDefaults,shoreList,stored,v=>{try{write?.(v)}catch{}})
+let shoreMode='explore',currentShore='',extraPage=false,deckStamp=''
+const armed=()=>shoreMode==='fight'||shoreMode==='hunt'
+function shoreSelect(mode){
+ const p=world.self
+ if(world.spar||p.zone==='arena')return notice('Finish the duel or leave the arena to change modes.')
+ if(journal.active)journal.close()
+ almanac.close();terrace.close();resetKeys()
+ if(farming()&&!world.town&&(mode==='fight'||mode==='hunt')){
+  go('expedition');return notice('Take the wilds route from Honeybell Harbor to fight.')
+ }
+ shoreMode=mode;lockedId=null
+ if(mode==='hunt'){
+  if(world.town)trail.cycle()
+  else if(enemiesInRange().length)tabSelect(false)
+  else notice('No prey nearby. Move closer and press '+shoreKeys.label('Tab')+'.')
+ }else if(mode==='gather'){
+  if(farming())el('gardenShortcut').click()
+  else {
+   const node=points.filter(q=>q.zone===p.zone&&(/^(ore|fish)/.test(q.id)||NODES.includes(q))&&!(p.nodes?.[q.id]>world.serverTime)).sort((a,b)=>near(a.x,a.y)-near(b.x,b.y))[0]
+   if(node){pin=node;approach(node)}
+   else notice('Look for ore or fish in Dawnwell.')
+  }
+ }else notice(mode==='explore'?'Exploring · Auto-strike paused':'Fight · Target with '+shoreKeys.label('Tab'))
+ updateHUD()
+}
+function shoreDeck(){
+ const p=world.self
+ const combat=p.zone==='arena'||!!world.spar
+ const order=combat?shoreList:shoreKeys.slots
+ const start=extraPage&&!combat?3:0
+ const stamp=[start,combat,order.join(','),farming(),shoreMode].join('|')
+ if(stamp!==deckStamp){
+  deckStamp=stamp
+  text('wayButton',disciplines[shoreMode]+' ▾')
+  el('guide').querySelector('span').textContent=farming()?'Guide':combat?'Modes':start?'Spells 2/2':'Spells 1/2'
+  el('guide').querySelector('kbd').textContent=shoreKeys.label(farming()?'KeyH':combat?'KeyY':'KeyN')
+  for(const [i,id] of order.entries()){
+   const button=el(id)
+   button.hidden=farming()||i<start||i>=start+6
+   button.style.order=String(i+1)
+   button.querySelector('kbd').textContent=shoreKeys.label('Digit'+(i+1))
+  }
+  for(const [id,key] of Object.entries({interact:'KeyE',attack:'KeyF',wave:'KeyZ',jumpBtn:'Space',pack:'KeyI',fieldBook:'KeyJ',fieldSkills:'KeyK'}))
+   el(id).querySelector('kbd').textContent=shoreKeys.label(key)
+  text('mapKey',shoreKeys.label('KeyM'))
+ }
+ if(!farming())for(const [k,d] of Object.entries(shoreSpells)){
+  const left=Math.ceil(((p[k+'At']||0)-world.serverTime)/1000)
+  el(k).querySelector('span').textContent=left>0?left+'s':d.name
+  el(k).classList.toggle('cool',left>0)
+ }
+}
+const compass=wayfinder(shoreKeys,{
+ mode:()=>shoreMode,modes:()=>({explore:'Pause auto-strike',gather:farming()?'Garden beds':'Track resources',fight:farming()&&!world.town?'Route to the wilds':'Ready your weapon',hunt:'Find a target'}),
+ camera:()=>renderer.cameraMode,setCamera:k=>notice('Camera · '+views[renderer.setCamera(k)]),
+ spells:()=>{
+  const p=world.self,[skillA,skillB,ultimate]=CLASSES[p.job].skills
+  return {spell:{name:'Burst',detail:'Hit nearby enemies.'},heal:{name:'Tonic',detail:'Drink a healing tonic.'},power:POWERS.find(q=>q.id===p.power)||POWERS[0],skillA,skillB,ultimate,...shoreSpells}
+ },
+ select:shoreSelect,stop:resetKeys,changed(){deckStamp='';shoreDeck()},open:k=>openPanel(k==='bag'?'pack':k)
+})
+el('wayButton').onclick=()=>{if(world){almanac.close();terrace.close();compass.open()}}
+el('guide').onclick=()=>{
+ if(farming())return openPanel('help')
+ if(world.spar||world.self.zone==='arena')return compass.open()
+ extraPage=!extraPage;shoreDeck()
+}
 const moveKeys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyF','ShiftLeft','ShiftRight']
 function openPanel(name){
  if(voyage)return
@@ -1042,39 +1122,58 @@ addEventListener('keydown',e=>{
  if(!world&&offline&&e.code==='Enter'&&e.target===document.body){el('play').click();return}
  if(!world)return
  if(voyage||e.target.closest?.('input,textarea,select,[contenteditable],[role="textbox"]'))return
- if(e.code==='Space'&&e.target.closest?.('button')&&(terrace.active()||almanac.active()))return
+ const code=e.code==='Escape'?'Escape':shoreKeys.resolve(e.code)
+ if((code==='KeyQ'||code==='KeyY')&&!e.repeat&&!journal.active){
+  e.preventDefault()
+  if(code==='KeyQ')shoreSelect(armed()?'explore':'fight')
+  else{almanac.close();terrace.close();compass.open()}
+  return
+ }
+ if(code==='Space'&&e.target.closest?.('button')&&(terrace.active()||almanac.active()))return
  if(almanac.active()||terrace.active()){
-   if(e.code==='Escape'){e.preventDefault();almanac.close();terrace.close();return}
-   if(moveKeys.includes(e.code)||pages[e.code]){almanac.close();terrace.close()}
+   if(code==='Escape'){e.preventDefault();almanac.close();terrace.close();return}
+   if(moveKeys.includes(code)||pages[code]){almanac.close();terrace.close()}
    else return
  }
- if(e.code==='KeyV'&&world.self.zone!=='arena'&&!el('spar').hidden){
+ if(code==='KeyV'&&world.self.zone!=='arena'&&!el('spar').hidden){
    e.preventDefault()
    if(!e.repeat&&!world.spar)el('spar-pick')?.click()
    return
  }
- if(world.town&&e.code==='Tab'){e.preventDefault();trail.cycle();return}
- if(pages[e.code]&&!e.repeat){e.preventDefault();openPanel(pages[e.code]);return}
+ if(world.town&&code==='Tab'){e.preventDefault();trail.cycle();return}
+ if(pages[code]&&!e.repeat){e.preventDefault();openPanel(pages[code]);return}
  if(journal.active){
-   if(e.code==='Escape'){e.preventDefault();journal.close()}
+   if(code==='Escape'){e.preventDefault();journal.close()}
    return
  }
- if(e.code==='KeyT'&&!farming()&&world.self.zone!=='arena'){if(!e.repeat)toggleAuto();return}
- if(e.code==='Tab'&&!farming()&&!el('cycleFoe').disabled){
+ if(code==='KeyO'&&!e.repeat){notice('Camera · '+views[renderer.cycleCamera()]);return}
+ if(code==='KeyN'&&!e.repeat){el('guide').click();return}
+ if(/^Digit[1-9]$/.test(code)){
+  e.preventDefault()
+  if(e.repeat||farming())return
+  const i=Number(code.at(-1))-1
+  if(world.spar||world.self.zone==='arena'){if(i<6)perform(shoreList[i]);return}
+  if(i<3)extraPage=false
+  if(i>=6)extraPage=true
+  if(!armed())shoreMode='fight'
+  shoreDeck();perform(shoreKeys.slots[i]);return
+ }
+ if(code==='KeyT'&&!farming()&&world.self.zone!=='arena'){if(!e.repeat)toggleAuto();return}
+ if(code==='Tab'&&!farming()&&!el('cycleFoe').disabled){
    e.preventDefault()
    if(!e.repeat)tabSelect(e.shiftKey)
    return
  }
- if(e.code==='Escape'&&(lockedId!==null||journey||holdStrike)){lockedId=null;journey=null;holdStrike=false;steer(true);updateHUD();return}
- if(moveKeys.includes(e.code)||casts[e.code])e.preventDefault()
+ if(code==='Escape'&&(lockedId!==null||journey||holdStrike)){lockedId=null;journey=null;holdStrike=false;steer(true);updateHUD();return}
+ if(moveKeys.includes(code)||casts[code])e.preventDefault()
  if(e.repeat)return
- if(moveKeys.includes(e.code)){active.add(e.code);steer(true)}
- if(casts[e.code])perform(casts[e.code])
- if(e.code==='KeyR')renderer.reset()
- if(e.code==='KeyG')el('quality').click()
- if(e.code==='Escape')openPanel('help')
+ if(moveKeys.includes(code)){active.add(code);steer(true)}
+ if(casts[code])perform(casts[code])
+ if(code==='KeyR')renderer.setCamera('follow')
+ if(code==='KeyG')el('quality').click()
+ if(code==='Escape')openPanel('help')
 })
-addEventListener('keyup',e=>{if(active.delete(e.code))steer(true)})
+addEventListener('keyup',e=>{if(active.delete(shoreKeys.resolve(e.code)))steer(true)})
 // Hit testing selects an entity ID. Only the realm decides who can be hit,
 // how far a cast reaches, and whether a nearby interaction is valid.
 const isPerson=q=>q.kind==='friend'||['shop','craft','orra','bounty','scout','sage','tide'].includes(q.id)
@@ -1288,6 +1387,11 @@ function sparHUD(){
  }
 }
 function updateHUD(){
+ if(currentShore!==world.self.zone){
+  currentShore=world.self.zone;extraPage=false;shoreMode=farming()?'explore':'fight'
+  if(compass.active)compass.close()
+ }
+ shoreDeck()
  sparHUD()
  const p=world.self
  const ferry=el('toHarbor'),caption=p.skiff?'Cannon battle':'Lumina Harbor'
@@ -1367,7 +1471,7 @@ function updateHUD(){
  el('cycleFoe').disabled=!available.length
  cycleIds=locked?targetOrder(available,cycleIds,lockedId).map(q=>q.id):[]
  if(locked)text('lockLabel','Locked · '+(cycleIds.indexOf(lockedId)+1)+' / '+cycleIds.length)
- const automatic=autoStrike&&!inCourt&&!journey?autoTarget(p,available,lockedId,CLASSES[p.job].range):null
+ const automatic=armed()&&autoStrike&&!inCourt&&!journey?autoTarget(p,available,lockedId,CLASSES[p.job].range):null
  const enemy=locked||(!p.safe&&(available.find(q=>q.id===automatic)||threat||available.find(e=>near(e.x,e.y)<(e.boss||inCourt?12:8))))
  show('lockLabel',!!locked)
  show('boss',!!enemy);show('place',!enemy)
@@ -1543,9 +1647,46 @@ function drawLabels(){
  for(const [id,item] of tags)if(!shown.has(id)){item.remove();tags.delete(id)}
 }
 let perfStart=0,perfCount=0
+function pollController(ms){
+ let pad
+ try{pad=navigator.getGamepads?.()?.[0]}catch{}
+ if(!pad){controller.x=controller.y=0;controller.buttons=[];return}
+ const pressed=pad.buttons.map(v=>v.pressed),i=pressed.findIndex((v,i)=>v&&!controller.buttons[i])
+ controller.buttons=pressed
+ const root=compass.active?el('wayfinder'):journal.active?document.querySelector('dialog[open]'):almanac.active()?shop:null
+ if(root){
+  if(i>=0)menuPad(root,i,()=>{if(compass.active)compass.close();else if(journal.active)journal.close();else almanac.close()})
+  return
+ }
+ if(terrace.active()||indoors.active()||voyage){
+  if(i===1){if(terrace.active())terrace.close();else if(indoors.active())document.querySelector('#interiorExit')?.click()}
+  return
+ }
+ const axis=i=>Math.abs(pad.axes[i]||0)>.18?pad.axes[i]:0
+ controller.x=axis(0);controller.y=axis(1)
+ const dt=Math.min(.06,Math.max(0,(ms-lastFrame)/1000))
+ if(axis(2)||axis(3))renderer.orbit(380*dt*axis(2),280*dt*axis(3))
+ if(i<0)return
+ if(i===0)perform(!farming()&&armed()&&!world.self.safe?'attack':'interact')
+ else if(i===1)perform('jump')
+ else if(i===2)shoreSelect(armed()?'explore':'fight')
+ else if(i===5){if(world.town)trail.cycle();else if(!farming())tabSelect(false)}
+ else if([3,4,7].includes(i)&&!farming()){
+  const offset=world.spar||world.self.zone==='arena'?0:extraPage?6:0
+  const keys=world.spar||world.self.zone==='arena'?shoreList:shoreKeys.slots
+  perform(keys[offset+[3,4,7].indexOf(i)])
+ }else if(i===8)openPanel('map')
+ else if(i===9)compass.open()
+ else if(i===11)perform('interact')
+ else if(i===12)el('guide').click()
+ else if(i===13)openPanel('craft')
+ else if(i===14)openPanel('pack')
+ else if(i===15)notice('Camera · '+views[renderer.cycleCamera()])
+}
 function frame(ms){
  if(lost)return
- if(!document.hidden && !el('adultGate').open && !document.documentElement.classList.contains('crossing') && !indoors.frame(world,ms)){
+ if(world&&!document.hidden)pollController(ms)
+ if(!document.hidden && !compass.active && !el('adultGate').open && !document.documentElement.classList.contains('crossing') && !indoors.frame(world,ms)){
    renderer.render(world?predict(ms):null,ms/1000,avatar,target,lockedId,journey?.goal)
    if(world){
      if(terrace.active())terrace.locate()

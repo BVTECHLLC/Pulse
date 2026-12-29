@@ -57,8 +57,9 @@ export function caseFile(p,id){
  const done=!!c['case:'+id],started=!!c['lead:'+id]
  const missing=steps.find(([,key])=>key==='corsair'?!Object.keys(c).some(k=>k.startsWith('corsair:')&&c[k]):!c[key])
  const ready=started&&!done&&!missing
+ const closing=id==='pearl'&&c['bell:finale']?'One lamp for the crossing and one for the doorstep. Tonight we have both.':end
  return {title,story,started,done,ready,next:!started?'Ask about Glass Lane':done?'Filed':missing?.[0]||'Return with the evidence',key:missing?.[1],
-  answer:done?end:!started?story:ready?'You found it. Let me see.':story+' '+missing[0]+'.'}
+  answer:done?closing:!started?story:ready?'You found it. Let me see.':story+' '+missing[0]+'.'}
 }
 const lines={
  pipkin:'Pay the roots, they say. Six bags of spent shards went under this bed. I know because the peas keep tapping six times against the glass.',
@@ -69,6 +70,9 @@ const lines={
  ivo:'Four jumps of a quarter hour on the quay clock. My wings recorded one uninterrupted night. Somebody owes me four tea breaks.'
 }
 export function testimonyLine(p,id){
+ if(id==='pearl'&&p.catalog?.['case:pearl']&&p.catalog?.['bell:finale'])return p.catalog['bell:paired']==='homes'?
+ 'I held a lantern up to the kitchen window. A whole line of boats followed me home.':
+ 'The pilot came in for my mother. Stayed to mend her steps, too.'
  if(id==='pearl'&&p.catalog?.['case:pearl'])return p.catalog['bell:route']==='homes'?
  'I can see the bottom step again. I’m taking my light out to the hospital boats tonight.':
  'The hospital boats can see the bar. I’ve hung my own light over the flooded steps so the night shift can wade home.'

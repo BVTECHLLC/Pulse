@@ -150,7 +150,7 @@ export function battleRow(d){
  return [
   ['attack',d.naval?'Crosshair':'Swords',d.naval?'Fire':'Strike','Space'],
   ['heavy',d.naval?'Bomb':'Axe',d.naval?'Scatter':'Heavy','X'],
-  ['roll','Shield',d.guard>0?'Braced':d.naval?'Brace':'Guard','Q'],
+  ['roll','Shield',d.guard>0?'Braced':d.naval?'Brace':'Guard','Z'],
   ...(d.ambush&&d.state!=='result'?[['yield','Flag','Flee','']]:[])
  ]
 }

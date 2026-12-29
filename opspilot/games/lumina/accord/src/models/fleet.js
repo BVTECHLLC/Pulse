@@ -25,6 +25,15 @@ function insignia(part,q){
      tri(i%2?ivory:gold,[0,0],at(i),at(i+1),.077)
     }
     gem(c,...pin(0,0,.146),.088,.091,.06)
+   }else if(q.id==='watch'){
+    for(let i=0;i<12;i++){
+     const a=PI*i/6
+     ball(i%3?c:ivory,.32*sin(a),.32*cos(a),i%3?.017:.036)
+    }
+    beam(c,pin(0,0,.12),pin(0,.242,.12),.027)
+    beam(ivory,pin(0,0,.12),pin(.15,.128,.12),.028)
+    gem(0x85fff1,...pin(0,0,.15),.058,.058,.046)
+    for(const x of [-.149,0,.149])tri(c,[-.11,-.197],[.11,-.197],[x,x?-.096:-.067])
    }else if(q.id==='blackwake'){
     // Crossed harpoons on soot-black linen.
     for(const sign of [-1,1]){
@@ -76,7 +85,13 @@ function insignia(part,q){
 function prow(part,q){
  return part('Figurehead · '+q.name,({beam,oval,gem})=>{
   const c=q.glow
-  if(q.id==='kitten'){
+  if(q.id==='watch'){
+   oval(gold,0,1.064,2.34,.31,.31,.122)
+   oval(ink,0,1.064,2.41,.26,.26,.091)
+   for(const s of [-1,0,1])gem(c,s*.183,1.33,2.34,.083,s?.151:.242,.08)
+   for(const [x,y] of [[0,.219],[.142,.096]])beam(c,[0,1.064,2.505],[x,1.064+y,2.505],.021)
+   gem(0x85fff1,0,1.064,2.517,.052,.052,.047)
+  }else if(q.id==='kitten'){
    oval(c,0,1.035,2.34,.296,.283,.256)
    for(const s of [-1,1]){
     gem(c,s*.211,1.234,2.34,.12,.212,.121)

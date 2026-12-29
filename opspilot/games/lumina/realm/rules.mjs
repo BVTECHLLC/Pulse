@@ -1,3 +1,4 @@
+import {ionaKit,ionaStance} from '../vale/iona-kit.js';
 import {shoreVictory,shoreBook} from '../vale/shoreBook.js';
 import {randomInt} from 'node:crypto';
 import {settlements} from './settlements.mjs'
@@ -8,7 +9,7 @@ import {walkable,region} from '../vale/atlas.js';
 import {nearest} from '../vale/points.js';
 import {types,spawns,GATES,NODES,GUARDIANS,POWERS,MISSIONS,PRIME,ZONES,sanctuary,passGate,arenaSafe} from '../vale/luminaConfig.js';
 import {wornLook} from '../vale/kin.js';
-import {CLASSES,basicReach} from '../vale/classes.js';
+import {CLASSES,basicReach,shoreSpells} from '../vale/classes.js';
 import {worldMaps as islands,islandPoints} from '../vale/archipelago.js';
 import {createFarm,farmAct,farmBonus} from '../vale/hearth.js';
 import {gardenReach} from '../vale/fieldwork.js';
@@ -22,6 +23,8 @@ const maxHp = p => role(p).hp + (p.level - 1) * 8;
 const classAt = p => Math.max(p.attackedAt||0,p.hurtAt||0) + 5000;
 const canClass = (p,now) => (Object.hasOwn(islands,p.zone)||['field','coast'].includes(p.zone)) && sanctuary(p) && classAt(p)<=now;
 const slotKeys = ['skillA','skillB','ultimate'];
+const isFieldSpell = action => typeof action==='string'&&Object.hasOwn(shoreSpells,action);
+const fieldDeadline = (p,action) => p.tasks?.fieldSpells?.[action]||0;
 const comboNow = (p,now) => p.comboUntil>now?p.combo:0;
 const chargeKey = p => p.zone==='arena'?'duelCharge':'charge';
 const chargeNow = p => p[chargeKey(p)]||0;
@@ -168,15 +171,26 @@ function publicView(p,now) {
     ...(swing?{state:'attack',targetPlayerId:(i?match.a:match.b).id}:{}),
     ...(seat?.ward>now?{guardUntil:seat.ward}:{})};
 }
+// Only the active traveler sees their escort. Never include the Harbor
+// catalog, per-character quest progress or combat timers in publicView.
+function shoreEscort(p) {
+  const h=p.atlas?.harbor;
+  if(!h || p.zone==='arena' || risky(p) || spars.has(p) || ionaStance(h)==='rest')return;
+  return {catalog:h.catalog,level:p.level,maxHp:maxHp(p)};
+}
 function privateView(p,now) {
   const {gold,xp,quest,scale,ore,fish,pearl,mining,fishing,mineAt,fishAt,
     essence=0,shard=0,potion=3,kills=0,drake=0,golem=0,crafting=0,contract=-1,spellAt=0,healAt=0} = p;
   const h=p.atlas?.harbor;
   const harbor=h?{zone:h.zone||'harbor',quests:Object.keys(h.claims||{}).length,
     bosses:Object.keys(h.bosses||{}).filter(k=>!Object.hasOwn(shoreBook,k)).length,town:h.town||0}:undefined;
-  return {...publicView(p,now),coast:p.coast||'harbor',harbor,faceX:p.faceX,faceY:p.faceY,bite:p.cast,...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
+  const escort=shoreEscort(p);
+  const iona=escort?{stance:ionaStance(escort),crowned:!!h.catalog['bell:finale'],
+    cast:p.ionaCast?.at>now-650?p.ionaCast:undefined}:undefined;
+  return {...publicView(p,now),iona,coast:p.coast||'harbor',harbor,faceX:p.faceX,faceY:p.faceY,bite:p.cast,...(p.farm?{farm:p.farm}:{}),gold,xp,xpNeeded:xpNeeded(p),quest,ack:p.ack??0,
     charge:chargeNow(p),combo:comboNow(p,now),classAt:classAt(p),canClass:canClass(p,now),
     skillAAt:p.skillAAt||0,skillBAt:p.skillBAt||0,ultimateAt:p.ultimateAt||0,
+    rimeAt:fieldDeadline(p,'rime'),galeAt:fieldDeadline(p,'gale'),mendAt:fieldDeadline(p,'mend'),
     keys:p.keys??0,prime:p.prime??0,powerAt:p.powerAt||0,
     drops:p.drops??[],nodes:p.nodes??{},tasks:p.tasks??{},pvp:!!p.pvp,
     region:region(p.x,p.y,p.zone),safe:!risky(p)&&sanctuary(p),spellAt,healAt,kills,drake,golem,crafting,contract,
@@ -185,7 +199,8 @@ function privateView(p,now) {
 function enemyView(m) {
   const {id,kind,name,zone,x,y,maxHp,range,boss,windupAt} = m;
   const {hp,respawnAt} = m.record;
-  return {id,kind,name,zone,x:+x.toFixed(3),y:+y.toFixed(3),hp,maxHp,alive:hp>0,windupAt,respawnAt,range,boss};
+  return {id,kind,name,zone,x:+x.toFixed(3),y:+y.toFixed(3),hp,maxHp,alive:hp>0,windupAt,respawnAt,
+    range:windupAt&&m.replyRange||range,boss};
 }
 
 export function createRealm(store,away=()=>0) {
@@ -211,7 +226,8 @@ export function createRealm(store,away=()=>0) {
     return {id,kind,zone,x:keep?record.x:x,y:keep?record.y:y,homeX:x,homeY:y,record,tier:guardian(id)?.tier,
       name:def.name,boss:!!def.boss,range:def.range,maxHp:def.hp,windupAt:0,nextWindup:0};
   });
-  const inReach = (m,p) => m.zone === p.zone && m.record.hp>0 && canEngage(m,p) && !sanctuary(p) && near(p,m.x,m.y,m.range);
+  const inReach = (m,p) => m.zone === p.zone && m.record.hp>0 && canEngage(m,p) && !sanctuary(p) &&
+    near(p,m.x,m.y,m.windupAt&&m.replyRange||m.range);
   let nextRecovery = 0, nextSave = 0, step = 0;
   const read = id => online.get(id) || store.player(id);
   const tell = (p,msg,kind='info') => p.socket?.send({type:'toast',kind,msg});
@@ -232,7 +248,7 @@ export function createRealm(store,away=()=>0) {
     p.pvp=false;
     p.shieldUntil=p.flareAt=p.dashAt=0;
     p.combo=p.comboUntil=p.guardUntil=p.mendUntil=p.duelCharge=0;
-    p.castFx=p.guardSource=p.wounds=null;
+    p.ionaCast=p.castFx=p.guardSource=p.wounds=null;
   }
   function arrival(p) {
     p.zone = 'field';
@@ -689,6 +705,7 @@ export function createRealm(store,away=()=>0) {
     let restored=0;
     for (const q of duel?[p]:online.values()) {
       if (q.zone!==p.zone || q.expires<=now || sanctuary(q) || !near(p,q.x,q.y,skill.radius)) continue;
+      if (spars.get(q)?.round) continue;
       if (skill.guard && now+skill.guard>(q.guardUntil||0)) {
         q.guardUntil=now+skill.guard;
         q.guardSource=p.id;
@@ -737,12 +754,19 @@ export function createRealm(store,away=()=>0) {
       p.powerAt=now+flare.cooldown;
       p.flareAt=now;
     }
-    if (skill) p[action+'At']=now+skill.cooldown;
-    const slotFx=skill?slot:basic?-1:flare?-3:-2;
+    const field=isFieldSpell(action);
+    if (field) {
+      // The existing per-character mission store persists cooldowns across
+      // portal crossings and reconnects, with no new database columns.
+      const timers=p.tasks.fieldSpells??={};
+      for(const key of Object.keys(shoreSpells))
+        timers[key]=Math.max(timers[key]||0,now+(key===action?skill.cooldown:1400));
+    } else if (skill) p[action+'At']=now+skill.cooldown;
+    const slotFx=field?skill.fx:skill?slot:basic?-1:flare?-3:-2;
     const center=basic||skill?.single||skill?.splash?target:p;
     p.castFx={at:now,slot:slotFx,x:center.x,y:center.y,radius:skill?.radius??(basic ? .7 : SPELL_REACH)};
     if (slot===2) p[chargeKey(p)]=0;
-    else if (landed || restored) gainCharge(p,(basic?12:16)+(p.job===0&&landed>1?10:0));
+    else if (!field && (landed || restored)) gainCharge(p,(basic?12:16)+(p.job===0&&landed>1?10:0));
     if (p.job===2 && landed) {
       if (skill?.finisher) p.combo=0;
       else if (basic || skill?.build) {
@@ -782,10 +806,13 @@ export function createRealm(store,away=()=>0) {
 
   function strike(p,now,action,id,flare=null) {
     const slot=slotKeys.indexOf(action);
-    const skill=role(p).skills[slot];
+    const field=isFieldSpell(action);
+    const skill=field?shoreSpells[action]:role(p).skills[slot];
     const basic=action==='attack',duel=p.zone==='arena';
+    if (field&&(duel||risky(p)||sailing(p)||spars.get(p)?.round)) return tell(p,'Field magic is for monster hunts.');
     if (basic && now-p.attackedAt<500 || action==='spell' && now<p.spellAt) return;
-    if (skill && now<p[action+'At']) return tell(p,skill.name+' ready in '+Math.ceil((p[action+'At']-now)/1000)+'s.');
+    const deadline=field?fieldDeadline(p,action):p[action+'At'];
+    if (skill && now<deadline) return tell(p,skill.name+' ready in '+Math.ceil((deadline-now)/1000)+'s.');
     if (slot===2 && chargeNow(p)<100) return tell(p,'Build 100 charge for '+skill.name+'.');
     if (duel && !inRing(p)) return tell(p,'Volunteers only · Press V on the rim, then step into the ring.');
     if (sanctuary(p)) return tell(p,'Leave the sanctuary to fight.');
@@ -815,11 +842,38 @@ export function createRealm(store,away=()=>0) {
           continue;
         }
         const r=m.record;
-        const amount=Math.min(r.hp,power);
+        // A volley augments only the validated primary monster hit. Damage
+        // and credit settle through the original single loot transaction.
+        let extra=0;
+        if(m===primary&&power<r.hp&&now>=(p.ionaBoltAt||0)){
+          const escort=shoreEscort(p);
+          if(escort){
+            const kit=ionaKit(escort);
+            extra=Math.min(r.hp-power,kit.damage);
+            p.ionaBoltAt=now+1000*kit.boltCD;
+            p.ionaCast={at:now,x:m.x,y:m.y,kind:'bolt'};
+          }
+        }
+        const amount=Math.min(r.hp,power+extra);
         r.hp-=amount;
         landed++;
         r.lastHit=now;
         markHit(p,m,now);
+        // Only a real hit outside the ordinary ring invites a counter.
+        // Never widen an attack that has already been shown to players.
+        if (r.hp&&!m.windupAt&&!near(p,m.x,m.y,m.range)) {
+          m.replyTo=p.id;
+          m.replyUntil=now+2500;
+        }
+        if (r.hp&&skill?.chill) m.chillUntil=now+skill.chill;
+        if (r.hp&&skill?.repel&&!m.boss) {
+          const dx=m.x-p.x,dy=m.y-p.y,length=Math.hypot(dx,dy);
+          for(let i=0;length>0&&i<8;i++){
+            const x=m.x+dx/length*skill.repel/8,y=m.y+dy/length*skill.repel/8;
+            if(!near({x,y},m.homeX,m.homeY,5)||!walkable(x,y,m.zone)||sanctuary({x,y,zone:m.zone}))break;
+            m.x=x;m.y=y;
+          }
+        }
         if (m.id!=='stag') { r.x=m.x; r.y=m.y; }
         if (r.hp) {
           if (skill?.taunt) { m.tauntId=p.id; m.tauntUntil=now+skill.taunt; }
@@ -827,7 +881,7 @@ export function createRealm(store,away=()=>0) {
             m.windupAt=0;
             m.nextWindup=now+skill.interrupt;
           }
-          numbers.push(m.name+'   −'+amount);
+          numbers.push(m.name+'   −'+amount+(extra?' · Iona '+extra:''));
           continue;
         }
         m.windupAt=m.tauntUntil=0;
@@ -894,7 +948,7 @@ export function createRealm(store,away=()=>0) {
       if (result?.msg) tell(p,result.msg,result.kind);
     } else if (msg.type === 'action' && now - p.actionAt >= 85) {
       p.actionAt = now;
-      if (msg.action === 'attack' || msg.action === 'spell' || slotKeys.includes(msg.action))
+      if (msg.action === 'attack' || msg.action === 'spell' || slotKeys.includes(msg.action) || isFieldSpell(msg.action))
         strike(p,now,msg.action,msg.target);
       if (msg.action === 'class') changeClass(p,now,msg.job,msg.hero);
       if (msg.action === 'interact') interact(p,now);
@@ -927,9 +981,10 @@ export function createRealm(store,away=()=>0) {
       });
       m.x=m.homeX; m.y=m.homeY;
       m.windupAt = m.nextWindup = m.tauntUntil = 0;
+      m.chillUntil=m.replyUntil=m.nextReply=m.replyRange=0;
     }
   }
-  function follow(m,players,taunt) {
+  function follow(m,players,taunt,now) {
     // Roaming enemies pursue inside a short leash. Once their ring appears
     // they stand still so that moving outside the circle really dodges damage.
     let best = 8, target;
@@ -942,7 +997,7 @@ export function createRealm(store,away=()=>0) {
     const dx = (target?.x??m.homeX) - m.x, dy = (target?.y??m.homeY) - m.y;
     const dist = Math.hypot(dx,dy);
     if (!dist || (target && dist<1.7)) return;
-    const fraction = Math.min(1,types[m.kind].speed*FRAME/1000/dist);
+    const fraction = Math.min(1,types[m.kind].speed*FRAME/1000/dist*(m.chillUntil>now?.64:1));
     const x=m.x+dx*fraction, y=m.y+dy*fraction;
     if (near({x,y},m.homeX,m.homeY,5) && walkable(x,y,m.zone) && !sanctuary({x,y,zone:m.zone})) {
       m.x=x; m.y=y;
@@ -952,11 +1007,27 @@ export function createRealm(store,away=()=>0) {
     resetIfDue(m,now);
     if (!m.record.hp || !players.length) { m.windupAt=0; return; }
     const taunt=m.tauntUntil>now&&players.find(p=>p.id===m.tauntId&&p.job===1);
-    if (!m.boss && !m.windupAt) follow(m,players,taunt);
+    if (!m.boss && !m.windupAt) follow(m,players,taunt,now);
     // Never let a tank on the other side of a portal or in a sanctuary
     // suppress the encounter. The telegraph still has to reach the tank.
     const targets = taunt&&inReach(m,taunt)?[taunt]:players.filter(p=>inReach(m,p));
-    if (!m.windupAt && now>=m.nextWindup && targets.length) m.windupAt=now+1500;
+    if (!m.windupAt && now>=m.nextWindup) {
+      m.replyRange=0;
+      if (!targets.length && m.replyUntil>now && !(m.nextReply>now)) {
+        const q=players.find(p=>p.id===m.replyTo&&p.zone===m.zone&&!sanctuary(p)&&
+          canEngage(m,p)&&near(p,m.x,m.y,9)&&!spars.get(p)?.round);
+        if (q) {
+          // Freeze the radius and the monster for the whole telegraph. A
+          // player who retreats beyond the visible edge always dodges.
+          m.replyRange=Math.hypot(q.x-m.x,q.y-m.y)+.75;
+          m.nextReply=now+5000;
+        }
+      }
+      if (targets.length||m.replyRange) {
+        m.windupAt=now+(m.chillUntil>now?1950:1500);
+        m.replyUntil=0;
+      }
+    }
     if (!m.windupAt || now<m.windupAt) return;
     m.nextWindup=now+1100;
     m.windupAt=0;
@@ -979,13 +1050,25 @@ export function createRealm(store,away=()=>0) {
         }
         const down=p.hp<=0;
         if (down) { arrival(p); p.hp=maxHp(p); }
+        let heal=0;
+        if(!down&&p.hp<=maxHp(p)*.55&&now>=(p.ionaHealAt||0)){
+          const escort=shoreEscort(p);
+          if(escort){
+            const kit=ionaKit(escort);
+            if(p.hp<=escort.maxHp*kit.threshold){
+              heal=restore(p,kit.heal,now);
+              p.ionaHealAt=now+1000*kit.healCD;
+              p.ionaCast={at:now,x:p.x,y:p.y,kind:'heal'};
+            }
+          }
+        }
         save(p);
-        taken.push({p,amount,down});
+        taken.push({p,amount,down,heal});
       }
       if (assisted) store.saveWorld(world);
     });
-    for (const {p,amount,down} of taken) {
-      tell(p,down?'Dawnwell’s light called you home. Your pack is safe.':m.name+' · −'+amount+' HP','hurt');
+    for (const {p,amount,down,heal} of taken) {
+      tell(p,down?'Dawnwell’s light called you home. Your pack is safe.':m.name+' · −'+amount+' HP'+(heal?' · Iona +'+heal:''),'hurt');
     }
   }
   function move(p,now,recover) {

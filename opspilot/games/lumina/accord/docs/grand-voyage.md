@@ -1,26 +1,42 @@
 # Lumina · Grand Voyage
 
-**A first expedition takes you from Lumina Harbor to Mothglass Canopy.** Pack a turnip and fish for chowder. Open **Journey → Grand Voyage → Mothglass Canopy**. Take the ferry to Orchid Wilds, then use the spire just east of the landing. There are six routes and five tiers. Surface encounters and the original Nine Shores crossing remain open.
+**A first expedition takes you from Lumina Harbor to Mothglass Canopy.** Pack a turnip and fish for chowder. Open **Journey → Grand Voyage → Mothglass Canopy**. Take the ferry to Orchid Wilds, then use the spire just east of the landing. Eleven routes have five tiers each. Surface encounters and the original Nine Shores crossing remain open.
 
 ## Field guide
 
-1. **Equip in the harbor.** Select your portrait to switch kits. Use the Workshop to cook, tend the 12 beds, place a sprinkler or make supplies. Spend raid dust on a charm or a trophy.
+1. **Equip in the harbor.** Select your portrait to switch kits. Open the Workshop with **C** to make supplies or cook a meal. Tap a missing material to find its source. Choose **Workshop pads** to place a sprinkler or build a trophy.
 2. **Sail or travel by ferry.** On the sea chart, blue shoals double the catch. Stop, cast, then reel on gold. Gold rings give a six-second tailwind and two Crown shards on first discovery. Steering is manual near the red vortex cores. Charted courses steer around them.
 3. **Enter a spire.** The radar tracks the entrance, shrines and the last 36 trail points. Step on the pressure plate, get through the ambush, light your shrine, defeat the warden and cross the damaged bridge. The central rune summons the guardian. During a run, defeat returns you to your lit shrine or the entrance with your pack. You can retrace the path to the landing from any stage.
 4. **Read the cast.** Break a cast when the bar appears. If the guardian is braced, evade instead. A third light hit bypasses armor. Keep 28 stamina available when several warnings overlap. Pair frost or fire with shock, then land a light hit to discharge it. A breaker consumes bleed for extra damage.
 5. **Claim your own chest.** Defeat grants XP and quest credit. Walk to the physical chest and interact for loot. Each contributor rolls separately. The blue portal extracts to Accord. The golden altar starts Tier I from a surface victory, advances a dungeon tier or replays Tier V. Press once, wait for the rune, then press again within six seconds. Leaving reach cancels confirmation. The harbor steps at (2, 15) hold any unclaimed chests after a disconnect or early extraction.
 6. **Exhibit your finds.** The Trophy gallery at (6, 11) displays categories. Select Workshop → Museum to add a discovery without spending the item. Five exhibits unlock Tidewatcher and +5% stamina regeneration. Fifteen unlock Curator of Echoes and 30 unlock Star Archivist. Portal characters on the same roster share discoveries and exhibits at sign-in. Currency, consumables, plants and pity remain personal.
 
-| Action | Keyboard or mouse | Touch or controller |
-| --- | --- | --- |
-| Move, look, zoom | WASD or arrows, Shift to sprint, drag and wheel | Left stick to move, drag or right stick to look |
-| Interact | E or click a label | Tap the label or prompt, right stick press |
-| Draw weapons | F | Fight or X on a standard controller |
-| Target and strike | Tab, Shift+Tab, Space, T toggles auto | Target, Strike, Pack → Auto-strike |
-| Break, roll, parry | X, Q, right mouse | Breaker, Dodge, hold Guard, or left stick press, B, left trigger |
-| Kit, bomb, potion | 1, 2, 3, B, H | Ability, flask and tonic buttons |
-| Navigate and prepare | V Journey, M map, U Workshop, C craft, I pack | Journey, radar, Workshop or Pack |
-| Extras | G crew, J journal, L fishing, R mounts, P arena, Esc menu | Screen controls and menu |
+### Grand Voyage controls
+
+These are the default bindings for Grand Voyage. Open **Wayfinder → Spells** to swap two slots, or **Wayfinder → Keys** to assign a physical key. Choosing a key already in use swaps the two bindings. **Restore default keys and spells** resets both lists. Arrow keys always move. The [field guide](field-guide.md#field-spells) lists spell effects and the Nine Shores layout.
+
+| Action | Keyboard or mouse | Touch | Standard controller |
+| --- | --- | --- | --- |
+| Move | WASD or arrows, Shift to sprint | Left stick, push to rim to sprint | Left stick |
+| Look and zoom | Drag to look, scroll to zoom | Drag to look, pinch to zoom | Right stick to look |
+| Cycle camera | O | Eye button | D-pad right |
+| Use | E or click a label | Tap the label or prompt | Press right stick, or A while exploring |
+| Fight or Explore | Q | Tap the mode button, choose a mode | X |
+| All modes and settings | F opens Wayfinder, Esc opens settings | Mode button or gear | Start opens settings |
+| Target and strike | Tab or Shift+Tab to cycle, Space to hit | Target or tap a name, then Strike | Right bumper to cycle, A to strike |
+| Break, dodge, guard | X, Z, right mouse | Breaker, Dodge, hold Guard | Press left stick, B, hold left trigger |
+| Cast | 1–9 on the number row or keypad | Tap a visible spell | Y, left bumper, right trigger |
+| Change spell page in battle | N | Tap Spells or Gear | D-pad up |
+| Flask, auto-strike, tonic | B, T, H | Gear page for Flask and Auto, Heal on the battle bar | Gear page for Flask and Auto |
+| Inventory and crafting | I for pack, C for Workshop | Pack or Craft | D-pad left for pack, down for Workshop |
+| Navigate | V for Journey, M for map | Journey or radar | View for map |
+| Other shortcuts | U harbor workshop, G crew, J journal, L fishing, R mounts, P arena | Use the corresponding screen controls | B closes standard menus |
+
+The three spell pages show three slots each. Page four holds a flask, Auto-strike and the bestiary. Reordering a spell moves its icon to the corresponding touch and controller slot. The keyboard can cast any of the nine spells directly. Duels keep their own rules and actions.
+
+### Choose a mode
+
+Choose **Explore** to talk, ride or travel and **Gather** for the nearest available materials. In hostile territory, choose **Fight** to control your own target or **Hunt** to find a nearby foe automatically. In Lumina Harbor, Fight starts the temporary city raid and Hunt opens guardian routes. At sea the same four buttons open the sea chart, cast a line, show cannon battles or track a corsair. Use the mode button to recover the controls you need after landing.
 
 ## Systems and balance
 
@@ -64,10 +80,12 @@ A dry chest increments pity once. After ten misses the next chest adds 1.5 perce
 
 ### Combat and movement
 
-- Initial phase lasts to 65% HP. Phase two adds flanking during recovery. At 30% HP, chase speed becomes 1.44×, windup 0.79× and recovery 0.64×. Damage grows by 13% of base per phase. Windups have a 0.62s floor. Warden strikes add a delayed fissure. Party size locks at first contact within 14 m and adds 64% base HP per extra fighter. The three Glasswake bosses add 10% per average binding level.
+- Lock a foe and move sideways or backward to keep attacking as you retreat. A roll follows your movement direction. Your weapon turns back toward the lock as soon as the roll ends. A brief obstruction holds the lock for 0.85 seconds, but a wall still blocks a hit. Watch for **Return fire** if you shoot from beyond a patrol’s reach. Leave its marked circle before impact.
+- Hunt can acquire a visible target within 12 m after crossing the sanctuary line or defeating a foe. Tap the locked name to pause automatic targeting. Press Tab or select Hunt again to resume. Auto-strike has its own switch in the pack.
+- The opening phase lasts to 65% HP. Phase two adds flanking during recovery. At 30% HP, chase speed becomes 1.44×, windup 0.79× and recovery 0.64×. Damage grows by 13% of base per phase. Windups have a 0.62s floor. Warden strikes add a delayed fissure. Party size locks at first contact within 14 m and adds 64% base HP per extra fighter. Glasswake and Outer Isles guardians add 5.5% per average binding level.
 - Stamina starts at 100. Dodge costs 28 for 0.32s immunity and a 1.12s cooldown. Breaker costs 24 and cools down for 2.4s. Recovery resumes after 0.55s at 21/s when guard is down. Parry within 0.22s for 20 stamina and 25 charge. Guard spends 12 per hit and admits 26% damage before class and shield multipliers. Deep elites resist repeat interrupts during stagger plus 1.4 + 0.45 × tier seconds.
-- Fire ticks for four damage three times. Frost slows to 64% speed and makes windups 18% longer. Shock with burn or chill adds 18 to the next light hit. Bleed adds 16 to a breaker. Ultimates require 100 charge.
-- The chart spans −90 to 90 m east and −96 to 48 m south. Kestrel, Scribe and Aurora are sailing landmarks. Storm Crown moved four metres west for clearance. The nine whirlpools pull from 6.5 m and trigger within 2.5 m. Damage rounds 8% of max HP up, with a one-HP floor. Ejection lasts 0.32s, wobble 1.3s and grace 0.95s. A spinner must release its visitor before it can hit again.
+- Fire ticks for four damage three times. Frost slows to 64% speed and makes ordinary windups 18% longer. Shock with burn or chill adds 18 to the next light hit. Bleed adds 16 to a breaker. Ultimates require 100 charge. Rimepin, Flare, Echo, Crosswind, Sunveil and Tide Mend each cost 12 stamina and share 1.4 seconds of recovery. They grant no charge and leave powder stores alone.
+- The chart spans −300 to 300 m east and −322 to 178 m south. Kestrel, Scribe and Aurora are sailing landmarks. The 21 whirlpools pull from 6.5 m and trigger within 2.5 m. Damage rounds 8% of max HP up, with a one-HP floor. Ejection lasts 0.32s, wobble 1.3s and grace 0.95s. A spinner must release its visitor before it can hit again.
 - Dungeon pulse stones show a 1.64 m footprint for 1.25s. Base power is 9 + 2 × tier. Nearby timers repeat every 4.6 − 0.3 × tier seconds. A lit shrine heals to full. Re-entry after death grants two seconds of protection.
 
 ### Harbor economy
@@ -84,6 +102,8 @@ Dry one- through four-day crops take 30, 46.67, 96.67 and 180 seconds after the 
 
 ### Rendering
 
+Choose **Horizon** for a level view over your shoulder, **First person** for eye height, or **Overhead** for a map-like view. Drag or use the right stick to look around. In manual views the camera keeps your chosen direction while you fight, move and change targets. Choose **Follow** to restore automatic framing. These presets apply in Follow mode.
+
 | Camera | FOV | Default pitch in radians | Follow radius |
 | --- | ---: | ---: | ---: |
 | Sail | 56° | 0.255 | 16 m |
@@ -92,7 +112,7 @@ Dry one- through four-day crops take 30, 46.67, 96.67 and 180 seconds after the 
 | Boss intro | 59° | 0.29 | 13 m |
 | Victory orbit | 50° | 0.28 | 10 m |
 
-The eye and focus follow critically damped springs at 16/s. Target lock lifts pitch to at least 0.45 radians outside cinematics. Victory briefly adds up to 11° FOV, 78 ms of hit-stop and a 2.5s orbit. Reduced motion disables the automatic orbit, punch and camera wobble. The lid opens over 480 ms. A rarity beam lasts six seconds.
+In Follow mode the eye and focus follow critically damped springs. Target lock raises the default pitch to at least 0.45 radians outside cinematics. Victory briefly adds up to 11° FOV, 78 ms of hit-stop and a 2.5s orbit. Reduced motion disables the automatic orbit, punch and camera wobble. The lid opens over 480 ms. A rarity beam lasts six seconds.
 
 The sky uses a shared 128² noise texture. Cloud planes sample at 0.112 and 0.064, with one layer skipped at quality ≤ 0.25. Rays taper between 0.21 and 0.71 of vertical view direction. Distant scenery occupies rings of 64–73 and 99–106 m with 9% parallax. Golden light peaks at 06 and 18 in-game. Moonlight, stars, aurora and luminous water follow the day cycle. The 220 × 180 or 142 × 116 ocean mesh displaces by up to 0.169 m with three waves, cubic Fresnel reflection, shoreline foam and up to 92 spray particles per moving skiff.
 

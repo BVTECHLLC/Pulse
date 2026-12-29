@@ -10,6 +10,11 @@ const colors=Uint8Array.from({length:256},(_,i)=>{
   const x=i/255
   return Math.round(255*(x<=.04045?x/12.92:((x+.055)/1.055)**2.4))
 })
+function canopyMask(b){
+  const mask=new Uint8Array(b.data.length/27)
+  if(b.foliage)for(const [a,z] of b.foliage)mask.fill(255,a,z)
+  return mask
+}
 function buffer(b){
   const {data}=b, n=data.length/9
   const p=new Float32Array(n*3), norm=new Int8Array(n*3), c=new Uint8Array(n*3), emit=new Uint8Array(n)
@@ -23,7 +28,10 @@ function buffer(b){
       c[j+a]=colors[Math.min(255,Math.round(data[k+a+6]*255))]
     }
   }
+  const leaves=b.mask||canopyMask(b),sway=new Uint8Array(n)
+  for(let i=0;i<leaves.length;i++)if(leaves[i])sway.fill(255,i*3,i*3+3)
   const geometry=new T.BufferGeometry()
+  geometry.setAttribute('sway',new T.BufferAttribute(sway,1,true))
   geometry.setAttribute('position',new T.BufferAttribute(p,3))
   geometry.setAttribute('normal',new T.BufferAttribute(norm,3,true))
   geometry.setAttribute('color',new T.BufferAttribute(c,3,true))
@@ -38,9 +46,19 @@ function finish(material,u,procedural=false){
   material.customProgramCacheKey=()=>(procedural?'honey-':'prop-')+(u.lowLight?'paint':'base')
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,u)
-    const color=procedural?'attribute float glow; varying float lampGlow;':''
+    const color=procedural?'attribute float glow, sway; varying float lampGlow; uniform vec2 breeze;':''
     shader.vertexShader='varying vec3 pointWS; '+color+'\n'+shader.vertexShader
-      .replace('#include <project_vertex>',`#include <project_vertex>
+      .replace('#include <project_vertex>',`
+      ${procedural?`
+      if(sway>.5 && breeze.y>.0){
+        float phase=breeze.x+dot(transformed.xz,vec2(.39,.16));
+        float gust=sin(phase)+.38*sin(2.7*phase+transformed.y*1.8);
+        float bend=breeze.y*smoothstep(.38,5.,transformed.y);
+        transformed.xz+=vec2(.083*gust,.041*cos(phase*.91))*bend;
+        transformed.y+=.025*sin(2.7*phase)*bend;
+        vColor.rgb*=1.+.058*gust*bend;
+      }`:''}
+      #include <project_vertex>
       ${procedural?'lampGlow = glow;':''}
       vec4 sightPoint = vec4(transformed,1.);
       #ifdef USE_INSTANCING
@@ -69,7 +87,8 @@ function finish(material,u,procedural=false){
 export function workspace(id,atlas){
   const scene=new T.Group(), rng=random(761+id.length*419), instances=new Map(), extras=[], lod=[], anim=[]
   scene.name=id
-  const uniforms={...atlas?.uniforms,focus:{value:new T.Vector3(10000,0,0)}}
+  const breeze={value:new T.Vector2()}
+  const uniforms={...atlas?.uniforms,breeze,focus:{value:new T.Vector3(10000,0,0)}}
   const painted=finish(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),uniforms,true)
   const b=builder(), f=frame(b,0,0)
   const lamps=[]
@@ -92,20 +111,21 @@ export function workspace(id,atlas){
     // rather than by whole island. Individual triangles stay intact, including
     // bridges across a cell boundary. Smaller objects keep a single draw.
     if(batch===b&&batch.data.length>27*6900){
-      const cells=new Map(),raw=batch.data
+      const cells=new Map(),raw=batch.data,mask=canopyMask(batch)
       for(let i=0;i<raw.length;i+=27){
         const key=8*Math.min(1,Math.max(-1,Math.round(raw[i]/16)))+
           Math.min(1,Math.max(-1,Math.round(raw[i+2]/16)))
         let cell=cells.get(key)
-        if(!cell){cell={data:[]};cells.set(key,cell)}
+        if(!cell){cell={data:[],mask:[]};cells.set(key,cell)}
+        cell.mask.push(mask[i/27])
         for(let k=i;k<i+27;k++)cell.data.push(raw[k])
       }
-      batch.data.length=0
+      batch.data.length=0;batch.foliage=null
       for(const [k,cell] of cells)flush(cell,name+' '+k,cast)
       return
     }
     const obj=new T.Mesh(buffer(batch),painted)
-    batch.data.length=0
+    batch.data.length=0;batch.foliage=null
     obj.castShadow=cast
     obj.receiveShadow=true
     obj.name=name
@@ -166,7 +186,9 @@ export function workspace(id,atlas){
     scene.userData.update=(t,dt,p,camera,quality=1)=>{
       for(const fn of anim)fn(t,dt,p,camera)
       if(!p)return
-      uniforms.focus.value.set(p.x,.92,p.z)
+      if(camera?.userData?.eyeLevel)uniforms.focus.value.copy(camera.position)
+      else uniforms.focus.value.set(p.x,.92,p.z)
+      breeze.value.set(t*1.39,scene.userData.reduceMotion?0:T.MathUtils.smoothstep(quality,.28,.72))
       const q=Number.isFinite(quality)?Math.min(1,Math.max(0,quality)):1
       for(const {x,z,o,distance} of lod){
         const edge=distance*(.66+.34*q), d=Math.hypot(p.x-x,p.z-z)

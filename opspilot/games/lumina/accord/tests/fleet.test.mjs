@@ -40,11 +40,22 @@ test('Old saves start with three boats. The server rejects fabricated upgrades a
 })
 
 test('Refits are unavailable in matches. Each skin has a reachable free source',()=>{
- const p={duel:{naval:true},claims:{moon:true,dew:true},skills:{fishing:12},bosses:{oracle:1,briar:1,admiral:1},duelStats:{sea:2}}
+ const p={duel:{naval:true},catalog:{'bell:finale':true,'bell:lenses':true},claims:{moon:true,dew:true},skills:{fishing:12},bosses:{oracle:1,briar:1,admiral:1},duelStats:{sea:2}}
  initFleet(p)
  assert.ok(liveries.every(q=>available(q,record(p))))
  fleetAct(p,{id:'skin',item:'yule'})
  assert.equal(p.fleet.skin,'star')
+})
+
+test('Iona’s Watch needs both the throne and the beacon, in either order, on the same save',()=>{
+ for(const [a,b] of [['finale','lenses'],['lenses','finale']]){
+  const p=join(createWorld(),1,{catalog:{['bell:'+a]:true},fleet:{skin:'watch'}})
+  assert.equal(p.fleet.skin,'star')
+  assert.match(fleetAct(p,{id:'skin',item:'watch'}),/locked/)
+  p.catalog['bell:'+b]=true
+  assert.match(fleetAct(p,{id:'skin',item:'watch'}),/equipped/)
+  assert.equal(join(createWorld(),1,persist(p)).fleet.skin,'watch')
+ }
 })
 
 test('Skiffs repaint independently, deploy cannon rigs and sink before the next round',()=>{

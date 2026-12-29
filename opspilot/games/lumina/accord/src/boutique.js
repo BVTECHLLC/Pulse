@@ -1,3 +1,4 @@
+import {treasureArt,seedPacket} from '../../vale/treasures.js'
 import {offer,shopSafe,shopSerial,shops,stock,gearSlots,wears} from './merchandise.js'
 import {guardianBook} from './guardian-book.js'
 import {heraldry} from './guardian-panel.js'
@@ -11,7 +12,7 @@ import {fleetStats} from './fleet.js'
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
 const list=Object.values(stock)
 const relics=Object.fromEntries(Object.values(guardianRelics).map(r=>[r.relic,r]))
-const ingredients=new Set(['timber','scrap','Fireplum','Moonpea','Sunmelon','cloudBloom','prismglass','seaSilk','tidePearl','apple','honey','bramble','fir','fish','ore','pearl','essence','scale','chimes','garland','lantern','sprig'])
+const ingredients=new Set(['sunResin','tideCord','mistGlass','timber','scrap','Fireplum','Moonpea','Sunmelon','cloudBloom','prismglass','seaSilk','tidePearl','apple','honey','bramble','fir','fish','ore','pearl','essence','scale','chimes','garland','lantern','sprig'])
 const farmItem=id=>ingredients.has(id)||id.startsWith('stored_')||Object.hasOwn(crops,id.replace(/Seed$/,''))
 const glyphs={
  potion:'FlaskConical',bomb:'Bomb',meals:'Utensils',crystal:'Gem',prismglass:'Sparkles',timber:'TreePine',scrap:'Hammer',ore:'Pickaxe',
@@ -21,6 +22,7 @@ const glyphs={
  winter:'Shirt',lantern:'Flame',chimes:'Music',garland:'Flower2',sprig:'TreePine'
 }
 const notes={
+ sunResin:'Seal an herbalist’s roll or an ember rack.',tideCord:'Wrap an orchard parcel or build a dock.',mistGlass:'Cast prism glass or make a starfire brazier.',
  potion:'Use in a fight to recover HP.',bomb:'Throw at foes or powder stores.',meals:'Share supper at the Willowstead board.',
  timber:'Build cabins and workshops at Willowstead.',scrap:'Build, load a vault or pack fire flasks.',
  cloudBloom:'A crop from Willowstead’s gardens.',seaSilk:'Willowstead weaving material.',tidePearl:'A gem gathered at Willowstead.',
@@ -56,7 +58,14 @@ function medal(glyph,ink,art='',base='#224263'){
  return '<i class="medal-art" style="--ink:'+ink+';--fabric:'+base+'">'+(art||enamel(glyph,31))+'</i>'
 }
 function illustration(q){
- const art=q.produce?produceIcon(q.produce):faces[q.shop]?'<svg viewBox="0 0 64 64" width="42" height="42" aria-hidden="true">'+faces[q.shop]+'</svg>':''
+ if(q.goods&&Object.keys(q.goods).length===1)return itemArt(Object.keys(q.goods)[0])
+ const art=faces[q.shop]?'<svg viewBox="0 0 64 64" width="42" height="42" aria-hidden="true">'+faces[q.shop]+'</svg>':''
+ if(q.rig){
+  const trim=['','#ffc98c','#c5efff','#d6a9ff'][q.line]
+  const emblem=q.rig==='armor'?enamel('Shield',34):treasureArt('deckMortar')
+  return medal(q.icon,trim,emblem+'<small class="forge-rank">'+['','I','II','III'][q.line]+'</small>')
+ }
+ if(q.slot==='angler')return medal(q.icon,q.trim,treasureArt('fish')+'<small class="forge-rank">'+['','I','II','III'][q.power]+'</small>')
  return medal(q.icon,q.trim||colors[q.shop],art,q.base)
 }
 const itemGlyph=id=>glyphs[id]||designs[id.slice(7)]?.icon||supplies[id]?.icon||(relics[id]?'Medal':/trophy|badge/i.test(id)?'Trophy':/seed/i.test(id)?'Sprout':'Package')
@@ -64,9 +73,10 @@ const crest=id=>id.startsWith('crest_')&&Object.hasOwn(guardianBook,id.slice(6))
 export function itemArt(id){
  if(crest(id))return heraldry(crest(id))
  const crop=id.replace(/Seed$/,'')
- if(Object.hasOwn(crops,crop))return produceIcon(crop)
+ if(Object.hasOwn(crops,crop))return id===crop?produceIcon(crop):seedPacket(produceIcon(crop))
  const glyph=itemGlyph(id)
- return medal(glyph,relics[id]?'#efb5ff':farmItem(id)?'#afe7af':'#f8d58a')
+ const painting=treasureArt(id)
+ return medal(glyph,Object.hasOwn(relics,id)?'#efb5ff':farmItem(id)?'#afe7af':'#f8d58a',painting)
 }
 function itemInfo(id){
  if(crest(id)){
@@ -84,7 +94,7 @@ function choice(action,text,active=false,glyph=''){
  return '<button data-go="'+action+'" aria-pressed="'+active+'">'+(glyph?icon(glyph,16):'')+text+'</button>'
 }
 const wallet=p=>'<b class="trader-balance">'+enamel('Gem',22)+(p.inv.crystal||0)+' crystals</b>'
-const packTabs=(p,tab)=>'<div class="trader-top">'+wallet(p)+choice('boutique','Shops',false,'ShoppingBag')+'</div>'+
+const packTabs=(p,tab)=>'<div class="trader-top">'+wallet(p)+choice('craft','Craft',false,'Hammer')+choice('boutique','Shops',false,'ShoppingBag')+'</div>'+
  '<div class="trader-tabs">'+choice('pack-adventure','Adventure',tab==='adventure','Swords')+choice('pack-farm','Farm & build',tab==='farm','Wheat')+choice('pack-wardrobe','Gear',tab==='wardrobe','Shirt')+'</div>'
 export function packPage(p,tab){
  const top=packTabs(p,tab)

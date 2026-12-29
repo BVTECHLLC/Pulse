@@ -435,7 +435,7 @@ function path(h,X,Z){
  return trail.reverse()
 }
 
-export function createInteriors({resetKeys,cue,send,notice}){
+export function createInteriors({resetKeys,cue,send,notice,resolve=k=>k}){
  const buttonStyle={border:'1px solid #f6ca82',color:'#281b21',background:'#ffdd9e',borderRadius:'16px',minHeight:'44px',padding:'8px 16px',font:'600 15px Jost,sans-serif',boxShadow:'0 4px 15px #08061e66'}
  const panel={position:'absolute',color:'#ffeabc',background:'#141c31ed',border:'1px solid #95775d',borderRadius:'18px',padding:'9px 15px',textAlign:'center',lineHeight:'1.24',fontSize:'clamp(14px,2vmin,17px)'}
  const center={left:'50%',transform:'translateX(-50%)'}
@@ -453,6 +453,7 @@ export function createInteriors({resetKeys,cue,send,notice}){
  const bar=add(wrap,'div',{position:'absolute',top:'max(9px,env(safe-area-inset-top))',left:'3%',right:'3%',display:'flex',gap:'8px',alignItems:'center',justifyContent:'space-between'})
  const title=add(bar,'div',{...panel,position:'static',font:'700 clamp(18px,3.2vmin,28px) Cormorant,serif'})
  const leave=add(bar,'button',{...buttonStyle,whiteSpace:'nowrap'},'Exit')
+ leave.id='interiorExit'
  const prompt=add(wrap,'div',{...panel,...center,bottom:'max(14px,env(safe-area-inset-bottom))',width:'max-content',maxWidth:'94vw',display:'flex',alignItems:'center',justifyContent:'center',gap:'9px',flexWrap:'wrap',padding:'9px 12px'})
  const tip=add(prompt,'span',{maxWidth:'min(440px,83vw)'})
  tip.setAttribute('role','status')
@@ -497,9 +498,9 @@ export function createInteriors({resetKeys,cue,send,notice}){
  }
  act.onclick=use
  addEventListener('keydown',e=>{
-   if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing)return
+   if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||document.querySelector('#wayfinder[open]'))return
    if(!house){
-     if(!door.hidden&&e.code==='KeyU'&&!e.repeat&&!e.target.closest?.('input,textarea,select,[contenteditable]')){
+     if(!door.hidden&&resolve(e.code)==='KeyU'&&!e.repeat&&!e.target.closest?.('input,textarea,select,[contenteditable]')){
        e.preventDefault();e.stopImmediatePropagation();begin()
      }
      return
@@ -514,10 +515,10 @@ export function createInteriors({resetKeys,cue,send,notice}){
    e.preventDefault()
    if(e.repeat)return
    if(e.code==='Escape'){end();return}
-   if(['KeyE','Space','Enter'].includes(e.code)){use();return}
-   keys.add(e.code)
+   if(['KeyE','Space','Enter'].includes(resolve(e.code))){use();return}
+   keys.add(resolve(e.code))
  },true)
- addEventListener('keyup',e=>keys.delete(e.code),true)
+ addEventListener('keyup',e=>keys.delete(resolve(e.code)),true)
  addEventListener('blur',()=>keys.clear())
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();end();stage=null})
  function options(h,ms,host){

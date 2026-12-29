@@ -2,6 +2,7 @@ import {releaseTitle} from './release.js'
 // The almanac reflects authoritative farm snapshots. A visit sends only the
 // chosen intent. Incoming state never supplies markup, URLs or event handlers.
 import {worldMaps as islands,islandPoints,buildings,villagers,beds} from './archipelago.js'
+import {treasureArt,seedPacket} from './treasures.js'
 import {produceIcon} from './produce.js'
 import {farmSeeds,farmSource,farmCollection,farmActions,farmTalk,farmItems,farmCrops,farmGoal,farmJournal,farmSeason,farmWeather,farmLevel,farmBonus} from './hearth.js'
 
@@ -166,7 +167,7 @@ function chart(zone,sites,walk){
 const artCache=new Map()
 function picture(id,fallback){
  if(artCache.has(id))return artCache.get(id).cloneNode(true)
- const drawing=produceIcon(id)
+ const drawing=String(id).endsWith('Seed')?seedPacket(produceIcon(id)):treasureArt(id)||produceIcon(id)
  if(!drawing)return medallion(fallback)
  const paper=el('span','am-art')
  paper.setAttribute('aria-hidden','true')
@@ -486,7 +487,7 @@ export function createAlmanac({send,track,go,toast,logout,legacy,offline,onOpen,
      const missing=Object.entries(item.cost).filter(([id,n])=>(farm.bag[id]||0)<n)
      const info=copy(item.name,missing.length?missing.map(([id])=>farmItems[id].name).join(' · '):'Ready at '+shop.name)
      if(!missing.length)info.classList.add('am-ready')
-     summary.append(medallion(itemIcons[item.kind]),info,icon('arrow'))
+     summary.append(picture(key,itemIcons[item.kind]),info,icon('arrow'))
      recipe.append(summary)
      for(const [id,n] of Object.entries(item.cost)){
        const have=farm.bag[id]||0,target=have<n?farmSource(farm,id):null

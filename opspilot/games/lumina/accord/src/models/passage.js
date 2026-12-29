@@ -173,6 +173,9 @@ function seaLife({part,anim,quality}){
 function palm(f,h){
   const p=t=>[h*.19*t*t,h*t,.1*sin(5*t)]
   for(let j=0;j<6;j++)f.rod(p(j/6),p((j+1)/6),.21-j*.018,j%2?'#b47644':'#8b5541',.18-j*.018,6)
+  f.foliage(()=>fronds(f,h))
+}
+function fronds(f,h){
   for(let j=0;j<9;j++){
     const g=f.at(.19*h,0).rotate(tau*j/9)
     const r=h*(.476+.071*cos(j*3.51))

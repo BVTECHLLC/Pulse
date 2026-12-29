@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111e27"><title>Realm of Lumina · The Borrowed Hour · v7.0.0 | BVTech Arcade</title>
+<meta name="theme-color" content="#111e27"><title>Realm of Lumina · The Starforged Compass · v9.0.0 | BVTech Arcade</title>
 <link rel="icon" href="./crest.svg"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./journal.css">
 <link rel="stylesheet" href="./dawn.css">
 <link rel="stylesheet" href="./almanac.css">
@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="./dawnstar.css">
 <link rel="stylesheet" href="./release.css">
 <link rel="stylesheet" href="./starfall.css">
+<link rel="stylesheet" href="./wayfinder.css">
 </head>
 <body>
 <button type="button" id="releaseNotice" aria-live="polite" hidden></button>
@@ -184,8 +185,8 @@
   <div class="moonstone"><i></i><i></i><i></i><i></i></div>
  </div>
  <small>Realm of</small><strong><svg viewBox="0 0 396 82" role="img" aria-label="Lumina"><use href="#titleLetters"/></svg></strong>
- <div class="coastEdition">The Borrowed Hour <span class="version-label">v7.0.0</span></div>
- <span id="loadingText">Charting The Borrowed Hour…</span>
+ <div class="coastEdition">The Starforged Compass <span class="version-label">v9.0.0</span></div>
+ <span id="loadingText">Charting The Starforged Compass…</span>
 </div>
 <dialog id="adultGate" aria-labelledby="gateLabel">
  <button id="gateSound" type="button" title="Mute sound" aria-label="Sound" aria-pressed="true"><svg aria-hidden="true"><use href="#voice"/></svg><span>Sound on</span></button>
@@ -194,7 +195,7 @@
   <div class="moonstone"><i></i><i></i><i></i><i></i></div>
  </div>
  <small>Realm of</small><h2><svg viewBox="0 0 396 82" role="img" aria-label="Lumina"><use href="#titleLetters"/></svg></h2>
- <div class="coastEdition">The Borrowed Hour <span class="version-label">v7.0.0</span></div>
+ <div class="coastEdition">The Starforged Compass <span class="version-label">v9.0.0</span></div>
  <p id="gateLabel">For players aged 18 and older</p>
  <button id="acceptAdult" autofocus type="button">I’m 18 or older · Continue<svg aria-hidden="true" viewBox="0 0 22 14"><path d="M1 7H20M14 1L20 7 14 13"/></svg></button>
  <button id="declineAdult" type="button">Leave</button>
@@ -202,11 +203,12 @@
 </dialog>
 <div id="tools" hidden>
 <button id="sound" type="button" title="Mute sound" aria-label="Sound" aria-pressed="true"><svg aria-hidden="true"><use href="#voice"/></svg><span>Sound on</span></button>
+<button id="wayButton" aria-label="Modes, camera and controls">Modes</button>
 <button id="quality" title="Graphics · Auto, Ultra or Eco (G)">Auto</button>
 <button id="full" title="Fullscreen" aria-label="Fullscreen"><svg><use href="#wide"/></svg></button>
 </div>
 <main id="landing" hidden>
- <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1><div class="coastEdition">The Borrowed Hour <span class="version-label">v7.0.0</span></div></div></div>
+ <div id="wordmark"><img src="./crest.svg" alt=""><div><small>Realm of</small><h1>Lumina</h1><div class="coastEdition">The Starforged Compass <span class="version-label">v9.0.0</span></div></div></div>
  <div id="stageTools"><button type="button" id="zoomHero">Portrait</button><button type="button" id="poseHero">Pose</button><button type="button" id="rollHero">Shuffle</button></div><div id="turntable"><button aria-label="Rotate left" title="Drag the hero to rotate" id="leftTurn">‹</button><div id="plinth"><strong id="chosen">Sunwarden</strong><span id="chosenRole">Arcanist</span></div><button aria-label="Rotate right" title="Drag the hero to rotate" id="rightTurn">›</button></div>
  <section id="intro">
   <div class="eyebrow"><svg><use href="#crystal"/></svg><span id="modeLabel">Online realm</span><i></i></div>
@@ -387,7 +389,7 @@
  <div id="spar" aria-label="Friendly duel" role="group" hidden></div>
  <button id="duel" data-action="pvp" hidden>V · Join duel</button>
  <div id="place"><span id="safety"></span><strong id="area"></strong></div>
- <div id="mapArea"><button id="map" data-panel="map" aria-label="World map" title="Map and waypoints (M)"><canvas width="320" height="320" id="radar"></canvas><span id="mapKey">M</span><span class="version-label mapVersion">v7.0.0</span></button>
+ <div id="mapArea"><button id="map" data-panel="map" aria-label="World map" title="Map and waypoints (M)"><canvas width="320" height="320" id="radar"></canvas><span id="mapKey">M</span><span class="version-label mapVersion">v9.0.0</span></button>
  <div id="online"></div>
  <button type="button" id="toHarbor" aria-label="Sail to Lumina Harbor" title="Sail to Lumina Harbor" hidden>
   <svg aria-hidden="true"><use href="#sig-tide"/></svg><span>Lumina Harbor</span>
@@ -408,10 +410,13 @@
  <button data-action="skillA" id="skillA" class="talent"><svg><use id="glyph0" href="#sig-shower"/></svg><span id="skillALabel"></span><kbd>4</kbd></button>
  <button data-action="skillB" id="skillB" class="talent"><svg><use id="glyph1" href="#sig-storm"/></svg><span id="skillBLabel"></span><kbd>5</kbd></button>
  <button data-action="ultimate" id="ultimate" class="talent"><svg><use id="glyph2" href="#sig-nova"/></svg><span id="ultimateLabel"></span><i id="charge"></i><kbd>6</kbd></button>
+ <button data-action="rime" class="talent" id="rime" hidden><svg><use href="#sig-shower"/></svg><span>Rimepin</span><kbd>7</kbd></button>
+ <button data-action="gale" class="talent" id="gale" hidden><svg><use href="#sig-storm"/></svg><span>Wind</span><kbd>8</kbd></button>
+ <button data-action="mend" class="talent" id="mend" hidden><svg><use href="#sig-bloom"/></svg><span>Mend</span><kbd>9</kbd></button>
  <button data-action="jump" id="jumpBtn"><svg><use href="#jump"/></svg><span>Jump</span><kbd>Space</kbd></button>
- <button data-action="wave" id="wave"><svg><use href="#hand"/></svg><span>Wave</span><kbd>Q</kbd></button>
+ <button data-action="wave" id="wave"><svg><use href="#hand"/></svg><span>Wave</span><kbd>Z</kbd></button>
  <button data-panel="pack" id="pack"><svg><use href="#bag"/></svg><span>Pack</span><kbd>I</kbd></button>
- <button data-panel="help" id="guide"><svg><use href="#book"/></svg><span>Guide</span><kbd>H</kbd></button>
+ <button id="guide"><svg><use href="#book"/></svg><span>Guide</span><kbd>H</kbd></button>
  </div>
  <div id="keys"><b>WASD</b> Move &nbsp; <b>Shift</b> Sprint &nbsp; <b>L</b> Class<br>Right-click to move &nbsp; · &nbsp; Drag to look</div>
  <aside id="connection" hidden role="alert">Reconnecting…</aside>

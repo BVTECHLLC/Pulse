@@ -1,3 +1,4 @@
+import {treasureArt} from './treasures.js'
 import {releaseTitle} from './release.js'
 // The journal is a read-only view of realm snapshots. Trades, deliveries and
 // recipes send intent to the realm and wait for the server to change the bag.
@@ -125,7 +126,9 @@ function itemArt(k) {
 }
 function seal(k) {
   const out=el('span','jr-seal jr-'+itemArt(k))
-  out.append(icon(itemArt(k)))
+  const art=treasureArt(k)
+  if(art)out.innerHTML=art
+  else out.append(icon(itemArt(k)))
   return out
 }
 function legend(title) {
@@ -521,8 +524,12 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap,
       const req=Object.entries(r.cost)
       if(r.gold)req.push(['gold',r.gold])
       const parts=req.map(([k,n])=>{
-        const need=el('span')
-        costs.append(need)
+        const need=el('span'),part=el('span')
+        part.style.cssText='display:inline-flex;align-items:center;gap:4px'
+        const art=treasureArt(k)
+        if(art){part.innerHTML=art;part.firstChild.style.cssText='width:20px;height:20px'}
+        else part.append(icon('lumen'))
+        part.append(need);costs.append(part)
         return p=>{
           const have=k==='gold'?p.gold:spares(p,k)
           status(need,(k==='gold'?'Crystals':label(k))+' '+have+'/'+n,have>=n)
@@ -531,7 +538,7 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap,
       })
       text.append(costs)
       const make=button('Craft','jr-main',()=>trade('craft',{item:r.id}))
-      row.append(seal(!r.tier?'brew':['','sword','pearl','skills'][r.tier]),text,make)
+      row.append(seal(r.id),text,make)
       content.append(row)
       return (p,near)=>{
         const paid=parts.map(f=>f(p)).every(Boolean)
@@ -692,15 +699,15 @@ export function createJournal({send,closeKeys,offline,waypoint,logout,islandMap,
     for(const [key,name] of [
       ['WASD / arrows','Move'],['Shift / Space','Sprint / jump'],['Right-click','Move or use a nearby object'],
       ['Hold both buttons','Run forward'],['Drag / wheel','Orbit / zoom'],['R','Face north'],['Left-click a foe','Lock and attack'],
-      ['Hold left / F','Repeat attack'],['Tab / Shift + Tab','Next / previous target'],['T','Toggle monster auto-attack'],['E / Q','Interact / wave'],
-      ['1 / 2 / 3','Burst / tonic / Aether'],['4 / 5 / 6','Techniques / ultimate'],['V','Duel consent'],
+      ['Hold left / F','Repeat attack'],['Tab / Shift + Tab','Next / previous target'],['T','Toggle monster auto-attack'],['E / Q','Use / change stance'],['Z / O','Wave / cycle view'],['Y / N','Wayfinder / spell page'],
+      ['1 / 2 / 3','Burst / tonic / Aether'],['4 / 5 / 6','Techniques / ultimate'],['7 / 8 / 9','Rimepin / Crosswind / Tide Mend'],['V','Duel consent'],
       ['J / L','Quests / class'],['I / C / K','Pack / craft / skills'],['M / B / H','Map / market / guide'],
       ['G / F3','Quality / frame rate'],['Esc','Cancel, close or open guide']
     ]){
       const pair=el('div','jr-pair')
       pair.append(el('span','',name),el('kbd','',key));keys.append(pair)
     }
-    advice.append(legend(releaseTitle),line('Glass Lane','In Lumina Harbor, speak to Mira, Finch or Pearl. Open the Quest journal and choose Glass Lane to follow their leads.'),line('Bellspire Castle','Choose Free Sail at the harbor ferry. Hold Shift or steer at the edge of the stick to boost. Sail north of Frostpine and take the west stair inside the Hall of Hours.'),legend('First steps'),line('The Heart of Lumina','Defeat Briarhart north of Dawnwell. Walk into the beam to collect the Verdant Keystone. Follow your compass through the remaining gates.'),
+    advice.append(legend(releaseTitle),line('Glass Lane','In Lumina Harbor, speak to Mira, Finch or Pearl. Open the Quest journal and choose Glass Lane to follow their leads.'),line('Princess Iona','At Lumina Harbor take Free Sail north past Frostpine to Bellspire. Ring the three bells in the Hall of Hours. Free Iona in the belfry and she will follow you here, strike your foes and heal you. Choose Strike, Guard or Rest in the harbor journal.'),line('Court of Hours','Take the west stair in the hall, restore the Tide Engine and set the beam. Go east from Lantern Crown. Bring back the last hour to strengthen Iona on both shores.'),legend('First steps'),line('The Heart of Lumina','Defeat Briarhart north of Dawnwell. Walk into the beam to collect the Verdant Keystone. Follow your compass through the remaining gates.'),
       line('Practice against packs','Find Thornwake Thicket southeast of Dawnwell or Glassfin Shoal on the coast. Use M to track either hunt.'),
       line('Read the fight','Step out before a red ring fills. Burst reaches foes within 7 m. Hover over abilities for details, then click or press their keys.'),
       line('Choose your role','Explore the Class tab with L. Switch in Dawnwell, Aurora Quay or Mirrorhaven five seconds after combat.'),

@@ -1,4 +1,5 @@
 import {bellPatrols,bellSight,bellVictory,bellStrike,bellLife} from './bellspire.js'
+import {ionaKit,ionaStance} from './iona.js'
 import {houses} from './map.js'
 import {outfitBonus} from './merchandise.js'
 import {guardians,islandPatrols,islandProps,guardianCast} from './guardians.js'
@@ -148,10 +149,29 @@ const shade=[
 ]
 const kits={Mage:mage,Knight:knight,Ranger:ranger,Barbarian:barbarian,Rogue:rogue,Rogue_Hooded:shade}
 export const abilities=job=>Object.hasOwn(kits,job)?kits[job]:knight
+// These spells travel with every class. Only the three class techniques are
+// available to arena fighters. Slots are a local preference, never a source
+// of damage, target coordinates or cast costs for the simulation.
+const field={
+  rime:spell('Rimepin','frost','Chill one foe for 5 s to slow movement and windups.',7,9,1,16,{single:true}),
+  flare:spell('Flare','fire','Ignite a group within 2.5 m of your target for 3 s.',9,8,2.5,15,{splash:true}),
+  echo:spell('Echo','storm','Shock one foe. Strike a burning or chilled foe to discharge.',6,9,1,20,{single:true}),
+  gale:spell('Crosswind','storm','Interrupt nearby foes and push ordinary patrols back.',12,4,4,10,{interrupt:.85,repel:16}),
+  ward:spell('Sunveil','sun','Halve damage to nearby allies and yourself for 2.5 s.',14,5,5,0,{shield:2.5}),
+  mend:spell('Tide Mend','leaf','Restore 20 health to yourself and nearby allies.',16,5,5,0,{heal:20})
+}
+const fieldRecovery=1.4
+const fieldActions=Object.keys(field)
+for(const ability of Object.values(field)){
+  ability.cost=12
+  ability.detail+=' · '+ability.range+' m · '+ability.cooldown+' s · '+ability.cost+' stamina'
+}
+export const spellActions=Object.freeze(['skill','support','ultimate',...fieldActions])
+const books=new Map(Object.values(kits).map(kit=>[kit,[...kit,...Object.values(field)]]))
+export const spellbook=job=>books.get(abilities(job))
 const basicRange=p=>p.job==='Ranger'?7:p.job==='Mage'?5.7:p.job==='Rogue_Hooded'?4.25:2.55
 const basicPower=p=>p.job==='Barbarian'?21:p.job==='Rogue'?19:p.job==='Rogue_Hooded'?17:p.job==='Mage'?16:p.job==='Knight'?16:15
 const boosted=(p,power)=>round((power+min(7,(p.level||1)-1)+(p.gear||0)*itemRules.sword.bonus)*(p.buff>0?1.25:1)*(p.charmTime>0?1.1:1)*outfitBonus(p,'damage'))
-const slots=['skill','support','ultimate']
 const timers=['roll','parry','parryCD','attack','hit','comboWindow','shield','invuln','alert','staminaDelay']
 const battle=q=>q.zone==='harbor'?raiding(q):!q.duel&&(Object.hasOwn(encounters,q.zone)||isDepth(q.zone))&&q.z<=15&&!q.travel&&!q.ferry&&!q.room
 const vulnerable=q=>q.hp>0&&battle(q)
@@ -212,8 +232,12 @@ export function spawnDepth(w,zone,list,objects=[],tier=1){
 }
 export function initFighter(p){
   buffered.delete(p)
+  engagements.delete(p)
+  hiddenLock.delete(p)
+  huntPaused.delete(p)
   Object.assign(p,{target:null,order:[],combo:0,charge:0,vx:0,vz:0,rollYaw:0,block:false,ward:null,
-    stamina:rules.cap,cd:{attack:0,heavy:0,skill:0,support:0,ultimate:0,roll:0,bomb:0,potion:0}})
+    stamina:rules.cap,cd:{attack:0,heavy:0,roll:0,bomb:0,potion:0,ionaBolt:0,ionaHeal:0}})
+  for(const key of spellActions)p.cd[key]=0
   for(const k of timers)p[k]=0
 }
 
@@ -228,8 +252,10 @@ export function blockedByProp(w,zone,x,z){
 function targets(w,p,r){
   return w.enemies.filter(m=>nearby(p,m,r)).sort((a,b)=>dist(p,a)-dist(p,b))
 }
-function cycle(w,p,dir){
-  const ids=targets(w,p,18).map(m=>m.id)
+const huntPaused=new WeakSet()
+function cycle(w,p,dir,range=18){
+  huntPaused.delete(p)
+  const ids=targets(w,p,range).map(m=>m.id)
   const order=p.target?p.order.filter(id=>ids.includes(id)):[]
   p.order=order.concat(ids.filter(id=>!order.includes(id)))
   const n=p.order.length, i=p.order.indexOf(p.target)
@@ -237,14 +263,39 @@ function cycle(w,p,dir){
   return n?undefined:'No enemies in view.'
 }
 function lock(w,p,id){
-  if(p.target&&p.target===id){p.target=null;p.order=[];return}
+  if(p.target&&p.target===id){
+    if(p.activity==='hunt')huntPaused.add(p)
+    p.target=null;p.order=[];return
+  }
   const ordered=targets(w,p,18)
   const m=ordered.find(m=>m.id===id)
   if(!m)return 'That foe is out of sight.'
+  huntPaused.delete(p)
   p.target=m.id
   p.order=ordered.map(m=>m.id)
   p.yaw=angle(p,m)
   if(m.kind==='archer')return 'Skyhook · Strike reaches sentries up to '+towerRange+' m.'
+}
+// Move packets must not steer the weapon away from the lock while strafing.
+// Briefly losing the sight line to a pillar must not pull a different pack.
+// Every hit still checks its own range and line of sight at the instant of use.
+const hiddenLock=new WeakMap()
+function trackLock(w,p){
+  if(!p.target){hiddenLock.delete(p);return}
+  const m=w.enemies.find(m=>m.id===p.target&&m.zone===p.zone&&m.hp>0)
+  if(m&&reach(p,m)<=20){
+    if(clear(p,m)){
+      hiddenLock.delete(p)
+      const q=contact(p,m)
+      if(!p.roll&&dist(p,q)>.01)p.yaw=angle(p,q)
+      return
+    }
+    const lost=hiddenLock.get(p)
+    if(lost?.id!==p.target){hiddenLock.set(p,{id:p.target,until:w.time+.85});return}
+    if(w.time<lost.until)return
+  }
+  hiddenLock.delete(p)
+  p.target=null
 }
 function select(w,p,r,allowProps){
   if(p.target)return w.enemies.find(m=>m.id===p.target&&nearby(p,m,r))
@@ -256,11 +307,11 @@ function select(w,p,r,allowProps){
   return !enemy||prop&&reach(p,prop)<reach(p,enemy)-.2?prop:enemy
 }
 
-function heal(ctx,p,n){
+function heal(ctx,p,n,tag){
   const amount=min(p.maxHp-p.hp,n)
   if(amount<=0)return 0
   p.hp+=amount
-  emit(ctx,p,'heal',{who:p.id,amount:round(amount)})
+  emit(ctx,p,'heal',{who:p.id,amount:round(amount),...(tag?{tag}:{})})
   return amount
 }
 export function aidCredit(w,p,q){
@@ -361,6 +412,44 @@ function hurt(w,p,power,source,ctx,m){
   emit(ctx,p,'hit',{amount:round(amount),who:p.id,ally:true,heavy:amount>15})
 }
 const eligible=(m,q,time)=>q.zone===m.zone&&!q.duel&&m.hits[q.id]!=null&&time-m.hits[q.id]<=(m.boss?25:12)&&dist(q,m)<=18
+// The kill ledger also includes indirect support and Iona's own damage.
+// Keep short-lived player hits separately so she can't chain attacks on
+// her own, pull an unengaged patrol, or inherit another traveler's target.
+const engagements=new WeakMap()
+function assist(w,p,ctx){
+  if(p.mode!=='fight'||!battle(p)||p.zone==='harbor'||ionaStance(p)==='rest'){
+    engagements.delete(p)
+    return
+  }
+  const hits=engagements.get(p)
+  if(!hits&&!p.hit)return
+  let target
+  if(hits){
+    for(const [m,until] of hits){
+      if(ctx.time>=until||m.hp<=0||p.zone!==m.zone){hits.delete(m);continue}
+      if(p.cd.ionaBolt||p.target&&m.id!==p.target||!nearby(p,m,9))continue
+      if(!target||dist(p,m)<dist(p,target))target=m
+    }
+    if(!hits.size)engagements.delete(p)
+  }
+  // A swing at empty air sets alert. Second Wind requires actual contact.
+  const send=(kind,q,amount)=>emit(ctx,q,'iona',{to:p.id,who:p.id,y:q.y||0,kind,amount})
+  if(!p.cd.ionaHeal&&(p.hit>0||hits?.size)&&p.hp<=p.maxHp*.55){
+    const kit=ionaKit(p)
+    if(p.hp<=p.maxHp*kit.threshold){
+      p.cd.ionaHeal=kit.healCD
+      send('heal',p,round(heal(ctx,p,kit.heal,'Iona')))
+      return
+    }
+  }
+  if(!target)return
+  const kit=ionaKit(p),before=target.hp
+  p.cd.ionaBolt=kit.boltCD
+  // No physical source = no knockback or renewal of the four-second window.
+  // Ordinary armor, loot, boss credit and castle seals still apply.
+  wound(w,target,p,kit.damage,ctx,null,1,'Iona')
+  send('bolt',target,before-target.hp)
+}
 function wound(w,m,p,power,ctx,source,impact=1,tag=''){
   if(m.hp<=0)return
   engage(w,m)
@@ -402,7 +491,11 @@ function wound(w,m,p,power,ctx,source,impact=1,tag=''){
     m.hits={}
     return
   }
-  if(!m.structure&&!m.boss&&m.y===0&&impact>0)push(m,source,impact*3.4)
+  if(p&&source&&impact>0&&p.zone!=='harbor'&&ionaStance(p)!=='rest'){
+    if(!engagements.has(p))engagements.set(p,new Map())
+    engagements.get(p).set(m,ctx.time+4)
+  }
+  if(source&&!m.structure&&!m.boss&&m.y===0&&impact>0)push(m,source,impact*3.4)
   if(m.boss){
     const phase=m.hp<=m.maxHp*rules.phases[1]?3:m.hp<=m.maxHp*rules.phases[0]?2:1
     if(phase>m.phase){
@@ -647,20 +740,26 @@ function breaker(w,p,ctx){
   p.charge=min(100,p.charge+16)
 }
 function cast(w,p,action,ctx){
-  const ability=abilities(p.job)[slots.indexOf(action)]
+  const ability=spellbook(p.job)[spellActions.indexOf(action)]
   if(action==='ultimate'&&p.charge<100)return 'Land attacks or parry to build 100 charge.'
   const {range,radius,damage,element}=ability
-  const target=damage?select(w,p,range,true):null
+  const fieldCast=Object.hasOwn(field,action)
+  if(fieldCast&&p.stamina<ability.cost)return ability.name+' needs '+ability.cost+' stamina.'
+  // Field magic is safe to use near powder trails. Existing class attacks,
+  // flasks and deliberate swings can still light the explosive scenery.
+  const target=damage?select(w,p,range,!fieldCast):null
   if(!target&&(ability.single||ability.splash))return 'Move into range of your target.'
+  if(ability.repel&&!w.enemies.some(m=>nearby(p,m,radius)))return 'No enemies within '+radius+' m.'
   if(target)p.yaw=angle(p,target)
   const center=ability.splash||ability.single?target:p
-  let landed=0
+  let landed=0,helped=false
   if(ability.heal||ability.shield){
     for(const q of w.players){
       if(!nearby(p,q,radius)||!battle(q))continue
-      if(ability.shield>q.shield){q.shield=ability.shield;q.ward=p.id}
-      if(ability.heal&&heal(ctx,q,ability.heal)>0)aidCredit(w,p,q)
+      if(ability.shield>q.shield){q.shield=ability.shield;q.ward=p.id;helped=true}
+      if(ability.heal&&heal(ctx,q,ability.heal)>0){aidCredit(w,p,q);helped=true}
     }
+    if(fieldCast&&!helped)return ability.heal?'Everyone nearby is at full health.':'A stronger ward is active.'
   }
   if(damage){
     for(const m of w.enemies){
@@ -669,22 +768,26 @@ function cast(w,p,action,ctx){
       wound(w,m,p,boosted(p,damage+extra),ctx,p,action==='ultimate'?3:2)
       afflict(m,p,element)
       if(ability.interrupt)interrupt(w,m,ability.interrupt,p)
+      if(ability.repel&&m.hp>0&&!m.boss&&!m.elite&&!m.structure&&!m.y)push(m,p,ability.repel)
       if(ability.taunt){m.target=p.id;m.taunt=ability.taunt}
       landed++
     }
-    for(const q of w.props)if(ability.single?q===target:nearby(center,q,radius))light(q,p.id,damage)
+    if(!fieldCast)for(const q of w.props)if(ability.single?q===target:nearby(center,q,radius))light(q,p.id,damage)
   }
-  p.charge=action==='ultimate'?0:min(100,p.charge+(landed?16:0)+(landed>1&&p.job==='Mage'?10:0))
+  if(fieldCast){
+    spend(p,ability.cost)
+    for(const key of fieldActions)p.cd[key]=max(p.cd[key],fieldRecovery)
+  }else p.charge=action==='ultimate'?0:min(100,p.charge+(landed?16:0)+(landed>1&&p.job==='Mage'?10:0))
   if(ability.finisher)p.combo=0
   if(ability.build&&landed){p.combo=min(3,p.combo+ability.build);p.comboWindow=6}
   p.attack=.35
   p.alert=4
   p.cd[action]=ability.cooldown
   p.cd.attack=max(.25,p.cd.attack)
-  emit(ctx,center,'skill',{who:p.id,r:ability.single?1.35:radius,element})
+  emit(ctx,center,'skill',{who:p.id,y:center.y||0,r:ability.single?1.35:radius,element})
 }
 export function combatAct(w,p,action,ctx,targetId){
-  if(p.zone==='arena')return // Only the matched pair's private simulation accepts duel input.
+  if(p.zone==='arena'||p.duel)return // Only the matched pair's private simulation accepts duel input.
   if(action==='unblock'){p.block=false;p.parry=0;return}
   if(p.hp<=0)return
   if(action==='potion'){
@@ -707,7 +810,7 @@ export function combatAct(w,p,action,ctx,targetId){
       buffered.set(p,{until:w.time+.18,zone:p.zone,target:p.target})
     return
   }
-  if(['attack','roll','block','skill','heavy','support','ultimate','bomb'].includes(action))buffered.delete(p)
+  if(spellActions.includes(action)||['attack','roll','block','heavy','bomb'].includes(action))buffered.delete(p)
   if(action==='block'){
     if(!p.stamina)return 'Recover stamina to guard.'
     if(!p.block&&!p.parryCD){p.parry=rules.parry;p.parryCD=.67}
@@ -747,7 +850,7 @@ export function combatAct(w,p,action,ctx,targetId){
     warn(w,p,'bomb',x,z,elements.bomb.radius,.67,boosted(p,elements.bomb.power*2),2.2)
     return
   }
-  if(slots.includes(action))return cast(w,p,action,ctx)
+  if(spellActions.includes(action))return cast(w,p,action,ctx)
 }
 
 function plan(w,m,target,ctx){
@@ -883,7 +986,36 @@ function seek(w,m,to,speed,dt){
   }
 }
 const mend=new WeakMap()
+// A patrol pinned at its leash used to walk home even while taking arrows.
+// A recent attacker outside ordinary reach can draw a return shot. The
+// mark is fixed, interruptible and never follows a dodge.
+// This does not advance a guardian's scripted sequence or extend its leash.
+const pursuit=new WeakMap()
+function answerFire(w,m,target,dt,ctx){
+  if(m.villager||!target||!(ctx.time-m.hits[target.id]<4)){
+    pursuit.delete(m)
+    return false
+  }
+  let state=pursuit.get(m)
+  if(state?.id!==target.id){
+    state={id:target.id,wait:1.45}
+    pursuit.set(m,state)
+  }
+  state.wait-=dt
+  if(state.wait>0||m.rest>0||w.hazards.length>=96)return false
+  const delay=m.status.chill?1.45:1.15
+  const power=round((frontier[m.kind]??templates[m.kind]).damage*.75)
+  const r=m.boss||m.elite?1.95:1.45
+  warn(w,m,'arrow',target.x,target.z,r,delay,power,2)
+  m.state='windup'
+  m.windup=m.timer=delay
+  m.tell='Return fire · sidestep'
+  state.wait=5
+  emit(ctx,m,'danger',{kind:m.kind,r})
+  return true
+}
 function resetMob(m){
+  pursuit.delete(m)
   resonance.delete(m)
   m.poise=0
   encountersInFlight.delete(m)
@@ -928,11 +1060,13 @@ function actor(w,m,dt,ctx){
   for(const p of w.players){
     if(p.zone!==m.zone||!vulnerable(p))continue
     const d=dist(m,p)
-    if(d>def.aggro+(m.hits[p.id]!=null?4:0)||hypot(p.x-m.homeX,p.z-m.homeZ)>14||!clear(m,p))continue
+    if(d>def.aggro+(m.hits[p.id]!=null?4:0)||!clear(m,p))continue
+    if(hypot(p.x-m.homeX,p.z-m.homeZ)>14&&(m.villager||!(ctx.time-m.hits[p.id]<4)))continue
     if(m.taunt>0&&p.id===m.target){target=p; break}
     if(d<best){target=p;best=d}
   }
   if(!target){
+    pursuit.delete(m)
     if(m.hp===m.maxHp&&m.party){m.party=0;m.hp=m.maxHp=baseHP(m);encountersInFlight.delete(m)}
     m.target=null
     if(!m.villager&&m.hp<m.maxHp&&ctx.time-max(-Infinity,...Object.values(m.hits))>30)resetMob(m)
@@ -948,8 +1082,13 @@ function actor(w,m,dt,ctx){
   m.target=target.id
   m.yaw=angle(m,target)
   const d=dist(m,target)
+  if(answerFire(w,m,d>def.range?target:null,dt,ctx))return
   if(d<=def.range&&!m.rest){plan(w,m,target,ctx);return}
   const speed=def.speed*(m.phase===3?1.44:1)*(m.affixes.includes('swift')?1.22:1)*(m.status.chill?.64:1)
+  if(hypot(target.x-m.homeX,target.z-m.homeZ)>14&&hypot(m.x-m.homeX,m.z-m.homeZ)>=13.8){
+    m.state='idle'
+    return
+  }
   if(d>def.range*.76&&speed){
     m.state='chase'
     seek(w,m,target,speed,dt)
@@ -981,7 +1120,7 @@ export function tickCombat(w,dt,ctx){
   if(!Number.isFinite(dt)||dt<=0)return
   dt=min(dt,.05)
   for(const p of w.players){
-    if(p.hp<=0||p.zone==='arena'||p.duel)continue
+    if(p.hp<=0||p.zone==='arena'||p.duel){engagements.delete(p);continue}
     if(!p.cd)initFighter(p)
     for(const k of timers)countdown(p,k,dt)
     for(const k in p.cd)countdown(p.cd,k,dt)
@@ -992,7 +1131,12 @@ export function tickCombat(w,dt,ctx){
       p.target=null
       p.roll=p.attack=p.parry=0
     }
-    if(p.target&&!w.enemies.some(m=>m.id===p.target&&nearby(p,m,20)))p.target=null
+    // A hunt selected at a safe landing starts when the traveler crosses
+    // into danger. It never moves the traveler or enables auto-strike.
+    // Releasing a lock manually pauses tracking until Tab or a new hunt.
+    if(p.activity!=='hunt'||p.mode!=='fight')huntPaused.delete(p)
+    else if(!p.target&&!p.roll&&!huntPaused.has(p)&&p.zone!=='harbor'&&battle(p))cycle(w,p,1,12)
+    trackLock(w,p)
     if(p.roll>0)ctx.move(p,sin(p.rollYaw)*dt*10.5,cos(p.rollYaw)*dt*10.5)
     if(hypot(p.vx,p.vz)>.04){
       ctx.move(p,p.vx*dt,p.vz*dt)
@@ -1005,6 +1149,7 @@ export function tickCombat(w,dt,ctx){
       if(buffered.delete(p))basic(w,p,ctx)
       else if(p.auto)basic(w,p,ctx,true)
     }
+    assist(w,p,ctx)
   }
   // Pristine patrols on empty outer islands remain asleep. Damaged
   // enemies and ongoing strikes still expire even when everyone leaves.

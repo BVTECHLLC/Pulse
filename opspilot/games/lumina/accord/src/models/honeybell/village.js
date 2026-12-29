@@ -97,7 +97,14 @@ function frame(b,x,z,a=0,y0=0) {
       else quad(v(A,r-width),v(A,r),v(B,r),v(B,r-width),col,[0,0,1]);
     }
   }
-  return {tri,quad,box,facing,spire,jewel,rod,chain,edging,plane,ring,
+  // Store contiguous runs of triangles so crowns can flex as a unit after
+  // batching. The stems and masonry in the same draw remain rigid.
+  function foliage(draw){
+    const start=b.data.length/27
+    draw()
+    ;(b.foliage??=[]).push([start,b.data.length/27])
+  }
+  return {tri,quad,box,facing,spire,jewel,rod,chain,edging,plane,ring,foliage,
     halo:(x,y,z,size,tint=[1,.39,.065])=>(b.halos??=[]).push([p([x,y,z]),size,tint]),
     rotate:(ang)=>frame(b,x,z,a+ang,y0),
     at:(u,w,ang=0)=>{const [X,,Z]=p([u,0,w]);return frame(b,X,Z,a+ang,y0)}};
