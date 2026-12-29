@@ -309,11 +309,14 @@ def _pick_free_model(avoid: str, prov: dict | None = None) -> str | None:
 
 
 def _free_post(model: str, system: str, user: str, max_tokens: int,
-               prov: dict | None = None, *, timeout: int = 90) -> dict:
+               prov: dict | None = None, *, timeout: int = 90, json_schema: dict | None = None) -> dict:
     prov = prov or _providers()[0]
     payload = {"model": model, "max_tokens": max_tokens,
                "messages": [{"role": "system", "content": system},
                             {"role": "user", "content": user}]}
+    if json_schema is not None:
+        payload["response_format"] = {"type": "json_schema", "json_schema": json_schema}
+        payload["reasoning_effort"] = "low"
     req = urlrequest.Request(
         prov["base"] + "/chat/completions", data=json.dumps(payload).encode(), method="POST",
         # A real User-Agent is REQUIRED: Groq (and most free LLM APIs) sit behind

@@ -144,13 +144,25 @@ def providers():
     return sorted(allowed, key=lambda row: row[1])
 
 
+def _object(**fields):
+    return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
+
+
+_TEXT = {"type": "string"}
+_SECTION = _object(heading=_TEXT, paragraphs={"type": "array", "items": _TEXT})
+STORY = {"name": "daily_article", "strict": True,
+         "schema": _object(title=_TEXT, excerpt=_TEXT, lead=_TEXT,
+                           sections={"type": "array", "items": _SECTION})}
+GROQ_MODELS = ("openai/gpt-oss-120b", "openai/gpt-oss-20b")
+
+
 def write(site, day, turn, recent):
     if site not in ("bvtech", "jp", "txplants"):
         raise ValueError("Unsupported publication")
     brief = {"voice": VOICES[site], "topic": topic(site, day, turn),
                  "setting": SCENES[site][day.toordinal() % len(SCENES[site])],
                  "month": day.strftime("%B"),
-                 "format": 'Write 275 to 430 words, including a clearly labelled hypothetical example. Begin with the answer. Use 3 distinct sections with short paragraphs. Use at least three action words like check, compare, test, record, ask, verify. Include no dates, prices, percentages or quotes. {"title":"...","excerpt":"one standalone sentence of 80 to 150 characters","lead":"...","sections":[{"heading":"...","paragraphs":["...","..."]}]}'}
+                 "format": 'Write 275 to 430 words, including a clearly labelled hypothetical example. Begin with the answer. Use 3 distinct sections with short paragraphs. Include all four standalone verbs check, compare, record and verify. Use the words "For example" within a paragraph. Write a lead of two sentences and a minimum of 20 characters per paragraph. Include no dates, prices, percentages or quotes. {"title":"...","excerpt":"one standalone sentence of 80 to 150 characters","lead":"...","sections":[{"heading":"...","paragraphs":["...","..."]}]}'}
     # Do not send published material to providers. Evaluate recent titles locally.
     choices = providers()
     if not choices:
@@ -158,10 +170,16 @@ def write(site, day, turn, recent):
     # One bounded attempt per tick. A retry can select another configured provider.
     provider, source = choices[turn % len(choices)]
     model = provider.get("model") or "openai/gpt-oss-120b"
-    if source == "groq" and turn >= 1 and turn % 2 == 1:
-        model = "openai/gpt-oss-120b" if model != "openai/gpt-oss-120b" else "openai/gpt-oss-20b"
+    schema = None
+    if source == "groq":
+        # Old installations can specify an enterprise-only model. Use a pair
+        # available on Groq Free, respecting the configured order when possible.
+        model = GROQ_MODELS[(int(model == GROQ_MODELS[1]) + turn) % 2]
+        # Retain a plain JSON retry if strict decoding is temporarily unavailable.
+        if turn < 2 or turn % 2 == 0:
+            schema = STORY
     result = ai._free_post(model, SYSTEM, json.dumps(brief, ensure_ascii=False),
-                           3000, provider, timeout=32)
+                           3000, provider, timeout=32, json_schema=schema)
     msg = result["choices"][0]["message"]["content"]
     data = json.loads(re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", msg.strip(), flags=re.I))
     return validate(site, data, recent, day), source
