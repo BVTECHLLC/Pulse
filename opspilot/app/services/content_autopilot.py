@@ -21,9 +21,9 @@ CHANNELS = ("bvtech", "news", "jp", "txplants", "linkedin", "gbp", "autumn")
 # Stagger scheduled jobs by 15 minutes to keep API and worker load bounded.
 CHANNEL_MINUTE_OFFSET = {
     "autumn": 90,     # 15:30 UTC, a separate journal and moderated guestbook
-    "bvtech": 0,      # 9:00 CT  — SMB IT article (bvtech.org/blog)
+    "bvtech": 0,      # 8:00 CT  — SMB IT article (bvtech.org/blog)
     "jp": 15,         # 9:15 CT  — founder post (jordanpolasek.com)
-    "news": 30,       # 9:30 CT  — daily CISA-KEV briefing (bvtech.org/news)
+    "news": 30,       # 8:30 CT  — daily CISA-KEV briefing (bvtech.org/news)
     "txplants": 45,   # 9:45 CT  — Field Notes (tx-plants.com/blog)
     "linkedin": 60,   # 10:00 CT — daily SMB IT post (LinkedIn)
     "gbp": 75,        # 10:15 CT — WEEKLY (Mondays) local update (Google Business)
@@ -1290,9 +1290,7 @@ def _run_daily(db: Session, now: datetime | None = None, *, force: bool = False)
     from datetime import timedelta as _timedelta
     today = biz_now(now).date()
     weekly = editorial.in_effect(today)
-    # Keep one publication slot on bvtech.org. Alternate practical articles
-    # with source-based security briefings when both channels are enabled.
-    # Open with practical advice after the previous weekend's two KEV editions.
+    # The legacy weekly preference below only applies before site_daily.START.
     preferred = preferred_edition(cfg, today)
     # UTC midnight is early evening in Texas. After that boundary only
     # LinkedIn can catch up. No second site write, Google submission or digest.
@@ -1478,7 +1476,7 @@ def email_daily_digest(db: Session, now: datetime) -> dict:
 
     def _line(ch: str) -> str:
         row = editions.get(ch, {})
-        if ch in site_daily.SITES and row.get("day") == biz_now(now).date().isoformat():
+        if ch in site_daily.CHANNELS and row.get("day") == biz_now(now).date().isoformat():
             return f"  [{row['state'].upper()}] {site_names[ch]} · {row.get('editor', 'pending')}"
         if ch in ("linkedin", "gbp"):
             ap_key = "linkedin" if ch == "linkedin" else "google_business"
@@ -1651,7 +1649,7 @@ def status(db: Session) -> dict:
             conn_c, last_c, err_c = bool(conn_c and can), last_iso, err
         channels_out.append({"key": c, "name": names[c],
                              "cadence": ("off" if not cfg["enabled"] or not cfg["channels"].get(c) else
-                                         "weekdays" if c == "linkedin" else "daily" if c in site_daily.SITES else "weekly"),
+                                         "weekdays" if c == "linkedin" else "daily" if c in site_daily.CHANNELS else "weekly"),
                              "edition": editions.get(c),
                              "enabled": cfg["channels"].get(c, True),
                              "connected": conn_c, "last_success": last_c,

@@ -1,5 +1,6 @@
 """Reviewed editions for brief provider outages. Never re-date an existing article."""
-from . import field_note_reserve, publication_week
+from . import daily_editor, field_note_reserve, publication_week
+from .business_reserve import ORIGINALS, archive_drill
 
 PAGES = {
     "jp": [
@@ -22,35 +23,31 @@ PAGES = {
 <p>Create a sample route with a cancellation, a changed time and two callbacks. Compare the new view with the sample. Ask a second dispatcher to find the callbacks without opening the sheet. Record any difference, including one that a veteran would silently correct.</p>
 <p>When the two views agree, confirm who needs the old records and follow the office retention process. Update the daily instructions and remove the obsolete shortcut. Which shortcut on the team desktop still points to a supposedly temporary process?</p>"""),
     ],
-    "bvtech": [
-        ("Can someone cover the shared inbox at lunch?",
-         "Run a two-message rehearsal to check who can see a request, who owns the reply and where the next shift finds it.",
-         """<p>Two people can read the same inbox and still leave a customer waiting. Test the handoff with two harmless messages and a coworker who normally covers lunch. Use an internal test sender and keep the practice thread separate from customer mail.</p>
-<h2>Give each message a different job</h2>
-<p>For example, send one request titled Practice delivery window and another titled Practice address change. Ask the regular coordinator to claim the first and leave the second untouched. Write down where the team expects to see the owner of a request. A read flag alone says very little about who is working on it.</p>
-<p>Have the covering person open the shared inbox with their own account. Check that they can identify the unclaimed message, assign it to themselves and reply to the internal sender using the expected team address.</p>
-<h2>Verify the return trip</h2>
-<p>Ask the sender to confirm which address appears on the reply. Then have the returning coordinator find the response without asking the covering person to forward anything. Compare the sent time and the name on the assignment.</p>
-<p>If the reply is missing from the shared history, record which inbox contains it and ask the administrator to review the sent-copy settings. Repeat the exercise before the next coverage shift. The test passes when both people can explain the state of both requests using the shared record alone.</p>"""),
-        ("What breaks when the office scanner changes?",
-         "A test page and a destination checklist can catch missing files and misrouted scans before a replacement printer goes into service.",
-         """<p>Start the replacement checklist at the destination. A device can produce a perfect scan and still send it to a folder nobody checks. Write down the name of each button staff actually use and ask the recipient what should appear at the other end.</p>
-<h2>Trace one test sheet</h2>
-<p>Suppose a front desk sends packing slips to receiving and signed forms to an office manager. Create two practice sheets with large, different labels and no real personal information. Have the administrator verify the intended destinations before anyone sends a page. Record the time, expected file name and intended reader.</p>
-<p>Run the receiving test first. Ask the recipient to open the file from their usual workstation and read the label back. Check page order and legibility. Repeat with the other sheet, then confirm that each team sees only the material intended for its role.</p>
-<h2>Check what the next person sees</h2>
-<p>Have a colleague scan a second copy of the same sample. Compare the two file names. If the second scan replaces the first, agree on a naming rule and repeat the test. A duplicate name can hide a missing record even when the device reports success.</p>
-<p>Keep a short record of expected results and who confirmed them. If a page lands in an unexpected place, pause the rollout and ask the administrator to correct routing before real documents enter the machine.</p>"""),
-    ],
+    "bvtech": ORIGINALS,
 }
 
-def select(site, day, exists):
+
+def select(site, day, exists, *, recent=()):
     if site == "autumn":
         return None  # Never substitute a generic or previous photo reflection.
     if site == "txplants":
         return field_note_reserve.choose(None, exists)
     for title, excerpt, body in PAGES[site]:
         post = {"title": title, "excerpt": excerpt, "html": body}
+        if site == "bvtech":
+            if title in recent or daily_editor.market(day) not in title:
+                continue
+            try:
+                daily_editor.distinct(title, recent)
+                daily_editor.business_distinct(title, recent)
+                daily_editor.business_check(post, day)
+            except ValueError:
+                continue
         if not publication_week.article_problem(post) and not exists(title):
+            return post
+    if site == "bvtech":
+        # A prolonged outage must never re-date an old article as new.
+        post = archive_drill(day, recent)
+        if not publication_week.article_problem(post) and not exists(post["title"]):
             return post
     return None

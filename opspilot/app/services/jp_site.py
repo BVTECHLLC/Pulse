@@ -733,7 +733,10 @@ def redate_listings(db: Session, site: str, paths: tuple | None = None) -> dict:
         cache: dict = {}
         restamped: list[str] = []
         purge: list[str] = []
+        generated_home = _bv_generated(site, cfg)
         for lp in (paths or meta.get("index_paths", ())):
+            if generated_home and lp == "index.html":
+                continue
             h = _fetch_file(cfg, lp)
             if not h:
                 continue
@@ -834,7 +837,7 @@ def refresh_preview(db: Session, site: str) -> dict:
     meta = SITES[site]
     caps = meta.get("preview_caps") or {}
     cfg = get_config(db, site)
-    if not caps or not cfg["configured"] or _jp_generated(site, cfg):
+    if not caps or not cfg["configured"] or _jp_generated(site, cfg) or _bv_generated(site, cfg):
         return {"ok": True, "refreshed": []}
     style, fdir = cfg["style"], cfg.get("file_dir", "blog")
     lp_pat = _link_pat_for(style, fdir)
@@ -911,7 +914,7 @@ def sitemap_sync(db: Session, site: str, extra: dict | None = None) -> dict:
     if not cfg["configured"]:
         return {"ok": False, "error": "not connected"}
     try:
-        if _jp_generated(site, cfg):
+        if _jp_generated(site, cfg) or _bv_generated(site, cfg):
             return {"ok": True, "added": 0, "dropped": 0, "detail": "sitemap generated at build"}
         sm = _fetch_file(cfg, "sitemap.xml")
         if not sm or "<urlset" not in sm:
@@ -1050,6 +1053,14 @@ def _jp_generated(site, cfg):
     script = _fetch_file(cfg, "scripts/publish.mjs") or ""
     return all(token in script for token in (".jp-generated", "articles.push(",
                "listing('index.html'", "listing('blog/index.html'", "write('sitemap.xml'"))
+
+
+def _bv_generated(site, cfg):
+    """The live BVTech builder owns homepage previews and indexable URLs."""
+    if site not in ("bvtech", "bvtech_news") or cfg.get("forge") == "github":
+        return False
+    script = _fetch_file(cfg, "scripts/discovery.mjs") or ""
+    return all(part in script for part in ("sitemap.xml", "insights.xml", "noindex"))
 
 
 def _jp_public_listing():
@@ -1566,7 +1577,13 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
         # build produces — publish MARKDOWN into its content folder, cloned from
         # its own newest post. The generator then builds the page AND all its
         # listing/index pages for us.
-        layout = detect_layout(cfg)
+        company = site in ("bvtech", "bvtech_news") and post.get("daily_create_only")
+        if company:
+            if post.get("edition") != ("news" if site == "bvtech_news" else "bvtech"):
+                return {"ok": False, "error": "Wrong edition for this publisher"}
+            if cfg.get("forge") == "github" or cfg["style"] != "blog-file":
+                return {"ok": False, "error": "Daily editions need the BVTech website repository"}
+        layout = {"format": "html"} if company else detect_layout(cfg)
         if layout["format"] == "markdown":
             ops = _repo_ops(cfg)
             excerpt_md = (post.get("description") or post.get("excerpt")
@@ -1620,6 +1637,8 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
                  "author_url": ("https://bvtech.org/jordan-polasek/" if site == "bvtech" else meta["author_url"])}
         chrome = (_fetch_file(cfg, meta.get("chrome_page", "blog/index.html"))
                   if meta.get("render") == "chrome" else None)
+        if company and (not chrome or "</head>" not in chrome or "</body>" not in chrome):
+            return {"ok": False, "error": "Missing BVTech archive template"}
         if chrome:
             # v1.99: bvtech.org posts are a clean article inside the site's own
             # chrome - cloning the "newest" post (alphabetically: an April 26
@@ -1656,10 +1675,22 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
         # it can't leak CSS) when the post didn't supply one.
         excerpt = (post.get("description") or post.get("excerpt")
                    or content_studio._excerpt_from_html(rendered))[:220]
-        date_str = biz_now().strftime("%B %-d, %Y")
+        date_str = (datetime.fromisoformat(post["date"]) if company else biz_now()).strftime("%B %-d, %Y")
         listings_updated, listings_skipped = [], []
-        for lp in (() if generated else meta.get("index_paths", ())):
-            current = _fetch_file(cfg, lp)
+        required = ("blog/index.html", "news/index.html") if site == "bvtech_news" else ("blog/index.html",)
+        listings = required if company else (() if generated else meta.get("index_paths", ()))
+        for lp in listings:
+            current = chrome if company and lp == "blog/index.html" else _fetch_file(cfg, lp)
+            if company:
+                if not current or not cfg.get("_versions", {}).get(lp):
+                    return {"ok": False, "error": "Archive version unavailable"}
+                new_html, changed = content_studio.daily_card(
+                    current, public_url, post["title"], excerpt, date_str, site == "bvtech_news")
+                if not changed:
+                    return {"ok": False, "error": "Missing or duplicate archive link"}
+                actions.append({"action": "update", "file_path": lp, "content": new_html})
+                listings_updated.append(lp)
+                continue
             if current is None:
                 continue                              # no such listing on this site
             new_html, changed = _inject_listing(
@@ -1686,12 +1717,17 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
             return {"ok": True, "unchanged": True, "slug": slug, "url": public_url,
                     "sha": cfg.get("_versions", {}).get(file_path), "listing_generated": generated,
                     "content_path": file_path, "listings_updated": [], "listings_skipped": []}
+        # Separate commit prefixes keep a briefing from consuming the guide
+        # guard when the guide retries later. A fixed KEV slug guards its lane.
+        prefix = "kev" if company and site == "bvtech_news" else "blog"
         commit = _HTTP("POST", f"{_proj_url(cfg)}/repository/commits", cfg["token"], {
             "branch": cfg["branch"],
-            "commit_message": f"blog: {post.get('title', slug)[:80]} (via Pulse)",
+            "commit_message": f"{prefix}: {post.get('title', slug)[:80]} (via Pulse)",
             "actions": _versioned(cfg, actions),
         })
         sha = commit.get("id")
+        if not sha:
+            return {"ok": False, "error": "Repository receipt unavailable"}
         if not exists:
             _record_daily_post(db, site, slug, post.get("title") or slug)
         conn = secure_config.get_platform(db, meta["provider"])
@@ -1705,7 +1741,9 @@ def publish(db: Session, post: dict, site: str = "jp") -> dict:
         # new post + updated listings are visible IMMEDIATELY (best-effort; a
         # missing token never blocks the publish).
         from . import cloudflare
-        purge = cloudflare.purge_urls(db, site, [public_url]
+        purge = cloudflare.purge_urls(db, "bvtech" if company else site, [public_url]
+                                      + ([public_url.removesuffix(".html"), meta["site"] + "/",
+                                          meta["site"] + "/explore/", meta["site"] + "/insights.xml"] if company else [])
                                       + ([meta["site"] + "/", meta["site"] + "/blog/"] if generated else [])
                                       + [f"{meta['site']}/{lp}".replace("/index.html", "/")
                                          for lp in listings_updated])
@@ -1943,12 +1981,14 @@ def _tree_all(cfg: dict, path: str | None = None) -> list[dict]:
     per_page=100 call silently hid every post past the first 100 files."""
     q = f"path={urllib.parse.quote(path)}&" if path else ""
     out: list[dict] = []
-    for page in range(1, 21):
+    for page in range(1, 201):
         batch = _HTTP("GET", f"{_proj_url(cfg)}/repository/tree?{q}ref={cfg['branch']}"
                       f"&per_page=100&page={page}", cfg["token"])
         out += batch or []
         if not batch or len(batch) < 100:
             break
+    else:
+        raise RuntimeError("Repository pagination limit reached, refusing partial inventory")
     return out
 
 
@@ -2030,6 +2070,8 @@ def sync_listings(db: Session, site: str, *, limit: int = 15) -> dict:
         post_paths = all_paths[:60]          # repair pass stays bounded
         listings = {lp: _fetch_file(cfg, lp) for lp in meta.get("index_paths", ())}
         listings = {lp: h for lp, h in listings.items() if h is not None}
+        if _bv_generated(site, cfg):
+            listings.pop("index.html", None)
         if not listings:
             return {"ok": False, "error": "no listing pages found in the repo"}
         date_str = biz_now().strftime("%B %-d, %Y")
@@ -2872,7 +2914,8 @@ def cleanup_duplicate_posts(db: Session, site: str, *, days: int = 3,
                 scan.append(f"{path} -> {first_d.isoformat()} (untouched, outside window)")
                 continue                      # floods are recent; skip the page fetch
             page = _fetch_file(cfg, path) or ""
-            if "<!-- pulse:feature -->" in page or _slug_of(path) in _protected_slugs():
+            if ('class="bv-edition"' in page or "<!-- pulse:feature -->" in page
+                    or _slug_of(path) in _protected_slugs()):
                 # v1.101.2: a hand-written feature published the same day as the
                 # daily post is NOT flood - the sweep deleted the PHP2Shell report.
                 scan.append(f"{path} -> feature article (protected)")
@@ -2892,6 +2935,8 @@ def cleanup_duplicate_posts(db: Session, site: str, *, days: int = 3,
         removed, actions, purge_urls = [], [], []
         listings = {lp: _fetch_file(cfg, lp) for lp in meta.get("index_paths", ())}
         listings = {lp: h for lp, h in listings.items() if h is not None}
+        if _bv_generated(site, cfg):
+            listings.pop("index.html", None)
         # v1.55.2 SHIELD: the homepage "This Week in Cybersecurity" trio (the
         # intel-mini cards under the KEV ticker) POINT AT the same 3 newest posts
         # the main archive wall shows — by design. The de-spam/dedupe passes below

@@ -28,6 +28,34 @@ TOPICS = {
         "choose which support requests deserve a written procedure",
         "plan the last day of a contractor's project access",
         "identify hidden dependencies of a business application",
+        "follow an appointment cancellation through the calendar and reminder queue",
+        "check whether two employees can find the approved version of a document",
+        "catch a duplicate job after a mobile form reconnects",
+        "estimate the effect of a slow upload using a sample file",
+        "reconcile two inventory totals after a spreadsheet import",
+        "test the out-of-hours instructions on the office phone menu",
+        "choose an acceptable delay for a shared dashboard",
+        "identify which records a vendor export leaves behind",
+        "plan a reliable way to return a missed support call",
+        "find out which equipment labels will survive an office move",
+        "measure the wait between first contact and assignment of a service ticket",
+        "check that a quote is readable and usable on a phone",
+        "catch an incorrect time zone in an appointment confirmation",
+        "verify a new hire's access using a mock first assignment",
+        "turn a vague report of a slow computer into a reproducible test",
+        "check that a shared calendar distinguishes a request from a confirmed booking",
+        "reconcile incoming requests after an out-of-office closure",
+        "write a screen-share checklist for a call that includes outside guests",
+        "spot when a mail forwarding rule hides the original owner of a request",
+        "choose a useful test for a replacement label printer",
+        "identify the last good revision of a sample work order",
+        "test whether a desk phone transfer preserves the callback number",
+        "measure whether a loaner laptop can finish a real type of assignment",
+        "check the accessibility of a routine form without using a mouse",
+        "trace a changed delivery address from form to printed label",
+        "map what depends on an employee's personal storage folder",
+        "design a handoff for an unresolved support issue during a shift change",
+        "find a missing attachment in a sample project archive",
     ),
     "jp": (
         "when to stop automating a task that keeps changing",
@@ -60,16 +88,89 @@ TOPICS = {
     ),
 }
 SCENES = {
-    "bvtech": ("a two-location office", "a small accounting practice", "a busy Houston warehouse",
-               "a design studio", "a field service company", "an office manager covering two roles",
-               "a retail team with rotating shifts"),
     "jp": ("a founder with one afternoon available", "two ways to spend an hour", "a growing office",
            "a project manager with two deadlines", "a team adding its first part-time employee"),
     "txplants": ("a shaded patio", "a backyard", "a side yard", "a community plot",
                  "a rented house", "a front walk", "a garden shared by two neighbors"),
 }
+
+# A Texas calendar date identifies the audience even on a retry or worker restart.
+MARKETS = ("Houston", "Houston", "Austin", "Houston", "San Antonio", "Houston", "Houston")
+WORKPLACES = {
+    "Houston": (
+        "a freight forwarder matching pickups to warehouse releases",
+        "an engineering office sharing revisions with a fabrication shop",
+        "an air conditioning dispatcher coordinating technicians across town",
+        "a print shop delivering proofs to multiple office buildings",
+        "a parts distributor covering an early counter and an evening warehouse shift",
+        "a catering team routing deliveries to different venue entrances",
+        "a property manager coordinating repair visits at several buildings",
+        "a marine supply desk receiving requests from crews working offshore",
+        "a dental office coordinating front desks at two locations",
+        "a renovation contractor sharing estimates between the office and job sites",
+        "an accounting practice preparing for a busy filing period",
+    ),
+    "Austin": (
+        "an events supplier coordinating stage equipment at several venues",
+        "a software team onboarding remote contractors for a release",
+        "a design studio sharing revisions with out-of-town clients",
+        "a coworking team scheduling meeting rooms for visiting groups",
+        "an audiovisual installer managing conference room upgrades",
+        "a furniture workshop arranging pickups through a downtown showroom",
+    ),
+    "San Antonio": (
+        "a hotel events team passing meeting requests to the banquet staff",
+        "a tour operator adjusting group reservations at two pickup locations",
+        "a machine shop handing a parts order to a production planner",
+        "a bilingual service desk handling requests in English and Spanish",
+        "a restoration contractor coordinating estimates and site visits",
+        "a convention supplier tracking rentals across several halls",
+    ),
+}
+CITY = re.compile(r"(?i)\b(?:Houston|Austin|San Antonio)\b")
+
+
+def market(day):
+    return MARKETS[day.weekday()]
+
+
+def setting(day):
+    # The 47 topics and 11/6/6 settings are coprime with each other and the
+    # seven-day calendar, so no first-choice prompt pair repeats in a year.
+    city = market(day)
+    places = WORKPLACES[city]
+    return f"{places[day.toordinal() % len(places)]} in {city}"
+
+
+def business_check(post, day):
+    """Also applied to drafts prepared before a restart or a calendar change."""
+    title = post["title"]
+    body = re.sub(r"<[^>]+>", " ", post["html"])
+    text = " ".join((title, post["excerpt"], body))
+    city = market(day)
+    if (CITY.findall(title) != [city] or city not in body
+            or not 2 <= len(CITY.findall(text)) <= 4
+            or any(name != city for name in CITY.findall(text))
+            or re.search(r"(?i)\b(?:BVTech|Polasek|case study|actual incident|real client|"
+                         r"reported breach|local statistics|industry average|according to)\b", text)
+            or not re.search(r"(?i)\b(?:for example|suppose|imagine|hypothetical)\b", body)):
+        raise ValueError("article")
+
+
+def business_distinct(title, recent):
+    # A city swap alone cannot turn yesterday's article into a second guide.
+    distinct(CITY.sub("", title), [CITY.sub("", other) for other in recent])
+
+
 VOICES = {
-    "bvtech": "A field guide for Texas businesses. Answer a manager's question. Teach a specific rehearsal with a fictional record, two named job roles and a visible pass condition. Describe a realistic failure and the decision it changes. Give a short handoff note. Avoid vendor pitches, real customer data or claims.",
+    "bvtech": (
+        "Write a field guide for the fictional Texas workplace in the setting. Use the city at the end "
+        "of the setting exactly once in a natural headline under 70 characters and once in the body. "
+        "Make the workplace's actual task central to the test. Include two job roles, a sample record "
+        "with concrete values, a realistic mismatch and the decision it changes. Give a visible pass "
+        "condition and a filled-out handoff note. Use test data and a practice environment. No live "
+        "changes, real organizations, personal stories, local trends, legal claims or vendor pitches."
+    ),
     "jp": "A thoughtful founder column for a Texas technology portfolio. Follow one decision through an explicitly fictional example. Give a filled-out note, two choices and the deciding detail. Show when to ask for help. End with one precise question a colleague can answer. No autobiography.",
     "txplants": "Practical field notes for Texas Gulf Coast growers. Account for the month without assuming the weather. Follow a specific observation through a miniature example log. Distinguish what can be seen from what is only an inference. Explain a choice a grower can make now and what to check next. No food, chemicals, canning, wild harvest, medicine, animal care, storm safety, grants, news or planting deadlines.",
 }
@@ -156,6 +257,9 @@ def validate(site, data, recent, day, photos=None):
             raise ValueError("field note")
     elif publication_week.article_problem(post):
         raise ValueError("article")
+    if site == "bvtech":
+        business_check(post, day)
+        business_distinct(title, recent)
     return post
 
 
@@ -199,7 +303,7 @@ def write(site, day, turn, recent, photos=None):
             brief["focus"] = autumn_journal.FOCUS[(day.toordinal()+turn) % len(autumn_journal.FOCUS)]
     elif site in VOICES:
         brief = {"voice": VOICES[site], "topic": topic(site, day, turn),
-                 "setting": SCENES[site][day.toordinal() % len(SCENES[site])],
+                 "setting": setting(day) if site == "bvtech" else SCENES[site][day.toordinal() % len(SCENES[site])],
                  "month": day.strftime("%B"),
                  "format": 'Write 275 to 430 words, including a clearly labelled hypothetical example. Start with one useful action the reader can try. Follow a single example throughout three sections with concrete subheadings. Use at least three separate practical verbs such as check, compare, record and verify naturally. Never stack those verbs in a list. Omit the generic introduction and closing pitch. Use the words "For example" within a paragraph. Write a lead of two sentences and a minimum of 20 characters per paragraph. Include no dates, prices, percentages or quotes. {"title":"...","excerpt":"one standalone sentence of 80 to 150 characters","lead":"...","sections":[{"heading":"...","paragraphs":["...","..."]}]}'}
     else:
@@ -216,9 +320,12 @@ def write(site, day, turn, recent, photos=None):
     if source == "groq":
         # Old installations can specify an enterprise-only model. Use a pair
         # available on Groq Free, respecting the configured order when possible.
-        model = GROQ_MODELS[(int(model == GROQ_MODELS[1]) + turn) % 2]
+        # Count visits to this provider. With two configured endpoints,
+        # counting global attempts would always give Groq the same model.
+        visit = turn // len(choices) if site == "bvtech" else turn
+        model = GROQ_MODELS[(int(model == GROQ_MODELS[1]) + visit) % 2]
         # Retain a plain JSON retry if strict decoding is temporarily unavailable.
-        if turn < 2 or turn % 2 == 0:
+        if visit < 2 or visit % 2 == 0:
             schema = STORY
             if site == "autumn":
                 schema = {"name":"photo_pair", "strict":True,
