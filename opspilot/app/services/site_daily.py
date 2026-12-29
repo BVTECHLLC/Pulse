@@ -364,6 +364,7 @@ def _problem(exc):
         return {"Album unavailable": "album", "incomplete journal": "archive_read",
                 "unverified memory": "memory_review", "reflection length": "length",
                 "reflection detail": "subject", "paragraphs": "paragraphs",
+                "journal style": "style", "unsupported detail": "unsupported_detail",
                 "missing photo detail": "photo_detail", "Repeated journal entry": "repeated_text",
                 "journal already current or not initialized": "archive_date",
                 "no free provider": "missing_provider", "article": "article_review",

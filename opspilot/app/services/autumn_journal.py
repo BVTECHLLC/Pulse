@@ -61,14 +61,14 @@ FOCUS = (
     "Begin with the smallest telling detail in the first photo and follow it into the second.",
     "How would someone recognize Autumn's company if they could only see the edges of these pictures?",
     "Pick one everyday object. Why might its place in this album matter years later?",
-    "Follow the line of Autumn’s gaze. Distinguish what the camera catches from what remains a mystery.",
-    "Read these frames the way a child might. End with a question for someone who knew her.",
+    "Where the description gives a direction, follow it. Otherwise, notice an object near Autumn.",
+    "Notice what a child might point to first. Let a question about one small detail hang in the air.",
     "Notice what can and cannot be heard in a still picture. Leave the silence intact.",
     "Describe how Autumn occupies space. Let one physical detail carry the feeling.",
     "Start with the background, then come back to Autumn. What might a neatly cropped portrait lose?",
     "Think about how the photographs were framed and what a family might choose to keep.",
     "Look at the posture in each picture and end on one specific gesture, without interpreting her thoughts.",
-    "Write for someone saving a photo of a beloved dog. Offer a concrete idea for a caption drawn from these pictures.",
+    "Write for someone saving a photo of a beloved dog. End on a line short enough to fit on the back of a print.",
 )
 
 
@@ -298,7 +298,8 @@ def render(day: str, entry: dict, files: dict[str, str]) -> dict[str, str]:
         raise ValueError("Invalid journal length")
     summary = paragraphs[0]
     if len(summary) > 165:
-        summary = summary[:162].rsplit(" ", 1)[0].rstrip(".,!?…") + "…"
+        stops = [m.end() for m in re.finditer(r"[.!?](?=\s)", summary) if 48 <= m.end() <= 165]
+        summary = summary[:stops[-1]] if stops else summary[:162].rsplit(" ", 1)[0].rstrip(".,!?…") + "…"
     if any(item["title"].casefold() == title.casefold() or item.get("summary") == summary for item in entries[:90]):
         raise ValueError("Repeated journal entry")
     local = datetime.now(ZoneInfo("America/Chicago"))
