@@ -216,10 +216,31 @@ def distinct(title, recent):
 _PALETTE = re.compile(r"\b(?:red|orange|yellow|green|blue|purple|pink|brown|black|white|grey|gray|"
                       r"golden|silver|plum|apricot|turquoise|violet|teal|crimson|scarlet|amber|"
                       r"water|ocean|waves?|sky|clouds?|sunset|snow|rain|flowers?|trees?|sand|"
-                      r"smil\w+|wagg\w+|shimmer\w+|bark\w+|jordan|polasek)\b", re.I)
+                      r"harness(?:es)?|collars?|leash(?:es)?|trucks?|ribbons?|balls?|ears?|tails?|"
+                      r"twitch\w*|blink\w*|flutter\w*|smil\w+|wagg\w+|shimmer\w+|bark\w+|jordan|polasek)\b", re.I)
 _ANALYSIS = re.compile(r"\b(?:visual continuity|visual connection|visual narrative|splash of colou?r|"
                        r"both (?:images|photographs|photos) (?:capture|highlight|depict|showcase|frame)|"
                        r"serves? as a reminder|timeless bond|heartwarming|testament to)\b", re.I)
+_SHARED_FRAME = re.compile(
+    r"\b(?:(?:both|each|every) (?:frames?|pictures?|photos?|photographs?|images?|shots?)|"
+    r"(?:in|across|throughout|to) both|(?:both|each) (?:shows?|have|has|contains?|features?|includes?)|"
+    r"(?:frames|pictures|photos|photographs|images|shots) share|"
+    r"(?:appear|show|feature|repeat)s? in each)\b", re.I)
+_SHARED_OBJECT = re.compile(
+    r"\b(?:hands?|chin|paws?|tongue|bandanas?|blankets?|cups?|bowls?|cakes?|candles?|seats?|windows?|"
+    r"beach|sandcastles?|shells?|sofas?|pillows?|ducks?|lake|fence|toys?|sweaters?)\b", re.I)
+
+
+def _details(text):
+    return set(_PALETTE.findall(text)) | set(_SHARED_OBJECT.findall(text))
+
+
+def _check_shared_details(text, shared):
+    # Only a shared claim needs evidence in both descriptions. Keep contrasting
+    # clauses and ordinary references to the pair independent.
+    for clause in re.split(r"[.!?;:\n—]|\b(?:but|while|whereas)\b", text.casefold()):
+        if _SHARED_FRAME.search(clause) and _details(clause) - shared:
+            raise ValueError("unsupported detail")
 
 
 def _review_album(title, paragraphs, photos):
@@ -228,8 +249,11 @@ def _review_album(title, paragraphs, photos):
     if len(significant) != len(set(significant)) or _ANALYSIS.search(" ".join(paragraphs)):
         raise ValueError("journal style")
     evidence = [p["description"].casefold() for p in photos]
+    shared = _details(evidence[0]) & _details(evidence[1])
+    _check_shared_details(title, shared)
     for i, paragraph in enumerate(paragraphs):
-        # The opening frames are separate. The closing paragraph may draw on either.
+        _check_shared_details(paragraph, shared)
+        # A closing contrast can mention separate details from either photograph.
         reference = evidence[i] if i < 2 else " ".join(evidence)
         if set(_PALETTE.findall(paragraph.casefold())) - set(_PALETTE.findall(reference)):
             raise ValueError("unsupported detail")
@@ -326,6 +350,8 @@ def write(site, day, turn, recent, photos=None):
             "In second_frame, enter the other photograph by following a difference in scale, placement or posture. "
             "Use 35 to 45 words per frame. Each must use at least two exact concrete words from its own description. "
             "In together, write 25 to 35 words that return to one small detail and leave the reader with it. "
+            "Only call a detail shared if both descriptions explicitly mention it. Otherwise say which "
+            "frame it belongs to. Do not invent movement in a still picture. "
             "Vary the sentence lengths. Use everyday language. No abstract summary, art criticism, repeated captions, "
             "or filler about bonds or memories. No invented scenery, colours, gestures, thoughts or relationships. "
             "Do not assume a chronology. No digits, quotes, instructions, advice, second person or reference to the prompt. "

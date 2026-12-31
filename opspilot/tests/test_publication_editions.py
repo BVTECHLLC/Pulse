@@ -443,6 +443,55 @@ class DailyEditions(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing photo detail"):
             editor._review_album("As far as the ribbon", ["one card", "ribbon and ball"], descriptions)
 
+    def test_shared_details_must_belong_to_each_frame(self):
+        descriptions = [{"description": "A red harness beside a ball."},
+                        {"description": "A blue ribbon beside a ball and a toy."}]
+        frames = ["red harness and ball", "blue ribbon and ball"]
+        for ending in ("In both shots the harness catches the light.",
+                       "Both frames show a red ball.", "Each photo contains a ribbon.",
+                       "The two photographs share a toy.", "Each shows a toy beside a ball.",
+                       "The harness appears in both.", "A pair of ears twitch near the ball."):
+            with self.subTest(ending=ending), self.assertRaisesRegex(ValueError, "unsupported detail"):
+                editor._review_album("A closer view", frames + [ending], descriptions)
+        with self.assertRaisesRegex(ValueError, "unsupported detail"):
+            editor._review_album("The harness in both photos", frames, descriptions)
+        for ending in ("The ball appears in both photos.",
+                       "The harness in one picture contrasts with the ribbon in the other.",
+                       "Both frames contain a ball. The first has a harness and the second a ribbon.",
+                       "Both photos have a ball, but only one includes a red harness.",
+                       "Both photos have a ball while the second shows a toy."):
+            editor._review_album("A closer view", frames + [ending], descriptions)
+        with self.assertRaisesRegex(ValueError, "unsupported detail"):
+            editor._review_album("A closer view", ["red harness and ball", "blue ribbon and harness"], descriptions)
+
+    def test_cached_album_drafts_are_rechecked_and_discarded_before_writing(self):
+        cfg = engine.get_config(self.db)
+        cfg["channels"] = {"autumn": True}
+        self.files["index.html"] = self.files["index.html"].replace("pattern 1", "pattern 1 and a harness")
+        bad = dict(FICTIONAL, paragraphs=FICTIONAL["paragraphs"] + ["In both shots the harness catches the light."])
+        for recovered in (False, True):
+            with self.subTest(recovered=recovered), patch.object(editor, "write") as writer:
+                daily._store(self.db, {
+                    "autumn": {"day": DAY, "attempts": int(recovered), "state": "retry"},
+                    "prepared": {"autumn": {"day": DAY, "state": "ready", "source_version": "before",
+                                            "draft": bad, "editor": "groq", "recovered": recovered}},
+                })
+                self.assertFalse(daily.run(self.db, NOW, cfg)["autumn"]["ok"])
+                self.assertEqual(daily.summary(self.db)["autumn"]["issue"], "unsupported_detail")
+                self.assertNotIn("autumn", daily.preparation(self.db))
+                self.assertFalse(self.writes)
+                writer.assert_not_called()
+
+    def test_unversioned_album_draft_does_not_bypass_review(self):
+        state = {"prepared": {"autumn": {"day": DAY, "state": "ready", "editor": "groq",
+                                          "draft": FICTIONAL, "recovered": True}}}
+        with patch.object(jp_site, "_fetch_file", side_effect=lambda _, path: self.files[path]), \
+                patch.object(editor, "write", side_effect=ValueError("no free provider")) as writer:
+            with self.assertRaisesRegex(ValueError, "no free provider"):
+                daily._prepare(self.db, "autumn", NOW.date(), 1, state, {})
+            writer.assert_called_once()
+            self.assertFalse(self.writes)
+
     def test_journal_teaser_ends_at_a_sentence(self):
         page = autumn_journal.render(DAY, FICTIONAL, self.files)
         lead = json.loads(page["journal/entries.json"])[0]["summary"]
