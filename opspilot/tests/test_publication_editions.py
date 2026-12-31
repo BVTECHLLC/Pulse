@@ -202,7 +202,11 @@ class DailyEditions(unittest.TestCase):
         def timeout(db, post, site):
             self.assertTrue(original(db, post, site)["ok"])
             raise TimeoutError()
-        with patch.object(jp_site,"publish",side_effect=timeout) as send:
+        # The publisher reads the current business date when it records the
+        # guard. Use the fixture's first day even when CI runs on its second.
+        clock = jp_site.biz_now
+        with (patch.object(jp_site, "biz_now", side_effect=lambda now=None: clock(now or NOW)),
+              patch.object(jp_site, "publish", side_effect=timeout) as send):
             self.assertFalse(daily.run(self.db, NOW, cfg)["news"]["ok"])
             self.assertNotIn("kev_last", daily._raw(self.db))
             self.assertTrue(daily.run(self.db, NOW + timedelta(minutes=18), cfg)["news"]["ok"])
@@ -210,7 +214,9 @@ class DailyEditions(unittest.TestCase):
         self.assertEqual(daily._raw(self.db)["kev_last"]["ids"], ["CVE-2026-10101"])
         tomorrow = NOW + timedelta(days=1)
         with patch.object(jp_site,"biz_now",return_value=jp_site.biz_now(tomorrow)):
-            self.assertTrue(daily.run(self.db, tomorrow, cfg)["news"]["ok"])
+            result = daily.run(self.db, tomorrow, cfg)["news"]
+            self.assertTrue(result["ok"])
+            self.assertFalse(result.get("skipped_daily_cap"))
         page = daily._Page(self.writes[-1]["actions"][0]["content"])
         self.assertTrue(page.noindex)
         row = daily._raw(self.db)["news"]
