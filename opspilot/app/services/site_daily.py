@@ -176,10 +176,15 @@ def _prepare(db, site, day, turn, state, cfg, *, preview=False):
     try:
         prepared = (state.get("prepared") or {}).get(site, {})
         if ((not turn or (site == "autumn" and prepared.get("recovered"))) and prepared.get("day") == day.isoformat() and prepared.get("state") == "ready"
+                and (site != "autumn" or prepared.get("source_version"))
                 and prepared.get("source_version") == cfg.get("_versions", {}).get("index.html")):
             post, source = deepcopy(prepared["draft"]), prepared["editor"]
             if site == "bvtech":
                 daily_editor.business_check(post, day)
+            elif site == "autumn":
+                # Recheck overnight and recovered drafts under the current
+                # editorial rules. A rejection clears the draft in _one.
+                post = daily_editor.validate(site, post, titles, day, autumn_journal.album(files))
         else:
             post, source = daily_editor.write(site, day, turn, titles, autumn_journal.album(files) if files else None)
     except Exception:
