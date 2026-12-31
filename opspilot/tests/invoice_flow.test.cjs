@@ -105,3 +105,24 @@ test('checkout requires a successful result and an exact Stripe HTTPS destinatio
     if(!c.redirects.length)assert.equal(c.field('retry-invoice').hidden,false);
   }
 });
+test('delayed settlement survives reopening the invoice without a return flag', async()=>{
+  for(const state of ['pending','review']){
+    const c=fixture();
+    c.options.settlement=state;
+    c.options.options=[{kind:'link',url:'https://example.org/pay',label:'Offline'}];
+    await c.load();
+    assert.match(c.field('paybox').innerHTML,/do not pay again/);
+    assert.doesNotMatch(c.field('paybox').innerHTML,/pay-stripe|example.org/);
+    assert.equal(c.visits.length,0);
+    if(state==='review')assert.equal(c.field('retry-invoice').hidden,false);
+  }
+});
+test('failed delayed checkout offers a fresh review without sending payment',async()=>{
+  const c=fixture('?checkout=return');
+  c.options.settlement='failed';
+  await c.load();
+  assert.match(c.field('paybox').innerHTML,/did not go through/);
+  assert.match(c.field('paybox').innerHTML,/href="\/invoice\/9"/);
+  assert.equal(c.timers.length,0);
+  assert.equal(c.calls.length,2);
+});

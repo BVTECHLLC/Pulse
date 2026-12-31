@@ -216,3 +216,134 @@ class StripePilot(unittest.TestCase):
         self.assertEqual(self.db.get(Invoice, 1).status, InvoiceStatus.SENT)
         for model in (Payment, License, ServiceNotice, ServiceWindow, SupportTicket):
             self.assertEqual(self.db.query(model).count(), 0, model.__name__)
+
+    def configure_live_fixture(self):
+        """The SDK, transport and network are all isolated by this fixture."""
+        self.key = "rk_live_offline_fixture"
+        self.live_path = "/api/payments/invoices/1"
+        self.live_status = "/api/payments/live-status"
+        self.live_hook = "/api/payments/webhook"
+        self.live_endpoint = dict(self.endpoint, url=payments._callback(), livemode=True,
+                                  enabled_events=list(stripe_pay.PAID_EVENTS))
+        self.listing = self.endpoints.list.return_value.to_dict.return_value
+        self.listing["data"] = [self.live_endpoint]
+        secure_config.upsert_platform(self.db, "stripe", "Stripe", "Payments",
+                                      {"secret_key": self.key, "webhook_secret": SECRET})
+        self.session = dict(id="cs_live_offline_fixture", url="https://checkout.stripe.com/c/pay/mock")
+        self.transport = self.enterContext(patch.object(stripe_pay, "_post", return_value=self.session))
+
+    def live_event(self, topic, state="unpaid", cents=8500, code=200, **overrides):
+        obj = dict(id=self.session["id"], mode="payment", client_reference_id="1", payment_status=state,
+                   currency="usd", amount_total=cents, metadata={"invoice_id": "1", "pulse_client": "1"})
+        obj.update(overrides)
+        reply = self.webhook(dict(type=topic, livemode=True, data={"object": obj}), path=self.live_hook)
+        self.assertEqual(reply.status_code, code, reply.text)
+        return reply.json()
+
+    def test_live_preflight_read_only_and_owner_scoped(self):
+        self.configure_live_fixture()
+        for role in (Role.TECH, Role.CLIENT_ADMIN, Role.CLIENT_VIEWER):
+            self.actor.role = role
+            self.assertEqual(self.c.get(self.live_status).status_code, 403)
+        self.sdk.assert_not_called()
+        self.actor.role = Role.OWNER
+        reply = self.c.get(self.live_status)
+        self.assertEqual(reply.json()["destination"], "enabled")
+        self.assertTrue(reply.json()["checkout_available"])
+        self.assertNotIn(self.key, reply.text)
+        self.assertNotIn(SECRET, reply.text)
+        self.assertNotIn("we_offline", reply.text)
+        self.endpoints.create.assert_not_called()
+        self.transport.assert_not_called()
+        self.assertEqual(self.db.query(Payment).count(), 0)
+
+    def test_live_preflight_rechecks_before_creating_checkout(self):
+        self.configure_live_fixture()
+        endpoint = self.live_endpoint
+        options = self.live_path + "/options"
+        checkout = self.live_path + "/checkout"
+        self.assertTrue(self.c.get(options).json()["stripe"])
+        for rows, match in [
+            ([], "missing"), ([dict(endpoint, livemode=False)], "missing"),
+            ([dict(endpoint, url=pilot.CALLBACK)], "missing"), ([endpoint, endpoint], "ambiguous"),
+            ([dict(endpoint, status="disabled")], "disabled"),
+            ([dict(endpoint, enabled_events=["checkout.session.completed"])], "incomplete"),
+        ]:
+            self.listing["data"] = rows
+            self.assertEqual(self.c.get(self.live_status).json()["destination"], match)
+            self.assertFalse(self.c.get(options).json()["stripe"])
+            self.assertEqual(self.c.post(checkout).status_code, 503)
+        self.listing.update(data=[endpoint], has_more=True)
+        self.assertEqual(self.c.post(checkout).status_code, 503)
+        self.listing.update(data=[dict(endpoint, enabled_events=["*"])], has_more=False)
+        self.assertTrue(self.c.get(options).json()["stripe"])
+        for exc, reason in [(pilot.stripe.PermissionError, "permissions"),
+                            (pilot.stripe.AuthenticationError, "invalid_key"),
+                            (pilot.stripe.APIConnectionError, "unavailable")]:
+            self.endpoints.list.side_effect = exc("fixture " + self.key)
+            reply = self.c.get(self.live_status)
+            self.assertEqual(reply.json()["destination"], reason)
+            self.assertNotIn(self.key, reply.text)
+            self.assertEqual(self.c.post(checkout).status_code, 503)
+        self.transport.assert_not_called()
+
+    def test_pending_locks_out_new_attempts_until_one_signed_success(self):
+        self.configure_live_fixture()
+        checkout = self.live_path + "/checkout"
+        self.assertEqual(self.c.post(checkout).status_code, 200)
+        self.live_event("checkout.session.completed", code=409, id="cs_live_unrelated")
+        self.live_event("checkout.session.completed", code=400, currency="eur")
+        self.assertFalse(self.db.query(AuditLog).filter_by(action="stripe.pending").count())
+        for _ in range(2):
+            self.live_event("checkout.session.completed")
+        self.assertEqual(self.db.query(AuditLog).filter_by(action="stripe.pending").count(), 1)
+        options = self.c.get(self.live_path + "/options").json()
+        self.assertEqual(options["settlement"], "pending")
+        self.assertFalse(options["stripe"] or options["can_bill"] or options["options"])
+        self.assertEqual(self.c.post(checkout).status_code, 409)
+        self.assertEqual(self.db.query(Payment).count(), 0)
+        self.assertEqual(self.db.get(Invoice, 1).status, InvoiceStatus.SENT)
+        self.transport.assert_called_once()
+        # A new provider configuration failure cannot strand a signed delivery.
+        self.listing["data"] = []
+        self.assertTrue(self.live_event("checkout.session.async_payment_succeeded", "paid")["reconciled"])
+        self.assertFalse(self.live_event("checkout.session.completed", "paid")["reconciled"])
+        self.assertFalse(self.live_event("checkout.session.async_payment_failed")["reconciled"])
+        self.assertEqual(self.db.query(Payment).count(), 1)
+        self.assertEqual(self.db.get(Invoice, 1).status, InvoiceStatus.PAID)
+        self.assertEqual(self.c.get(self.live_path + "/options").json()["balance"], 0)
+
+    def test_failed_delayed_payment_requires_confirmed_unpaid_session_to_retry(self):
+        self.configure_live_fixture()
+        checkout = self.live_path + "/checkout"
+        self.assertEqual(self.c.post(checkout).status_code, 200)
+        self.live_event("checkout.session.async_payment_failed", "paid", code=400)
+        for _ in range(2):
+            self.live_event("checkout.session.async_payment_failed")
+        self.live_event("checkout.session.completed")
+        self.assertEqual(self.c.get(self.live_path + "/options").json()["settlement"], "failed")
+        self.assertEqual(self.db.query(AuditLog).filter_by(action="stripe.failed").count(), 1)
+        old = dict(id=self.session["id"], status="complete", payment_status="paid",
+                   client_reference_id="1", currency="usd")
+        self.transport.return_value = dict(self.session, id="cs_live_retry")
+        with patch.object(stripe_pay, "existing_session", return_value=old):
+            self.assertEqual(self.c.post(checkout).status_code, 502)
+            self.transport.assert_called_once()
+            old["payment_status"] = "unpaid"
+            reply = self.c.post(checkout)
+        self.assertEqual(reply.json()["session_id"], "cs_live_retry")
+        self.assertEqual(self.transport.call_args.args[2]["metadata[previous]"], self.session["id"])
+        self.assertIsNone(self.c.get(self.live_path + "/options").json()["settlement"])
+        self.assertEqual(self.db.query(Payment).count(), 0)
+
+    def test_balance_mismatch_requires_review_before_collecting_again(self):
+        self.configure_live_fixture()
+        checkout = self.live_path + "/checkout"
+        self.assertEqual(self.c.post(checkout).status_code, 200)
+        self.live_event("checkout.session.completed", "paid", cents=8400, code=409)
+        options = self.c.get(self.live_path + "/options").json()
+        self.assertEqual(options["settlement"], "review")
+        self.assertFalse(options["can_bill"] or options["options"])
+        self.assertEqual(self.c.post(checkout).status_code, 409)
+        self.transport.assert_called_once()
+        self.assertEqual(self.db.query(Payment).count(), 0)
