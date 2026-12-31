@@ -74,3 +74,6 @@ def downgrade():
     op.drop_index(op.f('ix_time_entries_invoiced'), table_name='time_entries')
     op.drop_column('time_entries', 'invoice_id')
     op.drop_column('time_entries', 'invoiced')
+    # PostgreSQL keeps named enums after their last table is dropped.
+    if op.get_bind().dialect.name == 'postgresql':
+        sa.Enum(name='invoicestatus').drop(op.get_bind(), checkfirst=True)
