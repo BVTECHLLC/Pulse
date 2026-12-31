@@ -187,7 +187,16 @@ async function loadPay(i,version,recheck){
     return;
   }
   if(p.status==='void'){box.textContent='This invoice is void. No payment is due.';return}
-  if(returning&&p.status==='sent'&&!p.paid){
+  if(p.status==='sent'&&!p.paid&&p.settlement==='review'){
+    box.innerHTML='<div class="pending"><strong>Payment needs review</strong><p>Please do not pay again. Contact help@bvtech.org with your invoice number. Never send card details.</p></div>';
+    byId('retry-invoice').hidden=false;
+    return;
+  }
+  if(returning&&p.status==='sent'&&!p.paid&&p.settlement==='failed'){
+    box.innerHTML=`<div class="pending"><strong>Payment did not go through</strong><p>Stripe reported a failed payment. If you see a charge, contact help@bvtech.org before retrying.</p><a class="btn" href="/invoice/${ID}">Review payment options</a></div>`;
+    return;
+  }
+  if((returning||p.settlement==='pending')&&p.status==='sent'&&!p.paid){
     box.innerHTML='<div class="pending"><strong>Waiting for payment confirmation</strong><p>Please do not pay again. Check your receipt or contact help@bvtech.org if this takes more than a few minutes.</p></div>';
     if(++pollCount<=10)timer=setTimeout(()=>load(),3000);
     else byId('retry-invoice').hidden=false;

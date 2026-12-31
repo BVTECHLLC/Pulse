@@ -2084,14 +2084,15 @@
     </div>
     <div class="card" data-pref="billing" data-terms="billing stripe payments" style="margin-bottom:16px">
       <h3>Customer payments <span class="pill" id="set-sp-pill">Checking live credentials</span></h3>
-      <p class="muted" style="margin:4px 0 10px">Saving both live credentials enables real USD payments on issued invoices. The total already includes any tax on the invoice. Only a verified paid session unlocks booking.</p>
+      <p class="muted" style="margin:4px 0 10px">Pulse checks your live destination before each new card checkout. The live key needs read access to webhook endpoints and read and write access to Checkout Sessions. Invoice totals include any tax already applied.</p>
       <div class="grid2">
         <label>Live server key<input data-owner-edit id="set-sp-key" type="password" autocomplete="new-password" placeholder="Leave blank to keep existing"></label>
         <label>Live webhook signing secret<input data-owner-edit id="set-sp-wh" type="password" autocomplete="new-password" placeholder="Leave blank to keep existing"></label>
       </div>
       <label>Live endpoint<input id="set-sp-webhook-url" readonly onclick="this.select()" style="font-family:monospace;font-size:12px;margin-top:6px"></label>
-      <p class="muted" style="overflow-wrap:anywhere">Subscribe to checkout.session.completed and checkout.session.async_payment_succeeded.</p>
+      <p class="muted" style="overflow-wrap:anywhere">Subscribe to checkout.session.completed and checkout.session.async_payment_succeeded. Add checkout.session.async_payment_failed to let customers retry failed delayed payments.</p>
       <div class="flex" style="margin-top:8px"><button class="btn sm" data-owner-edit onclick="saveStripe()">Save live credentials</button>
+        <button class="btn sm" data-owner-edit type="button" onclick="verifyLiveStripe(this)">Check live destination</button>
         <span class="muted" id="set-sp-msg" role="status" style="font-size:12px"></span></div>
     </div>
 
@@ -5746,11 +5747,41 @@ async function pilotAction(action,button){
   }
   finally{if(button)button.disabled=false}
 }
+let liveStripeCheck=0;
+async function verifyLiveStripe(button){
+  if(prefUser!=='owner')return;
+  const id=++liveStripeCheck, msg=prefBy('set-sp-msg');
+  if(button)button.disabled=true;
+  msg.textContent='Checking the saved destination…';
+  const repairs={
+    disconnected:'Save a live server key and the matching signing secret first.',
+    invalid_url:'Set the portal public URL to HTTPS.',
+    invalid_key:'Stripe did not accept this live key.',
+    permissions:'Allow the live key to read webhook endpoints.',
+    missing:'Add this exact URL as a live Stripe webhook endpoint.',
+    disabled:'Enable the live endpoint in Stripe.',
+    ambiguous:'Verify there is one matching endpoint and that the endpoint list is complete.',
+    incomplete:'Subscribe the endpoint to both payment confirmation events.'
+  };
+  try{
+    const response=await fetch('/api/payments/live-status',{cache:'no-store',redirect:'error'});
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(id!==liveStripeCheck||prefUser!=='owner')return;
+    prefBy('set-sp-webhook-url').value=data.webhook||'';
+    msg.textContent=data.destination==='enabled'&&data.checkout_available===true?
+      'Stripe reports an enabled live destination. Confirm a signed delivery separately in Workbench.':
+      repairs[data.destination]||'Unable to verify the destination. Check Stripe before collecting payment.';
+  }catch{
+    if(id===liveStripeCheck)msg.textContent='Could not check Stripe. Check your owner session and try again.';
+  }finally{if(button)button.disabled=false}
+}
 async function saveStripe(){
+  ++liveStripeCheck;
   const msg=document.getElementById('set-sp-msg'); msg.textContent='saving…';
   const r=await put('/api/payments/settings',{secret_key:val('set-sp-key'),webhook_secret:val('set-sp-wh')});
   const j=await r.json().catch(()=>({}));
-  if(r.ok){msg.textContent='Saved ✓';stripeLiveBadge(j);['set-sp-key','set-sp-wh'].forEach(i=>document.getElementById(i).value='');}
+  if(r.ok){msg.textContent='Saved ✓';stripeLiveBadge(j);['set-sp-key','set-sp-wh'].forEach(i=>document.getElementById(i).value='');if(j.ready)await verifyLiveStripe();}
   else msg.textContent=j.detail||'Save failed';
 }
 const PM_FIELDS=['paypal_handle','paypal_email','venmo_handle','cashapp_cashtag','zelle_handle','zelle_name',
@@ -7483,7 +7514,7 @@ async function loadSettings(){
   const sp=await api('/api/payments/settings');
   if(prefUser==='owner'){prefBy('pilot-owner').hidden=false;pilotAction('status')}
   if(sp){stripeLiveBadge(sp);
-    document.getElementById('set-sp-webhook-url').value=location.origin+'/api/payments/webhook';}
+    document.getElementById('set-sp-webhook-url').value=sp.webhook||'';}
   await loadPayMethods();
   await loadBranding();
   await loadStatusPage();

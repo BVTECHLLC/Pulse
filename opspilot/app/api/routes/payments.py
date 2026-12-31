@@ -38,6 +38,45 @@ def _can_bill(db, user, inv):
                 and user.client_id == inv.client_id)
 
 
+def _callback():
+    return app_settings().PUBLIC_BASE_URL.rstrip("/") + "/api/payments/webhook"
+
+
+def _destination(conn):
+    if not stripe_pay.ledger_ready(conn):
+        return "disconnected"
+    key = secure_config.get_secret(conn.config, "secret_key")
+    if stripe_pay.key_mode(key) == "test" and stripe_pay.sandbox_enabled():
+        return "fixture"
+    return stripe_pay.live_destination(key, _callback())
+
+
+@router.get("/live-status")
+def live_status(db: Session = Depends(get_db), user: User = Depends(require_roles(Role.OWNER))):
+    """No credentials, Stripe IDs or customer data are exposed by this check."""
+    result = _destination(secure_config.get_platform(db, PROVIDER))
+    return {"destination": result, "webhook": _callback(), "events": list(stripe_pay.PAID_EVENTS),
+            "checkout_available": result == "enabled"}
+
+
+def _last_checkout(db, inv):
+    return db.query(AuditLog).filter_by(action="stripe.checkout", target_type="invoice",
+        target_id=str(inv.id), client_id=inv.client_id, success=True).order_by(AuditLog.id.desc()).first()
+
+
+def _settlement(db, inv, session):
+    # Ledger status always wins. A late completed event cannot undo a signed failure.
+    if not session:
+        return None
+    query = db.query(AuditLog.action).filter_by(target_type="invoice", target_id=str(inv.id),
+        client_id=inv.client_id)
+    if query.filter_by(action="stripe.review", detail=f"Check session {session}").first():
+        return "review"
+    row = query.filter_by(detail=session, success=True).filter(
+        AuditLog.action.in_(("stripe.pending", "stripe.failed"))).order_by(AuditLog.id.desc()).first()
+    return row[0].split(".")[1] if row else None
+
+
 class StripeSettingsIn(BaseModel):
     secret_key: str | None = None
     webhook_secret: str | None = None
@@ -48,7 +87,7 @@ def get_settings(db: Session = Depends(get_db),
                  user: User = Depends(require_roles(Role.OWNER, Role.TECH))):
     conn = secure_config.get_platform(db, PROVIDER)
     cfg = (conn.config if conn else None) or {}
-    return {"configured": secure_config.configured(cfg, ("secret_key",)),
+    return {"webhook": _callback(), "configured": secure_config.configured(cfg, ("secret_key",)),
             "ready": stripe_pay.ledger_ready(conn),
             "mode": stripe_pay.key_mode(secure_config.get_secret(cfg, "secret_key")),
             "has_webhook_secret": bool(secure_config.get_secret(cfg, "webhook_secret")),
@@ -140,10 +179,13 @@ def invoice_pay_options(invoice_id: int, db: Session = Depends(get_db),
     staff = is_staff(user)
     authorized = _can_bill(db, user, inv)
     eligible = authorized and inv.status == InvoiceStatus.SENT and not paid
-    # Only show the button once both Stripe credentials are configured.
+    last = _last_checkout(db, inv) if eligible else None
+    settlement = _settlement(db, inv, last.detail) if last else None
+    if settlement in ("pending", "review"):
+        eligible = False
     stripe_conn = secure_config.get_platform(db, PROVIDER)
-    stripe_on = (bool(stripe_conn and stripe_conn.enabled) and eligible and inv.currency.upper() == "USD" and
-                 stripe_pay.ledger_ready(stripe_conn))
+    stripe_on = (eligible and inv.currency.upper() == "USD" and
+                 _destination(stripe_conn) in ("enabled", "fixture"))
 
     mconn = secure_config.get_platform(db, METHODS_PROVIDER)
     mcfg = (mconn.config if mconn and mconn.enabled else None) or {}
@@ -155,6 +197,7 @@ def invoice_pay_options(invoice_id: int, db: Session = Depends(get_db),
             "amount_paid": round(amount_paid, 2), "balance": round(max(bal, 0.0), 2),
             "currency": inv.currency, "status": inv.status.value, "paid": paid,
             "staff": staff, "can_bill": eligible, "stripe": stripe_on and not paid,
+            "settlement": settlement,
             "can_schedule": authorized and inv.status != InvoiceStatus.VOID and inv.total > 0,
             "note": (mcfg.get("methods_note") or "").strip() if eligible or preview else "",
             "options": options}
@@ -176,13 +219,18 @@ def create_checkout(invoice_id: int, request: Request, db: Session = Depends(get
     bal = billing_payments.balance(inv, billing_payments.amount_paid(db, inv.id))
     if bal <= 0:
         raise HTTPException(status.HTTP_409_CONFLICT, "Invoice has no remaining balance")
-    last = db.query(AuditLog).filter_by(action="stripe.checkout",target_type="invoice",
-           target_id=str(inv.id), client_id=inv.client_id, success=True).order_by(AuditLog.id.desc()).first()
+    last = _last_checkout(db, inv)
+    settlement = _settlement(db, inv, last.detail) if last else None
+    if settlement in ("pending", "review"):
+        raise HTTPException(409, "Payment is processing. Do not pay again.")
+    if _destination(conn) not in ("enabled", "fixture"):
+        raise HTTPException(503, "Card checkout is unavailable. Contact help@bvtech.org.")
     base = _base_url(request)
     try:
         sess = stripe_pay.create_checkout(str(secret), inv,
                                           f"{base}/invoice/{inv.id}?checkout=return", f"{base}/invoice/{inv.id}",
-                                          amount=bal, previous=last.detail if last else None)
+                                          amount=bal, previous=last.detail if last else None,
+                                          failed=settlement == "failed")
         if not (sess.get("id") or "").startswith("cs_live_" if stripe_pay.key_mode(secret) == "live" else "cs_test_") or not (sess.get("url") or "").startswith("https://checkout.stripe.com/"):
             raise stripe_pay.StripeError("Missing checkout URL")
     except stripe_pay.StripeError:
@@ -209,14 +257,18 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Webhook verification failed: {e}")
 
     etype = event.get("type")
-    if etype not in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+    if etype not in (*stripe_pay.PAID_EVENTS, stripe_pay.FAILED_EVENT):
         return {"ok": True, "ignored": etype}
     obj = (event.get("data") or {}).get("object") or {}
     meta = obj.get("metadata")
     inv_id = meta.get("invoice_id") if isinstance(meta, dict) else None
     if not isinstance(inv_id, str) or not inv_id.isdecimal() or len(inv_id) > 10:
         return {"ok": True, "ignored": "unrelated"}
-    if obj.get("payment_status") != "paid":
+    failed = etype == stripe_pay.FAILED_EVENT
+    paid = obj.get("payment_status") == "paid"
+    if failed and paid:
+        raise HTTPException(400, "Conflicting payment status")
+    if not paid and (obj.get("payment_status") != "unpaid" or etype == "checkout.session.async_payment_succeeded"):
         return {"ok": True, "ignored": "awaiting_settlement"}
     inv = db.query(Invoice).filter(Invoice.id == int(inv_id)).with_for_update().first()
     ref, cents = obj.get("id"), obj.get("amount_total")
@@ -240,6 +292,15 @@ async def stripe_webhook(request: Request, db: Session = Depends(get_db)):
         audit.record(db, action="stripe.review", target_type="invoice", target_id=str(inv.id),
                      client_id=inv.client_id, success=False, detail=f"Check session {ref}")
         raise HTTPException(409, "Reconcile payment and current invoice balance")
+    if not paid:
+        state = _settlement(db, inv, ref)
+        if not state or (failed and state != "failed"):
+            audit.record(db, action="stripe.failed" if failed else "stripe.pending",
+                         target_type="invoice", target_id=str(inv.id), client_id=inv.client_id,
+                         detail=ref)
+        if failed:
+            return {"ok": True, "reconciled": False}
+        return {"ok": True, "ignored": "awaiting_settlement"}
     result = billing_payments.reconcile_from_external(db, inv, cents / 100, "card", ref)
     audit.record(db, action="stripe.invoice_paid", target_type="invoice",
                  target_id=str(inv.id), client_id=inv.client_id, ip=_ip(request),

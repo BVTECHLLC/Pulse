@@ -44,6 +44,43 @@ def ledger_ready(conn):
 
 
 
+PAID_EVENTS = ("checkout.session.completed", "checkout.session.async_payment_succeeded")
+FAILED_EVENT = "checkout.session.async_payment_failed"
+
+
+def live_destination(key, callback):
+    """Read only. Subscription checks cannot prove possession of a matching signing key."""
+    import stripe
+    if key_mode(key) != "live":
+        return "disconnected"
+    if not callback.startswith("https://"):
+        return "invalid_url"
+    api = stripe.StripeClient(key, stripe_version=API_VERSION, max_network_retries=0,
+                              http_client=stripe.RequestsClient(timeout=4)).v1
+    try:
+        result = api.webhook_endpoints.list({"limit": 100}).to_dict()
+    except stripe.AuthenticationError:
+        return "invalid_key"
+    except stripe.PermissionError:
+        return "permissions"
+    except stripe.StripeError:
+        return "unavailable"
+    rows = result.get("data")
+    if not isinstance(rows, list) or result.get("has_more") is not False:
+        return "ambiguous"
+    matches = [row for row in rows if isinstance(row, dict) and row.get("url") == callback
+               and row.get("livemode") is True]
+    if len(matches) != 1:
+        return "ambiguous" if matches else "missing"
+    endpoint = matches[0]
+    if endpoint.get("status") != "enabled":
+        return "disabled"
+    events = endpoint.get("enabled_events")
+    if not isinstance(events, list) or not ("*" in events or all(topic in events for topic in PAID_EVENTS)):
+        return "incomplete"
+    return "enabled"
+
+
 class StripeError(Exception):
     pass
 
@@ -97,7 +134,7 @@ def checkout_session_form(invoice, success_url: str, cancel_url: str,
 
 def existing_session(secret_key, session_id):
     req = urlrequest.Request(f"{API}/checkout/sessions/{parse.quote(session_id, safe='')}",
-                            headers={"Authorization": f"Bearer {secret_key}"})
+                            headers={"Authorization": f"Bearer {secret_key}", "Stripe-Version": API_VERSION})
     try:
         with urlrequest.urlopen(req, timeout=10) as response:
             return json.loads(response.read())
@@ -106,16 +143,24 @@ def existing_session(secret_key, session_id):
 
 
 def create_checkout(secret_key: str, invoice, success_url: str, cancel_url: str,
-                    amount: float | None = None, previous: str | None = None) -> dict:
+                    amount: float | None = None, previous: str | None = None,
+                    failed: bool = False) -> dict:
     form = checkout_session_form(invoice, success_url, cancel_url, amount=amount)
     if previous:
         old = existing_session(secret_key, previous)
-        if old.get("status") == "open":
+        if old.get("id") != previous:
+            raise StripeError("Could not confirm previous checkout")
+        if failed:
+            # A signed failure AND a fresh provider read are both required to try again.
+            if (old.get("status") != "complete" or old.get("payment_status") != "unpaid"
+                    or old.get("client_reference_id") != str(invoice.id) or old.get("currency") != "usd"):
+                raise StripeError("Awaiting reconciliation")
+        elif old.get("status") == "open":
             if (old.get("amount_total") != int(form["line_items[0][price_data][unit_amount]"])
                     or old.get("currency") != "usd" or old.get("client_reference_id") != str(invoice.id)):
                 raise StripeError("Existing session balance changed")
             return {"id": old["id"], "url": old.get("url")}
-        if old.get("status") != "expired":
+        elif old.get("status") != "expired":
             raise StripeError("Awaiting reconciliation")
         form["metadata[previous]"] = previous
     res = _post(secret_key, "checkout/sessions", form)
