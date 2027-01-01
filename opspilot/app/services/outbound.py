@@ -557,7 +557,11 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
     # via config {"campaigns": {"<key>": false}}.
     toggles = dict(cfg.get("campaigns") or {})
     order = ["bvtech_acq", "bvtech_tools", "bvtech_academy"]
-    if scheduled and now.astimezone(_CENTRAL).weekday() < 5 and toggles.get("houston_partner", True):
+    from . import houston_partners as partners
+    local_day = now.astimezone(_CENTRAL).date()
+    if (scheduled and local_day.weekday() < 5 and partners.START <= local_day < partners.END
+            and cfg["sender"].strip().lower() == partners.BOX and toggles.get(partners.KEY, True)
+            and partners._config(db).get("batch") == partners.DIGEST):
         # Alternate first use of open slots. Quota is always shared with observers.
         last = db.query(CrmActivity.meta).filter(CrmActivity.type=="email",
                     CrmActivity.direction=="outbound").order_by(CrmActivity.id.desc()).first()
@@ -585,6 +589,11 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
         agg["sent"] += res.get("sent", 0)
         agg["failed"] += res.get("failed", 0)
         agg["held"] += res.get("held", 0)
+        if res.get("reason") == "partner_identity_check":
+            # This program's source or identity must not stop other authorized work.
+            agg["per_campaign"][k]["reason"] = res["reason"]
+            agg["reason"] = res["reason"]
+            continue
         if not dry_run and (res.get("sent") or res.get("failed") or res.get("held") or not res.get("ran")):
             if res.get("reason"):
                 agg["reason"] = res["reason"]

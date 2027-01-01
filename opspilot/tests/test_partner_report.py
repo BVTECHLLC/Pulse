@@ -93,6 +93,20 @@ class PartnerTests(TestCase):
         self.db.commit()
         self.assertEqual(self.run_batch()["sent"],0)
 
+    def test_another_mailbox_keeps_its_regular_work(self):
+        other = "office@example.org"
+        outbound.save_config(self.db,sender=other)
+        record = guard._read(self.db)
+        record["mailbox"] = other
+        guard._save(self.db,record)
+        secure_config.upsert_platform(self.db,"m365_mailbox","mail","System",{"mailbox":other})
+        self.db.add(CrmContact(name="Fixture Co",email="info@fixture-other.com",status="new",
+                               market="houston",tags=["outreach:approved"]))
+        self.db.commit()
+        result = self.run_batch()
+        self.assertNotIn(p.KEY,result["per_campaign"])
+        self.assertEqual(result["sent"],1)
+
     def test_weekends_disabled_unconfirmed(self):
         p._store(self.db,[ROW],NOW)
         self.assertFalse(outbound.select_due(self.db,NOW-timedelta(days=1),
