@@ -49,9 +49,13 @@ export function shadow(b,x,z,r,shade='#537d52',y=.003){
 // Painted faceted pine silhouettes, ground-cover islands and angular rock shelves.
 export function pine(f,h,snow=false){
   f.spire(0,-.2,0,.054*h,h*.66,'#704443',.023*h)
+  f.foliage(()=>pineCrown(f,h,snow))
+}
+function pineCrown(f,h,snow){
   for(let i=0;i<4;i++){
     const r=h*(.273-.046*i),y=(.164+i*.163)*h
     const pt=(j,u=1)=>{
+      j%=14
       const a=j*tau/14+i,boughs=r*u*(j%2?.74:1.08)*(.93+.13*cos(j*5.386+h))
       return [sin(a)*boughs+.043*h*(1-u),y+(1-u)*.39*h+((j%2?.064:0)+.037*sin(a*3-h))*u*h,cos(a)*boughs]
     }

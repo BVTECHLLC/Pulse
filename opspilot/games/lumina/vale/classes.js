@@ -9,6 +9,15 @@ export function basicReach(range,foe){
   return range+({stag:.54,golem:.72,drake:.83,seraph:.61}[foe.kind]||0)
 }
 
+// The three additional Nine Shores field slots complement the existing
+// burst, potion, power, two class techniques and ultimate. Never used in PvP.
+export const shoreSpells={
+  rime:{name:'Rimepin',detail:'Chill one foe for 5 s, slowing pursuit and the next windup.',cooldown:7000,range:9,radius:1.4,offensive:true,single:true,damage:16,chill:5000,fx:0},
+  gale:{name:'Crosswind',detail:'Break windups within 4 m and push roaming foes away.',cooldown:12000,range:4,radius:4,offensive:true,damage:10,interrupt:850,repel:1.6,fx:1},
+  mend:{name:'Tide Mend',detail:'Restore 20 HP to you and allies within 5 m.',cooldown:16000,range:5,radius:5,offensive:false,heal:20,fx:1}
+}
+for(const spell of Object.values(shoreSpells))spell.detail+=' · '+spell.range+' m · '+spell.cooldown/1000+' s'
+
 export const CLASSES = [
   {
     name:'Arcanist',role:'Area damage',color:'#b79aff',hp:100,attack:15,range:4.5,

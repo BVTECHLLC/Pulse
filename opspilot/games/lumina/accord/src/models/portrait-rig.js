@@ -19,7 +19,14 @@ const up=new T.Vector3(0,1,0)
 paint.onBeforeCompile=shader=>{
  shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
   float fresnel=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+  // Broad bounced light on fabric, narrow glints on gilt clasps and lenses.
+  float metal=smoothstep(.56,.92,diffuseColor.r)*smoothstep(.19,.52,diffuseColor.g)*
+    (1.-smoothstep(.12,.41,diffuseColor.b));
+  vec3 across=reflect(-normalize(vViewPosition),normal);
+  float shine=pow(max(.0,dot(across,vec3(-.497,.681,.537))),31.);
   outgoingLight+=vec3(.055,.112,.193)*fresnel;
+  outgoingLight+=vec3(.63,.37,.087)*metal*(shine+.26*fresnel);
+  outgoingLight+=diffuseColor.rgb*vec3(.093,.059,.038)*max(0.,-normal.y);
   float lamp=step(.89,diffuseColor.g)*step(.71,diffuseColor.b)*(1.-step(.6,diffuseColor.r));
   outgoingLight+=lamp*diffuseColor.rgb*.37;
   #include <opaque_fragment>`)
@@ -352,12 +359,18 @@ export function resident(n,i,reduceMotion,hat,tool){
  const prop=part(arms[0],'tool',-.018,-.314,.157,.63)
  const wings=n.id==='ivo'?sides.map(s=>part(body,'wing'+s,s*.132,.091,-.226)):[]
  const {k}=spec
+ let incline=0,greeting=0
  let t=k*1.791,age=0,action='idle',distance=Infinity,bearing=0,turn=0,disposed=false
  const u=root.userData
  u.watch=(p,a)=>{
   if(!p||a.moving||a.state||a.hp<=0){distance=Infinity;return}
   const x=p.x-a.x,z=p.z-a.z
-  distance=Math.hypot(x,z)
+  const d=Math.hypot(x,z)
+  if(!reduceMotion&&distance>5.6&&d<=5.6)greeting=.9
+  distance=d
+  // Meet a rider's gaze above a pedestrian's. Turn the head first, then
+  // the shoulders, with one small acknowledgement on entering earshot.
+  incline=max(-.32,min(.22,Math.atan2(1.37*spec.height-(p.mount?2.36:1.5),max(.5,d))))
   bearing=Math.atan2(x,z)-(a.yaw||0)
  }
  u.play=next=>{if(next!==action){age=0;action=next}}
@@ -370,7 +383,8 @@ export function resident(n,i,reduceMotion,hat,tool){
   const down=action==='death'?min(1,age*3.4):0
   const strike=action==='attack'?sin(PI*min(1,age/.29)):0
   const hit=action==='hit'?sin(PI*min(1,age/.25)):0
-  const look=distance<5.6&&distance>.03&&!walking
+  const look=distance<5.6&&distance>.03&&action==='idle'
+  greeting=max(0,greeting-dt)
   const blend=1-Math.exp(-min(.125,dt)*8)
   // Follow the short arc even if the player crosses behind the speaker.
   const delta=(look?bearing:0)-turn
@@ -379,7 +393,13 @@ export function resident(n,i,reduceMotion,hat,tool){
   base.rotation.set(-1.52*down-.26*hit+.19*strike,turn-.48*strike,0)
   base.position.y=.34*down
   body.position.y=.805+.012*bob+.027*Math.abs(stride)
-  head.rotation.set(.046*bob+(look?.068:0),glance*.18+.051*bob,.043*bob)
+  const nod=look?.16*sin(greeting*PI/.9)**2:0
+  const pitch=.036*bob+(look?incline:0)+nod
+  head.rotation.x+=(pitch-head.rotation.x)*blend
+  head.rotation.y=glance*.18+.051*bob
+  head.rotation.z=.043*bob+(look?.036*sin(k):0)
+  eyes.position.x+=((look?max(-.016,min(.016,glance*.054)):0)-eyes.position.x)*blend
+  body.rotation.y=.13*glance+.063*stride
   eyes.scale.y=reduceMotion?1:max(.033,min(1,Math.abs(t%4.27-2.4)/.111))
   for(let j=0;j<2;j++){
    const s=sides[j]

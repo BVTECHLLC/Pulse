@@ -1,6 +1,6 @@
 // Bellspire's west stair. The pits below the registry use actual cut-outs
 // in the floor. Their water and each relay reflect the local player's save.
-import {pressure,routing,bellScenery} from '../bellspire.js'
+import {pressure,routing,bellScenery,restored} from '../bellspire.js'
 import {lantern} from './honeybell/village.js'
 import {rosette} from './detail.js'
 
@@ -142,7 +142,7 @@ function canal(w,x,z,width,d){
    f.box(u*(width-1.52),.005,v*(d-.46),.22+w.rng()*1.18,.01,.026+i%3*.02,i%7?'#4ca8b3':cool)
   }
  },1,1,1,-.086,0,false)
- w.anim.push((t,dt,p)=>{surface.position.y=(p&&routing(p)==='homes'?-1.85:-.1)+.047*sin(1.4*t+x)})
+ w.anim.push((t,dt,p)=>{surface.position.y=(p&&(restored(p)||routing(p)==='homes')?-1.85:-.1)+.047*sin(1.4*t+x)})
 }
 function archives(g,k,width){
  g.box(0,0,0,width,.25,1.4,ink)
@@ -260,7 +260,7 @@ function crown(w){
   beam.rotation.y=-t*.32
   beam.position.y=prism.position.y
   beam.visible=!!(p&&routing(p))
-  beam.scale.x=p&&routing(p)==='homes'?.21:1
+  beam.scale.x=p&&!restored(p)&&routing(p)==='homes'?.21:1
  })
 }
 function relay(w,g,x,z){

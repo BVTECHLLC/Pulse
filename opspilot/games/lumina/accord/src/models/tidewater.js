@@ -1,3 +1,4 @@
+import {tideMoon} from '../../../vale/light.js'
 import * as T from 'three'
 import {islands,bounds} from '../sea.js'
 
@@ -21,7 +22,7 @@ export function reflectedSky(mat,extra={}){
   const u={
     horizonTint:{value:new T.Color(0x9adcec)},topTint:{value:new T.Color(0x1375ba)},
     highSun:{value:new T.Color(0xffffff)},sunDir:{value:new T.Vector3(-.4,.22,-1).normalize()},
-    storm:{value:0},day:{value:1},...extra
+    storm:{value:0},day:{value:1},clockTime:{value:0},...extra
   }
   const keys=Object.keys(u)
   mat.onBeforeRender=(_renderer,scene)=>{
@@ -32,7 +33,8 @@ export function reflectedSky(mat,extra={}){
 }
 export const reflection=`
   uniform vec3 horizonTint,topTint,highSun,sunDir;
-  uniform float day,storm,detail;
+  uniform float day,storm,detail,clockTime;
+  ${tideMoon}
   uniform sampler2D tile;
 
   // Three independent swells share a filtered tile with the sky. Advect the
@@ -53,9 +55,19 @@ export const reflection=`
     float fresnel=pow(1.-clamp(dot(eye,normalWS),0.,1.),3.);
     vec3 ref=reflect(-eye,normalWS);
     vec3 sky=mix(horizonTint,topTint,smoothstep(.0,.71,ref.y));
+    if(detail>.51 && fresnel>.08){
+      sky=paintedMoon(sky,ref,sunDir,day,clockTime,(1.-storm)*smoothstep(.08,.27,fresnel));
+      // Fold both cloud banks into the ripples on coastal and open water.
+      vec2 clouds=ref.xz*(.165/sqrt(.022+ref.y*ref.y))+vec2(clockTime*.00073,.38);
+      float bank=smoothstep(.51-.16*storm,.75-.18*storm,texture2D(tile,clouds).r);
+      sky=mix(sky,highSun*(.33+.66*day),bank*.4*smoothstep(.03,.22,ref.y));
+    }
     float sun=clamp(dot(ref,sunDir),.0,1.);
     float sparkle=(pow(sun,65.)*.17+pow(sun,340.)*1.62)*(1.-storm*.74);
     vec3 result=mix(water*(.15+.85*day),sky,.025+.69*fresnel);
+    // Cool subsurface light along crests facing away from the viewer.
+    float rim=clamp(dot(-eye,sunDir),0.,1.)*fresnel;
+    result+=vec3(.015,.16,.17)*rim*(1.-.6*storm);
     return result+highSun*sparkle;
   }
 `
@@ -143,10 +155,6 @@ export function seaSurface({scene,anim,quality}){
         float halo=1.-smoothstep(.12,.56,abs(reefNoise.r-.59));
         water+=vec3(.025,.14,.115)*halo*(1.-smoothstep(2.,9.,d));
         plankton=smoothstep(.42,.9,reefNoise.b)*fine;
-        // Drift the reflected cloud sheet in step with the sky.
-        vec2 skyUV=reflected.xz*(.112/max(.06,reflected.y+.085))+vec2(tide*.00073,.38);
-        float cloud=smoothstep(.53,.81,texture2D(tile,skyUV).r);
-        water+=highSun*cloud*grazing*.3*day*(1.-storm);
       }
       water=mirrorSea(water,eye,normalWS);
       water*=1.-cliff*.52;
@@ -161,10 +169,13 @@ export function seaSurface({scene,anim,quality}){
       water+=vec3(.038,.45,.57)*caustics*(1.-day);
       // Two lace-edged breakers travel shoreward. Thin whitecaps break on
       // swells out past the shallows in place of repeating bands.
-      float foam=1.-smoothstep(.06,.39,abs(d-.47));
+      float width=clamp(fwidth(d),.0,.33);
+      float foam=1.-smoothstep(.06,.39+width,abs(d-.47));
       float breakers=smoothstep(.83,.995,cos(d*4.3+tide*2.1+ripple.x*.35));
       foam+=breakers*(1.-smoothstep(1.,3.,d))*(.55+ripple.y*.31);
       foam+=smoothstep(.103,.15,wave.x)*smoothstep(.1,.4,curl.z)*.54*fine;
+      float lace=1.-smoothstep(.013,.116+width,abs(curl.z+.17*ripple.y));
+      foam+=lace*breakers*fine*smoothstep(.42,1.2,d)*(1.-smoothstep(1.8,4.6,d))*.7;
       foam*=clamp(.82+curl.z,0.,1.);
       diffuseColor.rgb=mix(water,mix(vec3(.06,.85,1.),vec3(.86,1.,.99),day),clamp(foam,0.,1.));`)
   }

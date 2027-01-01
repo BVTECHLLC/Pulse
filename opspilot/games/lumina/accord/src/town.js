@@ -91,6 +91,51 @@ for(const r of recipes){
   items[r.id]??={id:r.id,name:r.name,sell:0}
   r.detail??=r.gear?'Permanent +'+r.gear*itemRules.sword.bonus+' total weapon damage.':'Furnish Honeybell Cottage.'
 }
+// Compound recipes use the same resource ledger as base recipes. Keep the
+// original quest recipe list stable so old progression never needs a migration.
+const additions=[
+  {id:'sunResin',name:'Sun resin',cost:{fir:1,essence:1},detail:'Seal a medicine roll or bind a bundle of fire flasks.'},
+  {id:'tideCord',name:'Tide cord',cost:{timber:2,bramble:1},detail:'Lash a dock together or wrap provisions for Willowstead.'},
+  {id:'mistGlass',name:'Mist glass',cost:{ore:1,essence:2},detail:'A hollow lens for making prism glass or a starfire brazier.'},
+  {id:'fieldRoll',name:'Herbalist’s roll',cost:{sunResin:1,turnip:2,honey:1},result:'potion',yield:3,detail:'Pack three individual healing tonics.'},
+  {id:'fireRack',name:'Ember rack',cost:{sunResin:1,ore:2,pepper:1},result:'bomb',yield:3,detail:'Fill three fire flasks for your next expedition.'},
+  {id:'rations',name:'Orchard parcel',cost:{tideCord:1,apple:1,fish:1},result:'meals',yield:2,detail:'Take two trail meals to the Willowstead board.'},
+  {id:'glasswork',name:'Prism casting',cost:{mistGlass:1,crystal:4},result:'prismglass',yield:2,detail:'Cast two panes for the lodge at Willowstead.'},
+  {id:'landing',name:'Ropewalk landing',cost:{tideCord:1,fir:2,fish:1},result:'stored_dock',detail:'Place your fishing dock at the harbor workshop.'},
+  {id:'starfire',name:'Bottled starlight',cost:{mistGlass:1,ore:1,bramble:1},result:'stored_brazier',detail:'Place a starfire brazier on a harbor workshop pad.'}
+]
+for(const r of additions)if(!r.result)items[r.id]={id:r.id,name:r.name,sell:0}
+export const workshop=[...recipes,...additions]
+export const repeatable=r=>!(r.gear||r.town||r.buff||decor.includes(r.id)||r.id==='winter')
+export const craftSerial=p=>p.forgeSerial??0
+export function orderFor(p,r,amount=1){
+  const result=r.result||r.id,units=(r.yield||1)*amount
+  const cost=Object.fromEntries(entries(r.cost).map(([k,n])=>[k,n*amount]))
+  const owned=r.gear?r.gear<=p.gear:r.town?r.town<=p.town:!r.buff&&!repeatable(r)&&p.inv[result]>0
+  const lock=owned?'Complete':r.gear>p.gear+1?'Fit the previous binding first':
+    r.town>p.town+1?'Complete the previous project first':
+    r.buff&&p.buff>=240?'Meal bonus is full':
+    repeatable(r)&&(p.inv[result]||0)>1e9-units?'Pack full':''
+  return {result,units,cost,owned,lock,ready:!lock&&enough(p,cost),token:'make:'+r.id+':'+amount+':'+craftSerial(p)}
+}
+function make(p,r,n){
+  const {cost,lock,ready,result,units}=orderFor(p,r,n)
+  if(!ready)return lock||'Gather '+label(cost)+'.'
+  change(p,cost,-1)
+  if(r.gear)p.gear=r.gear
+  else if(r.town)p.town=r.town
+  else if(r.buff)p.buff=min(240,p.buff+r.buff)
+  else{
+    change(p,{[result]:units})
+    if(r.id==='winter')p.outfit='winter'
+  }
+  p.skills[r.buff?'cooking':'crafting']+=n
+  p.xp+=4*n
+  progress(p,'craft',r.id,n)
+  p.forgeSerial=craftSerial(p)+1
+  return r.buff?r.name+' · +25% damage for '+ceil(p.buff)+'s':
+    repeatable(r)?'+'+units+' × '+itemName(result)+' · +'+4*n+' XP':r.name+' complete'
+}
 export const itemName=id=>own(items,id)?items[id].name:String(id??'')
 const label=cost=>entries(cost).map(([id,n])=>n+' × '+itemName(id)).join(' · ')
 const enough=(p,cost)=>entries(cost).every(([id,n])=>(p.inv[id]||0)>=n)
@@ -403,24 +448,9 @@ function choices(p,{action,id},ctx={}){
     }
   }
   if(action==='craft'){
-    for(const r of recipes){
-      const permanent=decor.includes(r.id)||r.id==='winter'
-      if((r.gear&&r.gear<=p.gear)||(r.town&&r.town<=p.town)||(permanent&&p.inv[r.id]))continue
-      const req=r.gear>p.gear+1?'Fit the previous binding first':r.town>p.town+1?'Complete the previous project first':''
-      const detail=(req||r.detail)+' · '+label(r.cost)
-      offer(r.id,r.name,detail,req||!enough(p,r.cost),()=>{
-        change(p,r.cost,-1)
-        if(r.gear)p.gear=r.gear
-        else if(r.town)p.town=r.town
-        else if(r.buff)p.buff=min(240,p.buff+r.buff)
-        else{
-          change(p,{[r.id]:1})
-          if(r.id==='winter')p.outfit='winter'
-        }
-        gain(r.buff?'cooking':'crafting',4)
-        progress(p,'craft',r.id)
-        return r.name+(r.buff?' · +25% damage for '+ceil(p.buff)+'s':permanent?' unlocked':' complete')
-      })
+    for(const r of workshop){
+      const {cost,owned,lock,ready}=orderFor(p,r)
+      if(!owned)offer(r.id,r.name,(lock||r.detail)+' · '+label(cost),!ready,()=>make(p,r,1))
     }
   }
   if(action==='market'){
@@ -477,6 +507,15 @@ export function townOptions(p,msg,ctx){
   return choices(p,msg,ctx).map(({run,...row})=>row)
 }
 export function townAct(p,msg,ctx){
+  // A batch is one transaction. Rebuild costs here, reject stale receipts and
+  // never accept a quantity for permanent upgrades or immediate-use meals.
+  if(msg.action==='craft'&&typeof msg.item==='string'&&msg.item.startsWith('make:')){
+    const [,id,amount]=msg.item.split(':'),n=Number(amount)
+    const r=workshop.find(q=>q.id===id)
+    if(!r||!Number.isInteger(n)||n<1||n>(repeatable(r)?5:1))return 'Invalid workshop order.'
+    if(msg.item!==orderFor(p,r,n).token)return 'Order changed. Check your pack.'
+    return make(p,r,n)
+  }
   const row=choices(p,msg,ctx).find(option=>option.item===msg.item)
   if(!row)return 'That action is no longer available.'
   if(row.disabled)return row.detail

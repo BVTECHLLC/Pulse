@@ -25,7 +25,7 @@ with sync_playwright() as pw:
     p.wait_for_function("document.querySelector('#hud').innerText.includes('Juniper') && document.querySelector('#stats img').naturalWidth===192")
     print('Entered',p.locator('#stats').inner_text()[:90])
     if os.getenv('CAPTURE'):p.screenshot(path=os.getenv('CAPTURE'),quality=92)
-    p.keyboard.press('f')
+    p.keyboard.press('q')
     p.wait_for_function("!!document.querySelector('#bar [data-go=attack]')")
     print('Fight stance enabled')
     p.wait_for_function("!!localStorage.getItem('lumina.accord.save')")

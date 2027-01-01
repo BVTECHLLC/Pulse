@@ -1,9 +1,10 @@
+import {tideMoon} from '../../vale/light.js'
 import * as T from 'three'
 import {random} from './models/honeybell/geometry.js'
 import {horizon} from './models/horizon.js'
 
 const zenith={
-  registry:0x042839,tideworks:0x370f32,lanterncrown:0x211563,
+  hourcourt:0x170e47,registry:0x042839,tideworks:0x370f32,lanterncrown:0x211563,
   glassfin:0x175890,wicklight:0x4f3c8c,bellspire:0x243e86,gearhall:0x0d1a39,belfry:0x171441,
   rime:0x3053ad,cinder:0x5d2048,falls:0x226c88,solar:0x2a5783,orbit:0x100e45,
   sea:0x0a489e,harbor:0x0f54b3,settlement:0x11589c,orchid:0x319f94,
@@ -61,6 +62,7 @@ function canopy(uniforms){
       uniform sampler2D tile;
       uniform vec3 horizonTint,topTint,sunDir,highSun;
       uniform float clockTime,day,storm,aurora,submerged,bloom,rays,detail;
+      ${tideMoon}
       float cloud(vec3 d,float h,vec2 wind,out float rim){
         // Project onto a shallow, curved shell. A second octave breaks the
         // billows into smaller scallops with a warm, sun-facing rim.
@@ -87,11 +89,13 @@ function canopy(uniforms){
         disc*=1.-.92*lunar*(1.-day);
         c+=vec3(.62,.18,.045)*bloom*exp(-y*9.)*(1.-.74*storm);
         float azimuth=atan(d.x,-d.z);
-        vec2 uv=vec2(azimuth*.46,d.y*1.12);
+        // Equal-area star chart without a seam or a pinched north pole.
+        vec2 uv=d.xz*1.18/sqrt(1.+y);
         vec3 dots=texture2D(tile,uv).rgb;
         float stars=smoothstep(.31,.97,dots.b)*(.74+.23*sin(t*2.+dots.g*23.));
         stars+=smoothstep(.56,.97,texture2D(tile,uv*1.74).b)*.48;
         c+=vec3(.72,.86,1.)*stars*smoothstep(.015,.20,y)*(1.-day);
+        c=paintedMoon(c,d,sunDir,day,t,(1.-storm)*(1.-submerged));
         if(aurora>.01){
           float folds=sin(azimuth*4.+t*.067)+.28*sin(azimuth*11.-t*.19);
           float stripe=y-.21-folds*.052;
@@ -105,9 +109,13 @@ function canopy(uniforms){
         vec3 shade=mix(vec3(.046,.067,.15),horizonTint,.58);
         vec3 cap=mix(highSun,vec3(1.),.16*day)*(1.-.51*storm)*(.24+.82*day);
         c=mix(c,mix(shade,cap,rim),high*.48);
+        // Backlit vapor catches color along the thin occluding edge.
+        c+=highSun*high*(1.-high)*halo*(.98+.83*bloom);
         if(detail>.25){
           float low=cloud(d,.092,vec2(t*-.0019,t*.00046),rim);
           c=mix(c,mix(shade,cap+halo*.39,rim),low*.88);
+          c+=vec3(.64,.28,.17)*rim*low*bloom*(1.-storm);
+          c+=highSun*rim*low*(1.-low)*halo*1.76;
         }
         vec2 q=vec2((d.x-sunDir.x)*.67+.16*(d.y-sunDir.y),d.y-sunDir.y);
         float beam=texture2D(tile,vec2(atan(q.x,-q.y)*.41,t*.012)).r;
@@ -159,7 +167,16 @@ function salon(uniforms){
         night*=.26+.74*smoothstep(.01,1.1,gap);
         vec3 fleck=texture2D(tile,p*.026+vec2(.00028,-.0013)*clockTime).rgb;
         float dust=smoothstep(.37,.89,fleck.b)*(.68+.25*sin(7.*fleck.r+clockTime));
-        gl_FragColor=vec4(night+dust*vec3(.64,.41,.20)*fade,1.);
+        // The cutaway extends upward when viewed from inside the room.
+        // Keep a veil of starlight above the play floor at eye height.
+        vec3 bearing=normalize(ray);
+        vec2 stars=bearing.xz*.69/sqrt(1.+max(.0,bearing.y));
+        vec3 flecks=texture2D(tile,stars).rgb;
+        float high=smoothstep(-.22,.06,bearing.y);
+        vec3 veil=vec3(.038,.036,.117)*flecks.r;
+        veil+=vec3(.017,.044,.069)*smoothstep(.06,.54,bearing.y);
+        veil+=vec3(.48,.37,.23)*smoothstep(.27,.93,flecks.b)*(.71+.22*sin(flecks.g*17.+clockTime));
+        gl_FragColor=vec4(night+veil*high+dust*vec3(.64,.41,.20)*fade,1.);
         #include <colorspace_fragment>
       }`
   })
@@ -290,7 +307,7 @@ export class Firmament{
       (zone==='harbor'||zone==='settlement'||zone==='sea'||zone==='falls'||zone==='solar')
     u.day.value=light;u.storm.value=storm;u.bloom.value=duskLight
     u.clockTime.value=t;u.detail.value=q
-    u.aurora.value=(zone==='rime'||zone==='orbit'||zone==='bellspire'||zone==='belfry'||zone==='lanterncrown'||zone==='glassfin'||zone==='frost'||zone==='caldera'?1-.48*light:zone==='sea'?.58*(1-light):0)*(1-storm)
+    u.aurora.value=(zone==='rime'||zone==='orbit'||zone==='bellspire'||zone==='belfry'||zone==='lanterncrown'||zone==='hourcourt'||zone==='glassfin'||zone==='frost'||zone==='caldera'?1-.48*light:zone==='sea'?.58*(1-light):0)*(1-storm)
     const pitch=cam?Math.abs(cam.getWorldDirection(view).dot(up)):0
     u.rays.value=(1-T.MathUtils.smoothstep(pitch,.21,.71))*(zone==='lagoon'?1.7:.42+.58*day)
     const at=cam?.position||s.self

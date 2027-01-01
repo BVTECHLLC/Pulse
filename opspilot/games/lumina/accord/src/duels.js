@@ -1,6 +1,7 @@
 // Challenges take place in the current scene. World HP, position, inventory
 // and auto-attack settings never serve as match currency or match rewards.
 import {sameEstate} from './estate.js'
+import {ionaKit,ionaStance} from './iona.js'
 import {isOpenSea} from './sea.js'
 import {valid} from './navigation.js'
 import {depthFree} from './depth-plan.js'
@@ -282,7 +283,17 @@ function flight(m,s,p,q,dt){
  s.y=.8*(1-t)+4.6*t*(1-t)
  const hit=contact<=end
  if(!hit&&s.age<shellLife-1e-9)return true
- if(hit)damage(m,q,s.power)
+ if(hit){
+   damage(m,q,s.power)
+   // Confirm contact before the bonus. A multi-shot burst can trigger one
+   // Sunbolt, never three. Training boats and PvP have no patrol.
+   if(m.patrol&&p===m.a&&q.duel.hp>0&&m.elapsed>=(m.nextBolt||0)&&ionaStance(p)!=='rest'){
+     m.nextBolt=m.elapsed+3
+     const before=q.duel.hp
+     damage(m,q,ionaKit(p).naval)
+     emit(m,p,'iona',{kind:'bolt',x:q.x,y:0,z:q.z,amount:before-q.duel.hp})
+   }
+ }
  emit(m,p,'splash',{x:s.x,z:s.z,impact:hit})
  return false
 }

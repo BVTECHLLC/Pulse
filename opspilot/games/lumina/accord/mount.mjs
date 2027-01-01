@@ -3732,6 +3732,7 @@ function caseFile(p, id) {
   const done = !!c["case:" + id], started = !!c["lead:" + id];
   const missing = steps.find(([, key2]) => key2 === "corsair" ? !Object.keys(c).some((k) => k.startsWith("corsair:") && c[k]) : !c[key2]);
   const ready = started && !done && !missing;
+  const closing = id === "pearl" && c["bell:finale"] ? "One lamp for the crossing and one for the doorstep. Tonight we have both." : end;
   return {
     title,
     story: story2,
@@ -3740,7 +3741,7 @@ function caseFile(p, id) {
     ready,
     next: !started ? "Ask about Glass Lane" : done ? "Filed" : missing?.[0] || "Return with the evidence",
     key: missing?.[1],
-    answer: done ? end : !started ? story2 : ready ? "You found it. Let me see." : story2 + " " + missing[0] + "."
+    answer: done ? closing : !started ? story2 : ready ? "You found it. Let me see." : story2 + " " + missing[0] + "."
   };
 }
 var lines = {
@@ -3752,6 +3753,7 @@ var lines = {
   ivo: "Four jumps of a quarter hour on the quay clock. My wings recorded one uninterrupted night. Somebody owes me four tea breaks."
 };
 function testimonyLine(p, id) {
+  if (id === "pearl" && p.catalog?.["case:pearl"] && p.catalog?.["bell:finale"]) return p.catalog["bell:paired"] === "homes" ? "I held a lantern up to the kitchen window. A whole line of boats followed me home." : "The pilot came in for my mother. Stayed to mend her steps, too.";
   if (id === "pearl" && p.catalog?.["case:pearl"]) return p.catalog["bell:route"] === "homes" ? "I can see the bottom step again. I\u2019m taking my light out to the hospital boats tonight." : "The hospital boats can see the bar. I\u2019ve hung my own light over the flooded steps so the night shift can wade home.";
   return caseFile(p, id)?.answer || lines[id];
 }
@@ -5018,6 +5020,7 @@ function record(p) {
     bosses: guardians.filter((id) => number(p.bosses?.[id])).length,
     catches: number(p.skills?.fishing),
     wins: number(p.duelStats?.sea),
+    watch: Number(p.catalog?.["bell:finale"] === true) + Number(p.catalog?.["bell:lenses"] === true),
     purchased: p.outfitter?.owned
   };
 }
@@ -5030,6 +5033,7 @@ var liveries = [
   ["pearl", "Moon Pearl", "FishSymbol", 3374554, 13827071, 8697343, "catches", 12, "catches"],
   ["ember", "Emberwing", "Flame", 13781029, 4660009, 16756804, "bosses", 1, "guardian"],
   ["tempest", "Tempest", "Zap", 5133243, 1386822, 8189183, "bosses", 3, "different guardians"],
+  ["watch", "Iona\u2019s Watch", "Clock", 1478022, 1648460, 16768131, "watch", 2, "throne & beacon"],
   ["regal", "Sea King", "Trophy", 14918974, 2431302, 16772511, "wins", 2, "sea wins"]
 ].map(([id, name, symbol, trim, sail2, glow, key2, goal, label2]) => ({ id, name, symbol, trim, sail: sail2, glow, key: key2, goal, label: label2 }));
 var dyes = { original: 0, lagoon: 48308, rose: 14960245, iris: 9922286, sun: 15707186, ice: 10280191, jade: 6014054 };
@@ -5490,7 +5494,7 @@ var bellPorts = {
     r: 16,
     sub: "The Starfall gate",
     sailOnly: true,
-    description: "Enter the castle and free Iona before the last hour of the year slips away."
+    description: "Enter the castle and free Princess Iona before the last hour of the year slips away."
   }
 };
 var bellRooms = {
@@ -5498,7 +5502,8 @@ var bellRooms = {
   belfry: "Midnight Belfry",
   registry: "Drowned Registry",
   tideworks: "Tide Engine",
-  lanterncrown: "Lantern Crown"
+  lanterncrown: "Lantern Crown",
+  hourcourt: "Court of Hours"
 };
 var bellPatrols = {
   glassfin: [["wolf", -3, 7, 0, "Frog", "Ice hopper"], ["wisp", 3, 2, 0, "Wasp", "Shard fly"], ["ray", 0, -10, 0, "mirrorwing", "Mirrorwing", true]],
@@ -5507,6 +5512,7 @@ var bellPatrols = {
   gearhall: [["brawler", -2, 8, 0, "Skeleton_Warrior", "Broken automaton"], ["wisp", 4, -3, 0, "Skeleton_Mage", "Timekeeper\u2019s shadow"], ["wolf", -5, -10, 0, null, "Clockwork hound"]],
   registry: [["wolf", -10, 5, 0, "Frog", "Sump hopper"], ["wisp", 13, 1, 0, "Wasp", "Paste wasp"], ["ray", 1, -7, 0, "ray", "Vellum skate"]],
   tideworks: [["brawler", -6, 5, 0, "Skeleton_Warrior", "Stoker"], ["wolf", 8, 0, 0, "Spider", "Boiler mite"], ["wisp", 0, -9, 0, "caisson", "Caisson \xB7 Keeper of the Sluice", true]],
+  hourcourt: [["wisp", 0, -5, 0, "collector", "The Collector", true]],
   belfry: [["wisp", 2, 7, 0, null, "Stray minute"], ["brawler", 0, -6, 0, "minutehand", "Captain Minutehand", true]]
 };
 var pair = (kind, x, z, w, d) => [-x, x].map((u) => [kind, u, z, w, d]);
@@ -5541,6 +5547,7 @@ var bellScenery = {
   ],
   gearhall: [
     ["weststair", -17, 10, 4.4, 3.4],
+    ["eastgate", 17, 10, 4.4, 3.4],
     ...pair("shelf", 9, 4, 11, 1.8),
     ...pair("shelf", 16, -7, 14, 1.8),
     ...pair("pillar", 7, 10, 1.7, 1.7),
@@ -5574,9 +5581,17 @@ var bellScenery = {
     ...pair("buttress", 14, 10, 3, 3),
     ...pair("buttress", 19, -6, 3, 3),
     ...pair("buttress", 10, -16, 3, 3),
+    ["eastgate", 17, 5, 4.4, 3.4],
     ...pair("relay", 12, -4, 4, 4),
     ["prism", 0, -7, 6, 6],
     ["lift", 0, -20, 5, 3]
+  ],
+  hourcourt: [
+    ...pair("dial", 12, -5, 3.6, 3.6),
+    ...pair("hourglass", 15, 8, 3.6, 3.6),
+    ...pair("hourglass", 10, -16, 3.6, 3.6),
+    ...pair("screen", 20, 0, 2, 13),
+    ["throne", 0, -18, 8, 6]
   ],
   belfry: [
     ...pair("pillar", 10, 9, 2, 2),
@@ -5610,6 +5625,7 @@ var story = {
     poi("dusk", "Dusk \xB7 West bell", -17, 3.2),
     poi("dawn", "Dawn \xB7 East bell", 17, 3.2),
     poi("weststair", "West stair \xB7 Drowned Registry", -17, 12.9),
+    poi("eastgate", "East gate \xB7 Lantern Crown", 17, 12.9),
     poi("noon", "Noon \xB7 North bell", 0, -7.8),
     poi("stairs", "Ascend the belfry", 0, -16.5)
   ],
@@ -5633,12 +5649,19 @@ var story = {
     poi("homes", "Drain homes \xB7 Short beam", -12, -0.9),
     poi("pilots", "Guide boats \xB7 Flood homes", 12, -0.9),
     poi("brief", "Read Iona\u2019s diagram", 0, -2.5),
+    poi("eastgate", "East gate \xB7 Court of Hours", 17, 7.9),
     poi("shortcut", "Service lift \xB7 Courtyard", 0, -17)
   ],
-  belfry: [poi("return", "Descend to the hall", 0, 18), poi("iona", "Free Iona", 0, -14.5, true)]
+  hourcourt: [
+    poi("return", "Return to Lantern Crown", 0, 18),
+    poi("housedial", "West dial \xB7 Homes", -12, -2),
+    poi("boatdial", "East dial \xB7 Boats", 12, -2),
+    poi("throne", "Return the hour with Iona", 0, -13.4)
+  ],
+  belfry: [poi("return", "Descend to the hall", 0, 18), poi("iona", "Free Princess Iona", 0, -14.5, true)]
 };
 var bells = ["dawn", "noon", "dusk"];
-var seals = { caisson: ["spindle", "Sluice spindle \xB7 Fit at six marks"], mirrorwing: ["glass", "West lens \xB7 Glassfin"], lamplighter: ["flame", "East lens \xB7 Wicklight"], minutehand: ["key", "Blackwake key \xB7 Free Iona"] };
+var seals = { collector: ["seal", "Collector\u2019s seal \xB7 Turn the twin dials with Iona"], caisson: ["spindle", "Sluice spindle \xB7 Fit at six marks"], mirrorwing: ["glass", "West lens \xB7 Glassfin"], lamplighter: ["flame", "East lens \xB7 Wicklight"], minutehand: ["key", "Blackwake key \xB7 Free Iona"] };
 var flags = (p) => p.catalog || {};
 var has = (p, k) => !!flags(p)["bell:" + k];
 var mark = (p, k) => {
@@ -5651,11 +5674,22 @@ var rescued = (p) => has(p, "rescue");
 var valves = { west: 2, middle: 3, east: 4 };
 var pressure = (p) => Object.entries(valves).reduce((n, [id, value]) => n + (has(p, id) ? value : 0), 0);
 var routing = (p) => flags(p)["bell:route"];
+var courtOpen = (p) => rescued(p) && has(p, "print") && has(p, "balance") && ["homes", "pilots"].includes(routing(p));
+var restored = (p) => has(p, "finale");
+var paired = (p) => restored(p) || !!(courtOpen(p) && has(p, "seal") && flags(p)["bell:paired"] === routing(p));
+var dials = { housedial: "homes", boatdial: "pilots" };
 function bellPoints(p) {
   const list = story[p.zone];
   if (!list) return [];
   return list.map((q) => {
-    if (q.id === "iona" && rescued(p)) return { ...q, name: "Iona \xB7 Clockmaker" };
+    if (q.id === "iona" && rescued(p)) return poi("note", "Read the clockmaker\u2019s note", q.x, q.z);
+    if (q.id === "eastgate" && !courtOpen(p)) return { ...q, name: q.name + " \xB7 Locked" };
+    if (Object.hasOwn(dials, q.id)) {
+      const label2 = paired(p) ? " \u2713" : !has(p, "seal") ? " \xB7 Sealed" : routing(p) === dials[q.id] ? " \xB7 Turn" : " \xB7 Iona";
+      return { ...q, name: q.name + label2 };
+    }
+    if (restored(p) && (q.id === "homes" || q.id === "pilots")) return { ...q, name: (q.id === "homes" ? "Wash crews" : "Pilots") + " \xB7 First watch" + (q.id === routing(p) ? " \u2713" : "") };
+    if (q.id === "throne" && restored(p)) return { ...q, name: "Read the restored register" };
     if (p.zone === "tideworks" && Object.hasOwn(valves, q.id))
       return { ...q, name: q.name + (has(p, q.id) ? " \xB7 Open" : " \xB7 Shut") };
     if (q.id === "balance" && has(p, "balance")) return { ...q, name: "Pressure steady \xB7 6" };
@@ -5675,7 +5709,9 @@ function bellHint(p) {
     case "wicklight":
       return has(p, "flame") ? "East lens found \xB7 Cedar in the east" : "Defeat the Lamplighter in the north";
     case "bellspire":
-      return rescued(p) ? "Iona is safe \xB7 Visit the gatekeeper" : "Visit Sen, then cross the courtyard";
+      if (restored(p)) return "Bellspire restored \xB7 Sen is at the quay";
+      if (courtOpen(p)) return "North to the hall \xB7 East gate to the crown";
+      return rescued(p) ? "North to the hall \xB7 West stair to the registry" : "Visit Sen, then cross the courtyard";
     case "registry":
       if (has(p, "print")) return "Take the northeast lift to the Tide Engine";
       if (!has(p, "chit")) return "West rack \xB7 Look for a laundry chit";
@@ -5686,17 +5722,28 @@ function bellHint(p) {
       return pressure(p) === 6 ? "Fit the spindle in the north" : "Open valves totaling 6 \xB7 Now " + pressure(p);
     case "lanterncrown":
       if (!rescued(p)) return "Lift north to courtyard \xB7 Free Iona first";
-      return routing(p) ? (routing(p) === "homes" ? "Homes draining" : "Pilots guided") + " \xB7 Change at either relay" : "Read Iona\u2019s diagram under the prism";
+      if (restored(p)) return "Bellspire restored \xB7 Lift north to the quay";
+      return courtOpen(p) ? "Take the east gate to the Court of Hours" : "Choose a relay \xB7 Homes west or boats east";
+    case "hourcourt":
+      if (restored(p)) return "The hour is yours \xB7 South to Lantern Crown";
+      if (!courtOpen(p)) return "Return south \xB7 Set a beam at Lantern Crown";
+      if (!has(p, "seal")) return "Face the Collector under the great clock";
+      if (paired(p)) return "Return the hour at the northern throne";
+      return routing(p) === "homes" ? "Turn the west dial \xB7 Iona takes the east" : "Turn the east dial \xB7 Iona takes the west";
     case "gearhall":
-      if (rescued(p) && !routing(p)) return "Take the west stair to the registry";
+      if (restored(p)) return "Bellspire restored \xB7 Courtyard south";
+      if (courtOpen(p)) return "East gate \xB7 Shortcut to Lantern Crown";
+      if (rescued(p)) return "Take the west stair to the registry";
       return ["Ring Dawn in the east", "Ring Noon in the north", "Ring Dusk in the west", "Climb the northern stairs"][bellStage(p)];
     case "belfry":
-      return rescued(p) ? "Iona is safe \xB7 West stair in the hall" : has(p, "key") ? "Unlock Iona\u2019s ward in the north" : "Defeat Captain Minutehand";
+      if (rescued(p)) return restored(p) ? "Bellspire restored \xB7 South to the hall" : courtOpen(p) ? "Return south \xB7 East gate in the hall" : "Return south \xB7 West stair in the hall";
+      return has(p, "key") ? "Unlock Iona\u2019s ward in the north" : "Defeat Captain Minutehand";
   }
   return "";
 }
 function bellVictory(w, p, m) {
   if (!m.elite || !bellPatrols[m.zone] || !Object.hasOwn(seals, m.skin)) return;
+  if (m.skin === "collector" && (m.zone !== "hourcourt" || !courtOpen(p))) return;
   const [key2, label2] = seals[m.skin];
   if (has(p, key2)) return;
   mark(p, key2);
@@ -5727,11 +5774,45 @@ function bellAct(w, p, q, ctx, go) {
   if (id === "return") {
     if (p.zone === "registry") return step2("gearhall", 14, "Hall of Hours \xB7 Bells north, courtyard south.", true, -17);
     if (p.zone === "tideworks") return step2("registry", -15, "Drowned Registry \xB7 South to the hall.", true, 14);
+    if (p.zone === "hourcourt") return step2("lanterncrown", 9, "Lantern Crown \xB7 Take the north lift to the courtyard.", true, 17);
     if (p.zone === "lanterncrown") return step2("tideworks", -14, "Tide Engine \xB7 South to the registry.", true, 13);
     if (p.zone === "belfry") return step2("gearhall", -15, "Hall of Hours \xB7 South to the courtyard.", true);
     return step2("bellspire", -12, "Starfall gate \xB7 South to the ferry.", true);
   }
-  if (id === "gate") return step2("gearhall", 18, "Dawn, Noon, Dusk to open the belfry. West stair to the drowned registry.");
+  if (id === "gate") return step2("gearhall", 18, rescued(p) ? bellHint({ ...p, zone: "gearhall" }) : "Dawn, Noon, Dusk to open the belfry. West stair to the drowned registry.");
+  if (id === "eastgate") {
+    if (!courtOpen(p)) return "Set a beam at Lantern Crown to open both east gates. " + bellHint(p);
+    if (p.zone === "gearhall") return step2("lanterncrown", 18, "Follow the east wall to the Court of Hours.");
+    return step2("hourcourt", 18, has(p, "seal") ? bellHint({ ...p, zone: "hourcourt" }) : "Iona: The Collector put a price on our last hour. Take his seal and we can wind both clocks.");
+  }
+  if (Object.hasOwn(dials, id)) {
+    if (!courtOpen(p) || !has(p, "seal") || paired(p)) return bellHint(p);
+    if (dials[id] !== routing(p)) return "Iona: I have this one. " + bellHint(p);
+    p.catalog["bell:paired"] = routing(p);
+    if (flags(p)["iona:stance"] !== "rest") ctx.emit({
+      type: "iona",
+      kind: "link",
+      to: p.id,
+      who: p.id,
+      zone: p.zone,
+      x: -q.x,
+      y: 1.61,
+      z: -4.84
+    });
+    w.rewardCheckpoint = true;
+    event3("quest");
+    return "Iona: On three. One, two\u2026 There! The throne is open. Bring him his bill.";
+  }
+  if (id === "throne") {
+    if (restored(p)) return "Glass Lane, Number 47 \xB7 Occupied. A child has drawn a little brass crown over the seven.";
+    if (!courtOpen(p) || !paired(p)) return bellHint(p);
+    mark(p, "finale");
+    pay(p, { crystal: 64, prismglass: 4 });
+    p.hp = p.maxHp;
+    w.rewardCheckpoint = true;
+    event3("victory");
+    return (routing(p) === "homes" ? "The steps dry first. Neighbors carry lamps out to the ships." : "The boats land first. Their crews row back for Glass Lane.") + " Iona: We got our hour back! +64 crystals \xB7 +4 prism glass";
+  }
   if (id === "weststair") return step2("registry", 18, "Find two copies of the same address. The press will do the rest.");
   if (id === "chit" || id === "plate") {
     if (!has(p, id)) {
@@ -5774,7 +5855,7 @@ function bellAct(w, p, q, ctx, go) {
     if (!has(p, "balance")) return bellHint(p);
     return step2("lanterncrown", 18, bellHint({ ...p, zone: "lanterncrown" }));
   }
-  if (id === "brief") return "Iona\u2019s diagram \xB7 West drains Glass Lane. East guides hospital boats past the reef. You can switch at any time.";
+  if (id === "brief") return restored(p) ? "Two dials, one hour. The first bell sets the watch. The second brings the others home." : "Iona\u2019s diagram \xB7 West drains Glass Lane. East guides hospital boats. Set one to open the east gate.";
   if (id === "homes" || id === "pilots") {
     if (!rescued(p) || !has(p, "balance") || !has(p, "print")) return "Iona\u2019s ward holds the relay shut. Free her in the belfry.";
     const first = !has(p, "paid");
@@ -5785,7 +5866,8 @@ function bellAct(w, p, q, ctx, go) {
     }
     w.rewardCheckpoint = true;
     event3(first ? "victory" : "quest");
-    return (id === "homes" ? "First steps appear on Glass Lane. A boat turns back." : "A hospital boat signals safe passage. Glass Lane goes under.") + (first ? " +36 crystals \xB7 +2 prism glass" : "");
+    if (restored(p)) return id === "homes" ? "The wash crews take first watch. The pilots light the outer buoys." : "The hospital boats take first watch. The wash crews tend the stairs.";
+    return (id === "homes" ? "First steps appear on Glass Lane. A boat turns back." : "A hospital boat signals safe passage. Glass Lane goes under.") + (first ? " +36 crystals \xB7 +2 prism glass" : "") + " East gate open.";
   }
   if (id === "shortcut") return step2("bellspire", -12, "Courtyard \xB7 The gate is behind you.", true);
   if (id === "stairs") {
@@ -5800,19 +5882,20 @@ function bellAct(w, p, q, ctx, go) {
     return id === "wood" ? "+4 timber \xB7 +2 scrap" : "+3 ore \xB7 +1 pearl";
   }
   if (id === "warden") {
-    if (!rescued(p)) return "Sen: Blackwake stole the last hour. Iona locked herself inside the clock to save it. Follow the sun in the hall.";
-    if (routing(p) && !(bellLenses(p) === 2 && !has(p, "lenses"))) {
-      const response2 = routing(p) === "homes" ? "Sen: Mum sent me her front step in a sketch. I\u2019d forgotten it had a crack." : "Sen: The hospital boat got through. Mum\u2019s sleeping up here tonight.";
-      return response2 + (has(p, "lenses") ? "" : " Bring both lenses.");
-    }
-    if (has(p, "lenses")) return "Sen: Both lenses are back. I still can\u2019t find Mum\u2019s street in the registry. Try the west stair.";
-    if (bellLenses(p) === 2) {
+    if (!rescued(p)) return "Sen: Princess Iona made that clock. She locked herself inside it to save the last hour. Follow the sun in the hall.";
+    if (bellLenses(p) === 2 && !has(p, "lenses")) {
       mark(p, "lenses");
       pay(p, { prismglass: 3, crystal: 28 });
       w.rewardCheckpoint = true;
       event3("quest");
       return "Beacon restored \xB7 +3 prism glass \xB7 +28 crystals";
     }
+    if (restored(p)) return (flags(p)["bell:paired"] === "homes" ? "Sen: Mum lit the first boat home with her kitchen lamp. She wants the oil back." : "Sen: A hospital pilot brought Mum home. She sent him back with soup.") + (has(p, "lenses") ? "" : " Bring me both lenses.");
+    if (routing(p)) {
+      const response2 = routing(p) === "homes" ? "Sen: Mum sent me her front step in a sketch. I\u2019d forgotten it had a crack." : "Sen: The hospital boat got through. Mum\u2019s sleeping up here tonight.";
+      return response2 + (has(p, "lenses") ? "" : " Bring both lenses.");
+    }
+    if (has(p, "lenses")) return "Sen: Both lenses are back. I still can\u2019t find Mum\u2019s street in the registry. Try the west stair.";
     return "Sen: Bring me both lenses to relight the beacon. Hunt " + (!has(p, "glass") ? "Mirrorwing on Glassfin Cay." : "the Lamplighter on Wicklight.");
   }
   if (bells.includes(id)) {
@@ -5824,15 +5907,16 @@ function bellAct(w, p, q, ctx, go) {
     event3("quest");
     return stage === 2 ? "The belfry is open. Climb the northern stairs." : bellHint(p) + ".";
   }
+  if (id === "note") return "Iona\u2019s note \xB7 I saw a curtain move in an \u201Cempty\u201D house. That\u2019s when I stopped the clock. Look for Number 47.";
   if (id === "iona") {
-    if (rescued(p)) return "Iona: I jammed the clock when I saw a curtain in an \u201Cempty\u201D house. Take the west stair in the hall.";
+    if (rescued(p)) return bellHint(p);
     if (!has(p, "key")) return "Iona: Minutehand carries the key. Take it from him!";
     mark(p, "rescue");
     pay(p, { crystal: 50, shard: 4, potion: 2 });
     p.hp = p.maxHp;
     w.rewardCheckpoint = true;
     event3("victory");
-    return "Iona is free! +50 crystals \xB7 +4 shards \xB7 +2 tonics. Report to Sen.";
+    return "Princess Iona joins your party! +50 crystals \xB7 +4 shards \xB7 +2 tonics. Take the west stair in the hall.";
   }
   event3("talk");
   return dialogue[id];
@@ -5857,6 +5941,24 @@ function bellStrike(m, target, k, { ring: ring2, lane, fan, t }) {
         fan("powder", target, 3, 2.74, 1.42, 2.6);
       }
       return true;
+    case "collector": {
+      const late = m.hp <= m.maxHp / 2;
+      if (k % 3 === 0) {
+        m.tell = "Minute sweep \xB7 cross the line";
+        lane("frost", 1.21, 6.25);
+      } else if (k % 3 === 1) {
+        m.tell = "Ledger \xB7 step back";
+        fan("tide", target, 3, 2.77, 1.51, 1.9);
+      } else {
+        m.tell = "Eleven o\u2019clock \xB7 circle out";
+        ring2("slam", target, 2.47, 0, t + 0.08);
+      }
+      if (late) {
+        m.tell += " \xB7 Keep moving";
+        ring2("frost", target, 2.19, 1.6, t + 0.64);
+      }
+      return true;
+    }
     case "caisson":
       if (k % 3 === 0) {
         m.tell = "Pressure jets \xB7 step back";
@@ -5881,7 +5983,7 @@ function bellStrike(m, target, k, { ring: ring2, lane, fan, t }) {
   }
   return false;
 }
-var bellLife = (skin) => skin === "caisson" ? 1.69 : skin === "minutehand" ? 1.96 : skin === "lamplighter" ? 1.61 : skin === "mirrorwing" ? 1.13 : 1;
+var bellLife = (skin) => skin === "collector" ? 2.6 : skin === "caisson" ? 1.69 : skin === "minutehand" ? 1.96 : skin === "lamplighter" ? 1.61 : skin === "mirrorwing" ? 1.13 : 1;
 
 // src/map.js
 var zones = {
@@ -7467,6 +7569,45 @@ for (const r of recipes) {
   items[r.id] ??= { id: r.id, name: r.name, sell: 0 };
   r.detail ??= r.gear ? "Permanent +" + r.gear * itemRules.sword.bonus + " total weapon damage." : "Furnish Honeybell Cottage.";
 }
+var additions = [
+  { id: "sunResin", name: "Sun resin", cost: { fir: 1, essence: 1 }, detail: "Seal a medicine roll or bind a bundle of fire flasks." },
+  { id: "tideCord", name: "Tide cord", cost: { timber: 2, bramble: 1 }, detail: "Lash a dock together or wrap provisions for Willowstead." },
+  { id: "mistGlass", name: "Mist glass", cost: { ore: 1, essence: 2 }, detail: "A hollow lens for making prism glass or a starfire brazier." },
+  { id: "fieldRoll", name: "Herbalist\u2019s roll", cost: { sunResin: 1, turnip: 2, honey: 1 }, result: "potion", yield: 3, detail: "Pack three individual healing tonics." },
+  { id: "fireRack", name: "Ember rack", cost: { sunResin: 1, ore: 2, pepper: 1 }, result: "bomb", yield: 3, detail: "Fill three fire flasks for your next expedition." },
+  { id: "rations", name: "Orchard parcel", cost: { tideCord: 1, apple: 1, fish: 1 }, result: "meals", yield: 2, detail: "Take two trail meals to the Willowstead board." },
+  { id: "glasswork", name: "Prism casting", cost: { mistGlass: 1, crystal: 4 }, result: "prismglass", yield: 2, detail: "Cast two panes for the lodge at Willowstead." },
+  { id: "landing", name: "Ropewalk landing", cost: { tideCord: 1, fir: 2, fish: 1 }, result: "stored_dock", detail: "Place your fishing dock at the harbor workshop." },
+  { id: "starfire", name: "Bottled starlight", cost: { mistGlass: 1, ore: 1, bramble: 1 }, result: "stored_brazier", detail: "Place a starfire brazier on a harbor workshop pad." }
+];
+for (const r of additions) if (!r.result) items[r.id] = { id: r.id, name: r.name, sell: 0 };
+var workshop = [...recipes, ...additions];
+var repeatable = (r) => !(r.gear || r.town || r.buff || decor2.includes(r.id) || r.id === "winter");
+var craftSerial = (p) => p.forgeSerial ?? 0;
+function orderFor(p, r, amount2 = 1) {
+  const result = r.result || r.id, units = (r.yield || 1) * amount2;
+  const cost2 = Object.fromEntries(entries(r.cost).map(([k, n]) => [k, n * amount2]));
+  const owned = r.gear ? r.gear <= p.gear : r.town ? r.town <= p.town : !r.buff && !repeatable(r) && p.inv[result] > 0;
+  const lock2 = owned ? "Complete" : r.gear > p.gear + 1 ? "Fit the previous binding first" : r.town > p.town + 1 ? "Complete the previous project first" : r.buff && p.buff >= 240 ? "Meal bonus is full" : repeatable(r) && (p.inv[result] || 0) > 1e9 - units ? "Pack full" : "";
+  return { result, units, cost: cost2, owned, lock: lock2, ready: !lock2 && enough(p, cost2), token: "make:" + r.id + ":" + amount2 + ":" + craftSerial(p) };
+}
+function make(p, r, n) {
+  const { cost: cost2, lock: lock2, ready, result, units } = orderFor(p, r, n);
+  if (!ready) return lock2 || "Gather " + label(cost2) + ".";
+  change(p, cost2, -1);
+  if (r.gear) p.gear = r.gear;
+  else if (r.town) p.town = r.town;
+  else if (r.buff) p.buff = min(240, p.buff + r.buff);
+  else {
+    change(p, { [result]: units });
+    if (r.id === "winter") p.outfit = "winter";
+  }
+  p.skills[r.buff ? "cooking" : "crafting"] += n;
+  p.xp += 4 * n;
+  progress(p, "craft", r.id, n);
+  p.forgeSerial = craftSerial(p) + 1;
+  return r.buff ? r.name + " \xB7 +25% damage for " + ceil(p.buff) + "s" : repeatable(r) ? "+" + units + " \xD7 " + itemName(result) + " \xB7 +" + 4 * n + " XP" : r.name + " complete";
+}
 var itemName = (id) => own2(items, id) ? items[id].name : String(id ?? "");
 var label = (cost2) => entries(cost2).map(([id, n]) => n + " \xD7 " + itemName(id)).join(" \xB7 ");
 var enough = (p, cost2) => entries(cost2).every(([id, n]) => (p.inv[id] || 0) >= n);
@@ -7770,24 +7911,9 @@ function choices(p, { action, id }, ctx = {}) {
     }
   }
   if (action === "craft") {
-    for (const r of recipes) {
-      const permanent = decor2.includes(r.id) || r.id === "winter";
-      if (r.gear && r.gear <= p.gear || r.town && r.town <= p.town || permanent && p.inv[r.id]) continue;
-      const req = r.gear > p.gear + 1 ? "Fit the previous binding first" : r.town > p.town + 1 ? "Complete the previous project first" : "";
-      const detail = (req || r.detail) + " \xB7 " + label(r.cost);
-      offer2(r.id, r.name, detail, req || !enough(p, r.cost), () => {
-        change(p, r.cost, -1);
-        if (r.gear) p.gear = r.gear;
-        else if (r.town) p.town = r.town;
-        else if (r.buff) p.buff = min(240, p.buff + r.buff);
-        else {
-          change(p, { [r.id]: 1 });
-          if (r.id === "winter") p.outfit = "winter";
-        }
-        gain(r.buff ? "cooking" : "crafting", 4);
-        progress(p, "craft", r.id);
-        return r.name + (r.buff ? " \xB7 +25% damage for " + ceil(p.buff) + "s" : permanent ? " unlocked" : " complete");
-      });
+    for (const r of workshop) {
+      const { cost: cost2, owned, lock: lock2, ready } = orderFor(p, r);
+      if (!owned) offer2(r.id, r.name, (lock2 || r.detail) + " \xB7 " + label(cost2), !ready, () => make(p, r, 1));
     }
   }
   if (action === "market") {
@@ -7840,6 +7966,13 @@ function choices(p, { action, id }, ctx = {}) {
   return rows;
 }
 function townAct(p, msg, ctx) {
+  if (msg.action === "craft" && typeof msg.item === "string" && msg.item.startsWith("make:")) {
+    const [, id, amount2] = msg.item.split(":"), n = Number(amount2);
+    const r = workshop.find((q) => q.id === id);
+    if (!r || !Number.isInteger(n) || n < 1 || n > (repeatable(r) ? 5 : 1)) return "Invalid workshop order.";
+    if (msg.item !== orderFor(p, r, n).token) return "Order changed. Check your pack.";
+    return make(p, r, n);
+  }
   const row = choices(p, msg, ctx).find((option) => option.item === msg.item);
   if (!row) return "That action is no longer available.";
   if (row.disabled) return row.detail;
@@ -8662,6 +8795,39 @@ function convert(row, pieces = []) {
   p.fishBook = fish2.filter((name) => Array.isArray(tasks?.tides?.book) && tasks.tides.book.includes(name));
   importSettlement(p, tasks?.camp || {}, pieces);
   return p;
+}
+
+// ../vale/iona-kit.js
+function ionaStance(p) {
+  if (!p.catalog?.["bell:rescue"]) return "rest";
+  const stance = p.catalog["iona:stance"];
+  return stance === "guard" || stance === "rest" ? stance : "strike";
+}
+function ionaKit(p) {
+  const guard = ionaStance(p) === "guard", court = !!p.catalog?.["bell:finale"];
+  return {
+    damage: (guard ? 7 : 12) + Math.min(5, (p.level || 1) - 1) + (court ? 4 : 0),
+    heal: Math.round(p.maxHp * ((guard ? 25 : 20) + (court ? 5 : 0)) / 100),
+    threshold: guard ? 0.55 : 0.35,
+    boltCD: 2,
+    healCD: guard ? 12 : 18,
+    naval: court ? 12 : 8
+  };
+}
+
+// src/iona.js
+function ionaAct(w, p, stance) {
+  if (!rescued(p)) return "Free Princess Iona in the Midnight Belfry first.";
+  if (!["strike", "guard", "rest"].includes(stance)) return;
+  if (ionaStance(p) !== stance) {
+    p.catalog["iona:stance"] = stance;
+    w.rewardCheckpoint = true;
+  }
+  return {
+    strike: "Iona \xB7 Strike \xB7 I\u2019ll follow your lead.",
+    guard: "Iona \xB7 Guard \xB7 Let me watch your back.",
+    rest: "Iona \xB7 Rest \xB7 Call me when you need me."
+  }[stance];
 }
 
 // src/drift.js
@@ -10434,7 +10600,15 @@ function flight(m, s, p, q, dt) {
   s.y = 0.8 * (1 - t) + 4.6 * t * (1 - t);
   const hit = contact2 <= end;
   if (!hit && s.age < shellLife - 1e-9) return true;
-  if (hit) damage(m, q, s.power);
+  if (hit) {
+    damage(m, q, s.power);
+    if (m.patrol && p === m.a && q.duel.hp > 0 && m.elapsed >= (m.nextBolt || 0) && ionaStance(p) !== "rest") {
+      m.nextBolt = m.elapsed + 3;
+      const before = q.duel.hp;
+      damage(m, q, ionaKit(p).naval);
+      emit(m, p, "iona", { kind: "bolt", x: q.x, y: 0, z: q.z, amount: before - q.duel.hp });
+    }
+  }
   emit(m, p, "splash", { x: s.x, z: s.z, impact: hit });
   return false;
 }
@@ -11156,10 +11330,26 @@ var shade = [
 ];
 var kits = { Mage: mage, Knight: knight, Ranger: ranger, Barbarian: barbarian, Rogue: rogue, Rogue_Hooded: shade };
 var abilities = (job) => Object.hasOwn(kits, job) ? kits[job] : knight;
+var field = {
+  rime: spell("Rimepin", "frost", "Chill one foe for 5 s to slow movement and windups.", 7, 9, 1, 16, { single: true }),
+  flare: spell("Flare", "fire", "Ignite a group within 2.5 m of your target for 3 s.", 9, 8, 2.5, 15, { splash: true }),
+  echo: spell("Echo", "storm", "Shock one foe. Strike a burning or chilled foe to discharge.", 6, 9, 1, 20, { single: true }),
+  gale: spell("Crosswind", "storm", "Interrupt nearby foes and push ordinary patrols back.", 12, 4, 4, 10, { interrupt: 0.85, repel: 16 }),
+  ward: spell("Sunveil", "sun", "Halve damage to nearby allies and yourself for 2.5 s.", 14, 5, 5, 0, { shield: 2.5 }),
+  mend: spell("Tide Mend", "leaf", "Restore 20 health to yourself and nearby allies.", 16, 5, 5, 0, { heal: 20 })
+};
+var fieldRecovery = 1.4;
+var fieldActions = Object.keys(field);
+for (const ability of Object.values(field)) {
+  ability.cost = 12;
+  ability.detail += " \xB7 " + ability.range + " m \xB7 " + ability.cooldown + " s \xB7 " + ability.cost + " stamina";
+}
+var spellActions = Object.freeze(["skill", "support", "ultimate", ...fieldActions]);
+var books = new Map(Object.values(kits).map((kit) => [kit, [...kit, ...Object.values(field)]]));
+var spellbook = (job) => books.get(abilities(job));
 var basicRange = (p) => p.job === "Ranger" ? 7 : p.job === "Mage" ? 5.7 : p.job === "Rogue_Hooded" ? 4.25 : 2.55;
 var basicPower = (p) => p.job === "Barbarian" ? 21 : p.job === "Rogue" ? 19 : p.job === "Rogue_Hooded" ? 17 : p.job === "Mage" ? 16 : p.job === "Knight" ? 16 : 15;
 var boosted = (p, power) => round((power + min5(7, (p.level || 1) - 1) + (p.gear || 0) * itemRules.sword.bonus) * (p.buff > 0 ? 1.25 : 1) * (p.charmTime > 0 ? 1.1 : 1) * outfitBonus(p, "damage"));
-var slots = ["skill", "support", "ultimate"];
 var timers = ["roll", "parry", "parryCD", "attack", "hit", "comboWindow", "shield", "invuln", "alert", "staminaDelay"];
 var battle = (q) => q.zone === "harbor" ? raiding(q) : !q.duel && (Object.hasOwn(encounters, q.zone) || isDepth(q.zone)) && q.z <= 15 && !q.travel && !q.ferry && !q.room;
 var vulnerable = (q) => q.hp > 0 && battle(q);
@@ -11247,6 +11437,9 @@ function spawnDepth(w, zone, list, objects = [], tier = 1) {
 }
 function initFighter(p) {
   buffered.delete(p);
+  engagements.delete(p);
+  hiddenLock.delete(p);
+  huntPaused.delete(p);
   Object.assign(p, {
     target: null,
     order: [],
@@ -11258,8 +11451,9 @@ function initFighter(p) {
     block: false,
     ward: null,
     stamina: rules.cap,
-    cd: { attack: 0, heavy: 0, skill: 0, support: 0, ultimate: 0, roll: 0, bomb: 0, potion: 0 }
+    cd: { attack: 0, heavy: 0, roll: 0, bomb: 0, potion: 0, ionaBolt: 0, ionaHeal: 0 }
   });
+  for (const key2 of spellActions) p.cd[key2] = 0;
   for (const k of timers) p[k] = 0;
 }
 function blockedByProp(w, zone, x, z) {
@@ -11269,8 +11463,10 @@ function blockedByProp(w, zone, x, z) {
 function targets(w, p, r) {
   return w.enemies.filter((m) => nearby(p, m, r)).sort((a, b) => dist3(p, a) - dist3(p, b));
 }
-function cycle(w, p, dir) {
-  const ids = targets(w, p, 18).map((m) => m.id);
+var huntPaused = /* @__PURE__ */ new WeakSet();
+function cycle(w, p, dir, range3 = 18) {
+  huntPaused.delete(p);
+  const ids = targets(w, p, range3).map((m) => m.id);
   const order2 = p.target ? p.order.filter((id) => ids.includes(id)) : [];
   p.order = order2.concat(ids.filter((id) => !order2.includes(id)));
   const n = p.order.length, i = p.order.indexOf(p.target);
@@ -11279,6 +11475,7 @@ function cycle(w, p, dir) {
 }
 function lock(w, p, id) {
   if (p.target && p.target === id) {
+    if (p.activity === "hunt") huntPaused.add(p);
     p.target = null;
     p.order = [];
     return;
@@ -11286,10 +11483,35 @@ function lock(w, p, id) {
   const ordered = targets(w, p, 18);
   const m = ordered.find((m2) => m2.id === id);
   if (!m) return "That foe is out of sight.";
+  huntPaused.delete(p);
   p.target = m.id;
   p.order = ordered.map((m2) => m2.id);
   p.yaw = angle(p, m);
   if (m.kind === "archer") return "Skyhook \xB7 Strike reaches sentries up to " + towerRange + " m.";
+}
+var hiddenLock = /* @__PURE__ */ new WeakMap();
+function trackLock(w, p) {
+  if (!p.target) {
+    hiddenLock.delete(p);
+    return;
+  }
+  const m = w.enemies.find((m2) => m2.id === p.target && m2.zone === p.zone && m2.hp > 0);
+  if (m && reach(p, m) <= 20) {
+    if (clear2(p, m)) {
+      hiddenLock.delete(p);
+      const q = contact(p, m);
+      if (!p.roll && dist3(p, q) > 0.01) p.yaw = angle(p, q);
+      return;
+    }
+    const lost = hiddenLock.get(p);
+    if (lost?.id !== p.target) {
+      hiddenLock.set(p, { id: p.target, until: w.time + 0.85 });
+      return;
+    }
+    if (w.time < lost.until) return;
+  }
+  hiddenLock.delete(p);
+  p.target = null;
 }
 function select(w, p, r, allowProps) {
   if (p.target) return w.enemies.find((m) => m.id === p.target && nearby(p, m, r));
@@ -11299,11 +11521,11 @@ function select(w, p, r, allowProps) {
   const prop = w.props.filter((q) => !q.fuse && nearby(p, q, r) && facing3(q)).sort((a, b) => dist3(p, a) - dist3(p, b))[0];
   return !enemy || prop && reach(p, prop) < reach(p, enemy) - 0.2 ? prop : enemy;
 }
-function heal(ctx, p, n) {
+function heal(ctx, p, n, tag) {
   const amount2 = min5(p.maxHp - p.hp, n);
   if (amount2 <= 0) return 0;
   p.hp += amount2;
-  emit2(ctx, p, "heal", { who: p.id, amount: round(amount2) });
+  emit2(ctx, p, "heal", { who: p.id, amount: round(amount2), ...tag ? { tag } : {} });
   return amount2;
 }
 function aidCredit(w, p, q) {
@@ -11398,6 +11620,41 @@ function hurt(w, p, power, source2, ctx, m) {
   emit2(ctx, p, "hit", { amount: round(amount2), who: p.id, ally: true, heavy: amount2 > 15 });
 }
 var eligible = (m, q, time) => q.zone === m.zone && !q.duel && m.hits[q.id] != null && time - m.hits[q.id] <= (m.boss ? 25 : 12) && dist3(q, m) <= 18;
+var engagements = /* @__PURE__ */ new WeakMap();
+function assist(w, p, ctx) {
+  if (p.mode !== "fight" || !battle(p) || p.zone === "harbor" || ionaStance(p) === "rest") {
+    engagements.delete(p);
+    return;
+  }
+  const hits = engagements.get(p);
+  if (!hits && !p.hit) return;
+  let target;
+  if (hits) {
+    for (const [m, until] of hits) {
+      if (ctx.time >= until || m.hp <= 0 || p.zone !== m.zone) {
+        hits.delete(m);
+        continue;
+      }
+      if (p.cd.ionaBolt || p.target && m.id !== p.target || !nearby(p, m, 9)) continue;
+      if (!target || dist3(p, m) < dist3(p, target)) target = m;
+    }
+    if (!hits.size) engagements.delete(p);
+  }
+  const send = (kind, q, amount2) => emit2(ctx, q, "iona", { to: p.id, who: p.id, y: q.y || 0, kind, amount: amount2 });
+  if (!p.cd.ionaHeal && (p.hit > 0 || hits?.size) && p.hp <= p.maxHp * 0.55) {
+    const kit2 = ionaKit(p);
+    if (p.hp <= p.maxHp * kit2.threshold) {
+      p.cd.ionaHeal = kit2.healCD;
+      send("heal", p, round(heal(ctx, p, kit2.heal, "Iona")));
+      return;
+    }
+  }
+  if (!target) return;
+  const kit = ionaKit(p), before = target.hp;
+  p.cd.ionaBolt = kit.boltCD;
+  wound(w, target, p, kit.damage, ctx, null, 1, "Iona");
+  send("bolt", target, before - target.hp);
+}
 function wound(w, m, p, power, ctx, source2, impact2 = 1, tag = "") {
   if (m.hp <= 0) return;
   engage(w, m);
@@ -11435,7 +11692,11 @@ function wound(w, m, p, power, ctx, source2, impact2 = 1, tag = "") {
     m.hits = {};
     return;
   }
-  if (!m.structure && !m.boss && m.y === 0 && impact2 > 0) push(m, source2, impact2 * 3.4);
+  if (p && source2 && impact2 > 0 && p.zone !== "harbor" && ionaStance(p) !== "rest") {
+    if (!engagements.has(p)) engagements.set(p, /* @__PURE__ */ new Map());
+    engagements.get(p).set(m, ctx.time + 4);
+  }
+  if (source2 && !m.structure && !m.boss && m.y === 0 && impact2 > 0) push(m, source2, impact2 * 3.4);
   if (m.boss) {
     const phase3 = m.hp <= m.maxHp * rules.phases[1] ? 3 : m.hp <= m.maxHp * rules.phases[0] ? 2 : 1;
     if (phase3 > m.phase) {
@@ -11689,23 +11950,31 @@ function breaker(w, p, ctx) {
   p.charge = min5(100, p.charge + 16);
 }
 function cast2(w, p, action, ctx) {
-  const ability = abilities(p.job)[slots.indexOf(action)];
+  const ability = spellbook(p.job)[spellActions.indexOf(action)];
   if (action === "ultimate" && p.charge < 100) return "Land attacks or parry to build 100 charge.";
   const { range: range3, radius, damage: damage2, element } = ability;
-  const target = damage2 ? select(w, p, range3, true) : null;
+  const fieldCast = Object.hasOwn(field, action);
+  if (fieldCast && p.stamina < ability.cost) return ability.name + " needs " + ability.cost + " stamina.";
+  const target = damage2 ? select(w, p, range3, !fieldCast) : null;
   if (!target && (ability.single || ability.splash)) return "Move into range of your target.";
+  if (ability.repel && !w.enemies.some((m) => nearby(p, m, radius))) return "No enemies within " + radius + " m.";
   if (target) p.yaw = angle(p, target);
   const center = ability.splash || ability.single ? target : p;
-  let landed = 0;
+  let landed = 0, helped = false;
   if (ability.heal || ability.shield) {
     for (const q of w.players) {
       if (!nearby(p, q, radius) || !battle(q)) continue;
       if (ability.shield > q.shield) {
         q.shield = ability.shield;
         q.ward = p.id;
+        helped = true;
       }
-      if (ability.heal && heal(ctx, q, ability.heal) > 0) aidCredit(w, p, q);
+      if (ability.heal && heal(ctx, q, ability.heal) > 0) {
+        aidCredit(w, p, q);
+        helped = true;
+      }
     }
+    if (fieldCast && !helped) return ability.heal ? "Everyone nearby is at full health." : "A stronger ward is active.";
   }
   if (damage2) {
     for (const m of w.enemies) {
@@ -11714,15 +11983,21 @@ function cast2(w, p, action, ctx) {
       wound(w, m, p, boosted(p, damage2 + extra), ctx, p, action === "ultimate" ? 3 : 2);
       afflict(m, p, element);
       if (ability.interrupt) interrupt(w, m, ability.interrupt, p);
+      if (ability.repel && m.hp > 0 && !m.boss && !m.elite && !m.structure && !m.y) push(m, p, ability.repel);
       if (ability.taunt) {
         m.target = p.id;
         m.taunt = ability.taunt;
       }
       landed++;
     }
-    for (const q of w.props) if (ability.single ? q === target : nearby(center, q, radius)) light(q, p.id, damage2);
+    if (!fieldCast) {
+      for (const q of w.props) if (ability.single ? q === target : nearby(center, q, radius)) light(q, p.id, damage2);
+    }
   }
-  p.charge = action === "ultimate" ? 0 : min5(100, p.charge + (landed ? 16 : 0) + (landed > 1 && p.job === "Mage" ? 10 : 0));
+  if (fieldCast) {
+    spend2(p, ability.cost);
+    for (const key2 of fieldActions) p.cd[key2] = max5(p.cd[key2], fieldRecovery);
+  } else p.charge = action === "ultimate" ? 0 : min5(100, p.charge + (landed ? 16 : 0) + (landed > 1 && p.job === "Mage" ? 10 : 0));
   if (ability.finisher) p.combo = 0;
   if (ability.build && landed) {
     p.combo = min5(3, p.combo + ability.build);
@@ -11732,10 +12007,10 @@ function cast2(w, p, action, ctx) {
   p.alert = 4;
   p.cd[action] = ability.cooldown;
   p.cd.attack = max5(0.25, p.cd.attack);
-  emit2(ctx, center, "skill", { who: p.id, r: ability.single ? 1.35 : radius, element });
+  emit2(ctx, center, "skill", { who: p.id, y: center.y || 0, r: ability.single ? 1.35 : radius, element });
 }
 function combatAct(w, p, action, ctx, targetId) {
-  if (p.zone === "arena") return;
+  if (p.zone === "arena" || p.duel) return;
   if (action === "unblock") {
     p.block = false;
     p.parry = 0;
@@ -11760,7 +12035,7 @@ function combatAct(w, p, action, ctx, targetId) {
       buffered.set(p, { until: w.time + 0.18, zone: p.zone, target: p.target });
     return;
   }
-  if (["attack", "roll", "block", "skill", "heavy", "support", "ultimate", "bomb"].includes(action)) buffered.delete(p);
+  if (spellActions.includes(action) || ["attack", "roll", "block", "heavy", "bomb"].includes(action)) buffered.delete(p);
   if (action === "block") {
     if (!p.stamina) return "Recover stamina to guard.";
     if (!p.block && !p.parryCD) {
@@ -11803,7 +12078,7 @@ function combatAct(w, p, action, ctx, targetId) {
     warn2(w, p, "bomb", x, z, elements.bomb.radius, 0.67, boosted(p, elements.bomb.power * 2), 2.2);
     return;
   }
-  if (slots.includes(action)) return cast2(w, p, action, ctx);
+  if (spellActions.includes(action)) return cast2(w, p, action, ctx);
 }
 function plan(w, m, target, ctx) {
   const def = types[m.kind], p = m.phase;
@@ -11950,7 +12225,32 @@ function seek(w, m, to, speed, dt) {
   }
 }
 var mend = /* @__PURE__ */ new WeakMap();
+var pursuit = /* @__PURE__ */ new WeakMap();
+function answerFire(w, m, target, dt, ctx) {
+  if (m.villager || !target || !(ctx.time - m.hits[target.id] < 4)) {
+    pursuit.delete(m);
+    return false;
+  }
+  let state2 = pursuit.get(m);
+  if (state2?.id !== target.id) {
+    state2 = { id: target.id, wait: 1.45 };
+    pursuit.set(m, state2);
+  }
+  state2.wait -= dt;
+  if (state2.wait > 0 || m.rest > 0 || w.hazards.length >= 96) return false;
+  const delay = m.status.chill ? 1.45 : 1.15;
+  const power = round((frontier[m.kind] ?? templates[m.kind]).damage * 0.75);
+  const r = m.boss || m.elite ? 1.95 : 1.45;
+  warn2(w, m, "arrow", target.x, target.z, r, delay, power, 2);
+  m.state = "windup";
+  m.windup = m.timer = delay;
+  m.tell = "Return fire \xB7 sidestep";
+  state2.wait = 5;
+  emit2(ctx, m, "danger", { kind: m.kind, r });
+  return true;
+}
 function resetMob(m) {
+  pursuit.delete(m);
   resonance.delete(m);
   m.poise = 0;
   encountersInFlight.delete(m);
@@ -12018,7 +12318,8 @@ function actor(w, m, dt, ctx) {
   for (const p of w.players) {
     if (p.zone !== m.zone || !vulnerable(p)) continue;
     const d2 = dist3(m, p);
-    if (d2 > def.aggro + (m.hits[p.id] != null ? 4 : 0) || hypot3(p.x - m.homeX, p.z - m.homeZ) > 14 || !clear2(m, p)) continue;
+    if (d2 > def.aggro + (m.hits[p.id] != null ? 4 : 0) || !clear2(m, p)) continue;
+    if (hypot3(p.x - m.homeX, p.z - m.homeZ) > 14 && (m.villager || !(ctx.time - m.hits[p.id] < 4))) continue;
     if (m.taunt > 0 && p.id === m.target) {
       target = p;
       break;
@@ -12029,6 +12330,7 @@ function actor(w, m, dt, ctx) {
     }
   }
   if (!target) {
+    pursuit.delete(m);
     if (m.hp === m.maxHp && m.party) {
       m.party = 0;
       m.hp = m.maxHp = baseHP(m);
@@ -12051,11 +12353,16 @@ function actor(w, m, dt, ctx) {
   m.target = target.id;
   m.yaw = angle(m, target);
   const d = dist3(m, target);
+  if (answerFire(w, m, d > def.range ? target : null, dt, ctx)) return;
   if (d <= def.range && !m.rest) {
     plan(w, m, target, ctx);
     return;
   }
   const speed = def.speed * (m.phase === 3 ? 1.44 : 1) * (m.affixes.includes("swift") ? 1.22 : 1) * (m.status.chill ? 0.64 : 1);
+  if (hypot3(target.x - m.homeX, target.z - m.homeZ) > 14 && hypot3(m.x - m.homeX, m.z - m.homeZ) >= 13.8) {
+    m.state = "idle";
+    return;
+  }
   if (d > def.range * 0.76 && speed) {
     m.state = "chase";
     seek(w, m, target, speed, dt);
@@ -12086,7 +12393,10 @@ function tickCombat(w, dt, ctx) {
   if (!Number.isFinite(dt) || dt <= 0) return;
   dt = min5(dt, 0.05);
   for (const p of w.players) {
-    if (p.hp <= 0 || p.zone === "arena" || p.duel) continue;
+    if (p.hp <= 0 || p.zone === "arena" || p.duel) {
+      engagements.delete(p);
+      continue;
+    }
     if (!p.cd) initFighter(p);
     for (const k of timers) countdown(p, k, dt);
     for (const k in p.cd) countdown(p.cd, k, dt);
@@ -12097,7 +12407,9 @@ function tickCombat(w, dt, ctx) {
       p.target = null;
       p.roll = p.attack = p.parry = 0;
     }
-    if (p.target && !w.enemies.some((m) => m.id === p.target && nearby(p, m, 20))) p.target = null;
+    if (p.activity !== "hunt" || p.mode !== "fight") huntPaused.delete(p);
+    else if (!p.target && !p.roll && !huntPaused.has(p) && p.zone !== "harbor" && battle(p)) cycle(w, p, 1, 12);
+    trackLock(w, p);
     if (p.roll > 0) ctx.move(p, sin3(p.rollYaw) * dt * 10.5, cos4(p.rollYaw) * dt * 10.5);
     if (hypot3(p.vx, p.vz) > 0.04) {
       ctx.move(p, p.vx * dt, p.vz * dt);
@@ -12110,6 +12422,7 @@ function tickCombat(w, dt, ctx) {
       if (buffered.delete(p)) basic(w, p, ctx);
       else if (p.auto) basic(w, p, ctx, true);
     }
+    assist(w, p, ctx);
   }
   const occupied = new Set(w.players.map((p) => p.zone));
   for (const m of w.enemies) {
@@ -12221,7 +12534,7 @@ function clean(w) {
   for (const [zone] of w.halls) {
     if (w.players.some((p) => p.zone === zone)) continue;
     w.halls.delete(zone);
-    for (const field of ["enemies", "props", "shots", "hazards"]) w[field] = w[field].filter((q) => q.zone !== zone);
+    for (const field2 of ["enemies", "props", "shots", "hazards"]) w[field2] = w[field2].filter((q) => q.zone !== zone);
   }
 }
 function enterDepth(w, p, port, tier, ctx, go) {
@@ -12343,7 +12656,7 @@ function tickDepths(w, dt, ctx) {
     }
     if (gates.stage === 3 && w.enemies.some((m) => m.zone === zone && m.boss && m.hp <= 0)) {
       advance(w, run, 4);
-      for (const field of ["shots", "hazards"]) w[field] = w[field].filter((h) => h.zone !== zone);
+      for (const field2 of ["shots", "hazards"]) w[field2] = w[field2].filter((h) => h.zone !== zone);
       for (const m of w.enemies) if (m.zone === zone && !m.boss) {
         m.hp = 0;
         m.state = "dead";
@@ -12525,7 +12838,7 @@ var distance5 = (a, b) => hypot4(b.x - a.x, b.z - a.z);
 var facing2 = (a, b) => atan24(b.x - a.x, b.z - a.z);
 var inside = (p) => p.zone === "arena" && ring(p) && !p.travel;
 var reach2 = (p) => p.job === "Ranger" ? 6.7 : p.job === "Mage" ? 5.6 : p.job === "Rogue_Hooded" ? 4.1 : 2.83;
-var slots2 = ["skill", "support", "ultimate"];
+var slots = ["skill", "support", "ultimate"];
 var powers = { Knight: [17, 0, 30], Mage: [24, 18, 40], Barbarian: [22, 17, 35], Ranger: [18, 0, 29], Rogue: [22, 18, 43], Rogue_Hooded: [21, 17, 37] };
 var weapon = { Knight: [11, 13, 17], Mage: [11, 14, 18], Barbarian: [12, 15, 19], Ranger: [10, 13, 17], Rogue: [12, 15, 19], Rogue_Hooded: [11, 14, 18] };
 var cost = (p, n) => {
@@ -12731,7 +13044,7 @@ function strike2(m, p, action) {
     event2(m, p, "roll", { yaw: p.rollYaw });
     return;
   }
-  const slot = slots2.indexOf(action);
+  const slot = slots.indexOf(action);
   if (action !== "attack" && slot < 0) return;
   if (p.block) return;
   const spell2 = abilities(p.job)[slot];
@@ -12996,6 +13309,7 @@ var labels = ["Bastion", "Arcanist", "Lifebinder", "Firebrand", "Nightblade", "S
 var dist4 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 var indoors = (id) => !!atelier(id) || houses.some((h) => h.id === id);
 var isSafe = (p) => raiding(p) ? false : p.zone === "arena" ? arenaSafe(p) : ["sea", "harbor", "settlement"].includes(p.zone) || indoors(p.zone) || p.z > 15;
+var castleLanding = (zone) => (zone === "bellspire" || Object.hasOwn(bellRooms, zone)) && valid(zone, 0, 18);
 var xpGoal = (p) => 60 + 40 * p.level;
 var voyage = 3.6;
 function createWorld() {
@@ -13061,7 +13375,10 @@ function join(w, id, saved2, opts = {}) {
   delete p.harborFight;
   if (p.zone === "harbor") p.mode = "farm";
   if (p.zone === "settlement" && Math.abs(p.x) <= 5.85 && p.z >= -22 && p.z < -15 && !valid(p.zone, p.x, p.z)) Object.assign(p, { x: 0, z: -16 });
-  if (p.zone === "arena" || !Object.hasOwn(solids, p.zone) || !valid(p.zone, p.x, p.z) || !isSafe(p)) Object.assign(p, { zone: "harbor", x: 0, z: 5, mode: "farm" });
+  if (p.zone === "arena" || !Object.hasOwn(solids, p.zone) || !valid(p.zone, p.x, p.z) || !isSafe(p)) {
+    if (castleLanding(p.zone)) Object.assign(p, { x: 0, z: 18, mode: "fight" });
+    else Object.assign(p, { zone: "harbor", x: 0, z: 5, mode: "farm" });
+  }
   p.maxHp = (p.job === "Knight" ? 140 : 100) + (p.level - 1) * 6;
   p.hp = Math.min(p.maxHp, p.hp > 0 ? p.hp : p.maxHp);
   initDuels(w, p);
@@ -13091,6 +13408,7 @@ function persist(p) {
   const saved2 = { ...p, savedAt: Date.now() };
   duelPersist(p, saved2);
   delete saved2.harborFight;
+  delete saved2.activity;
   if (saved2.zone === "harbor") saved2.mode = "farm";
   for (const key2 of ["id", "depth", "reward", "confirm", "stamina", "staminaDelay", "boost", "boosting", "surge", "startled", "spinGrace", "walkDistance", "travel", "fishing", "input", "target", "cd", "order", "dx", "dz", "vx", "vz", "block", "attack", "roll", "moving", "ward", "actionAt", "dead", "hit", "sprint", "doorAt", "shield", "invuln", "parry", "parryCD", "combo", "charge", "buffUntil", "action", "lastEmote", "gesture", "gestureUntil", "lastChat", "pathAt"]) delete saved2[key2];
   return structuredClone(arenaPersist(p, saved2));
@@ -13159,6 +13477,7 @@ function stop(p) {
 }
 function relocate(w, p, zone, x, z) {
   if (zone !== p.zone) {
+    delete p.activity;
     delete p.depth;
     p.reward = null;
     p.confirm = null;
@@ -13196,7 +13515,7 @@ function command(w, id, msg) {
     p.dz = msg.dz / n;
     p.input = w.time;
     p.sprint = !!msg.sprint;
-    if (p.zone !== "sea" && Number.isFinite(msg.yaw) && !p.roll && !p.attack) p.yaw = msg.yaw % (2 * Math.PI);
+    if (p.zone !== "sea" && Number.isFinite(msg.yaw) && !p.target && !p.roll && !p.attack) p.yaw = msg.yaw % (2 * Math.PI);
     return;
   }
   if (msg.type !== "act" || typeof msg.action !== "string") return;
@@ -13219,11 +13538,22 @@ function command(w, id, msg) {
     combatAct(w, p, a, context(w));
     return;
   }
-  if (w.time < p.actionAt) return;
-  p.actionAt = w.time + 0.065;
+  if (a === "mode" && key2 != null) {
+    if (!["explore", "gather", "fight", "hunt"].includes(key2) || p.zone === "sea") return;
+    const next = key2 === "fight" || key2 === "hunt" ? "fight" : "farm";
+    if (next === "fight" && (indoors(p.zone) || p.zone === "settlement" || key2 === "hunt" && p.zone === "harbor")) return;
+    if (p.mode === next) {
+      p.activity = key2;
+      if (key2 === "hunt" && !p.target) notice2(w, p, combatAct(w, p, "cycle", context(w)));
+      return;
+    }
+  }
+  if (w.time < p.actionAt && (a !== "mode" || key2 == null)) return;
+  if (a !== "mode" || key2 == null) p.actionAt = w.time + 0.065;
   const toast = (msg2) => notice2(w, p, msg2);
   const ctx = context(w);
   const go = (zone, x, z) => relocate(w, p, zone, x, z);
+  if (a === "iona") return toast(ionaAct(w, p, key2));
   if (a === "frontier") return toast((atelier(p.zone) ? atelierAct : frontierAct)(w, p, msg, ctx));
   if (a === "merch") {
     const before = shopSerial(p), result = merchandiseAct(p, msg, ctx);
@@ -13242,8 +13572,15 @@ function command(w, id, msg) {
   if (rideAct(p, msg, ctx, { stop, go, toast })) return;
   if (a === "settle") return toast(settlementAct(w, p, msg));
   if (a === "mode") {
+    const { roll, attack } = p;
     stop(p);
     p.mode = p.mode === "fight" ? "farm" : "fight";
+    if (key2) {
+      p.roll = roll;
+      p.attack = attack;
+    }
+    p.activity = key2 || (p.mode === "fight" ? "fight" : "explore");
+    if (key2 === "hunt") toast(combatAct(w, p, "cycle", ctx));
     emit3(w, p, p.mode === "fight" ? "draw" : "sheathe");
     if (p.zone === "harbor") return enterHarborBattle(w, p, ctx, spawnDepth);
     if (isSafe(p) && p.mode === "fight") toast("Sanctuary \xB7 Weapons are peacebound here.");
@@ -13280,7 +13617,7 @@ function command(w, id, msg) {
     emit3(w, p, "ui");
     return;
   }
-  if (["lock", "attack", "heavy", "roll", "cycle", "reverse", "skill", "support", "ultimate", "bomb", "potion"].includes(a)) {
+  if (["lock", "attack", "heavy", "roll", "cycle", "reverse", ...spellActions, "bomb", "potion"].includes(a)) {
     toast(combatAct(w, p, a, ctx, msg.id));
     return;
   }
@@ -13365,14 +13702,14 @@ function advance3(w, dt) {
     if (p.hp <= 0) {
       if ((p.dead += dt) > 2.3) {
         const shrine = depthRespawn(p);
-        if (shrine) {
-          relocate(w, p, p.zone, shrine.x, shrine.z);
+        if (shrine || castleLanding(p.zone)) {
+          relocate(w, p, p.zone, shrine?.x ?? 0, shrine?.z ?? 18);
           p.mode = "fight";
           p.dead = 0;
           p.hp = p.maxHp;
           initFighter(p);
           p.invuln = 2;
-          notice2(w, p, p.depth.lit ? "The wayshrine rekindled your flame." : "Back at the expedition entrance.");
+          notice2(w, p, !shrine ? "Back at the south landing. Your castle progress is safe." : p.depth.lit ? "The wayshrine rekindled your flame." : "Back at the expedition entrance.");
           continue;
         }
         relocate(w, p, "harbor", 0, 5);
@@ -14221,13 +14558,13 @@ function mountAccord({
       const { owner, active, mode } = current2;
       const ids = roster(owner), slot = ids.indexOf(active) + 1;
       if (!slot) return signedOut;
-      const slots3 = Array(6).fill(null);
+      const slots2 = Array(6).fill(null);
       for (const [i, id] of ids.entries()) {
         const key2 = saveKey(owner, id);
         const profile2 = preview(owner, unified ? id : key2) ?? profileOf(read(id));
-        slots3[i] = { ...profile2, binding: binding(key2) };
+        slots2[i] = { ...profile2, binding: binding(key2) };
       }
-      return { portal: true, signedIn: true, mode, slot, slots: slots3, hero: slots3[slot - 1] };
+      return { portal: true, signedIn: true, mode, slot, slots: slots2, hero: slots2[slot - 1] };
     },
     select({ owner, active, valid: valid2 }, msg) {
       const ids = roster(owner);

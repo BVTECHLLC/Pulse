@@ -1,0 +1,6 @@
+#hud #bar .slot:is(.rime,.gale,.ward){--glaze:#1d6886;border-color:#a6edff94}
+#hud #bar .slot:is(.echo,.mend,.flare){--glaze:#644080;border-color:#f7b4fa96}
+#hud #bar .slot.nextPage{--glaze:#17645e;border-color:#9ef7d38c}
+#hud #stance{font-weight:800;white-space:nowrap;gap:6px}
+@media(max-width:1080px){body:not(.touch) #hud #stance{bottom:calc(var(--south) + 91px)}}
+@media(max-width:520px){body.touch #hud #stance{font-size:12px;gap:3px}body.touch #hud #stance svg{width:18px}}

@@ -1,3 +1,4 @@
+import {createLookout} from '../../vale/lookout.js'
 import {traders} from './districts.js'
 import {navalEvent} from './models/fleet.js'
 import {HarborBattleLayer} from './models/harbor-battle.js'
@@ -14,6 +15,7 @@ import {rider} from './models/riding.js'
 import {SettlementLayer} from './models/settlement.js'
 import {hero,loadAssets} from './models/assets.js'
 import {villager,dress} from './models/folk.js'
+import {followIona,ionaCast} from './models/iona.js'
 import {creature} from './models/creatures.js'
 import {buildWorld} from './models/world.js'
 import {Field} from './models/field.js'
@@ -42,11 +44,14 @@ function spring(value,goal,velocity,dt,snap){
 const v=new T.Vector3(), matrix=new T.Matrix4()
 const visibleArea=new T.Frustum(),personBound=new T.Sphere(new T.Vector3(),2.3)
 const vec=(x,y,z)=>new T.Vector3(x,y,z)
+const foot=new T.Vector3(),crown=new T.Vector3(),contactPoint=new T.Vector3()
 const ray=new T.Raycaster(),floor=new T.Plane(vec(0,1,0),0)
 import {SiegeLayer} from './models/siege.js'
 export class View{
  constructor(canvas,profile){
+  this.lens=createLookout()
   window.addEventListener('pagehide',e=>{
+   this.lens.remember()
    if(!e.persisted)for(const g of this.actors.values())g.userData.dispose?.()
   })
   this.canvas=canvas;this.profile=profile;this.scene=new T.Scene()
@@ -56,7 +61,7 @@ export class View{
   this.focus=new T.Vector3();this.focusSpeed=new T.Vector3();this.eyeSpeed=new T.Vector3()
   this.post=new Post(this.renderer,this.scene,this.camera)
   this.sky=new Sky(this.scene);this.fx=new Effects(this.scene)
-  this.actors=new Map();this.angle=0;this.tilt=.622;this.zoom=1;this.freeze=0;this.shake=0
+  this.actors=new Map();this.angle=this.lens.yaw;this.freeze=0;this.shake=0
   this.labels=[];this.nums=[];this.hits=[];this.lastStep=0
   // Even without a shadow map each moving character touches the ground.
   const contact=new T.ShaderMaterial({
@@ -99,6 +104,7 @@ export class View{
   this.inside=indoors(id);this.id=id;this.deep=isDepth(id);this.biome=depthPort(id)
   this.sky.set(this.biome,this.deep)
   this.world=buildWorld(id,this.profile.q,this.state.landings)
+  this.world.userData.reduceMotion=this.profile.reduceMotion
   this.fieldRoot=new T.Group();this.field=new Field(this.fieldRoot);this.scene.add(this.world,this.fieldRoot)
   if(id==='harbor')this.harbor=new HarborBattleLayer(this.world,this.profile.reduceMotion)
   if(id==='harbor')this.lots=new HomesteadLayer(this.fieldRoot)
@@ -106,8 +112,8 @@ export class View{
   if(id==='settlement')this.lots=new SettlementLayer(this.fieldRoot,this.profile.reduceMotion)
   this.midnight=new Midnight(this.fieldRoot,id,this.profile)
   if(id!=='sea')audio.zone(this.inside?'interior':id)
-  this.angle=0;this.tilt=0;this.zoom=1;this.first=true;this.shake=0;this.freeze=0
-  this.orbit=0;this.intro=0;this.seenBoss=null;this.freeUntil=0;this.springPitch=0
+  this.first=true;this.shake=0;this.freeze=0
+  this.orbit=0;this.intro=0;this.seenBoss=null;this.springPitch=0
   const ship=this.world.userData.ferry
   if(ship)this.moored=ship.position.clone()
  }
@@ -159,6 +165,7 @@ export class View{
  event(e){
   if(e.battle&&!this.state?.harborBattle)return
   if(!Number.isFinite(e.x)||e.zone!==this.id)return
+  if(e.type==='iona'){ionaCast(this,e);return}
   const d=dist(e,this.state.self)
   if(d>30&&!e.boss)return
   if(e.type==='landed'){this.angling.land(e,this.state,this.profile);return}
@@ -191,17 +198,28 @@ export class View{
  // Test the projected body as well as the nameplate. Ground-plane
  // picking alone misses a sentry standing three metres above the road.
  foeAt(x,y,s){
-  let best=null,distance=Infinity
+  let best=null,distance=Infinity,hit=null,nearest=Infinity
+  ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},this.camera)
   for(const m of s.enemies){
    if(!m.hp||dist(s.self,m)>18)continue
    const height=this.actors.get(m.id)?.userData.height||2
    const a=this.project(m.x,(m.y||0)+height*.53,m.z),b=this.project(m.x,m.y||0,m.z)
+   // At eye height, a close enemy can fill the screen with both feet
+   // cropped. Hit-test its upright capsule before adding distant tap slop.
+   const width=Math.min(height*.25,m.boss?1.32:.52),base=m.y||0
+   foot.set(m.x,base+width,m.z)
+   crown.set(m.x,base+height-width,m.z)
+   if(ray.ray.distanceSqToSegment(foot,crown,contactPoint)<width*width){
+    const depth=contactPoint.distanceTo(this.camera.position)
+    if(depth>.02&&depth<nearest){hit=m;nearest=depth}
+    continue
+   }
    if(!a||!b)continue
    const r=T.MathUtils.clamp(Math.abs(a.y-b.y),20,m.boss?105:53)
    const d=Math.hypot((a.x-x)/(r*.84),(a.y-y)/(r*1.22))
    if(d<=1&&d<distance){best=m;distance=d}
   }
-  return best
+  return hit||best
  }
  pick(x,y){
   ray.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},this.camera)
@@ -241,6 +259,7 @@ export class View{
    if(!p.duel)for(const q of points(s)){
     if((landed||this.angling.aim||p.fishing)&&(p.zone==='sea'||q.action==='fish'))continue
     const d=dist(q,p)
+    if(q.action==='bell'&&p.zone==='hourcourt'&&!p.catalog?.['bell:seal']&&q.id!=='return'&&d>q.range)continue
     if(q.action==='plot'&&!p.plots[q.id].ready&&(!p.plots[q.id].crop||d>4.5))continue
     const person=q.action==='talk'||q.npc,door=q.action==='enter',bed=q.action==='plot'
     const main=q.action==='ferry', tagDist=q.action==='witness'?18:q.action==='bell'?14:q.action==='reward'?21:q.action==='depth'?17:main?25:q.action==='frontier'?12:q.action==='siege'||q.action==='survey'?12:q.action==='cross'?14:door?13:bed?6:person?9:6
@@ -280,16 +299,125 @@ export class View{
    }
    for(const n of this.hits){
     n.life-=dt
-    this.tag(this.project(n.x+n.off,(n.y||0)+2.15+(1-n.life)*1.65,n.z),
-      n.type==='parry'?(n.dodge?'Dodge':'Parry'):(n.tag?n.tag+' ':'')+(n.type==='heal'?'+':'−')+n.amount,'number '+(n.type==='heal'?'good':n.ally?'ouch':''))
+    const at=this.project(n.x+n.off,(n.y||0)+2.15+(1-n.life)*1.65,n.z)
+    if(at&&n.tag==='Iona'){at.x+=at.x<innerWidth-122?72:-72;at.y+=20}
+    this.tag(at,
+      n.type==='parry'?(n.dodge?'Dodge':'Parry'):(n.tag?n.tag+' ':'')+(n.type==='heal'?'+':'−')+n.amount,'number '+(n.type==='heal'?'good':n.tag==='Iona'?'iona':n.ally?'ouch':''))
    }
    this.hits=this.hits.filter(e=>e.life>0)
   }
   for(let i=this.used;i<this.labels.length;i++)this.labels[i].hidden=true
  }
+ get cameraMode(){return this.lens.mode}
+ get zoom(){return this.lens.zoom}
+ get zoomMin(){return this.lens.zoomMin}
+ get zoomMax(){return this.lens.zoomMax}
+ get tilt(){return this.lens.pitch}
+ set zoom(value){this.lens.magnify(value);this.angle=this.lens.yaw}
+ setCamera(mode){
+  const next=this.lens.set(mode)
+  this.angle=this.lens.yaw;this.first=true
+  return next
+ }
+ cycleCamera(){
+  const next=this.lens.cycle()
+  this.angle=this.lens.yaw;this.first=true
+  return next
+ }
  rotate(dx,dy){
-  if(this.inside)return
-  this.angle-=dx*.006;this.tilt=T.MathUtils.clamp(this.tilt+dy*.004,-.18,.78);this.freeUntil=performance.now()+2200
+  this.lens.rotate(dx,dy)
+  this.angle=this.lens.yaw
+ }
+ placeCamera(s,main,ship,dt){
+  const p=s.self,cam=this.camera,travel=p.travel
+  if(this.lens.manual){
+   const {x,y,z}=main.position
+   const height=p.mount?2.53:p.zone==='sea'?(p.fleet?.hull==='turtle'?2.13:1.74):1.55
+   const pose=this.lens.frame(x,y,z,height,cam.aspect,this.first||this.profile.reduceMotion?0:dt)
+   if(main.userData.pov)main.userData.pov(pose.hide)
+   else if(pose.hide)main.visible=false
+   // Ease the change from an automatic shoulder offset without giving the
+   // old lock-on any control over rotation after the first drag or pinch.
+   if(this.first||this.profile.reduceMotion)this.handoff=null
+   else if(this.following){
+    const shift=cam.position.clone().sub(v.fromArray(pose.eye))
+    this.handoff=shift.lengthSq()<16?shift:null
+   }
+   this.following=false
+   cam.position.fromArray(pose.eye)
+   this.focus.fromArray(pose.aim)
+   if(this.handoff){
+    this.handoff.multiplyScalar(exp(-dt*17))
+    cam.position.add(this.handoff)
+    this.focus.add(this.handoff)
+    if(this.handoff.lengthSq()<.00001)this.handoff=null
+   }
+   if(p.zone==='sea'&&pose.hide){
+    // The navigator stands beside the mast, with a clear line over the bow.
+    cam.position.x+=.36*cos(main.rotation.y)
+    cam.position.z-=.36*sin(main.rotation.y)
+    this.focus.x+=.36*cos(main.rotation.y)
+    this.focus.z-=.36*sin(main.rotation.y)
+   }
+   if(cam.fov!==pose.fov){cam.fov=pose.fov;cam.updateProjectionMatrix()}
+   cam.lookAt(this.focus)
+   return
+  }
+  main.userData.pov?.(false)
+  const rival=p.duel&&s.players.find(a=>a.id===p.duel.rival)
+  const target=rival||(p.zone==='arena'?s.players:s.enemies).find(m=>m.id===p.target&&m.hp>0)
+  const inside=this.inside,fight=p.mode==='fight'&&!inside
+  if(target&&(!rival||dist(p,rival)>2)){
+   this.angle+=wrap(atan2(p.x-target.x,p.z-target.z)-this.angle)*(1-exp(-dt*3.8))
+  }
+  const u=main.position,look=vec(u.x,p.mount?1.45:.9,u.z)
+  const narrow=cam.aspect<1
+  const boss=fight&&!p.duel&&s.enemies.find(a=>a.hp&&(a.boss||a.skin==='collector')&&dist(p,a)<11)
+  if(boss&&boss.id!==this.seenBoss&&!this.profile.reduceMotion){
+   this.seenBoss=boss.id;this.intro=1.2
+  }
+  const surf=p.zone==='sea'&&(p.startled>0||whirlpools.some(a=>dist(a,p)<a.radius+1.5))
+  const preset=this.orbit?'VictoryOrbit':this.intro&&boss?'BossIntro':surf?'Surf':p.zone==='sea'?'Sail':this.deep?'Dungeon':''
+  // Look over the near awning in the market squares. Keep manual orbit.
+  const market=p.zone==='harbor'&&(Math.abs(p.x)>23||p.z< -22)
+  const [fov,tilt,length]=tuning.camera[preset]||[inside?44:54,inside?.77:fight?.35:market?.74:narrow?.335:.273,p.mount?15.5:inside?12.6:fight?(boss?14.5:target?12.1:11.4):12.55]
+  const snap=this.first||cam.position.distanceToSquared(main.position)>1600
+  const smoothing=snap?1:1-exp(-dt*7)
+  const punch=(p.zone==='sea'&&p.boosting&&!p.duel&&!this.profile.reduceMotion?6:0)+(this.orbit>2.1?11*(this.orbit-2.1)/.4:0)
+  const next=ease(cam.fov,fov+punch,smoothing)
+  if(Math.abs(next-cam.fov)>.002){cam.fov=next;cam.updateProjectionMatrix()}
+  // Keep both ends of the fishing line visible above a pier or a skiff.
+  const castView=p.zone==='sea'&&!p.duel&&(this.angling.aiming||p.fishing||this.angling.entries.some(c=>c.e.who===p.id))
+  this.springPitch=ease(this.springPitch,castView?.86:target&&!this.intro&&!this.orbit?Math.max(.45,tilt):tilt,smoothing)
+  const gap=rival&&!inside?Math.min(26,dist(p,rival)):0
+  const radius=(length+gap*.42)*(narrow?1.16:1)
+  if(this.orbit&&!p.moving)this.angle+=dt*.52*sin(this.orbit*PI/2.5)
+  if(fight){look.y=target?.y>1?2.15:boss?1.66:1.08
+   look.x+=cos(this.angle)*(narrow?.34:1.14)
+   look.z-=sin(this.angle)*(narrow?.34:1.14)
+  }
+  const pitch=T.MathUtils.clamp(p.duel?.naval?.65:this.springPitch,.19,1.22)
+  const lead=inside?0:castView?.9:p.zone==='sea'?2.1:fight?2.3:1.15
+  look.x-=sin(this.angle)*lead;look.z-=cos(this.angle)*lead
+  if(inside){look.set(u.x*.44,.67,u.z*.44-.5)}
+  if(gap){
+   look.x=ease(look.x,(p.x+rival.x)*.5,.7)
+   look.z=ease(look.z,(p.z+rival.z)*.5,.7)
+  }
+  const dest=vec(look.x+sin(this.angle)*radius*cos(pitch),look.y+radius*sin(pitch),look.z+cos(this.angle)*radius*cos(pitch))
+  if(ship&&travel){
+   const f=travel.t/voyage
+   look.copy(ship.position);look.y=1.4
+   dest.copy(look).add(vec(-9+f*4,4+sin(f*PI)*1.7,6.5+f*2))
+  }
+  const cameraPoint=this.focus
+  spring(cam.position,dest,this.eyeSpeed,dt,snap)
+  spring(cameraPoint,look,this.focusSpeed,dt,snap)
+  cam.lookAt(cameraPoint.x+this.shake*(Math.random()-.5),cameraPoint.y+this.shake*(Math.random()-.5),cameraPoint.z)
+  if(surf&&p.startled>0&&!this.profile.reduceMotion)cam.rotateZ(.052*sin(p.startled*13)*p.startled/tuning.spinner.wobble)
+  this.following=true
+  cam.getWorldDirection(v)
+  this.lens.follow(atan2(-v.x,-v.z),atan2(-v.y,Math.hypot(v.x,v.z)),radius/(narrow?1.16:1))
  }
  frame(s,dt,goal){
   this.state=s
@@ -336,13 +464,13 @@ export class View{
   }
   for(const m of s.enemies){
    if(m.structure||m.villager||!m.hp&&m.death>.65)continue
-   if(!m.boss&&dist(m,p)>14+this.profile.q*13)continue
+   // A solitary champion should be visible from the castle landing even
+   // on Eco. Normal patrols keep the quality-dependent distance cut.
+   if(!m.boss&&!m.elite&&dist(m,p)>14+this.profile.q*13)continue
    const g=this.actor(m.id,m.kind,()=>creature(m.kind,m.skin))
    g.userData.update(m,step)
    if(m.hp&&m.y<1)this.shadow(m.x,m.z,m.boss?1.38:.56)
   }
-  this.blobs.instanceMatrix.needsUpdate=true
-  for(const [id,g] of this.actors)if(!g.present){g.userData.dispose?.();this.scene.remove(g);this.actors.delete(id)}
   this.midnight.update(s);this.field.update(s,s.time);this.lots?.update(s,step)
   this.marker.visible=!!goal
   if(goal){this.marker.position.set(goal.x,.095,goal.z);this.marker.scale.setScalar(1+sin(s.time*5)*.12)}
@@ -351,63 +479,20 @@ export class View{
    if(p.z> -152)this.north=false
    audio.zone(p.duel?'skirmish':this.north?'icewater':'sea')
   }
-  const rival=p.duel&&s.players.find(a=>a.id===p.duel.rival)
-  const target=rival||(p.zone==='arena'?s.players:s.enemies).find(m=>m.id===p.target&&m.hp>0)
   const cam=this.camera,travel=p.travel
-  const inside=this.inside,fight=p.mode==='fight'&&!inside
-  if(target&&(!rival||dist(p,rival)>2)&&performance.now()>(this.freeUntil||0)){
-   this.angle+=wrap(atan2(p.x-target.x,p.z-target.z)-this.angle)*(1-exp(-dt*3.8))
-  }
-  const u=main.position,look=vec(u.x,p.mount?1.45:.9,u.z)
-  const narrow=cam.aspect<1
-  const boss=fight&&s.enemies.find(a=>a.hp&&a.boss&&dist(p,a)<11)
-  if(boss&&boss.id!==this.seenBoss&&!this.profile.reduceMotion){
-   this.seenBoss=boss.id;this.intro=1.2
-  }
-  const surf=p.zone==='sea'&&(p.startled>0||whirlpools.some(a=>dist(a,p)<a.radius+1.5))
-  const preset=this.orbit?'VictoryOrbit':this.intro&&boss?'BossIntro':surf?'Surf':p.zone==='sea'?'Sail':this.deep?'Dungeon':''
-  // Look over the near awning in the market squares. Keep manual orbit.
-  const market=p.zone==='harbor'&&(Math.abs(p.x)>23||p.z< -22)
-  const [fov,tilt,length]=tuning.camera[preset]||[inside?44:54,inside?.77:fight?.35:market?.74:narrow?.335:.273,p.mount?15.5:inside?12.6:fight?(boss?14.5:target?12.1:11.4):12.55]
-  const snap=this.first||cam.position.distanceToSquared(main.position)>1600
-  const smoothing=snap?1:1-exp(-dt*7)
-  const punch=(p.zone==='sea'&&p.boosting&&!p.duel&&!this.profile.reduceMotion?6:0)+(this.orbit>2.1?11*(this.orbit-2.1)/.4:0)
-  const next=ease(cam.fov,fov+punch,smoothing)
-  if(Math.abs(next-cam.fov)>.002){cam.fov=next;cam.updateProjectionMatrix()}
-  // Keep both ends of the fishing line visible above a pier or a skiff.
-  const castView=p.zone==='sea'&&!p.duel&&(this.angling.aiming||p.fishing||this.angling.entries.some(c=>c.e.who===p.id))
-  this.springPitch=ease(this.springPitch,castView?.86:target&&!this.intro&&!this.orbit?Math.max(.45,tilt):tilt,smoothing)
-  const gap=rival&&!inside?Math.min(26,dist(p,rival)):0
-  const radius=(length+gap*.42)*(narrow?1.16:1)*this.zoom
-  if(this.orbit&&performance.now()>this.freeUntil&&!p.moving)this.angle+=dt*.52*sin(this.orbit*PI/2.5)
-  if(fight){look.y=target?.y>1?2.15:boss?1.66:1.08
-   look.x+=cos(this.angle)*(narrow?.34:1.14)
-   look.z-=sin(this.angle)*(narrow?.34:1.14)
-  }
-  const pitch=T.MathUtils.clamp((p.duel?.naval?.65:this.springPitch)+this.tilt,.19,1.22)
-  const lead=inside?0:castView?.9:p.zone==='sea'?2.1:fight?2.3:1.15
-  look.x-=sin(this.angle)*lead;look.z-=cos(this.angle)*lead
-  if(inside){look.set(u.x*.44,.67,u.z*.44-.5)}
-  if(gap){
-   look.x=ease(look.x,(p.x+rival.x)*.5,.7)
-   look.z=ease(look.z,(p.z+rival.z)*.5,.7)
-  }
-  const dest=vec(look.x+sin(this.angle)*radius*cos(pitch),look.y+radius*sin(pitch),look.z+cos(this.angle)*radius*cos(pitch))
-  this.world.userData.update(s.time,step,p,cam,this.profile.q)
   const ship=this.world.userData.ferry
   if(ship&&!travel)ship.position.copy(this.moored)
   if(ship&&travel){
    const f=travel.t/voyage
    ship.position.z=this.moored.z+f*f*17;ship.position.x=this.moored.x+f*1.8
    main.visible=true;main.position.copy(ship.position).add(v.set(-.5,.64,1.51))
-   look.copy(ship.position);look.y=1.4
-   dest.copy(look).add(vec(-9+f*4,4+sin(f*PI)*1.7,6.5+f*2))
   }
-  const cameraPoint=this.focus
-  spring(cam.position,dest,this.eyeSpeed,dt,snap)
-  spring(cameraPoint,look,this.focusSpeed,dt,snap)
-  cam.lookAt(cameraPoint.x+this.shake*(Math.random()-.5),cameraPoint.y+this.shake*(Math.random()-.5),cameraPoint.z)
-  if(surf&&p.startled>0&&!this.profile.reduceMotion)cam.rotateZ(.052*sin(p.startled*13)*p.startled/tuning.spinner.wobble)
+  followIona(this,main,ship,step)
+  this.blobs.instanceMatrix.needsUpdate=true
+  for(const [id,g] of this.actors)if(!g.present){g.userData.dispose?.();this.scene.remove(g);this.actors.delete(id)}
+  this.placeCamera(s,main,ship,dt)
+  cam.userData.eyeLevel=this.lens.first
+  this.world.userData.update(s.time,step,p,cam,this.profile.q)
   cam.updateMatrixWorld(true)
   if(p.zone==='harbor'){
    // A skinned villager has several animated meshes. Cull the entire rig

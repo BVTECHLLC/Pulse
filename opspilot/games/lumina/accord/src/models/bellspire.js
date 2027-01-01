@@ -1,6 +1,7 @@
 // Bellspire is the actual palace seen over Honeybell. Its distant stonework
 // is reused at the sea dock and behind the courtyard, including the crest.
 import {bellScenery,bellRooms,rescued} from '../bellspire.js'
+import {eastGate,hourCourt} from './hourcourt.js'
 import {westWing} from './tideworks.js'
 import {starfall} from './horizon.js'
 import {lantern} from './honeybell/village.js'
@@ -283,6 +284,8 @@ function ward(w,x,z){
 export function bellScene(w){
  const {id,f,b,rng}=w,inside=!!bellRooms[id]
  if(inside){
+  if(id==='hourcourt')return hourCourt(w,{clockFace,arch})
+  if(id==='gearhall'||id==='lanterncrown')eastGate(w,arch)
   if(id==='gearhall'||id==='belfry')library(w,id==='belfry')
   if(id!=='belfry')westWing(w,{arch,driveWheel})
   if(id!=='gearhall'&&id!=='belfry')return

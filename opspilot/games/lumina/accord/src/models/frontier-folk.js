@@ -268,7 +268,11 @@ export function dockResident(w,t,n,i){
   const turn=wrap(at-root.rotation.y)
   root.rotation.y+=turn*(1-Math.exp(-Math.min(.1,dt)*6.4))
   face.position.y=1.113+.024*sin(u)
-  face.rotation.set(.049*cos(u),Math.min(.47,Math.max(-.47,turn)),.059*sin(u*.52))
+  const lift=d<37?Math.min(.29,(player?.mount?1.18:.34)/Math.max(.75,Math.sqrt(d))):0
+  face.rotation.x+=(.049*cos(u)-lift-face.rotation.x)*Math.min(1,dt*9)
+  face.rotation.y=Math.min(.47,Math.max(-.47,turn))
+  face.rotation.z=.059*sin(u*.52)
+  lids.position.x=Math.max(-.017,Math.min(.017,turn*.053))
   lids.scale.y=Math.max(.04,Math.min(1,Math.abs((time+i*1.81)%4.52-2.74)/.12))
   const wave=d<37&&d>3&&sin(u*.45)>.3
   paw.rotation.z+=((wave?1.65+.33*sin(4*u):.079*cos(u))-paw.rotation.z)*Math.min(1,dt*7)

@@ -1,6 +1,7 @@
 import {beginTalk,checkTalk,inEarshot} from './earshot.js'
 import {stationPoints,witness} from './glass-lane.js'
 import {bellRooms,bellPoints,bellAct} from './bellspire.js'
+import {ionaAct} from './iona.js'
 import {collectDrift} from './drift.js'
 import {addDistrictPoints,districtAct,capital} from './districts.js'
 import {atelier,atelierAct,indoorPoints,districtsByPort} from './frontier-houses.js'
@@ -28,7 +29,7 @@ import {crewAct,crewView,disband} from './crew.js'
 import {initSiege,siegeView,siegePoints,siegeAct,tickSiege} from './siege.js'
 import {surveyPoints,surveyAct} from './surveys.js'
 import {bountyXP,patrolXP} from './guardian-book.js'
-import {bossKinds,siegeBlast,initFighter, initCombat, combatAct, tickCombat, blockedByProp} from './combat.js'
+import {spellActions,bossKinds,siegeBlast,initFighter, initCombat, combatAct, tickCombat, blockedByProp} from './combat.js'
 import {npcList, initTown, tickTown, townAct, progress} from './town.js'
 
 export const jobs=['Knight','Mage','Ranger','Barbarian','Rogue','Rogue_Hooded']
@@ -36,6 +37,9 @@ export const labels=['Bastion','Arcanist','Lifebinder','Firebrand','Nightblade',
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 export const indoors=id=>!!atelier(id)||houses.some(h=>h.id===id)
 export const isSafe=p=>raiding(p)?false:p.zone==='arena'?arenaSafe(p):['sea','harbor','settlement'].includes(p.zone)||indoors(p.zone)||p.z>15
+// Only the floor already reached by this character is a checkpoint. Its
+// south landing is inside the sanctuary stripe, next to the return stairs.
+const castleLanding=zone=>(zone==='bellspire'||Object.hasOwn(bellRooms,zone))&&valid(zone,0,18)
 export const xpGoal=p=>60+40*p.level
 export const voyage=3.6
 export {valid}
@@ -70,7 +74,10 @@ export function join(w,id,saved,opts={}){
  if(p.zone==='harbor')p.mode='farm'
  // An older save can stand where the new lodge shelves are now.
  if(p.zone==='settlement'&&Math.abs(p.x)<=5.85&&p.z>=-22&&p.z< -15&&!valid(p.zone,p.x,p.z))Object.assign(p,{x:0,z:-16})
- if(p.zone==='arena'||!Object.hasOwn(solids,p.zone)||!valid(p.zone,p.x,p.z)||!isSafe(p))Object.assign(p,{zone:'harbor',x:0,z:5,mode:'farm'})
+ if(p.zone==='arena'||!Object.hasOwn(solids,p.zone)||!valid(p.zone,p.x,p.z)||!isSafe(p)){
+  if(castleLanding(p.zone))Object.assign(p,{x:0,z:18,mode:'fight'})
+  else Object.assign(p,{zone:'harbor',x:0,z:5,mode:'farm'})
+ }
  p.maxHp=(p.job==='Knight'?140:100)+(p.level-1)*6
  p.hp=Math.min(p.maxHp,p.hp>0?p.hp:p.maxHp)
  initDuels(w,p)
@@ -90,7 +97,7 @@ export function leave(w,id){const p=w.players.find(a=>a.id===id);duelLeave(w,p);
 export function persist(p){
  const saved={...p,savedAt:Date.now()}
  duelPersist(p,saved)
- delete saved.harborFight
+ delete saved.harborFight;delete saved.activity
  if(saved.zone==='harbor')saved.mode='farm'
  for(const key of ['id','depth','reward','confirm','stamina','staminaDelay','boost','boosting','surge','startled','spinGrace','walkDistance','travel','fishing','input','target','cd','order','dx','dz','vx','vz','block','attack','roll','moving','ward','actionAt','dead','hit','sprint','doorAt','shield','invuln','parry','parryCD','combo','charge','buffUntil','action','lastEmote','gesture','gestureUntil','lastChat','pathAt'])delete saved[key]
  return structuredClone(arenaPersist(p,saved))
@@ -140,7 +147,7 @@ export function closest(s){
 }
 function stop(p){walks.delete(p);Object.assign(p,{dx:0,dz:0,vx:0,vz:0,moving:false,block:false,target:null,roll:0,attack:0,combo:0,fishing:null})}
 function relocate(w,p,zone,x,z){
- if(zone!==p.zone){delete p.depth;p.reward=null;p.confirm=null}
+ if(zone!==p.zone){delete p.activity;delete p.depth;p.reward=null;p.confirm=null}
  stop(p);Object.assign(p,{mount:'',x,z,zone,travel:null,yaw:Math.PI,doorAt:w.time+.28})
 }
 function move(w,p,dx,dz){
@@ -170,7 +177,7 @@ export function command(w,id,msg){
   if(!Number.isFinite(msg.dx)||!Number.isFinite(msg.dz))return
   const n=Math.max(1,Math.hypot(msg.dx,msg.dz))
   p.dx=msg.dx/n;p.dz=msg.dz/n;p.input=w.time;p.sprint=!!msg.sprint
-  if(p.zone!=='sea'&&Number.isFinite(msg.yaw)&&!p.roll&&!p.attack)p.yaw=msg.yaw%(2*Math.PI)
+  if(p.zone!=='sea'&&Number.isFinite(msg.yaw)&&!p.target&&!p.roll&&!p.attack)p.yaw=msg.yaw%(2*Math.PI)
   return
  }
  if(msg.type!=='act'||typeof msg.action!=='string')return
@@ -187,11 +194,25 @@ export function command(w,id,msg){
  }
  if(a==='unblock'){p.block=false;return}
  if(a==='block'){combatAct(w,p,a,context(w));return}
- if(w.time<p.actionAt)return
- p.actionAt=w.time+.065
+ // Explicit mode requests are idempotent, including on a delayed socket.
+ // Keep the old toggle for 8.x clients. Do not cancel attack recovery.
+ if(a==='mode'&&key!=null){
+  if(!['explore','gather','fight','hunt'].includes(key)||p.zone==='sea')return
+  const next=key==='fight'||key==='hunt'?'fight':'farm'
+  if(next==='fight'&&(indoors(p.zone)||p.zone==='settlement'||key==='hunt'&&p.zone==='harbor'))return
+  if(p.mode===next){
+   p.activity=key
+   if(key==='hunt'&&!p.target)notice(w,p,combatAct(w,p,'cycle',context(w)))
+   return
+  }
+  // Switching mid-swing must still allow a retreat. Cooldowns carry over.
+ }
+ if(w.time<p.actionAt&&(a!=='mode'||key==null))return
+ if(a!=='mode'||key==null)p.actionAt=w.time+.065
  const toast=msg=>notice(w,p,msg)
  const ctx=context(w)
  const go=(zone,x,z)=>relocate(w,p,zone,x,z)
+ if(a==='iona')return toast(ionaAct(w,p,key))
  if(a==='frontier')return toast((atelier(p.zone)?atelierAct:frontierAct)(w,p,msg,ctx))
  if(a==='merch'){
   const before=shopSerial(p),result=merchandiseAct(p,msg,ctx)
@@ -210,7 +231,11 @@ export function command(w,id,msg){
  if(rideAct(p,msg,ctx,{stop,go,toast}))return
  if(a==='settle')return toast(settlementAct(w,p,msg))
  if(a==='mode'){
+  const {roll,attack}=p
   stop(p);p.mode=p.mode==='fight'?'farm':'fight'
+  if(key){p.roll=roll;p.attack=attack}
+  p.activity=key||(p.mode==='fight'?'fight':'explore')
+  if(key==='hunt')toast(combatAct(w,p,'cycle',ctx))
   emit(w,p,p.mode==='fight'?'draw':'sheathe')
   if(p.zone==='harbor')return enterHarborBattle(w,p,ctx,spawnDepth)
   if(isSafe(p)&&p.mode==='fight')toast('Sanctuary · Weapons are peacebound here.')
@@ -232,7 +257,7 @@ export function command(w,id,msg){
   if(w.time<(p.gestureUntil||0)-1.2)return
   p.gesture=item;p.gestureUntil=w.time+2.6;emit(w,p,'ui');return
  }
- if(['lock','attack','heavy','roll','cycle','reverse','skill','support','ultimate','bomb','potion'].includes(a)){
+ if(['lock','attack','heavy','roll','cycle','reverse',...spellActions,'bomb','potion'].includes(a)){
   toast(combatAct(w,p,a,ctx,msg.id));return
  }
  if(w.time<(p.doorAt||0))return
@@ -294,9 +319,10 @@ function advance(w,dt){
   if(p.hp<=0){
    if((p.dead+=dt)>2.3){
     const shrine=depthRespawn(p)
-    if(shrine){
-     relocate(w,p,p.zone,shrine.x,shrine.z);p.mode='fight';p.dead=0;p.hp=p.maxHp;initFighter(p);p.invuln=2
-     notice(w,p,p.depth.lit?'The wayshrine rekindled your flame.':'Back at the expedition entrance.')
+    if(shrine||castleLanding(p.zone)){
+     relocate(w,p,p.zone,shrine?.x??0,shrine?.z??18);p.mode='fight';p.dead=0;p.hp=p.maxHp;initFighter(p);p.invuln=2
+     notice(w,p,!shrine?'Back at the south landing. Your castle progress is safe.':
+       p.depth.lit?'The wayshrine rekindled your flame.':'Back at the expedition entrance.')
      continue
     }
     relocate(w,p,'harbor',0,5);p.mode='farm';p.dead=0;p.hp=p.maxHp;initFighter(p)

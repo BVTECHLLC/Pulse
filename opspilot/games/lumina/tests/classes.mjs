@@ -4,6 +4,76 @@ import assert from 'node:assert/strict';
 import {expedition} from './expedition-fixture.mjs';
 import {CLASSES} from '../vale/classes.js';
 
+test('Nine Shores field spells share recovery, check targets and save deadlines with the character',t=>{
+  const {hero,tick,march,restart}=expedition(t);
+  const p=hero('Holly');
+  p.act('rime',{target:'stag'});tick(2);
+  assert.equal(p.data().rimeAt,0,'sanctuary');
+  march([p],0,-4.3);
+  p.act('rime',{target:'drake'});tick(2);
+  assert.equal(p.data().rimeAt,0,'no fallback on a bad target');
+  p.act('mend');tick(2);
+  assert.equal(p.data().mendAt,0,'no wasted heals');
+  const at=Date.now();
+  p.act('rime',{target:'stag',damage:1000,cooldown:0});tick(2);
+  assert.equal(p.snap().enemy.hp,89);
+  assert.equal(p.data().rimeAt,at+7000);
+  assert.equal(p.data().mendAt,at+1400);
+  assert.equal(p.snap().players[0].rimeAt,undefined);
+  p.act('gale');tick(2);
+  assert.equal(p.snap().enemy.hp,89);
+  tick(30);
+  assert.equal(p.data().hp,70);
+  p.act('mend');tick(2);
+  assert.equal(p.data().hp,90);
+  tick(27);
+  assert.ok(p.snap().enemy.windupAt>Date.now());
+  p.act('gale');tick(2);
+  assert.equal(p.snap().enemy.windupAt,0);
+  assert.equal(p.snap().enemy.hp,79);
+  assert.equal(p.data().charge,0);
+  const {galeAt,mendAt}=p.data();
+  restart([p]);
+  assert.deepEqual([p.data().galeAt,p.data().mendAt,p.data().rimeAt],[galeAt,mendAt,at+7000]);
+});
+
+test('Nine Shores return rings stay fixed, reward a sidestep and leave the original attack radius intact',t=>{
+  const {hero,tick,march}=expedition(t);
+  const p=hero('Skye');
+  march([p],0,-1.9);
+  assert.equal(p.snap().enemy.range,4.5);
+  p.act('rime',{target:'stag'});tick(2);
+  const {range,windupAt}=p.snap().enemy;
+  assert.ok(range>6&&windupAt>Date.now()+1500);
+  march([p],4,-1.9);
+  assert.equal(p.snap().enemy.range,range);
+  assert.equal(p.snap().enemy.windupAt,windupAt);
+  tick(42);
+  assert.equal(p.data().hp,100);
+  assert.equal(p.snap().enemy.range,4.5);
+  march([p],0,-1.9);
+  tick(100);
+  p.act('rime',{target:'stag'});tick(42);
+  assert.ok(p.data().hp<100);
+});
+
+test('No field spell can resolve against Halo Court volunteers',t=>{
+  const {hero,tick,enter,march}=expedition(t);
+  const team=[hero('Reef'),hero('Pine')];
+  enter(team,'arena');
+  for(const p of team)p.act('pvp');
+  tick(2);march(team,0,7);
+  const [p,q]=team;
+  q.act('attack',{target:p.id});tick(2);
+  const hp=p.data().hp;
+  assert.ok(hp<100);
+  p.act('rime',{target:q.id});tick(2);
+  p.act('gale');tick(2);
+  p.act('mend');tick(2);
+  assert.deepEqual([p.data().hp,q.data().hp],[hp,100]);
+  assert.deepEqual([p.data().rimeAt,p.data().galeAt,p.data().mendAt],[0,0,0]);
+});
+
 function tune(hero,job,tick) {
   hero.act('class',{job,hero:3-job});
   tick(120);

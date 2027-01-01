@@ -1026,8 +1026,29 @@ export function actor(b,palette=0,phase=0,pose='idle',npc=false,hero=0,skin=0,ha
     b.headStart=b.data.length/9
     b.bob=y
     if(!b.rigidHead){
-      sculpt(b,y,t,race,skin,hair,style,skinTones[skin]||skinTones[0],look,palette)
-      if(look.adorn)headdress(b,h,t,look.adorn,race,look.cut)
+      const copper=['#c95b34','#6b2b27','#ffb668']
+      sculpt(b,y,t,race,skin,hair,look.clockmaker?copper:style,skinTones[skin]||skinTones[0],look,palette)
+      if(look.clockmaker){
+        // The clockmaker's narrow coronet leaves the forehead goggles visible.
+        const jewelTone=look.clockmaker===2?moon:lamp
+        for(let j=0;j<12;j++){
+          const pt=(k,lift=0)=>[.331*sin(k*turn/12),h+.273+lift,.326*cos(k*turn/12)]
+          span(b,pt(j),pt(j+1),.023,.023,gold,5)
+          if(j%2===0){
+            span(b,pt(j),pt(j,j===0?.235:.15),.054,.01,gold,5)
+            jewel(b,...pt(j,j===0?.235:.15),.031,jewelTone)
+          }
+        }
+        for(const k of sides){
+          orb(b,.138*k,h+.135,.347,.119,.109,.049,bronze)
+          orb(b,.138*k,h+.135,.377,.091,.083,.041,'#175668')
+          jewel(b,.138*k+.022,h+.165,.418,.022,moon)
+        }
+        if(look.clockmaker===2)for(let j=0;j<12;j++){
+          const a=j*turn/12+t*.025
+          jewel(b,.545*sin(a),h-.04+.545*cos(a),-.39,j%3===0?.053:.025,j%3===0?moon:lamp)
+        }
+      }else if(look.adorn)headdress(b,h,t,look.adorn,race,look.cut)
       else if(!race){
         if(rural&&hero===0)strawHat(b,h+.023,t,dye)
         else regalia(b,h+.023,t,hero,style,dye,look.cut)

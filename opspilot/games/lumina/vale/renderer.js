@@ -1,3 +1,4 @@
+import {createLookout} from './lookout.js'
 import * as extras from './realms.js'
 import {createRadiance} from './radiance.js'
 import {ZONES,passGate} from './luminaConfig.js'
@@ -347,6 +348,8 @@ export function createRenderer(canvas){
      const phi=idx*2*PI/count
      m=mesh(b=>{
        if(typeof id==='number')actor(b,id,phi,pose,false,look.hero,look.skin,look.hair,look.job,rural,look.weapon,look.gem,look.cat,look)
+       else if(id==='iona'||id==='iona-crowned')actor(b,2,phi,pose,false,3,0,0,0,false,null,null,false,
+         {clockmaker:id==='iona-crowned'?2:1,cut:2,iris:1,face:2,build:1})
        else if(rural)islandResident(b,id,phi)
        else if(id==='orra')actor(b,4,phi,pose,true)
        else if(['shop','craft','bounty','sage','scout','tide'].includes(id))npc(b,id==='craft'?'forge':id,phi)
@@ -367,9 +370,11 @@ export function createRenderer(canvas){
  const sunlight=target(sunSize,sunSize,true), movingLight=target(1024,1024,true)
  const lakeview=target(480,272)
  let cache, cacheKey, still=0, previous
- let lockLift=0,manualPitch=false,follow=null
+ const lens=createLookout()
+ window.addEventListener('pagehide',lens.remember)
+ let lockLift=0,follow=null
  let warm=0,warmed='',pickRay=null
- let view=unit,cam=[0,0,0],angle=0,pitch=.58,distance=10.4,scene,last=0,frameCount=0
+ let view=unit,cam=[0,0,0],scene,last=0,frameCount=0
  const visual=new Map(),critters=new Map()
  let width=0,height=0,budget=1,slow=0,quality='auto',cachedZone='',cachedFrost=false,sx=0,sz=0,light
  const gallery=createGallery(gl,canvas,program,mesh,draw,figure,mobileBudget)
@@ -418,7 +423,8 @@ export function createRenderer(canvas){
    let shiftY=0
    const ground=(x,y)=>island?0:heightAt(x,y,zone)
    const hh=ground(hero.x,hero.y)
-   let aim,fov=island?.855:.94
+   const angle=lens.yaw
+   let aim,fov=island?.855:.94,hideLocal=false
    if(sailing){
      const az=.79+.66*sailing+bearing*.5,r=max(11.2,8.74/aspect)
      cam=[bx+r*sin(az),3.55+1.68*sin(PI*sailing),bz+r*cos(az)]
@@ -429,11 +435,12 @@ export function createRenderer(canvas){
      const alpha=1-Math.exp(-dt*14)
      follow.x+=alpha*(hero.x-follow.x);follow.y+=alpha*(hero.y-follow.y)
      if(hypot(hero.x-follow.x,hero.y-follow.y)<.002){follow.x=hero.x;follow.y=hero.y}
-     const raised=!manualPitch&&lockedId!=null&&distance>4
+     const raised=!lens.manual&&lockedId!=null
      const lift=raised ? 1 : 0
      lockLift=lift+(lockLift-lift)*Math.exp(-dt*9)
      if(Math.abs(lift-lockLift)<.001)lockLift=lift
-     let elevation=pitch+(manualPitch?0:.115*lockLift),range=distance*(island?1+.25*max(0,1-aspect):1)+.96*lockLift,az=angle
+     let elevation=.58+.115*lockLift,range=10.4*(island?1+.25*max(0,1-aspect):1)+.96*lockLift,az=angle
+     lens.follow(angle,elevation,10.4+.96*lockLift)
      aim=[follow.x,hh+1.14+.69*lockLift,follow.y]
      if(blendGarden){
        const frame=gardenFrame(max(1,canvas.clientWidth),max(1,canvas.clientHeight),aspect,trayTop,trayBottom)
@@ -446,6 +453,25 @@ export function createRenderer(canvas){
      const h=range*cos(elevation)
      cam=[aim[0]+sin(az)*h,aim[1]+range*sin(elevation),aim[2]+cos(az)*h]
      cam[1]=max(cam[1],ground(cam[0],cam[2])+.65)
+   }
+   if(lens.manual&&!framed){
+     // Tending is a temporary overhead inspection. Preserve the exact view
+     // for when the tray closes, including on a controller or after a ferry.
+     const boarding=sailing?mul(deck,model(0,.327,1.55,.38,.82)):null
+     const jump=hero.jumpAt?sin(PI*min(1,max(0,((snapshot.serverTime||0)-hero.jumpAt)/700)))*1.21:0
+     const height=1.42+(boarding?0:island&&hero.ride?.89:island&&hero.skiff?.26:jump)
+     const pose=boarding?lens.frame(boarding[12],boarding[13],boarding[14],height,aspect,dt):
+       lens.frame(follow.x,hh,follow.y,height,aspect,dt,ground)
+     hideLocal=pose.hide&&blendGarden<.2
+     // During the short garden transition, interpolate the orientation
+     // explicitly so opposite directions cannot collapse the view basis.
+     const blend=(from,to)=>from*(1-blendGarden)+to*blendGarden
+     if(blendGarden){
+       const tilt=blend(lens.pitch,gardenTilt),az=blend(angle,0)
+       cam=pose.eye.map((v,i)=>blend(v,cam[i]))
+       aim=[cam[0]-sin(az)*cos(tilt),cam[1]-sin(tilt),cam[2]-cos(az)*cos(tilt)]
+     }else{cam=pose.eye;aim=pose.aim}
+     fov=blend(pose.fov*PI/180,fov)
    }
    const forward=normalize(sub(aim,cam)),right=normalize(cross(forward,[0,1,0])),up=cross(right,forward)
    const half=Math.tan(fov/2)
@@ -464,6 +490,7 @@ export function createRenderer(canvas){
        Math.abs(dx*right[0]+dz*right[2]) < (max(0,along)+cam[1]*Math.abs(forward[1])+r)*half*aspect+r+2
    }
    const poses=[],seen=new Set(),enemies=snapshot?.enemies||[]
+   let escort
    const now=snapshot?.serverTime||0
    for(const p of snapshot?.players||[]){
      const local=p.id===me.id
@@ -499,6 +526,34 @@ export function createRenderer(canvas){
      const a=aboard?mul(deck,model(0,.327,1.55,.38,.82)):model(q.x,ground(q.x,q.y)+.057+jump+(ride?.89:skiff?.26+bob:0),q.y,q.angle+(p.voice==='Dance'?t*5:0),.836)
      poses.push({q,p,shadow:aboard?0:.66-jump*.14,lock:lockedId===p.id&&p.pvp&&!local ? .91 : 0,
        m:figure(p.palette,ride||skiff?'idle':p.state,phase,p,!local&&(low||hypot(p.x-hero.x,p.y-hero.y)>10||snapshot.players.length>5),island),a})
+   }
+   // The escort is cosmetic here. Only the realm chooses a target and
+   // applies a hit. The caster keeps her own slot alongside the pet moth.
+   if(me.iona&&visual.has(me.id)&&!framed&&blendGarden<.2&&zone!=='arena'){
+     const q=visual.get(me.id),cast=me.iona.cast,side=cos(q.angle),front=sin(q.angle)
+     let x=q.x,y=q.y
+     const clear=(x,y)=>walkable(x,y,zone)&&passGate(x,y,zone,me.keys)
+     const skiff=me.skiff&&!sailing
+     if(!skiff&&!sailing)for(const [d,h] of [[1.28,-.73],[-1.28,-.73],[0,-1.4],[.74,.73],[-.74,.73]]){
+       const dx=side*d+front*h,dy=-front*d+side*h
+       if(!clear(q.x+dx,q.y+dy)||!clear(q.x+.5*dx,q.y+.5*dy))continue
+       x+=dx;y+=dy;break
+     }
+     q.ax??=x;q.ay??=y
+     const gap=hypot(x-q.ax,y-q.ay),ease=gap<3?1-Math.exp(-dt*10):1
+     if(ease<1){
+       const u=q.ax+ease*(x-q.ax),v=q.ay+ease*(y-q.ay)
+       if(clear(u,v)){x=u;y=v}
+     }
+     q.ax=x;q.ay=y
+     const aim=cast?.kind==='bolt'?atan2(cast.x-x,cast.y-y):q.angle
+     const pose=sailing||skiff?'idle':cast?'attack':gap>.16?'walk':'idle'
+     const phase=pose==='attack'?min(.99,max(0,(now-cast.at)/650)):t*(pose==='walk'?1.8:.28)%1
+     const a=sailing?mul(deck,model(-.84,.327,.24,.21,.75)):
+       skiff?model(q.x-front*1.02,.30+.055*sin(t*2.7),q.y-side*1.02,q.angle,.744):
+       model(x,ground(x,y)+.057,y,aim,.794)
+     poses.push({a,shadow:sailing||skiff?0:.55,m:figure(me.iona.crowned?'iona-crowned':'iona',pose,phase,{},low)})
+     if(cast&&!sailing)escort={a,cast}
    }
    for(const id of visual.keys())if(!seen.has(id))visual.delete(id)
    const fixed=[],moving=[]
@@ -593,9 +648,9 @@ export function createRenderer(canvas){
      for(const {m,a} of [...poses,...fixed,...moving]){mat(depth.vp,mul(light,a));draw(m)}
    }
    function blocked(m){
-     if(!m.radius||sailing||framed||!['world','roof'].includes(m.type))return false
+     if(!m.radius||sailing||framed||hideLocal||!['world','roof'].includes(m.type))return false
      const dx=cam[0]-hero.x,dz=cam[2]-hero.y
-     const f=((m.x-hero.x)*dx+(m.z-hero.y)*dz)/(dx*dx+dz*dz)
+     const f=((m.x-hero.x)*dx+(m.z-hero.y)*dz)/max(.0001,dx*dx+dz*dz)
      return f>0&&f<1.35&&hypot(hero.x+min(1,f)*dx-m.x,hero.y+min(1,f)*dz-m.z)<m.radius+.38
    }
    const reflectWater=waterZone&&!framed&&(high||(sailing&&quality!=='eco'))&&
@@ -603,7 +658,7 @@ export function createRenderer(canvas){
    const [[sourceA,hueA],[sourceB,hueB]]=fx.lightSources(zone,hero.x,hero.y,ground,now,me)
    // When standing still on a tight GPU budget, reuse both the colors and
    // depth of the terrain. Creatures, effects, water and the HUD still animate.
-   const key=low&&!sailing?[zone,width,height,follow.x.toFixed(3),follow.y.toFixed(3),angle,pitch,lockLift,distance,gardenPhase,proj[8],proj[9],fov,snapshot.bell,sourceA,sourceB,climate].join('/'):''
+   const key=low&&!sailing?[zone,width,height,follow.x.toFixed(3),follow.y.toFixed(3),...cam,angle,lens.pitch,lockLift,lens.zoom,gardenPhase,proj[8],proj[9],fov,snapshot.bell,sourceA,sourceB,climate].join('/'):''
    still=key&&key===previous?still+1:0;previous=key
    const stationary=still>=2
    if(cache&&(!low||cache.w!==width||cache.h!==height)){cache.release();cache=null;cacheKey=''}
@@ -630,7 +685,7 @@ export function createRenderer(canvas){
      }
      gl.enable(gl.DEPTH_TEST);gl.useProgram(lit.p)
      mat(lit.vp,reflect?mul(view,mirror):view);mat(lit.light,light)
-     val(lit.eye,reflect?[cam[0],-cam[1]-.36,cam[2]]:cam);val(lit.sun,keylight);val(lit.focus,reflect||sailing||framed?[0,-100,0]:[hero.x,hh+1.01,hero.y]);gl.uniform1f(lit.time,t)
+     val(lit.eye,reflect?[cam[0],-cam[1]-.36,cam[2]]:cam);val(lit.sun,keylight);val(lit.focus,reflect||sailing||framed||hideLocal?[0,-100,0]:[hero.x,hh+1.01,hero.y]);gl.uniform1f(lit.time,t)
      val(lit.climate,climate);gl.uniform1f(lit.island,+island)
      val(lit.sourceA,sourceA);val(lit.sourceB,sourceB);val(lit.hueA,hueA);val(lit.hueB,hueB)
      val(lit.ambientTint,C(ZONES[zone]?.color||'#796fff'))
@@ -693,15 +748,27 @@ export function createRenderer(canvas){
        show(halo,model(e.x,h+.14,e.y,0,e.range/4.41),7)
        show(inner,model(e.x,h+.15,e.y,0,e.range*k),7)
      }
+     if(escort){
+       const {a,cast}=escort,heal=cast.kind==='heal',age=now-cast.at
+       const tx=heal?me.x:cast.x,ty=heal?me.y:cast.y
+       val(lit.tintFx,C(heal?'#64ffe8':'#ffd882'))
+       for(let i=0;i<(low?2:5);i++){
+         const f=(age-i*33)/467
+         if(f<0||f>1)continue
+         const x=a[12]+f*(tx-a[12]),z=a[14]+f*(ty-a[14])
+         show(magic,model(x,ground(x,z)+1.21+.67*sin(f*PI),z,t,1.15-i*.19),9)
+       }
+       val(lit.tintFx,[1,1,1])
+     }
      for(const {q,m,a,p} of poses){
-       show(m,a,p?.id===me?.id?5:8)
+       if(!hideLocal||p?.id!==me.id)show(m,a,p?.id===me?.id?5:8)
        if(!q||sailing)continue
-       if(p.companion){
+       if(p.companion&&(!hideLocal||p.id!==me.id)){
          const orb=model(q.x+.93*cos(t*1.6),a[13]+1.34+.19*sin(t*3.2),q.y+.91*sin(t*1.6),-t*1.6)
          orb[0]*=.73+.26*sin(t*23);orb[2]*=.73+.26*sin(t*23)
          show(mothWings[p.companion-1],orb,5)
        }
-       if(p.gear&&!island)show(glitter,model(q.x-.34*sin(q.angle),a[13]+1.18,q.y-.34*cos(q.angle),t,.84+p.gear*.23),7)
+       if(p.gear&&!island&&(!hideLocal||p.id!==me.id))show(glitter,model(q.x-.34*sin(q.angle),a[13]+1.18,q.y-.34*cos(q.angle),t,.84+p.gear*.23),7)
        if(q.state==='attack'&&q.target&&!(p.castFx?.slot>=0&&now-p.castFx.at<350)){
          for(let i=0;i<5;i++){
            const f=min(1,max(0,(t-q.cast)*3.55-i*.051))
@@ -791,14 +858,9 @@ export function createRenderer(canvas){
    return null
  }
  return {couriers,render,project,groundPick,frameDock,garden,gardenEffect,reward(kind,t){fxTime=t;fxKind=kind},setQuality(v){quality=v;budget=1;slow=0},
-   get yaw(){return angle},
-   orbit(dx,dy){
-     angle-=dx*.006
-     if(dy){
-       pitch=min(1.23,max(.07,pitch+(manualPitch?0:.115*lockLift)+dy*.005))
-       manualPitch=true
-     }
-   },
-   zoom(by){distance=min(17,max(3.15,distance+by))},
-   reset(){dockX=dockY=lensX=lensY=0;angle=0;pitch=.58;distance=10.4;manualPitch=false;lockLift=0;follow=null;tending=false;gardenPhase=0;bursts.clear()}}
+   get yaw(){return lens.yaw},
+   get cameraMode(){return lens.mode},
+   setCamera:lens.set,cycleCamera:lens.cycle,orbit:lens.rotate,
+   zoom(by){lens.magnify(lens.zoom+by/12.55)},
+   reset(){dockX=dockY=lensX=lensY=0;lockLift=0;follow=null;tending=false;gardenPhase=0;bursts.clear()}}
 }

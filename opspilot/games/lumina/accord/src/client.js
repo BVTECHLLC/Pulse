@@ -13,7 +13,8 @@ import {audio} from './audio.js'
 import {UI,$,toast} from './ui.js'
 
 const {sin,cos,atan2,hypot,min,max}=Math
-const shortcuts={KeyE:'interact',KeyF:'mode',KeyQ:'roll',KeyX:'heavy',KeyU:'homestead',KeyI:'bag',KeyM:'map',KeyC:'craft',KeyJ:'journal',KeyB:'bomb',KeyT:'auto',KeyH:'potion',Digit1:'skill',Digit2:'support',Digit3:'ultimate',Space:'attack',Tab:'cycle',KeyG:'emote',KeyR:'mounts',KeyV:'voyages',KeyP:'arena',KeyL:'line',KeyK:'challenges',KeyY:'shipyard'}
+import {menuPad} from '../../vale/wayfinder.js'
+import {spellActions} from './combat.js'
 class Game{
  constructor(){
   this.offline=!!globalThis.__luminaAssets
@@ -132,7 +133,7 @@ class Game{
   }
   this.running=false;cancelAnimationFrame(this.frameToken)
   this.stage??=observatory(this);this.stage.reveal()
-  this.state=null;this.queue.length=0;this.ui.close()
+  this.ui.controls.panel.close();this.state=null;this.queue.length=0;this.ui.close()
   $('hud').hidden=$('crossing').hidden=true
   $('title').hidden=false;$('labels').hidden=true;this.ui.ready()
   $('status').textContent=({
@@ -347,13 +348,18 @@ class Game{
     else if(this.state)this.ui.open('settings')
     return
    }
-   if(this.ui.modal&&(!this.ui.chatting||!/^((Key[WASD])|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(e.code))||e.target.closest?.('input,select,textarea,[contenteditable]'))return
+   const code=this.ui.controls.bind.resolve(e.code)
+   if(this.state&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.repeat&&!e.target.closest?.('input,select,textarea,[contenteditable]')&&this.ui.modal&&['KeyI','KeyC','KeyF','KeyQ'].includes(code)){
+    e.preventDefault();this.ui.go(this.ui.controls.action(code,this.state.self));return
+   }
+   if(this.ui.modal&&(!this.ui.chatting||!/^((Key[WASD])|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/.test(code))||e.target.closest?.('input,select,textarea,[contenteditable]'))return
    if(!this.state){if(e.code==='Enter'&&!e.target.matches('button')&&!$('start').disabled)$('start').click();return}
    if(e.altKey||e.ctrlKey||e.metaKey)return
-   if(e.code==='Space'||e.code==='Tab'||e.code.startsWith('Arrow'))e.preventDefault()
+   if(code||e.code==='Space'||e.code==='Tab'||e.code.startsWith('Arrow'))e.preventDefault()
    if(e.repeat)return
+   if(!code)return
    this.keys.add(e.code)
-   const action=shortcuts[e.code]
+   const action=this.ui.controls.action(code,this.state.self)
    if(action)this.ui.go(action==='cycle'&&e.shiftKey?'reverse':action)
   })
   window.addEventListener('keyup',e=>this.keys.delete(e.code))
@@ -365,7 +371,7 @@ class Game{
   }
   // Capture on the stable bar. Charge or cooldown changes can replace its buttons.
   const bar=$('bar')
-  const combatKeys=new Set(['attack','roll','heavy','skill','support','ultimate','bomb','potion','cycle'])
+  const combatKeys=new Set(['attack','roll','heavy',...spellActions,'bomb','potion','cycle','nextPage'])
   let touchAction='',touchAt=0
   bar.addEventListener('pointerdown',e=>{
    const button=e.target.closest('[data-go]')
@@ -433,7 +439,7 @@ class Game{
    if(this.aiming&&!this.cameraGesture.active)updateAim(this,e.clientX,e.clientY)
    this.cameraGesture.move(e,this.view)
   })
-  world.addEventListener('wheel',e=>{e.preventDefault();this.view.zoom=max(.65,min(1.5,this.view.zoom+e.deltaY*.001))},{passive:false})
+  world.addEventListener('wheel',e=>{e.preventDefault();this.view.zoom+=e.deltaY*.001},{passive:false})
   const joystick=e=>{
    const r=stick.getBoundingClientRect()
    const [x,y]=this.stick=stickVector(r,e.clientX,e.clientY)
@@ -448,16 +454,23 @@ class Game{
  }
  controls(dt,now){
   if(this.departing)return
-  const p=this.state.self,keys=this.keys
+  const p=this.state.self,keys=new Set()
+  for(const key of this.keys)keys.add(this.ui.controls.bind.resolve(key))
   if(this.aiming&&(p.zone!=='sea'||p.travel||p.fishing||p.duel||p.hp<=0))this.cancelAim()
   let pad
   try{pad=navigator.getGamepads?.()?.[0]}catch{}
   const axis=i=>Math.abs(pad?.axes[i]||0)>.19?pad.axes[i]:0
   if(pad){
    const pressed=pad.buttons.map(b=>b.pressed)
-   const actions=[p.mode==='fight'?'attack':'interact','roll','mode','skill','support','cycle','block','ultimate','map','settings','heavy','interact']
+   if(this.ui.controls.panel.active||this.ui.modal&&!this.ui.chatting){
+    const way=this.ui.controls.panel.active
+    const i=pressed.findIndex((on,i)=>on&&!this.pad[i])
+    if(i>=0)menuPad($(way?'wayfinder':'panel'),i,()=>way?this.ui.controls.panel.close():this.ui.close())
+    this.pad=pressed;return
+   }
+   const actions=[p.mode==='fight'?'attack':'interact','roll','mode',this.ui.controls.pageSpell(0),this.ui.controls.pageSpell(1),'cycle','block',this.ui.controls.pageSpell(2),'map','settings','heavy','interact','nextPage','craft','bag','camera']
    pressed.forEach((b,i)=>{
-    if(i===6&&b!==!!this.pad[i])this.act(b?'block':'unblock')
+    if(i===6&&!this.ui.modal&&b!==!!this.pad[i])this.act(b?'block':'unblock')
     else if(b&&!this.pad[i]&&i<actions.length){
      if(this.ui.modal&&[1,9].includes(i))this.ui.close()
      else if(!this.ui.modal)this.ui.go(actions[i])
@@ -465,7 +478,7 @@ class Game{
    })
    this.pad=pressed
   }
-  if((this.ui.modal&&!this.ui.chatting)||p.travel||p.hp<=0){this.goal=null;return}
+  if(this.ui.controls.panel.active||(this.ui.modal&&!this.ui.chatting)||p.travel||p.hp<=0){this.goal=null;return}
   if(axis(2)||axis(3))this.view.rotate(axis(2)*dt*380,axis(3)*dt*280)
   const k=(a,b)=>Number(keys.has(a)||keys.has(b))
   const x=k('KeyD','ArrowRight')-k('KeyA','ArrowLeft')+this.stick[0]+axis(0)
@@ -512,7 +525,7 @@ class Game{
   this.profile.frame(elapsed)
   this.controls(dt,now)
   if(this.world){
-   const pause=this.ui.modal==='settings'||this.ui.modal==='help'||this.ui.modal==='credits'
+   const pause=this.ui.controls.panel.active||this.ui.modal==='settings'||this.ui.modal==='help'||this.ui.modal==='credits'
    if(!pause)this.debt+=min(elapsed,.15)*(this.view.freeze>0?.18:1)
    while(this.debt>=1/30){tick(this.world,1/30);this.debt-=1/30}
    this.state=snapshot(this.world,1);this.queue.push(...drain(this.world))
@@ -521,9 +534,9 @@ class Game{
   // Keep live input, receipts and menu refreshes independent of scenery.
   // Limit background rendering while a safe player reads a panel on touch.
   const resting=this.ui.modal&&this.profile.touch&&this.state.self.mode==='farm'&&!this.state.self.duel&&!this.state.self.travel&&!this.state.self.moving
-  if(!resting||this.profile.changed||this.view.id!==this.state.self.zone||now>=(this.nextBackdrop||0)){
+  if((!resting&&!this.ui.controls.panel.active)||this.profile.changed||this.view.id!==this.state.self.zone||now>=(this.nextBackdrop||0)){
    this.view.frame(this.state,dt,this.goal)
-   this.nextBackdrop=now+(this.profile.software?550:100)
+   this.nextBackdrop=now+(this.ui.controls.panel.active?700:this.profile.software?550:100)
   }
   for(const e of this.queue){
    if(e.type==='notice'){if(this.ui.modal!=='talk'||e.msg?.length<65)toast(e.msg)}

@@ -1,8 +1,11 @@
+import {fieldControls} from './controls.js'
+import {forgePage,forgeGo,forgeStamp} from './forge.js'
 import {glassPanel,glassLink} from './glass-panel.js'
 import {readMark} from './glass-lane.js'
 import {earshot,speaker} from './earshot.js'
 import {boostHint} from './helm.js'
-import {bellExit,bellRooms,bellColors,bellHint,bellLenses,bellStage,rescued} from './bellspire.js'
+import {courtLink,courtMarker,courtPanel,updateOrderTimers} from './court-panel.js'
+import {bellExit,bellRooms,bellColors,bellHint,rescued} from './bellspire.js'
 import {displayRelease,releaseTitle,changes,version} from '../../vale/release.js'
 import {seaSelection,channel,atoll,shore,roof,orchard,rose,bearing,lettering,chart as atlasSize,chartPoint} from './cartography.js'
 import {freeSail,chartLabels,harborReturn} from './helm.js'
@@ -52,11 +55,11 @@ const button=(action,symbol,text='',cls='',extra='')=>`<button class="${cls}" da
 const tile=(action,symbol,name,desc='',disabled=false,graphic='')=>`<button class="row" data-go="${action}" ${disabled?'disabled':''}>${graphic||enamel(symbol,29)}<span>${esc(name)}${desc?'<small>'+esc(desc)+'</small>':''}</span>${disabled?'':icon('ChevronRight',16)}</button>`
 const tools=(...args)=>args.map(([k,i,s])=>button(k,i,'','square','aria-label="'+s+'" title="'+s+'"')).join('')
 const jobsIcon=['Shield','WandSparkles','BowArrow','Axe','Swords','Moon']
-const zoneIcon={glassfin:'Gem',wicklight:'Flame',bellspire:'Castle',gearhall:'Castle',belfry:'Castle',registry:'Castle',tideworks:'Castle',lanterncrown:'Castle',...Object.fromEntries(Object.entries(outports).map(([k,d])=>[k,d.icon])),orchid:'Flower2',gale:'Castle',lagoon:'Waves',settlement:'TentTree',arena:'Trophy',sea:'Sailboat',harbor:'Anchor',ember:'Castle',caldera:'Mountain',frost:'Snowflake'}
+const zoneIcon={glassfin:'Gem',wicklight:'Flame',bellspire:'Castle',gearhall:'Castle',belfry:'Castle',registry:'Castle',tideworks:'Castle',lanterncrown:'Castle',hourcourt:'Castle',...Object.fromEntries(Object.entries(outports).map(([k,d])=>[k,d.icon])),orchid:'Flower2',gale:'Castle',lagoon:'Waves',settlement:'TentTree',arena:'Trophy',sea:'Sailboat',harbor:'Anchor',ember:'Castle',caldera:'Mountain',frost:'Snowflake'}
 const scheduled=()=>['harbor','ember','caldera','frost','settlement','orchid','gale','lagoon',...Object.keys(outports)].filter(id=>zones[id])
 const nameOf=id=>isDepth(id)?depthPlan(id).name+' · '+depthTier(id):id==='sea'?'Tidebound Passage':zones[id]?.name||bellRooms[id]||atelier(id)?.name||houses.find(q=>q.id===id)?.name||''
-const insignia={glass:'BookMarked',witness:'BookOpen',updates:'BookOpen',district:'Castle',bestiary:'Shield',frontier:'Sailboat',tiers:'Flame',shipyard:'Anchor',challenges:'Swords',homestead:'Trophy',raids:'Castle',atlas:'Compass',siege:'Bomb',voyages:'Compass',settle:'TentTree',mounts:'Footprints',arena:'Swords',fishBook:'Fish',map:'Map',talk:'BookOpen',bag:'Backpack',craft:'Hammer',market:'Gem',decorate:'Sparkles',journal:'BookOpen',lore:'BookOpen',ferry:'Ship',plot:'Sprout',seed:'Wheat',boutique:'ShoppingBag'}
-const headings={glass:'Glass Lane',witness:'Tide station',updates:'What’s new',district:'Harbor districts',bestiary:'Guardian field guide',frontier:'The Outer Isles',tiers:'Cave tiers',shipyard:'Shipyard',challenges:'Duels & rankings',homestead:'Harbor workshop',raids:'Grand Voyage',atlas:'The Glasswake Isles',siege:'Galehaven',voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Crew & signals',credits:'Credits',help:'How to play'}
+const insignia={court:'Clock',glass:'BookMarked',witness:'BookOpen',updates:'BookOpen',district:'Castle',bestiary:'Shield',frontier:'Sailboat',tiers:'Flame',shipyard:'Anchor',challenges:'Swords',homestead:'Trophy',raids:'Castle',atlas:'Compass',siege:'Bomb',voyages:'Compass',settle:'TentTree',mounts:'Footprints',arena:'Swords',fishBook:'Fish',map:'Map',talk:'BookOpen',bag:'Backpack',craft:'Hammer',market:'Gem',decorate:'Sparkles',journal:'BookOpen',lore:'BookOpen',ferry:'Ship',plot:'Sprout',seed:'Wheat',boutique:'ShoppingBag'}
+const headings={court:'The Thirteenth Hour',glass:'Glass Lane',witness:'Tide station',updates:'What’s new',district:'Harbor districts',bestiary:'Guardian field guide',frontier:'The Outer Isles',tiers:'Cave tiers',shipyard:'Shipyard',challenges:'Duels & rankings',homestead:'Harbor workshop',raids:'Grand Voyage',atlas:'The Glasswake Isles',siege:'Galehaven',voyages:'Adventures',settle:'Settlement',mounts:'Riding companions',arena:'Duel arena',fishBook:'Angler’s log',role:'Choose your hero',settings:'Settings',map:'World map',talk:'Conversation',bag:'Adventurer’s pack',craft:'Workshop',market:'Crystal market',decorate:'Cottage decorations',journal:'Quest journal',lore:'The Crystal Accord',ferry:'Harbor ferry',plot:'Garden plot',seed:'Seed pouch',emote:'Crew & signals',credits:'Credits',help:'How to play'}
 // The outer coast and the town share one traveler. Keep story progress in
 // the journal even while that traveler is far from Dawnwell.
 const outerCoast={
@@ -86,7 +89,11 @@ const actionIcon={witness:'BookOpen',bell:'Castle',district:'MapPin',frontier:'M
 const outerLink=p=>tile('frontier','Compass',outer[p.zone]?.town||'The Outer Isles',outer[p.zone]?frontierHint(p):'Five towns · Secret caves · '+Object.values(p.frontier||{}).filter(a=>a.claimed).length+'/5 guardian badges')
 const atlasLink=p=>tile('atlas','Compass','The Glasswake Isles','3 guardians · '+surveyCount(p)+'/3 sigils · '+Object.values(expeditions).filter(d=>p.inv[d.relic]).length+'/3 rare relics')
 const sprite=item=>Object.hasOwn(crops,item)?produceIcon(item):''
-function art(a){return sprite(String(a).split(':').pop().replace(/Seed$/,''))}
+function art(a){
+ const id=String(a).split(':').pop()
+ if(/^(seed|plant):/.test(a)&&Object.hasOwn(crops,id))return itemArt(crops[id].seed)
+ return /Seed$/.test(id)?itemArt(id):sprite(id)
+}
 const same=(node,text)=>{if(node.last!==text){node.innerHTML=text;node.last=text}}
 function raidSummary(r){
  if(!r)return ''
@@ -99,7 +106,8 @@ let delay
 export function toast(msg){
  if(!msg)return
  clearTimeout(delay);$('toast').textContent=msg;$('toast').hidden=false
- delay=setTimeout(()=>$('toast').hidden=true,3000)
+ // Long discoveries and the two ending lines need enough reading time.
+ delay=setTimeout(()=>$('toast').hidden=true,Math.min(8500,Math.max(3000,msg.length*54)))
 }
 export class UI{
  constructor(game){
@@ -113,6 +121,7 @@ export class UI{
   this.reel.innerHTML='<span></span><i><b></b></i>'
   $('hud').append(this.reel)
   $('crest').innerHTML=crest
+  this.controls=fieldControls(this,toast)
   this.title();this.soundButtons()
   document.body.addEventListener('click',e=>{
    const tag=e.target.closest('.tag')
@@ -134,7 +143,7 @@ export class UI{
   const speaker=['sound',this.muted?'VolumeX':'Volume2',this.muted?'Turn sound on':'Mute sound']
   $('titleTools').innerHTML=tools(speaker,['help','Info','How to play'],['full','Maximize2','Full screen'])
   $('titleTools').firstElementChild.insertAdjacentHTML('beforeend','<span>'+(this.muted?'Sound off':'Sound on')+'</span>')
-  $('corner').innerHTML=tools(['challenges','Swords','Challenge a player (K)'],['journal','BookOpen','Quests (J)'],['bag','Backpack','Pack (I)'],['settings','Settings','Settings (Esc)'],speaker)
+  $('corner').innerHTML=tools(['camera','Eye','Cycle view · '+this.controls.hotkey('camera')],['journal','BookOpen','Quests · '+this.controls.hotkey('journal')],['bag','Backpack','Inventory · '+this.controls.hotkey('bag')],['settings','Settings','Settings (Esc)'],speaker)
  }
  selector(){
   const d=this.game.profile
@@ -241,6 +250,21 @@ export class UI{
   }
   if(!p&&Object.hasOwn(headings,k))return this.open(k)
   if(!p)return
+  if(k==='court-homes'||k==='court-pilots'){
+   const relay=points(this.s).find(a=>a.action==='bell'&&a.id===k.slice(6))
+   // Get in position first. The player still confirms at the actual relay.
+   if(relay)return g.go(relay,false)
+   return
+  }
+  if(k==='court-walk'){
+   const marker=courtMarker(p)
+   return marker?g.go(marker,true):this.open('map')
+  }
+  if(k.startsWith('order-')&&this.modal==='court'){
+   const stance=k.slice(6)
+   if(rescued(p)&&!p.duel&&!p.arena&&['strike','guard','rest'].includes(stance))g.act('iona',stance)
+   return
+  }
   if(k.startsWith('lead-')||k.startsWith('station-')){
    const action=k.startsWith('lead-')?'talk':'witness',id=k.slice(k.indexOf('-')+1)
    const q=points(this.s).find(a=>a.id===id&&a.action===action)
@@ -248,7 +272,9 @@ export class UI{
    return toast('Return to Explore to speak with the neighbors.')
   }
   if(k==='cancelAim')return g.cancelAim()
+  if(this.controls.dispatch(k))return
   if(handleChallenge(this,k))return
+  if(forgeGo(this,k))return
   if(shopGo(this,k))return
   if(k.startsWith('ward-'))return districtGo(this,k)
   if(k.startsWith('isle-'))return frontierGo(this,k)
@@ -305,7 +331,7 @@ export class UI{
    const q=points(this.s).find(a=>a.action==='fish')
    this.close();return g.go(q,true)
   }
-  if(k==='mode'&&(p.arena||p.zone==='sea'))return this.open(p.arena?'arena':'map')
+
   if(k.startsWith('willowgo-')||k.startsWith('willowtab-'))return willowGo(this,k)
   if(k==='settle'&&p.zone==='settlement'){
    const q=points(this.s).find(a=>a.action==='settle'&&a.id==='board')
@@ -367,7 +393,7 @@ export class UI{
   }
   if(headings[k])return this.open(k)
   if(k==='block')return
-  if(k==='mode')this.close()
+
   g.act(k)
  }
  interact(q=closest(this.s)){
@@ -398,6 +424,9 @@ export class UI{
   }
   if(['enter','rest','exit','boat','land'].includes(a)){this.game.act(a,q.id);return}
   if(['gather','fish','plot'].includes(a)){
+   // When the traveler uses a resource by hand, show the matching tools.
+   // An explicit Explore selection remains in charge until another action.
+   if(this.p.zone==='harbor'&&this.p.mode==='farm'&&!this.p.activity&&!this.p.fishing)this.game.act('mode','gather')
    const next=townOptions(this.p,q,this.s)[0]
    if(!next)return
    if(a==='plot'&&!this.p.plots[q.id].crop)return this.open('plot',q)
@@ -415,7 +444,8 @@ export class UI{
   const q=this.subject||{action:key},main=root.querySelector('main')
   let html='',heading=headings[key],intro=''
   this.options=[]
-  if(key==='glass')html=glassPanel(p,tile)
+  if(key==='court')html=courtPanel(p,tile)
+  else if(key==='glass')html=glassPanel(p,tile)
   else if(key==='witness'){
    heading=q.name
    html='<blockquote>'+esc(q.text)+'</blockquote>'+glassLink(p,tile)+tile('map','Map','View island map')
@@ -476,7 +506,7 @@ export class UI{
    if(p?.zone==='settlement')html=freeSail(tile,false)+harborReturn(tile)+html
    if(p?.zone==='harbor')html=wardLink(p,tile)+html
   }else if(key==='settings'){
-   html=tile('updates','BookOpen','What’s new',releaseTitle)+'<div class="select">'+this.selector()+'</div>'+
+   html=(p?tile('wayfinder','Gamepad2','Modes, camera & controls','Arrange spells and rebind keys'):'')+tile('updates','BookOpen','What’s new',releaseTitle)+'<div class="select">'+this.selector()+'</div>'+
     '<div class="select"><label>'+icon('Sparkles',18)+'Graphics<select aria-label="Graphics" class="graphicsMode">'+
     Object.entries(graphicsModes).map(([value,label])=>'<option value="'+value+'" '+(g.profile.graphics===value?'selected':'')+'>'+label+'</option>').join('')+
     '</select></label></div><p id="meter"></p>'+
@@ -487,8 +517,8 @@ export class UI{
    if(!g.portal&&p)html+=tile('leave','DoorOpen','Return to title',g.offline?'Save your journey on this device.':'Disconnect from the shared world.')
    if(g.portal)html+=tile('travelers','UsersRound','Travelers & appearance','Choose or edit one of your six saved travelers.')
   }else if(key==='help'){
-   html='<h3>The Borrowed Hour</h3><p>Choose Free Sail at a dock. Hold Shift or push the stick to its rim while steering for up to four seconds of boost. Cruise for eight seconds to refill. Open the chart and head north past Frostpine. Red pennants mark Blackwake patrols. Tap the water to aim, or fire with Space to lead the ship. Brace before the volley lands. Sail away to escape. The first victory at each station earns salvage and clears that crossing for your character.</p>'+
-    '<p>Follow the turquoise flags to recover five lost cargo barrels. Visit Glassfin and Wicklight for the two beacon lenses. In Bellspire Castle, help Iona restart the year by following the sun through the Hall of Hours.</p>'+
+   html='<h3>The Thirteenth Hour</h3><p>Choose Free Sail at a dock. Hold Shift or push the stick to its rim while steering for up to four seconds of boost. Cruise for eight seconds to refill. Open the chart and head north past Frostpine. Red pennants mark Blackwake patrols. Tap the water to aim, or fire with Space to lead the ship. Brace before the volley lands. Sail away to escape. The first victory at each station earns salvage and clears that crossing for your character.</p>'+
+    '<p>Follow the turquoise flags to recover five lost cargo barrels. Visit Glassfin and Wicklight for the two beacon lenses. Follow the sun in the Hall of Hours, beat Captain Minutehand and free Princess Iona. Open the journal to change her stance. Set the beacon, then take the east gate to the Court of Hours.</p>'+
     '<h3>The Outer Isles</h3><p>Open Journey → The Outer Isles. Sail or take a ferry to Rimegate, Cinder Maw, Jade Falls, Sunken Court or Starwatch. Talk to the guide on the quay. Tap the quest to follow clues, reveal a cave and earn the town’s guardian badge. Each of the 11 battle islands has five different mazes.</p>'+
     '<h3>Touch controls</h3><p>Use the left stick to move. Push it to the rim to sprint. Drag the world to look around. Pinch to zoom. Keep a finger on Guard to block. Tap a name to approach. In a Tesla, play only while parked.</p>'+
     '<h3>Cannon Tides</h3><p>Tap a traveler’s name or press K to challenge them. Pick a quick duel or best of three. Both players must agree. At sea, choose Cannon practice to try a training match. Aim with a tap, press Space to fire at your opponent, X to scatter or Q to brace. Press Y for the shipyard.</p>'+
@@ -499,10 +529,10 @@ export class UI{
     '<h3>Fight together</h3><p>Tap a foe or its name to lock on. Every class can strike a sentry from 12 m with Skyhook. Dodge just as a blow lands for bonus charge. Land two players’ third strikes within 2.4 seconds for a Duet against a guardian.</p>'+
     '<p>Open Crew with G and invite a friend on the same shore. Share a tonic within 7 m. Each fighter who helps gets their own reward. Crew links last until you disconnect or cross to Nine Shores.</p>'+
     '<h3>Movement</h3><p>WASD or arrows to walk, Shift to run. Drag to orbit, wheel to zoom. Tap ground to walk. On touch, use the left stick and drag the world to look around.</p>'+
-    '<h3>Grand Voyage</h3><p>Open Journey and choose Grand Voyage. Visit a cave or rune spire. Return to its entrance to replay any unlocked tier. Use X to break casts, Q to evade or guard just before impact. Eat before the fight. Open the chest, then confirm the portal or altar twice.</p>'+
+    '<h3>Grand Voyage</h3><p>Open Journey and choose Grand Voyage. Visit a cave or rune spire. Return to its entrance to replay any unlocked tier. Use X to break casts, Z to evade or guard just before impact. Eat before the fight. Open the chest, then confirm the portal or altar twice.</p>'+
     '<h3>Harbor raid</h3><p>Choose Fight in town to challenge the villagers. Tap a name or press Tab to lock a target. Strike the buildings or throw flasks. Choose Explore to leave at any time. The harbor rebuilds and everyone forgives you 20 minutes after the first player draws a weapon. Your garden, friendships and home are safe.</p>'+
-    '<h3>Shortcuts</h3><p>U opens the harbor workshop. F changes stance. E interacts. Tab cycles enemies. Space strikes. Right mouse guards or interacts. Q rolls. 1, 2 and 3 cast abilities. B throws a flask. H heals. T switches auto-strike. M opens the map, I the pack, J the journal and Esc the menu.</p>'+
-    '<p>Controller · Left stick moves, right stick orbits. A interacts or strikes, B rolls, X changes stance, Y casts, left trigger guards and Start opens settings.</p>'
+    '<h3>Shortcuts</h3><p>U opens the harbor workshop. Q switches between Fight and Explore. F opens modes, camera and keys. E interacts. Tab cycles enemies. Space strikes. Right mouse guards or interacts. Z rolls. Use 1–9 or the keypad to cast, N to change spell page and O to cycle views. C opens crafting. B throws a flask. H heals. T switches auto-strike. M opens the map, I the pack, J the journal and Esc the menu.</p>'+
+    '<p>Controller · Left stick moves, right stick orbits. A interacts or strikes, B rolls, X changes stance, Y casts, left trigger guards and Start opens settings. D-pad up cycles spells, down crafts, left opens the pack and right changes view.</p>'
    if(g.portal)html+='<h3>Nine Shores</h3><p>Choose Nine Shores from Journey, the map or a ferry dock. Explore Honeybell Harbor, then take the wilds gate to Dawnwell. Your traveler carries the same pack, crystals and experience across the sea.</p>'
    if(p)html+='<h3>Your abilities</h3>'+abilities(p.job).map((a,i)=>'<p><b>'+(i+1)+' · '+a.name+'</b> '+a.detail+'</p>').join('')
   }else if(key==='credits'){
@@ -538,14 +568,14 @@ export class UI{
     if(p.zone==='settlement')html+=harborReturn(tile)
     html+=tile('dock','Ship','Ferry routes','Choose a destination for a quick crossing.')
     if(p.zone==='harbor')html+=wardLink(p,tile)
-    if(bellHint(p))html+='<h3>The Last Hour</h3><p>'+esc(bellHint(p))+'</p>'
+    if(bellHint(p))html+='<h3>Bellspire Castle</h3><p>'+esc(bellHint(p))+'</p>'
     if(p.zone==='settlement')html+=tile('willowgo-lodge','Trophy','Trophy lodge','Show off your wins, collect curios and change house colors')+tile('settle','TentTree','Island board','Visit friends and trade supplies')
     else html+=tile('willow','TentTree','Build at Willowstead','Take the ferry to your home island.')
     if(g.portal)html+=passage(p)
     if(onFoot)html+=tile('ride','Footprints',p.mount?'Dismount':'Ride a mount','Forest stag, timber wolf and Moon elk')
    }
    if(!p.arena){
-    html+='<h3>Expeditions</h3>'
+    html+=courtLink(p,tile)+'<h3>Expeditions</h3>'
     if(tuning.depth.ports.includes(p.zone)&&(!outer[p.zone]||caveOpen(p,p.zone)))html+=tile('descend','Flame','Descend here',outer[p.zone]?'Follow the path to the hidden cave':'Follow the path to the rune spire')
     if(!indoors(p.zone)&&!isDepth(p.zone))html+=outerLink(p)+atlasLink(p)
     html+=huntLink(p,g.portal,tile)+tile('raids','Castle','Grand Voyage','11 dungeons · 55 mazes · Guardian spoils')
@@ -643,7 +673,7 @@ export class UI{
     if(p.zone==='sea'){
      const cleared=patrols.filter(a=>p.catalog?.['corsair:'+a.id]).length
      const cargo=drift.filter(a=>p.catalog?.['drift:'+a.id]).length
-     html+='<h3>The Borrowed Hour</h3>'+tile('route-bellspire','Castle',rescued(p)?'Return to Bellspire':'Rescue Iona at Bellspire','Corsairs defeated · '+cleared+'/'+patrols.length+'  ·  Cargo found · '+cargo+'/5')+
+     html+='<h3>The Thirteenth Hour</h3>'+tile('route-bellspire','Castle',rescued(p)?'Return to Bellspire':'Rescue Iona at Bellspire','Corsairs defeated · '+cleared+'/'+patrols.length+'  ·  Cargo found · '+cargo+'/5')+
       '<p>Red flags mark active patrols. Sail over the turquoise diamonds for supplies. Take the outer channels to skirt an ambush.</p>'
      html+=atlasLink(p)
      html+='<p>Tap a port to sail there. '+(s.landings?'Turquoise pilot lights lead to Nine Shores. Gold marks local docks. ':'')+'Blue shoals double the catch. Gold rings boost your speed. Red eddies pull you in.</p>'
@@ -675,7 +705,7 @@ export class UI{
    }
    for(const type of ['bell','witness','reward','depth','frontier','homestead','siege','survey','land','settle','enter','talk','gather','fish','exit','other']){
     const group=this.destinations.filter(q=>type==='other'?indoors(p.zone)&&q.action!=='exit'&&q.action!=='frontier':q.action===type)
-    if(group.length)html+='<h3>'+({bell:'The Last Hour',witness:'Headland testimonies',reward:'Treasure and passage',depth:'Expedition',frontier:'Neighbors & clues',homestead:'Museum',siege:'Galehaven raid',survey:'Chart fragments',land:'Ports',settle:'Willowstead',enter:'Homes and shops',talk:'Neighbors',gather:'Gathering',fish:'Fishing',exit:'Door',other:'Here'}[type])+'</h3>'+group.map(add).join('')
+    if(group.length)html+='<h3>'+({bell:'Bellspire Castle',witness:'Headland testimonies',reward:'Treasure and passage',depth:'Expedition',frontier:'Neighbors & clues',homestead:'Museum',siege:'Galehaven raid',survey:'Chart fragments',land:'Ports',settle:'Willowstead',enter:'Homes and shops',talk:'Neighbors',gather:'Gathering',fish:'Fishing',exit:'Door',other:'Here'}[type])+'</h3>'+group.map(add).join('')
    }
    if(bellHint(p))for(const m of s.enemies.filter(a=>a.elite)){
     if(m.hp>0){
@@ -694,16 +724,11 @@ export class UI{
    html=(!p.arena&&!indoors(p.zone)&&!isDepth(p.zone)?outerLink(p):'')+huntLink(p,g.portal,tile)+tile('raids','Castle','Grand Voyage','Dungeons and combat log')+atlasLink(p)+(g.portal?shoresJournal(p)+'<h3>Lumina Harbor</h3>':'')+
     '<p>'+quests.filter(q=>q.done).length+' / '+quests.length+' completed · Select a quest to track it.</p>'+tile('lore','BookMarked','The Crystal Accord','History and the four factions')
    if(p.zone==='harbor')html=wardLink(p,tile)+html
-   html=glassLink(p,tile)+html
-   html+='<details><summary>'+icon(rescued(p)?'Check':'Castle')+'<span>The Last Hour<small>'+
-     (rescued(p)?'Iona rescued':bellHint(p)||'Free Sail north of Frostpine')+'</small></span></summary><article>'+
-     '<p>The Office of Lamps says the Blackwake corsairs stole the last hour of the year. Clockmaker Iona jammed the mechanism from inside. Now the tide is frozen, and so is she.</p>'+
-     '<p>Enter Bellspire Castle. Ring the bells in the order of the sun, defeat Captain Minutehand and unlock Iona’s ward. Recover both lenses for Sen to light the beacon. Take the west stair in the Hall of Hours to investigate the missing addresses.</p>'+
-     '<div class="task"><span>Hall bells</span><b>'+bellStage(p)+' / 3</b></div><div class="task"><span>Glassfin and Wicklight lenses</span><b>'+bellLenses(p)+' / 2</b></div>'+
-     (p.zone==='sea'?tile('route-bellspire','Castle','Sail to Bellspire'):tile('map','Map','View map'))+'</article></details>'
+   html=courtLink(p,tile)+glassLink(p,tile)+html
    for(const a of quests.sort((a,b)=>(a.done-b.done)||(b.ready-a.ready)||((b.id===this.tracked)-(a.id===this.tracked)))){
     html+=`<details ${a.id===this.tracked?'open':''}><summary>${icon(a.done?'Check':a.ready?'Star':'ScrollText')}<span>${a.title}<small>${a.done?'Complete':a.detail}</small></span></summary><article><b>${a.faction} · ${villagers[a.npc].name}</b><p>${a.story}</p>${a.steps.map(r=>'<div class="task"><span>'+r.label+'</span><b>'+r.n+'/'+r.goal+'</b></div>').join('')}<p>Reward · ${a.reward}</p>${a.done?'':button('pin-'+a.id,'Navigation','Track quest','mini')}</article></details>`
    }
+  }else if(key==='craft'){html=forgePage(this)
   }else if(key==='bag'){
    const tab=this.packTab||(p.zone==='settlement'?'farm':'adventure')
    heading=tab==='farm'?'Farm & workshop':tab==='wardrobe'?'My equipment':'Adventurer’s pack'
@@ -753,6 +778,7 @@ export class UI{
   const emblem=insignia[section]
   root.querySelector('header').innerHTML=(emblem?'<i aria-hidden="true" class="page-seal">'+enamel(emblem,30)+'</i>':'')+'<h2>'+esc(heading)+'</h2>'+button('close','X','','square','aria-label="Close"')
   main.innerHTML=intro+(this.chatting?'<small class="earshot">Walk while talking · Stay within 6 m</small>':'')+html
+  if(key==='court')updateOrderTimers(p,$)
   const chart=$('chart')
   if(chart){
    this.radar(chart,true)
@@ -917,8 +943,12 @@ export class UI{
     dot(q,1.21,'#17394a');dot(q,.87,color)
     if(large)caption(q.side<0?'West':'East',q.x,q.z-2.45,color,1.6)
    }
+   const guide=courtMarker(p)
    for(const point of points(s))if(point.action==='frontier'||point.action==='bell'){
     const color=point.npc?'#96ffe8':'#ffe093'
+    if(point.action==='bell'&&point.id===guide?.id){
+     dot(point,1.62,'#fff1ab');dot(point,1.36,'#167a75')
+    }
     dot(point,1.04,'#10233a');dot(point,.69,color)
     if(large)caption(point.name,point.x,point.z-1.68,color,1.25)
    }
@@ -951,10 +981,16 @@ export class UI{
  }
  update(now){
   const s=this.s,p=s.self,g=this.game
+  if(this.controls.panel.active&&(p.hp<=0||p.duel||p.travel||this.lastZone&&p.zone!==this.lastZone))this.controls.panel.close()
   if(this.modal&&this.lastZone&&p.zone!==this.lastZone)this.close()
   if(this.chatting){
    const q=points(s).find(a=>a.id===this.subject.id&&a.action===this.modal)
    if(!q||p.hp<=0||p.travel||p.duel||dist(q,p)>earshot)this.close(true)
+  }
+  if(this.modal==='court'){
+   const stamp=[p.catalog?.['iona:stance'],p.level,p.maxHp,!!p.duel,!!p.arena,bellHint(p)].join('|')
+   if(this.courtStamp!==stamp){this.courtStamp=stamp;this.refreshSoon=true}
+   updateOrderTimers(p,$)
   }
   if(this.modal==='witness'&&this.subject&&this.copied!==readMark(p,this.subject)){
    this.copied=readMark(p,this.subject);this.refreshSoon=true
@@ -965,6 +1001,7 @@ export class UI{
    const stamp=JSON.stringify(opts)
    if(this.lastOffer!==stamp){this.lastOffer=stamp;this.refreshSoon=true}
   }
+  if(this.modal==='craft'&&this.forgeStamp!==forgeStamp(p))this.refreshSoon=true
   if(this.modal==='bag'||this.modal.startsWith('boutique')){
    const stamp=[shopSerial(p),p.inv.crystal,p.level,!!p.duel,!!p.arena,!!p.harborFight].join(',')
    if(this.packStamp!==stamp){this.packStamp=stamp;this.refreshSoon=true}
@@ -1001,7 +1038,7 @@ export class UI{
   $('crossing').hidden=!ferry&&!dead
   if(ferry||dead){
    $('hud').hidden=true
-   same($('crossing'),dead?'<div>'+(isDepth(p.zone)?p.depth.lit?'Returning to the wayshrine':'Returning to the landing':'Returning to the harbor')+'</div>':`<div>${icon('Ship',30)}<small>SAILING TO · v${version}</small>${zones[ferry.to].name}<progress value="${ferry.t}" max="${voyage}"></progress></div>`);return
+   same($('crossing'),dead?'<div>'+(isDepth(p.zone)?p.depth.lit?'Returning to the wayshrine':'Returning to the landing':bellRooms[p.zone]||p.zone==='bellspire'?'Returning to the castle landing':'Returning to the harbor')+'</div>':`<div>${icon('Ship',30)}<small>SAILING TO · v${version}</small>${zones[ferry.to].name}<progress value="${ferry.t}" max="${voyage}"></progress></div>`);return
   }
   $('hud').hidden=false
   prompt(this);castPrompt(g)
@@ -1029,8 +1066,9 @@ export class UI{
    const raid=s.harborBattle,clock=Math.floor(raid.left/60)+':'+String(raid.left%60).padStart(2,'0')
    same(objective,'<b>'+icon('Castle',16)+' Harbor raid · '+clock+'</b><small>'+raid.down+'/9 defenders · '+raid.ruins+'/7 ruins</small>')
   }else if(bellHint(p)&&!p.duel){
-   this.nextJournal=0;this.trackedGoal=null;objective.dataset.go='map'
-   same(objective,'<b>'+icon('Castle',16)+' The Last Hour</b><small>'+esc(bellHint(p))+'</small>')
+   const castle=bellRooms[p.zone]||p.zone==='bellspire'
+   this.nextJournal=0;this.trackedGoal=null;objective.dataset.go=castle?'court':'map'
+   same(objective,'<b>'+icon('Castle',16)+(castle?' Bellspire Castle':' Beacon lenses')+'</b><small>'+esc(bellHint(p))+'</small>')
   }else if(p.reward?.portal||isDepth(p.zone)){
    this.nextJournal=0;this.trackedGoal=null;objective.dataset.go='map'
    same(objective,p.reward?.portal?'<b>'+icon('Trophy',16)+' Guardian defeated</b><small>'+esc(p.raidLog?.dps)+' DPS · '+esc(p.raidLog?.time)+'s · '+(p.reward.opened?outer[p.zone]&&!caveOpen(p,p.zone)?'Return or follow clues':'Extract or ascend':'Open your chest')+'</small>':
@@ -1066,7 +1104,7 @@ export class UI{
   }
   this.radar($('radar').firstElementChild)
   if(this.modal==='map'&&$('chart'))this.radar($('chart'),true)
-  const m=s.enemies.find(a=>a.hp>0&&a.boss&&dist(p,a)<11)
+  const m=!p.duel&&s.enemies.find(a=>a.hp>0&&(a.boss||a.elite&&bellHint(p))&&dist(p,a)<11)
   $('boss').hidden=!m&&!duel;$('place').hidden=!!m||!!duel
   if(duel){
    const rival=s.players.find(a=>a.id===p.target)||s.players[0]
@@ -1074,7 +1112,10 @@ export class UI{
    const status=duel.state==='result'?duel.result:duel.state==='queued'?'Finding a rival · '+sec+'s':
     duel.state==='countdown'?'Get ready · '+sec:duel.opponent+' · '+sec+'s'
    same($('boss'),'<b>'+esc(status)+'</b>'+(rival?'<div class="life"><i style="width:'+100*rival.hp/rival.maxHp+'%"></i></div>':''))
-  }else if(m)same($('boss'),'<b>'+esc(m.name)+' · '+m.phase+'/3</b>'+(m.state==='windup'?'<small>'+esc(m.poise>0?'Braced · dodge':m.tell||'Casting')+' · '+m.timer.toFixed(1)+'s</small><div class="castline"><i style="width:'+Math.max(0,100-100*m.timer/m.windup)+'%"></i></div>':m.affixes?.length?'<small>'+esc(m.affixes.join(' · '))+'</small>':'')+'<div class="life"><i style="width:'+m.hp/m.maxHp*100+'%"></i></div>')
+  }else if(m){
+   const title=m.boss?m.name+' · '+m.phase+'/3':m.name+' · '+Math.ceil(m.hp*100/m.maxHp)+'%'
+   same($('boss'),'<b>'+esc(title)+'</b>'+(m.state==='windup'?'<small>'+esc(m.poise>0?'Braced · dodge':m.tell||'Casting')+' · '+m.timer.toFixed(1)+'s</small><div class="castline"><i style="width:'+Math.max(0,100-100*m.timer/m.windup)+'%"></i></div>':m.affixes?.length?'<small>'+esc(m.affixes.join(' · '))+'</small>':'')+'<div class="life"><i style="width:'+m.hp/m.maxHp*100+'%"></i></div>')
+  }
   const loot=$('raidcard')
   if(p.reward?.opened&&s.time-p.reward.openedAt<4&&!p.confirm&&!p.moving){
    loot.hidden=false;same(loot,raidSummary(p.raidLog))
@@ -1096,15 +1137,16 @@ export class UI{
    this.reel.lastChild.firstChild.style.left=(waiting?(s.time-line.start)/(line.bite-line.start):position)*100+'%'
   }
   $('interact').hidden=!q||!this.reel.hidden
-  if(q)same($('interact'),icon(sea&&p.fishing?'Fish':actionIcon[q.action],19)+esc(text)+'<kbd>E</kbd>')
+  if(q)same($('interact'),icon(sea&&p.fishing?'Fish':actionIcon[q.action],19)+esc(text)+'<kbd>'+this.controls.hotkey('interact')+'</kbd>')
   const stance=$('stance')
-  stance.dataset.go=p.duel?'challenges':duel?'returnArena':sea?'map':'mode'
-  same(stance,enamel(duel?'DoorOpen':sea?'Compass':fight?'Sprout':'Swords',23)+'<span>'+(duel?'Leave':sea?'Chart':fight?'Explore':'Fight')+'</span>'+(duel?'':'<kbd>F</kbd>'))
+  stance.dataset.go=p.duel?'challenges':duel?'returnArena':'wayfinder'
+  same(stance,enamel(duel?'DoorOpen':sea?'Compass':fight?'Swords':p.activity==='gather'?'Pickaxe':'Compass',22)+'<span>'+(duel?'Leave':this.controls.name(p)+' ▾')+'</span>'+(duel?'':'<kbd>'+this.controls.hotkey('wayfinder')+'</kbd>'))
+  stance.setAttribute('aria-label',p.duel?'Match':duel?'Leave arena':'Modes and camera · '+this.controls.name(p))
   if(p.duel)same(stance,icon('Flag',20)+'<span>Match</span>')
   const lock=s.enemies.find(m=>m.id===p.target&&m.hp)
   const skyhook=lock?.kind==='archer'&&dist(lock,p)<=towerRange
   let row=fight?[
-   ['attack',skyhook?'Zap':'Swords',skyhook?'Skyhook':'Strike','Space'],['roll','Wind','Dodge','Q'],['block','Shield','Guard','RMB'],
+   ['attack',skyhook?'Zap':'Swords',skyhook?'Skyhook':'Strike','Space'],['roll','Wind','Dodge','Z'],['block','Shield','Guard','RMB'],
    ['skill','Zap',skills[0].name,'1'],['support','Sparkles',skills[1].name,'2'],['ultimate','Sunrise',Math.floor(p.charge)+'%','3'],
    ['bomb','Bomb','Flask ×'+p.inv.bomb,'B'],['potion','FlaskConical','Heal ×'+p.inv.potion,'H'],
    ['cycle','Crosshair','Target','Tab'],['auto','RotateCw',p.auto?'Auto on':'Auto off','T']
@@ -1119,7 +1161,7 @@ export class UI{
   }
   if(atelier(p.zone))row=[['frontier','ShoppingBag','Shop',''],['bag','Backpack','Pack','I'],['dock','DoorOpen','Exit','']]
   if(!fight&&outer[p.zone])row[2]=['frontier','ScrollText','Quests','']
-  if(!fight&&p.zone==='harbor')row[2]=['homestead','Trophy','Workshop','U']
+  if(!fight&&p.zone==='harbor')row[2]=['craft','Hammer','Craft','C']
   if(!fight&&isDepth(p.zone))row=[['map','Map','Map','M'],['raids','Castle','Journey','V'],['bag','Backpack','Pack','I'],['dungeonExit','DoorOpen','Exit','']]
   // Keep both exits visible even for a returning traveler with weapons
   // drawn. There are no hostiles to target in the Willowstead sanctuary.
@@ -1139,6 +1181,7 @@ export class UI{
   }
   if(p.duel)row=battleRow(p.duel)
   document.body.classList.toggle('duel-wait',!!duel&&row.length<3)
+  row=this.controls.rowFor(p,row).map(([k,i,n,h])=>[k,i,n,(p.arena&&['skill','support','ultimate'].includes(k))?this.controls.bind.label('Digit'+h):this.controls.hotkey(k,h)])
   const barKey=JSON.stringify(row)
   if(this.barKey!==barKey){
    $('bar').innerHTML=row.map(([k,i,n,h])=>`<button data-go="${k}" aria-label="${esc(n)}" title="${k==='ultimate'?skills[2].name:esc(n)}" class="slot ${k}">${enamel(i,32)}<span>${esc(n)}</span>${h?'<kbd>'+h+'</kbd>':''}<b></b></button>`).join('')
@@ -1151,7 +1194,7 @@ export class UI{
   }
   if(!this.tipUntil)this.tipUntil=now+8100
   const tip=!fight&&p.zone==='harbor'&&now<this.tipUntil&&!this.modal&&!g.hasMoved?
-   (this.tipUntil-now<4200?g.profile.touch?'Open Journey for islands, duels and shipyard':'K · Duels and cannon practice  /  Y · Shipyard':g.profile.touch?'Use the stick to move · Drag to look around':'WASD to move · Drag to look around · E to interact'):''
+   (this.tipUntil-now<4200?g.profile.touch?'Tap your mode to change tools or view':this.controls.hotkey('mode')+' · Fight    /    '+this.controls.hotkey('wayfinder')+' · Modes    /    '+this.controls.hotkey('craft')+' · Craft    /    '+this.controls.hotkey('camera')+' · View':g.profile.touch?'Use the stick to move · Drag to look around':['KeyW','KeyA','KeyS','KeyD'].map(k=>this.controls.bind.label(k)).join('')+' to move · Drag to look around · '+this.controls.hotkey('interact')+' to use'):''
   $('tip').textContent=tip||(!duel&&fight&&lock&&lock.kind==='archer'?(skyhook?'Skyhook ready · Strike':'Close to 12 m for Skyhook'):'')
   document.body.classList.toggle('inside',indoors(p.zone))
  }

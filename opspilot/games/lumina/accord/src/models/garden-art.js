@@ -21,6 +21,9 @@ export function daisy(f,y,r,choice){
 // Clusters have a flattened underside and irregular, leafy outer skirts.
 // Keep larger patches of colour unbroken between sprays of sunlit leaves.
 export function canopy(f,r,h,seed,paint='green',simple=false){
+ f.foliage(()=>leaves(f,r,h,seed,paint,simple))
+}
+function leaves(f,r,h,seed,paint,simple){
  const palette=paint==='pink'?pink:paint==='gold'?ochre:jade
  const rng=random(559+seed*271)
  const n=simple?7:10,rows=[]
