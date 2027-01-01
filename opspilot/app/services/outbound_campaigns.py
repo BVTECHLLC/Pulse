@@ -1,8 +1,8 @@
-"""Three business campaigns and one non-deliverable civic preview.
+"""Business campaigns, a one-time partner program and one non-deliverable civic preview.
 
 Keep the historical court_support key for old activity records and suppression.
 The owner reviews a separate organization directory in civic_observers.py.
-Only the three business campaigns receive a share of the outbound budget.
+Houston partners never enter the general client acquisition sequences.
 """
 from __future__ import annotations
 
@@ -188,7 +188,12 @@ _ACADEMY = Campaign(
 )
 
 
-CAMPAIGNS: dict[str, Campaign] = {c.key: c for c in (_COURT, _ACQ, _TOOLS, _ACADEMY)}
+_PARTNER = Campaign(
+    key="houston_partner", label="Houston IT partners", audience="business",
+    sequence=[{"subject":"An extra pair of hands in Houston","body":"One local overflow introduction."}],
+    opener_system="", opener_facts="", weight=3,
+)
+CAMPAIGNS: dict[str, Campaign] = {c.key: c for c in (_COURT, _ACQ, _TOOLS, _ACADEMY, _PARTNER)}
 
 # Business campaigns share the Texas-business pool (assigned round-robin so a
 # business gets exactly one of them).

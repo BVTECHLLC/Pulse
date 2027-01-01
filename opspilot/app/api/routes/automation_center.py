@@ -43,7 +43,7 @@ def center(db: Session = Depends(get_db), user: User = Depends(require_roles(Rol
     ocfg = _safe(lambda: outbound.get_config(db), {}) or {}
     env_mode = _safe(outbound._env_mode, "off")
     enabled = bool(ocfg.get("enabled"))
-    live = (env_mode == "live") or enabled
+    live = not ocfg.get("paused") and (env_mode == "live" or env_mode == "portal" and enabled)
     sender_set = bool(ocfg.get("sender"))
     addr_set = bool(ocfg.get("physical_address"))
     leads = _safe(lambda: db.query(CrmContact).filter(CrmContact.email.isnot(None)).count(), 0)
@@ -73,7 +73,7 @@ def center(db: Session = Depends(get_db), user: User = Depends(require_roles(Rol
         item("ob_ident", "Cold email: sender + mailing address set", sender_set and addr_set,
              "Outreach → set your From-address and a physical mailing address (required by CAN-SPAM).", 2),
         item("ob_live", "Cold email program LIVE", live,
-             "Outreach → flip the program to Live. It ramps slowly (20/day, +15/day) so you never get flagged.", 2),
+             "Check Outreach for eligible businesses, mailbox holds and the current shared limit.", 2),
         item("reply_stop", "Reply-stop armed (mailbox connected)", mbox,
              "Settings → connect your Microsoft 365 mailbox so a reply or 'STOP' auto-removes them from outreach within ~15 min.", 2),
         item("gbp", "Google Business connected — weekly post", gbp_connected,
@@ -97,7 +97,7 @@ def center(db: Session = Depends(get_db), user: User = Depends(require_roles(Rol
         },
         "prospecting": {
             "auto": True,
-            "note": "Auto-scrapes fresh Texas MSP leads (free OpenStreetMap, or Google Places if a key is set) whenever the lead pool runs low — while outreach is armed.",
+            "note": "Scheduled searches review Texas businesses. Only qualified contacts can enter the shared sending window.",
         },
         "compliance": {
             "unsubscribe_page": "/unsubscribe", "one_click": True,

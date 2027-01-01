@@ -352,6 +352,11 @@ def health(response: _HealthResponse = None):
             # private campaign names, result counts, mailbox and error details.
             last = scheduler._last_auto(db)
             receipt = scheduler._decode(last.summary) if last else {}
+            for key in ("partner_directory","activity_report"):
+                if receipt.get(key) in {"imported","accepted","unconfirmed","unavailable","pending",
+                        "inactive","retry","paused","directory_missing","directory_unavailable",
+                        "outside_review_period","no_transport","already_sent","preparing","backup_window"}:
+                    out["autopilot"][key] = receipt[key]
             jobs = ("prospect_discovery", "observer_discovery", "observer_research",
                     "observer_delivery", "outbound")
             if all(isinstance(receipt.get(k), dict) for k in jobs):
