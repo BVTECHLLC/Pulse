@@ -85,6 +85,8 @@ def select_contacts(db: Session, *, ids: list[int] | None, status: str | None,
         blocked = outreach_guard.holds(db)
         chosen = []
         for c in rows:
+            if getattr(c,"source","") == "houston_it_202701" or "campaign:houston_partner" in (c.tags or []):
+                continue
             addr = suppression.normalize(c.email)
             if addr and outreach_guard.fingerprint(addr) not in blocked and not c.do_not_contact:
                 chosen.append(c)

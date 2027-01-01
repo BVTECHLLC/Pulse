@@ -4432,7 +4432,9 @@ def main():
         # The registry keeps the old key only for a disabled, static preview.
         from app.services import outbound_campaigns as _oc174
         assert set(_oc174.CAMPAIGNS) == {"court_support", "bvtech_acq",
-                                         "bvtech_tools", "bvtech_academy"}
+                                         "bvtech_tools", "bvtech_academy", "houston_partner"}
+        assert "houston_partner" not in _oc174.BUSINESS_CAMPAIGN_KEYS
+        assert len(_oc174.CAMPAIGNS["houston_partner"].sequence) == 1
         from app.services import civic_observers as _civic174
         _court_cfg174 = _oc174.CAMPAIGNS["court_support"]
         assert not _court_cfg174.enabled_default and _court_cfg174.weight == 0

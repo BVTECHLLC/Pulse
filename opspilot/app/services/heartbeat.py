@@ -366,7 +366,24 @@ def run_all(db: Session, now: datetime | None = None, *, automatic: bool = False
     outb = {"ran": False, "reason": "manual_check"}
     oneshot = {"ran": False, "reason": "manual_check"}
     replies = {"ran": False, "reason": "manual_check"}
+    directory = report = "manual_check"
     if automatic:
+        try:
+            from . import houston_partners
+            directory = houston_partners.prepare(db, datetime.now(timezone.utc))
+            if directory in ("directory_missing","directory_unavailable","no_transport"):
+                failures.add("partner_directory")
+        except Exception:
+            failed("partner_directory")
+            directory = "unavailable"
+        try:
+            from . import activity_report
+            report = activity_report.tick(db,datetime.now(timezone.utc))
+            if report in ("unconfirmed","unavailable","no_transport","retry"):
+                failures.add("activity_report")
+        except Exception:
+            failed("activity_report")
+            report = "unavailable"
         try:
             from . import observer_responses, scheduler
             replies = (observer_responses.snapshot(db) if scheduler.history_running()
@@ -461,8 +478,9 @@ def run_all(db: Session, now: datetime | None = None, *, automatic: bool = False
                                    ("ran", "complete", "reason") if k in replies},
             "observer_delivery": {k: observer.get(k) for k in
                                   ("ran", "reason", "accepted") if k in observer},
+            "partner_directory": directory, "activity_report": report,
             "outbound": {k: outb.get(k) for k in
-                         ("ran", "mode", "reason", "sent", "eligible", "failed") if k in outb},
+                         ("ran", "mode", "reason", "sent", "eligible", "failed", "held", "per_campaign") if k in outb},
             "oneshot_email": {k: oneshot.get(k) for k in
                               ("ran", "reason", "sent", "failed") if k in oneshot},
             "jp_builds_checked": len(jp_verified),

@@ -166,6 +166,7 @@ def outbound_status(response: Response, db: Session = Depends(get_db),
     from ...services.outbound_campaigns import CAMPAIGNS
     toggles = cfg.get("campaigns") or {}
     _desc = {"court_support": "Separate permission queue in Court observers. No sales campaign enrollment.",
+             "houston_partner": "One overflow offer per reviewed Houston IT firm. Weekdays only. No follow-ups.",
              "bvtech_acq": "The core pitch — IT, cybersecurity, cameras, VoIP, cabling, backup — to Texas businesses.",
              "bvtech_tools": "Free tools, no signup — led by the PDF e-signer.",
              "bvtech_academy": "Free self-paced cyber training for their team."}

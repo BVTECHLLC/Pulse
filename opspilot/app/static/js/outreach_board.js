@@ -232,6 +232,18 @@ function overview(p,d,open,select){
   kpi(ks,n.reply,'Replied','Review conversations',()=>open('reply'),'var(--mint)');
   kpi(ks,n.blocked,'Do not contact',n.opt_out+' opt-outs · '+n.bounce+' bounces',()=>open('blocked'),'var(--rose)');
   diagnostics(p,d,()=>select('review'));
+  if(d.partners){
+    const s=d.partners, c=s.statuses||{}, report=d.report||{};
+    const pair=box(p,'ob-split'), team=box(pair), daily=box(pair);
+    label(team,'Houston IT partners');
+    title(team,fmt(s.added)+' added from '+fmt(s.reviewed)+' reviewed');
+    sub(team,phrase(s.state)+' · '+fmt((c.new||0)+(c.prospect||0)+(c.approved||0))+' awaiting checks · '+fmt(c.contacted||0)+' contacted · '+fmt(c.replied||0)+' replied');
+    sub(team,'One introduction per business. Weekdays from 9 am to 6 pm Central. Shared sending limits and opt-outs apply.');
+    label(daily,'Daily activity report');
+    title(daily,(report.day||'First report')+' · '+phrase(report.state));
+    sub(daily,'Previous Central day · help@bvtech.org · '+time(report.at));
+    sub(daily,'Accepted means Microsoft took the submission. Check Outlook for delivery.');
+  }
   const a=box(p,'ob-split');
   geography(box(a),d,open);
   const activity=box(a);dayChart(activity,d.days);

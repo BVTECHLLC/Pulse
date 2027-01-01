@@ -122,7 +122,7 @@ def telemetry(db: Session, now: datetime | None = None) -> dict:
 def _encode(result: dict) -> str:
     """Keep bounded, independently decodable records even for very large results."""
     packed = {}
-    priority = ("error", "failed_jobs", "outbound", "prospect_discovery",
+    priority = ("error", "failed_jobs", "outbound", "partner_directory", "activity_report", "prospect_discovery",
                 "observer_discovery", "observer_research", "observer_delivery",
                 "observer_responses", "content_autopilot", "seo_boost")
     for key in dict.fromkeys((*priority, *result)):

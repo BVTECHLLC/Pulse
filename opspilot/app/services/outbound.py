@@ -161,6 +161,8 @@ def _assigned_campaign(db: Session, contact: CrmContact) -> str:
     tags = {str(t).lower() for t in (contact.tags or [])}
     if tags & FAITH_TAG_SET or "campaign:court_support" in tags:
         return "court_support"
+    if getattr(contact,"source",None) == "houston_it_202701" or "campaign:houston_partner" in tags:
+        return "houston_partner"
     for key in CAMPAIGNS:
         if f"campaign:{key}" in tags:
             return key
@@ -193,7 +195,18 @@ def select_due(db: Session, now: datetime, *, gap_days: int = GAP_DAYS,
     if weekend and not scheduled:
         return out
     blocked = outreach_guard.holds(db, now, allow_invited=campaign_key == CAMPAIGN)
+    partner = campaign_key == "houston_partner"
+    if partner:
+        from . import houston_partners as partners
+        if weekend:
+            return []
+        ids = partners.identities(db)
+        if not ids:
+            return []
+        q = q.filter(CrmContact.source == partners.SOURCE)
     for c in q.all():
+        if partner and not partners.matches(c, ids, now):
+            continue
         if scheduled and c.market and not prospecting.in_service_area(c.market):
             continue
         address = (c.email or "").strip().lower()
@@ -272,6 +285,12 @@ def render(step_index: int, contact: CrmContact, sender: str,
     if campaign_key == "court_support":
         from .civic_observers import SUBJECT, BODY
         return SUBJECT, BODY
+    if campaign_key == "houston_partner":
+        from . import houston_partners
+        if step_index:
+            raise ValueError("Partner contact is one time only")
+        subject, text = houston_partners.message(contact, opener)
+        return subject, text + compliant_footer(sender,physical_address,contact.email)
     if business_intake.TAG in {str(t).strip().lower() for t in (getattr(contact, "tags", None) or [])}:
         if campaign_key != CAMPAIGN or step_index != 0:
             raise ValueError("Invitation is limited to one matching inquiry")
@@ -344,6 +363,14 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
                 "detail": "set sender + physical_address (CAN-SPAM) before enabling",
                 "sent": 0}
 
+    partner = campaign_key == "houston_partner"
+    if partner:
+        from . import houston_partners as partners
+        import re
+        if not dry_run and (not scheduled or cfg["sender"].strip().lower() != partners.BOX
+                or not re.search(r"\b\d{5}(-\d{4})?\b", cfg["physical_address"])
+                or len(cfg["physical_address"].strip()) < 14):
+            return {"ran": False, "reason": "partner_identity_check", "sent": 0}
     if not dry_run and not during_business_hours(now, scheduled=scheduled):
         return {"ran": False, "reason": "outside_send_window", "sent": 0}
     gate = outreach_guard.status(db, now)
@@ -369,6 +396,9 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
         # v1.59 personalization — REAL sends only (dry-run previews must stay
         # instant: no LLM calls, no DNS lookups from the status card).
         opener, value = "", None
+        editor = ""
+        if partner and not dry_run:
+            opener, editor = partners.pick(contact)
         if not dry_run:
             if step == 1 and contact.website and campaign_key == CAMPAIGN:
                 try:
@@ -445,13 +475,16 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
             outreach_guard.reserve(db, recipient, now, cfg["sender"], allow_invited=invited)
             # Reservation commits before transport. Re-read consent and alias
             # suppressions that may have arrived in that last transaction.
-            if invited or now.astimezone(_CENTRAL).weekday() >= 5:
+            if partner or invited or now.astimezone(_CENTRAL).weekday() >= 5:
                 db.refresh(contact)
                 tags = {str(t).strip().lower() for t in (contact.tags or [])}
                 domain = outreach_guard.domain_key(recipient)
                 if (contact.email != recipient or contact.do_not_contact
                         or (invited and not business_intake.eligible(db, contact, now))
-                        or (not invited and "email:opt_in" not in tags)
+                        or (partner and not partners.matches(contact,partners.identities(db),now))
+                        or (partner and outreach_guard._readiness(outreach_guard._read(db),partners.BOX,
+                                                                outreach_guard._now()))
+                        or (not partner and not invited and "email:opt_in" not in tags)
                         or not _still_active(db, cfg, campaign_key)
                         or any(outreach_guard.domain_key(row["email"]) == domain
                                for row in suppression.all_entries(db))):
@@ -471,7 +504,8 @@ def run_daily(db: Session, send_fn, now: datetime | None = None, *,
         sent += 1
         crm.log_activity(db, contact, "email", subject=subject, body=body[:1000],
                          direction="outbound",
-                         meta={"campaign": campaign_key, "step": step}, commit=False)
+                         meta={"campaign": campaign_key, "step": step,
+                               **({"example": opener,"editor": editor} if partner else {})}, commit=False)
         if (contact.status or "new").lower() in ("new", "lead", "prospect"):
             contact.status = "contacted"
 
@@ -523,6 +557,14 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
     # via config {"campaigns": {"<key>": false}}.
     toggles = dict(cfg.get("campaigns") or {})
     order = ["bvtech_acq", "bvtech_tools", "bvtech_academy"]
+    if scheduled and now.astimezone(_CENTRAL).weekday() < 5 and toggles.get("houston_partner", True):
+        # Alternate first use of open slots. Quota is always shared with observers.
+        last = db.query(CrmActivity.meta).filter(CrmActivity.type=="email",
+                    CrmActivity.direction=="outbound").order_by(CrmActivity.id.desc()).first()
+        if last and (last[0] or {}).get("campaign") == "houston_partner":
+            order.append("houston_partner")
+        else:
+            order.insert(0,"houston_partner")
     active = [k for k in order if k in CAMPAIGNS and toggles.get(k, True)]
     total_w = sum(CAMPAIGNS[k].weight for k in active) or 1
     agg = {"ran": True, "sent": 0, "failed": 0, "held": 0, "per_campaign": {},
@@ -547,6 +589,8 @@ def run_all_campaigns(db: Session, send_fn, now: datetime | None = None, *,
             if res.get("reason"):
                 agg["reason"] = res["reason"]
             break
+    if not any(agg[k] for k in ("sent","failed","held")):
+        agg.setdefault("reason","no_eligible_contacts" if active else "campaigns_paused")
     return agg
 
 
@@ -1080,6 +1124,13 @@ def _parse_iso(ts: str):
         return None
 
 
+def _reply_campaign(db, contact):
+    last = db.query(CrmActivity.meta).filter(CrmActivity.contact_id == contact.id,
+        CrmActivity.direction == "outbound", CrmActivity.type == "email").order_by(
+            CrmActivity.created_at.desc(), CrmActivity.id.desc()).first()
+    return (last[0] or {}).get("campaign","unknown") if last else "unknown"
+
+
 def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
     last = cfg.get("replies_checked_at") or ""
     last_dt = _parse_iso(last)
@@ -1132,7 +1183,7 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
                     bounced.append(c.company or c.name)
                     crm.log_activity(db, c, "email", subject="(bounce)",
                                      body=text[:500], direction="inbound",
-                                     meta={"campaign": CAMPAIGN, "kind": "bounce"},
+                                     meta={"campaign": _reply_campaign(db,c), "kind": "bounce"},
                                      commit=False)
             continue
         if (sender == mailbox.lower() or sender.endswith(("@bvtech.org", "@jordanpolasek.com"))
@@ -1166,7 +1217,7 @@ def _watch_replies(db: Session, cfg: dict, now: datetime) -> dict:
             kind = "reply"
         crm.log_activity(db, c, "email", subject=m.get("subject") or "(reply)",
                          body=(m.get("preview") or "")[:500], direction="inbound",
-                         meta={"campaign": CAMPAIGN, "kind": kind}, commit=False)
+                         meta={"campaign": _reply_campaign(db,c), "kind": kind}, commit=False)
     if hot or stops or bounced or db.new:
         db.commit()
     save_config(db, replies_checked_at=now.isoformat())
