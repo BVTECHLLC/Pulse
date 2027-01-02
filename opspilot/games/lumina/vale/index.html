@@ -186,6 +186,12 @@
  <small>Realm of</small><strong><svg viewBox="0 0 396 82" role="img" aria-label="Lumina"><use href="#titleLetters"/></svg></strong>
  <div class="coastEdition">The Borrowed Hour <span class="version-label">v7.0.0</span></div>
  <span id="loadingText">Charting The Borrowed Hour…</span>
+ <!-- network -->
+ <nav id="loadChoices" class="lumina-exits" aria-label="Loading options">
+  <a href="">Retry loading</a>
+  <a href="https://bvtech.org/academy/bvpets/" target="_blank" rel="noopener noreferrer">Next game ↗</a>
+ </nav>
+ <!-- end network -->
 </div>
 <dialog id="adultGate" aria-labelledby="gateLabel">
  <button id="gateSound" type="button" title="Mute sound" aria-label="Sound" aria-pressed="true"><svg aria-hidden="true"><use href="#voice"/></svg><span>Sound on</span></button>
@@ -331,6 +337,13 @@
   </form>
   <!-- end network -->
   <p id="message" role="alert"></p>
+  <!-- network -->
+  <nav class="lumina-exits" id="reconnectChoice" aria-label="Connection options" hidden><a href="">Retry connection</a></nav>
+  <div id="arcadeTravel"><nav class="lumina-exits" aria-label="More games">
+    <a href="https://bvtech.org/arcade/" target="_blank" rel="noopener noreferrer">Arcade ↗</a>
+    <a href="https://bvtech.org/academy/bvpets/" target="_blank" rel="noopener noreferrer" title="Play BVPets in a new tab">Next game ↗</a>
+  </nav></div>
+  <!-- end network -->
  </section>
 </main>
 <section id="hud" aria-label="Game controls" hidden>

@@ -1570,7 +1570,10 @@ screen.addEventListener('webglcontextrestored',()=>{
    renderer=createRenderer(screen)
    lost=false;show('load',false);qualityIndex=0;text('quality','Auto')
    requestAnimationFrame(frame)
- }catch{ text('loadingText','Graphics recovery failed. Reload to restart the scene.') }
+ }catch{
+   text('loadingText','Graphics recovery failed. Reload to restart the scene.')
+   el('loadChoices')?.classList.add('ready')
+ }
 })
 // The modal remains blocking until a player explicitly confirms the age rule.
 // It never records a birth date and is skipped for already confirmed sessions.
@@ -1596,6 +1599,7 @@ async function boot(){
    if(offline||!inbound)renderer.render(null,0,avatar)
  }catch(err){
    console.error('Scene setup failed',err.message)
+   el('loadChoices')?.classList.add('ready')
    text('loadingText','Unable to open the 3D scene. Enable WebGL 2 and hardware acceleration, then reload.')
    return
  }
@@ -1634,7 +1638,10 @@ async function boot(){
    crossing(false)
    if(current.portal&&current.email&&current.needsCharacter&&!epoch)return emailSession(current)
    if(current.player&&status==='landing'&&!epoch)chooseSaved(current.player,current.characters)
- }catch{landingPort='';crossing(false);text('message','Realm unavailable. Check the connection and reload.')}
+ }catch{
+   landingPort='';crossing(false);text('message','Realm unavailable. Check the connection and retry.')
+   show('reconnectChoice',true)
+ }
 /* @end */
 
 }
