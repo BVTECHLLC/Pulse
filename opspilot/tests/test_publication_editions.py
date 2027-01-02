@@ -30,6 +30,8 @@ class DailyEditions(unittest.TestCase):
         self.addCleanup(db.dispose)
         self.addCleanup(self.db.close)
         self.enterContext(patch("urllib.request.urlopen", side_effect=AssertionError("network")))
+        # site_daily imports urlopen directly. A real live edition must never affect offline replay.
+        self.enterContext(patch.object(daily, "urlopen", side_effect=AssertionError("network")))
         self.enterContext(patch.object(autopost, "deliver_all_due", return_value=[]))
         self.enterContext(patch.object(engine, "email_daily_digest"))
         self.enterContext(patch.object(jp_site, "update_kev_ticker"))
