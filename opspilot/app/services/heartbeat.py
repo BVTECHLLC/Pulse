@@ -304,11 +304,12 @@ def run_all(db: Session, now: datetime | None = None, *, automatic: bool = False
             _nd.maybe_run_daily(db, now)
     except Exception:  # noqa: BLE001
         failed("news")
-    # 13.557c) v1.122 INBOX GUARDIAN — AI email filter. No-ops cleanly until the
-    #          owner enables it in the portal; then scans the mailbox ~every 10 min.
+    # 13.557c) Inbox Guardian — scoped local rules. Flag an incomplete scan
+    #          without exposing mailbox details or stopping other scheduled jobs.
     try:
         from . import email_filter as _ef
-        _ef.maybe_run(db, now)
+        if _ef.maybe_run(db, now).get("ok") is False:
+            failed("mailbox_filter")
     except Exception:  # noqa: BLE001
         failed("mailbox_filter")
     # 13.5575) v1.99 ONE-TIME SITE REPAIR - re-renders damaged bvtech.org post

@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Inbox Guardian · BVTech Pulse</title>
+<style>
+:root{color-scheme:dark;--bg:#07101f;--card:#0e1c30;--line:#273c58;--muted:#a9bcd4;--text:#f0f6ff;--cyan:#72dffc;--green:#77e7bc;--amber:#f4ce87;--red:#ff9fad;--inset:#081627}
+*{box-sizing:border-box;min-width:0}
+body{background:radial-gradient(ellipse 85% 470px at 75% 0,#102c4b,transparent),var(--bg);margin:0;color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere}
+[hidden]{display:none!important}a{color:var(--cyan);text-underline-offset:4px}
+.wrap{max-width:1360px;margin:auto;padding:0 clamp(14px,3vw,46px)}header{border-bottom:1px solid var(--line);background:#081326}
+.row,.brand,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar{justify-content:space-between}.brand{font-size:17px;font-weight:700;letter-spacing:-.025em}
+header .bar{min-height:68px}.brand span{font-weight:450;color:var(--cyan)}
+.jump{display:none}#settings,.tabs{scroll-margin-top:68px}header a{text-decoration:none;font-size:14px;font-weight:600}header a:hover{text-decoration:underline}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,3.1vw,40px);line-height:1.18;letter-spacing:-.045em}
+h2{font-size:18px;letter-spacing:-.02em}p{color:var(--muted)}
+small,.sub,summary{font-size:13px;line-height:1.5;color:var(--muted)}small{display:block}
+.hero{padding:28px 0 20px}.hero p{margin-top:6px;font-size:14px}
+.eyebrow{font:700 11px/1.45 system-ui;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan)}
+button,input,select{min-height:42px;max-width:100%;font:inherit;font-size:14px;color:inherit;border-radius:9px;border:1px solid #3d5879;padding:9px 13px}
+input,select{width:100%;background:var(--inset)}input::placeholder{color:#95abc7}
+button,summary{cursor:pointer}button{font-weight:600;background:#162943;line-height:1.25}
+button:hover:enabled,select:hover{background:#203c5e;border-color:var(--cyan)}
+button:disabled{cursor:default;opacity:.52}button.primary{color:#02182a;border-color:transparent;background:var(--cyan)}
+button.primary:hover:enabled{background:#a2edff}button.plain{background:transparent}
+:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+.panel,dialog{border:1px solid var(--line);background:var(--card);border-radius:16px;box-shadow:0 7px 24px #030b161a}
+.pad{padding:clamp(14px,1.65vw,22px)}.stack{display:grid;gap:16px;align-content:start}
+.account{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 20px;border-radius:15px 15px 0 0;background:#13253e}
+.account>div{flex:1 1 280px}.account select{font-weight:650;margin:4px 0}
+.account .stamp{flex:0 1 330px;text-align:right}.state,.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;font-size:12px;font-weight:700;border-radius:20px;background:#1d3651;color:var(--cyan)}
+.state:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.state[data-mode=live],.keep,.allow{color:var(--green)}.state[data-mode=off]{color:var(--muted)}
+.hold,.warn,.state[data-mode=preview]{color:var(--amber)}.block,.error{color:var(--red)}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line)}
+.metric{padding:16px 20px;border-left:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px}
+.metric:first-child{border-left:0}.metric span{font-weight:600;font-size:13px}
+.metric b{color:var(--text);font:650 26px/1.15 system-ui;font-variant-numeric:tabular-nums}
+.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(310px,1fr);align-items:start;gap:18px;margin:18px 0 40px}
+#notice:empty{display:none}#notice,.issue,.output{background:#102842;padding:12px 16px;margin-bottom:14px;border-radius:10px;font-size:14px;border:1px solid #38597c}
+#notice{position:sticky;top:7px;z-index:5;box-shadow:0 8px 14px #030a145e}
+#notice.error,.issue{background:#331e30;color:#ffbbc4;border-color:#754255}.issue{margin:14px 0 0}
+#shell[aria-busy=true]{opacity:.75;cursor:progress}
+.tabs{display:flex;flex-wrap:wrap;gap:1px;border-bottom:1px solid var(--line);padding:6px 12px 0}
+.tabs button{color:var(--muted);border:0;border-bottom:3px solid transparent;background:transparent;border-radius:5px 5px 0 0;padding:12px;font-size:14px}
+.tabs button[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}
+.entry{display:flex;align-items:end;flex-wrap:wrap;gap:8px}.entry>label:first-child{flex:1 1 190px}
+label{display:grid;gap:6px;color:var(--muted);font-weight:550;font-size:13px}
+label :is(input,select){color:var(--text);font-weight:400}.entry label:first-child input{width:100%}
+#ruleForm{border-bottom:1px solid var(--line);padding-bottom:16px}.filters{display:flex;gap:9px}
+.filters select{flex:0 1 180px}.filters input{flex:1 1 200px}
+ul{list-style:none;padding:0;margin:0}.items li{display:grid;gap:8px;padding:14px 0;border-top:1px solid var(--line)}
+.items li:last-child{padding-bottom:0}.items li:first-child{border-top:0;padding-top:0}
+.items b,.items small{unicode-bidi:plaintext}.actions{gap:7px}
+.actions button{padding:7px 11px;min-height:36px;font-size:13px;background:#102139}
+.actions button[aria-pressed=true]{border-color:currentColor;background:#193651}
+.actions button.release{margin-left:auto;color:var(--cyan)}
+.empty{padding:22px 0;text-align:center;color:var(--muted);font-size:14px}
+#pager{border-top:1px solid var(--line);padding-top:14px}.thin{font-size:13px}
+.switch{display:flex;justify-content:space-between;align-items:start;gap:16px;color:var(--text);font-size:14px;cursor:pointer}
+.switch small{font-weight:400;margin-top:2px}
+.switch input{appearance:none;width:42px;min-width:42px;min-height:auto;height:24px;padding:2px;border-radius:16px;background:#253954;cursor:pointer;margin:0}
+.switch input:before{display:block;content:"";width:18px;height:18px;background:#c8d7e9;border-radius:50%}
+.switch input:checked{background:var(--cyan);border-color:var(--cyan)}
+.switch input:checked:before{background:#0a2a43;transform:translateX(18px)}
+aside .panel,.sideform{gap:14px}.help{border-top:1px solid var(--line);padding-top:12px}
+summary{color:var(--cyan);font-weight:600;padding:4px 0}details p{font-size:13px;margin-top:8px}
+.output{margin:0}dialog{width:min(94%,440px);padding:22px;color:var(--text)}
+dialog::backdrop{background:#020a17ca}dialog .row{justify-content:end}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+@media(max-width:950px){.layout{grid-template-columns:minmax(0,1.6fr) minmax(270px,1fr);gap:12px}.metric{display:grid;gap:3px}.account .stamp{flex:1 1 155px}}
+@media(max-width:760px){.jump{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:6px;font-weight:600;font-size:14px}.layout{grid-template-columns:1fr}.hero{padding-top:20px}.account{padding:14px;gap:8px}.account .stamp{text-align:left}.metric{padding:12px;gap:4px}.metric b{font-size:22px}.tabs{padding-inline:6px}.tabs button{padding:10px}.actions button{min-height:42px}input,select{font-size:16px}.hero>div:last-child{width:100%}.hero button{flex:1 1 auto}.switch{min-height:44px}.entry>label:first-child{flex-basis:100%}.entry>label:nth-child(2){flex:1}.filters{flex-wrap:wrap}.filters select{flex:1 1 135px}.filters input{flex-basis:180px}.actions button.release{margin-left:0}}
+@media(max-width:480px){.metrics{grid-template-columns:repeat(2,1fr)}.metric{display:flex}.metric:nth-child(3){border-left:0}.metric:nth-child(n+3){border-top:1px solid var(--line)}.stamp small{font-size:12px}.hero h1{font-size:29px}.tabs button{flex:1 1 auto}.hero .eyebrow{font-size:10px}}
+@media(forced-colors:active){.switch input{appearance:auto}.switch input:before{display:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg width="32" height="36" viewBox="0 0 32 36" fill="none" aria-hidden="true"><path d="M16 2 29 7v10q0 10-13 17Q3 27 3 17V7Z" fill="#10375c" stroke="#72dffc" stroke-width="2"/><path d="M6 18h6l3-8 3 14 3-6h5" stroke="#93eeff" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/></svg><div>BVTech <span>Pulse</span></div></div>
+  <a href="/dashboard">← Portal</a>
+</div></header>
+<main class="wrap">
+  <div class="hero bar"><div><div class="eyebrow">Microsoft 365 · Owner access</div><h1>Inbox Guardian</h1><p>Review incoming mail and decide who reaches each inbox.</p></div>
+    <div class="row"><button id="reload" class="plain">Refresh</button><button id="addProfile" hidden>+ Mailbox</button><a class="jump" id="jump" href="#settings" hidden>Protection ↓</a></div>
+  </div>
+  <noscript>Enable JavaScript to load your mailbox settings.</noscript>
+  <div id="notice" role="status" aria-live="polite">Loading mailboxes…</div>
+  <div id="empty" class="panel pad" hidden><h2>Add a mailbox to start</h2><p>Choose a connected Microsoft 365 tenant and enter the mailbox’s primary address.</p></div>
+  <div id="shell" hidden>
+    <section class="panel" aria-label="Mailbox overview">
+      <div class="account">
+        <div><label for="profiles" class="eyebrow">Active mailbox</label><select id="profiles"></select><small id="tenant"></small></div>
+        <div class="stamp"><span id="badge" class="state"></span><small id="lastScan"></small></div>
+        <button id="scan" class="primary">Scan now</button>
+      </div>
+      <div class="metrics" aria-label="Classification totals">
+        <div class="metric keep"><span>Kept</span><b id="keep"></b></div><div class="metric hold"><span>For review</span><b id="hold"></b></div><div class="metric block"><span>Blocked</span><b id="block"></b></div><div class="metric" style="color:var(--cyan)"><span>Moved</span><b id="moved"></b></div>
+      </div>
+    </section>
+    <div id="scanError" role="alert" class="issue" hidden></div>
+    <div class="layout">
+      <section class="panel" aria-label="Mail and sender controls">
+        <div class="tabs" id="mailViews" role="group" aria-label="Mailbox views">
+          <button data-view="recent" aria-pressed="true">Decisions</button><button data-view="queue" aria-pressed="false">Review queue</button><button data-view="rules" aria-pressed="false">Rules</button><button data-view="replies" aria-pressed="false">Reply contacts</button><button data-view="log" aria-pressed="false">Activity</button>
+        </div>
+        <div class="pad stack">
+          <form class="entry" id="ruleForm" autocomplete="off">
+            <label>Sender or domain<input id="target" placeholder="person@example.com or example.com" required maxlength="254" autocapitalize="none" spellcheck="false"></label>
+            <label>Action<select id="value"><option value="allow">Allow</option><option value="hold">Hold</option><option value="block">Block</option></select></label>
+            <button type="submit" class="primary">Save rule</button>
+          </form>
+          <div class="bar"><h2 id="listTitle">Recent decisions</h2><button id="listAction" class="thin" hidden></button></div>
+          <p class="sub" id="listHint"></p>
+          <div class="filters"><input type="search" id="search" aria-label="Search current list" placeholder="Search sender, subject or reason" autocomplete="off"><select id="filter" aria-label="Filter by decision"></select></div>
+          <small id="count" role="status"></small>
+          <ul class="items" id="items"></ul>
+          <div id="pager" class="bar" hidden><button id="prev">Previous</button><small id="pageNo"></small><button id="next">Next</button></div>
+        </div>
+      </section>
+      <aside class="stack">
+        <form id="settings" class="panel pad stack sideform" autocomplete="off" tabindex="-1">
+          <div class="bar"><h2>Protection</h2><small id="unsaved" class="warn"></small></div>
+          <label>Mode<select id="mode"><option value="off">Off</option><option value="preview">Preview</option><option value="live">Live</option></select></label>
+          <p class="sub" id="modeHint"></p>
+          <label class="switch"><span>Trusted senders only<small>Hold mail from anyone outside your approved contacts.</small></span><input id="strict" type="checkbox" role="switch"></label>
+          <label class="switch"><span>Review .gov mail<small>Only an exact address allow rule can override this hold.</small></span><input id="gov" type="checkbox" role="switch"></label>
+          <label class="switch"><span>Trust direct replies<small>Use eligible one-to-one replies. Bulk sends and campaigns are excluded.</small></span><input id="learn" type="checkbox" role="switch"></label>
+          <button type="submit" id="saveSettings" class="primary">Save settings</button>
+          <a class="jump" href="#mailViews">Back to mail ↑</a>
+          <div class="help sub">Hold moves mail to <strong>BVTech Review</strong>. Block moves it to <strong>BVTech Filtered</strong>. Pulse never deletes mail or sends bounces. Outbound mail is unchanged.</div>
+          <details><summary>Rule priority and Exchange rejection</summary><p>Explicit blocks win. Domain blocks and holds cover subdomains. A domain allow applies to that domain alone. Allowed mail still faces authentication and spam checks.</p><p>For a delivery rejection with your support number, an Exchange administrator can use the separate Pulse transport script or <a href="https://admin.exchange.microsoft.com/#/transportrules" target="_blank" rel="noreferrer">Exchange mail flow rules</a>. Restrict the rule to external senders and intended recipients. Test in audit mode first.</p><p>Rejected mail cannot be released here. Review Microsoft quarantine separately in <a href="https://security.microsoft.com/quarantine" target="_blank" rel="noreferrer">Defender</a>.</p></details>
+        </form>
+        <form id="preview" class="panel pad stack sideform" autocomplete="off">
+          <h2>Test a sender</h2><p class="sub">Try your saved rules without sending or moving mail. Actual authentication and content can change the result.</p>
+          <label>Sender address<input type="email" id="tester" required maxlength="254" placeholder="person@example.com"></label>
+          <label>Subject (optional)<input id="subject" maxlength="250"></label>
+          <button type="submit">Test address</button><output id="result" class="output" hidden></output>
+        </form>
+      </aside>
+    </div>
+  </div>
+</main>
+<dialog id="newMailbox" aria-labelledby="addTitle">
+  <form id="create" class="stack" autocomplete="off">
+    <h2 id="addTitle">Add a mailbox</h2><p class="sub">Choose an existing Microsoft 365 connection with access to this mailbox.</p>
+    <label>Connection<select id="connection" required></select></label>
+    <label>Primary mailbox<input type="email" required id="newAddress" placeholder="support@example.com" maxlength="254" autofocus></label>
+    <p id="addError" role="alert" class="error"></p>
+    <div class="row"><button type="button" id="cancel">Cancel</button><button class="primary" type="submit">Add mailbox</button></div>
+  </form>
+</dialog>
+<script>
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const shell = $('shell'), dialog = $('newMailbox'), notice = $('notice');
+  const tabs = Array.from(document.querySelectorAll('[data-view]'));
+  const labels = {keep:'Keep',allow:'Allow',hold:'Hold',block:'Block',remove:'Remove'};
+  const modes = {off:'Off',preview:'Preview',live:'Live'};
+  const descriptions = {
+    off:'Automatic scans are paused. Existing rules and folders stay in place.',
+    preview:'See decisions without moving mail. Review results before switching to Live.',
+    live:'Live moves new incoming mail. Check both folders daily for time-sensitive messages.'
+  };
+  const pageSize = 10;
+  let model = null, mailbox = null, state = null, queue = null;
+  let busy = false, page = 0, view = 'recent', generation = 0, timer;
+  const node = (type,text,css) => {
+    const el = document.createElement(type);
+    if (text != null) el.textContent = text;
+    if (css) el.className = css;
+    return el;
+  };
+  const date = value => {
+    const at = new Date(value);
+    return value && Number.isFinite(at.getTime()) ? at.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}) : '—';
+  };
+  const tell = (text,error=false) => {
+    clearTimeout(timer);
+    notice.textContent = text;
+    notice.className = error ? 'error' : '';
+    if (text && !error && !busy) timer = setTimeout(() => { notice.textContent = ''; },5500);
+  };
+  const resetResult = () => {
+    $('result').hidden = true;
+    $('result').textContent = '';
+  };
+  function clearMailbox(){
+    shell.hidden = true;
+    $('jump').hidden = $('addProfile').hidden = $('empty').hidden = true;
+    if (dialog.open) dialog.close();
+    for (const id of ['settings','ruleForm','preview','create']) $(id).reset();
+    for (const id of ['profiles','connection','items','filter','count','tenant','lastScan','scanError','badge','keep','hold','block','moved','unsaved','addError','pageNo','listHint']) $(id).replaceChildren();
+    $('search').value = '';
+    resetResult();
+    model = mailbox = state = queue = null;
+    view = 'recent';
+    page = 0;
+  }
+  function lock(value){
+    busy = value;
+    shell.inert = value;
+    shell.setAttribute('aria-busy',String(value));
+    $('addProfile').disabled = $('reload').disabled = value;
+    for(const control of $('create').elements) control.disabled = value;
+  }
+  const options = () => ({mode:$('mode').value,strict:$('strict').checked,gov:$('gov').checked,learn:$('learn').checked});
+  const changed = () => state && Object.entries(options()).some(([k,v]) => v !== state[k]);
+  function settingsHint(){
+    const mode = $('mode').value;
+    $('modeHint').textContent = descriptions[mode];
+    $('modeHint').classList.toggle('warn',mode === 'live');
+    $('unsaved').textContent = changed() ? 'Unsaved' : '';
+    $('saveSettings').disabled = !changed();
+  }
+  function render(data,updateSettings=true){
+    model = data;
+    mailbox = data.profiles.find(p => String(p.id) === String(data.selected));
+    state = data.state;
+    $('addProfile').hidden = false;
+    const connections = [new Option('BVTech · Platform mailbox','0')];
+    for (const c of data.clients) if (Number(c.id)>0) connections.push(new Option(c.name,String(c.id)));
+    $('connection').replaceChildren(...connections);
+    if (!mailbox || !state) {
+      if (data.profiles.length) throw new Error('Missing mailbox');
+      $('empty').hidden = false;
+      shell.hidden = true;
+      return;
+    }
+    $('empty').hidden = true;
+    $('jump').hidden = false;
+    $('profiles').replaceChildren(...data.profiles.map(p => new Option(p.mailbox,String(p.id))));
+    $('profiles').value = String(mailbox.id);
+    $('tenant').textContent = mailbox.client ? 'Client ' + mailbox.client + ' · ' + mailbox.tenant : 'BVTech · ' + mailbox.tenant;
+    $('badge').dataset.mode = state.mode;
+    $('badge').textContent = modes[state.mode];
+    $('lastScan').textContent = state.last_scan ? 'Last scan ' + date(state.last_scan) : 'No scan in this mode yet';
+    $('scan').disabled = state.mode === 'off';
+    for(const key of ['keep','hold','block','moved']) $(key).textContent = Number(state.stats[key] || 0).toLocaleString();
+    $('scanError').hidden = !state.error && !state.backlog;
+    $('scanError').textContent = state.error || (state.backlog ? 'More messages are waiting for the next scan.' : '');
+    if (updateSettings) {
+      $('mode').value = state.mode;
+      for(const key of ['strict','gov','learn']) $(key).checked = state[key];
+    }
+    settingsHint();
+    renderView(false);
+    shell.hidden = false;
+  }
+
+  function button(title,callback,css=''){
+    const el = node('button',title,css);
+    el.type = 'button';
+    el.onclick = callback;
+    return el;
+  }
+  function item(row){
+    const li = node('li');
+    const line = node('div',null,'bar');
+    li.append(line);
+    if (view === 'log') {
+      line.append(node('b',row.action),node('small',date(row.at)));
+      li.append(node('small',row.actor));
+      return li;
+    }
+    const sender = row.sender || '';
+    const mail = view === 'recent' || view === 'queue';
+    line.append(node('b',mail ? row.subject || '(No subject)' : sender));
+    if (row.verdict && Object.hasOwn(labels,row.verdict)) line.append(node('span',labels[row.verdict],'pill ' + row.verdict));
+    if (mail) {
+      li.append(node('small',(sender || 'Sender unavailable') + ' · ' + date(row.received)));
+      const status = row.moved ? (row.verdict === 'hold' ? 'BVTech Review' : 'BVTech Filtered') : row.mode === 'preview' ? 'Preview' : '';
+      const reason = [row.reason,status].filter(Boolean).join(' · ');
+      if (reason) li.append(node('small',reason));
+    }
+    const actions = node('div',null,'row actions');
+    if (sender && (sender.includes('@') || view === 'rules')) {
+      for (const kind of ['allow','hold','block']){
+        const b = button(labels[kind],() => saveRule(sender,kind),kind);
+        b.setAttribute('aria-label',labels[kind]+' '+sender);
+        b.setAttribute('aria-pressed',String(state.rules[sender] === kind));
+        actions.append(b);
+      }
+      if (view === 'rules') actions.append(button('Remove',() => saveRule(sender,'remove')));
+    }
+    if (row.moved && row.id) {
+      actions.append(button('Release',() => {
+        if (confirm('Return this message to the Inbox for ' + mailbox.mailbox + '? The sender rule will stay the same.'))
+          act('release',{message:row.id},'Returned to Inbox.');
+      },'release'));
+    }
+    if (actions.childElementCount) li.append(actions);
+    return li;
+  }
+  function list(){
+    const rows = view === 'queue' ? queue || [] :
+      view === 'rules' ? Object.entries(state.rules).sort(([a],[b]) => a.localeCompare(b)).map(([sender,verdict]) => ({sender,verdict})) :
+      view === 'replies' ? state.replies.map(sender => ({sender})) : state[view];
+    const query = $('search').value.trim().toLowerCase(), filter = $('filter').value;
+    const matched = rows.filter(row => (!filter || row.verdict === filter) &&
+      [row.sender,row.subject,row.reason,row.action,row.actor].some(value => (value || '').toString().toLowerCase().includes(query)));
+    page = Math.max(0,Math.min(page,Math.ceil(matched.length/pageSize)-1));
+    const start = page*pageSize;
+    $('items').replaceChildren(...matched.slice(start,start+pageSize).map(item));
+    $('count').textContent = matched.length ? (start+1)+'–'+Math.min(start+pageSize,matched.length)+' of '+matched.length : '';
+    if(!matched.length){
+      const msg = rows.length ? 'No matches. Try another search or filter.' : {
+        recent:'No decisions yet. Save Preview mode and run a scan.',
+        queue:queue ? 'No messages returned from either folder.' : 'Load both folders to review messages.',
+        rules:'No manual rules yet. Enter an address or domain above.',
+        replies:'No direct reply contacts loaded.',
+        log:'No activity recorded.'
+      }[view];
+      $('items').append(node('li',msg,'empty'));
+    }
+    $('pager').hidden = matched.length <= pageSize;
+    $('pageNo').textContent = 'Page '+(page+1)+' of '+Math.ceil(matched.length/pageSize);
+    $('prev').disabled = !page;
+    $('next').disabled = start+pageSize >= matched.length;
+  }
+  function renderView(reset){
+    const configs = {
+      recent:['Recent decisions','Totals include preview decisions. Sender rules apply to future scans. Release returns a single message to the Inbox.',['keep','hold','block']],
+      queue:['Review queue','Up to 50 recent messages per folder. Open Outlook to inspect messages before release.',['hold','block']],
+      rules:['Sender rules','Blocks override allows. Domain holds and blocks cover subdomains. Allow applies to an exact address or domain.',['allow','hold','block']],
+      replies:['Reply contacts',state.learn ? 'Eligible one-to-one replies from Sent Items. Set a hold or block to override a contact.' : 'Turn on Trust direct replies and save settings before refreshing contacts.',[]],
+      log:['Activity','Mailbox activity and policy changes, newest first.',[]]
+    };
+    const [title,hint,choices] = configs[view];
+    for(const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.view === view));
+    $('listTitle').textContent = title;
+    $('listHint').textContent = hint;
+    $('listAction').hidden = !['queue','replies'].includes(view);
+    $('listAction').disabled = view === 'replies' && !state.learn;
+    $('listAction').textContent = view === 'queue' ? 'Refresh queue' : 'Refresh replies';
+    if (reset || !$('filter').options.length){
+      $('search').value = '';
+      $('filter').replaceChildren(new Option('All decisions',''),...choices.map(k => new Option(labels[k],k)));
+      page = 0;
+    }
+    $('filter').hidden = !choices.length;
+    $('search').placeholder = view === 'log' ? 'Search actor or action' : ['rules','replies'].includes(view) ? 'Search sender or domain' : 'Search sender, subject or reason';
+    list();
+  }
+
+  async function request(profile,body){
+    const response = await fetch('/api/email-filter/' + (body ? 'action' : 'state' + (profile == null ? '' : '?profile='+encodeURIComponent(profile))),{
+      method:body ? 'POST' : 'GET', credentials:'same-origin',cache:'no-store',redirect:'error',
+      headers:{'X-Pulse-Guard':'1','Content-Type':'application/json'},
+      body:body ? JSON.stringify(body) : undefined,signal:AbortSignal.timeout(90000)
+    });
+    const data = await response.json().catch(() => null);
+    if(!response.ok) throw {code:response.status,detail:typeof data?.detail === 'string' ? data.detail.slice(0,300) : ''};
+    if(!data || !Array.isArray(data.profiles) || !Array.isArray(data.clients) ||
+       (profile != null && String(profile)!==String(data.selected))) throw {code:0};
+    return data;
+  }
+  async function sync(profile=null,body=null,success=''){
+    if (busy) return;
+    const id = ++generation;
+    const op = body?.op;
+    const draft = body && op !== 'settings' && op !== 'create' && changed();
+    const oldFocus = document.activeElement;
+    const priorView = view;
+    if (!body) clearMailbox();
+    lock(true);
+    tell(({scan:'Scanning inbox…',queue:'Loading review folders…',learn:'Checking direct replies…',create:'Adding mailbox…',preview:'Testing sender…'})[op] || (body?'Saving…':'Loading mailbox…'));
+    let feedback = '', failed = false;
+    try {
+      let data = await request(profile,body);
+      if(id !== generation) return;
+      if(op === 'create') clearMailbox();
+      if(op === 'queue') queue = data.queue || [];
+      if(op === 'scan') { queue = null; view = 'recent'; page = 0; $('search').value = ''; $('filter').value = ''; }
+      if(op === 'release' && queue) queue = queue.filter(row => row.id !== body.message);
+      if(op !== 'preview') resetResult();
+      render(data,!draft);
+      if(priorView !== view) renderView(true);
+      if(op === 'preview'){
+        const result = data.result;
+        $('result').textContent = labels[result.verdict]+' · '+result.reason;
+        $('result').hidden = false;
+      }
+      feedback = (op==='scan' && state.error) ? '' : success;
+    } catch (error) {
+      if(id !== generation) return;
+      failed = true;
+      if(error.code === 401 || error.code === 403){
+        clearMailbox();
+        feedback = error.code === 401 ? 'Session expired. Sign in through the portal to continue.' : 'Only a Pulse owner can access Inbox Guardian.';
+      } else if(error.code === 409){
+        clearMailbox();
+        try {
+          const latest = await request(profile,null);
+          if(id !== generation) return;
+          render(latest);
+          feedback = 'The mailbox changed. Latest settings loaded. Review them before trying again.';
+        } catch {
+          clearMailbox();
+          feedback = 'The profile changed. Refresh to load the current mailbox list.';
+        }
+      } else {
+        if(!body || !error.code || error.code === 404 || op === 'create' && !dialog.open) clearMailbox();
+        feedback = error.detail || 'Could not verify this request. Refresh to check the current state before retrying.';
+        if (dialog.open) $('addError').textContent = feedback;
+      }
+    } finally {
+      if (id === generation) {
+        lock(false);
+        tell(feedback,failed);
+        if (oldFocus?.isConnected && oldFocus !== document.body && !oldFocus.closest('[hidden]')) oldFocus.focus({preventScroll:true});
+      }
+    }
+    return !failed;
+  }
+  function act(op,fields={},success=''){
+    if(!mailbox || busy) return;
+    return sync(mailbox.id,{op,profile:mailbox.id,rev:state.rev,...fields},success);
+  }
+  async function saveRule(target,value,manual=false){
+    target = target.trim().toLowerCase();
+    if(!target) return tell('Enter a sender address or a complete domain.',true);
+    if((!target.includes('@') || value === 'remove') && !confirm(labels[value]+' rule for '+target+' in '+mailbox.mailbox+'?'+
+        (!target.includes('@') && ['block','hold'].includes(value) ? ' This includes all subdomains.' : ''))) return;
+    const ok = await act('rule',{target,value},value === 'remove' ? 'Rule removed.' : labels[value]+' rule saved for '+target+'.');
+    if(ok && manual){ $('target').value = ''; view = 'rules'; renderView(true); }
+  }
+  const allowReset = () => !changed() || confirm('Discard unsaved protection settings?');
+  $('profiles').onchange = () => {
+    if(!allowReset()){ $('profiles').value = String(mailbox.id); return; }
+    sync($('profiles').value);
+  };
+  $('reload').onclick = () => { if(allowReset()) sync(mailbox?.id); };
+  $('scan').onclick = () => act('scan',{},'Scan complete.');
+  $('settings').onchange = settingsHint;
+  $('settings').onsubmit = event => {
+    event.preventDefault();
+    const config = options();
+    if(config.mode === 'live' && !confirm('Apply live filtering to '+mailbox.mailbox+'? New messages may move to BVTech Review or BVTech Filtered. Review both folders regularly.')) return;
+    act('settings',config,'Protection settings saved.');
+  };
+  $('ruleForm').onsubmit = event => { event.preventDefault(); saveRule($('target').value,$('value').value,true); };
+  $('preview').oninput = resetResult;
+  $('preview').onsubmit = event => {
+    event.preventDefault();
+    resetResult();
+    act('preview',{target:$('tester').value.trim(),subject:$('subject').value});
+  };
+  $('addProfile').onclick = () => {
+    if(!allowReset()) return;
+    $('create').reset(); $('addError').textContent=''; dialog.showModal();
+  };
+  dialog.oncancel = e => { if(busy) e.preventDefault(); };
+  $('cancel').onclick = () => dialog.close();
+  $('create').onsubmit = event => {
+    event.preventDefault();
+    $('addError').textContent = 'Adding mailbox…';
+    sync(null,{op:'create',connection:Number($('connection').value),mailbox:$('newAddress').value.trim()},'Mailbox added.');
+  };
+  for(const tab of tabs) tab.onclick = () => {
+    view = tab.dataset.view;
+    if(view === 'queue') queue = null;
+    renderView(true);
+    if(view === 'queue') act('queue');
+  };
+  $('search').oninput = $('filter').onchange = () => { page = 0; list(); };
+  $('listAction').onclick = () => view === 'queue' ? act('queue') : act('learn',{},'Reply contacts refreshed.');
+  $('prev').onclick = () => { page--; list(); $('listTitle').scrollIntoView({block:'start'}); };
+  $('next').onclick = () => { page++; list(); $('listTitle').scrollIntoView({block:'start'}); };
+  window.addEventListener('pagehide',()=>{generation++;clearMailbox();lock(false);tell('');});
+  window.addEventListener('pageshow',event => {if(event.persisted) sync();});
+  sync();
+})();
+</script>
+</body>
+</html>
